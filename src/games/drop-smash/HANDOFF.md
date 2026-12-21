@@ -1,7 +1,7 @@
 # Drop & Smash
 
 ## Entry and coordinates
-- `index.js` registers `drop-smash`, order 185, room mode, no tool. The animated blue balloon is portal 19. No shared files change.
+- `index.js` registers `drop-smash`, order 193, room mode, no tool. The animated blue balloon is portal 19. No shared files change.
 - `game.js` mounts under the supplied group. The stock outline would cross the descent, so the game opts into `hideWallOutline` and supplies continuous cobalt trim.
 - `layout.js` fixes the origin at the initial head position in stage space. The axes remain aligned with the locked wall. Distances in the simulation are metres before uniform reach scaling. Forward distance d is −z.
 - `stage.js` joins wall, bend and balcony into one indexed stencil mesh, writing only 0x80 at order −90. The near lip stays ahead of the feet. Approaching it hides the mask. The headset view is never adjusted.
@@ -54,4 +54,4 @@
 - For hardware use this branch with `npm run dev:runtime` and its trusted HTTPS LAN address in Quest Browser. Use a clear space, place and lock the wall at a comfortable distance, then press the blue balloon.
 1. Check seated, child-height and standing views. Look down naturally through both eyes, verify the first tread and both ends of lift travel, then peek from each side. Check real hand passthrough and reach without leaning.
 2. Try 20 blue drops and repeated full loads, a mixed bottle tray, picking up each new bottle at short reach, the lift and slow motion during flight, interrupted tracking and both input modes. Listen quietly for separation and peaks.
-3. Profile 72 Hz and then 90 Hz, including the first rupture, repeated cleanup and home/re-entry. Hardware timing, multiview clipping, fatigue and comfort remain unverified. Do not publish from this branch.
+3. Profile 72 Hz and then 90 Hz, including the first rupture, repeated cleanup and home/re-entry. Hardware timing, multiview clipping, fatigue and comfort remain unverified.
