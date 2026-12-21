@@ -12,3 +12,11 @@ test('hub portals are poke-only (no ray launch)', () => {
   assert.match(line, /PokeInteractable/);
   assert.doesNotMatch(line, /RayInteractable/);
 });
+
+// Kas 2026-12-21: Snack Smash opened when reaching for the portals next to it.
+// The SDK's poke tests every child of the press target (and an InstancedMesh
+// by its raw, unscaled geometry), so a portal's preview must never be pressable.
+test('only the portal hex is pressable, not its preview', () => {
+  const src = readFileSync(new URL('../src/play/glass-wall.js', import.meta.url), 'utf8');
+  assert.match(src, /volume\.intersectChildren = false/);
+});
