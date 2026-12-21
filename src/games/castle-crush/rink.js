@@ -1,6 +1,6 @@
 // Horizontal coordinates in half-rink widths. +z points out of the glass.
 // Physics stays independent of the renderer and runs at the same rate at 72/90 Hz.
-export const END = 1.52, BAT = .145, PUCK = .078, STEP = 1 / 180;
+export const END = 1.52, BAT = .177, KNIGHT_BAT = .145, PUCK = .078, STEP = 1 / 180;
 export const KEEP = .14, LINE = 1.33, GUARD = LINE - KEEP - BAT - .012;
 export const BLUE = 1, RED = -1;
 export const powers = ['fire', 'shield', 'split', 'frost', 'gate'];
@@ -8,7 +8,7 @@ export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export function layout(width, height, glassZ) {
   const unit = Math.min(.33, (width - .06) / 2.25, height * .62);
-  return { x:0, unit, y: -Math.min(.215, height * .33), z: glassZ + .108 };
+  return { x:0, unit, y: -Math.min(.215, height * .33), z: Math.max(glassZ + .073, .102 - unit * BAT) };
 }
 
 // Use the same tracked side until it leaves the board. No pinch or fist required.
@@ -16,9 +16,13 @@ export function follow(handList, current, board, paddle) {
   let closest, best = Infinity;
   for (const h of handList) {
     const p = h.shape?.palm ?? h;
-    const x = (p.x - board.x) / board.unit, z = (p.z - board.z) / board.unit;
+    const x = (p.x - board.x) / board.unit;
+    // Ease the last 3.5 cm of reach near the centre line, tapering to
+    // one-to-one control under the player's natural resting position.
+    const depth = (p.z - board.z) / board.unit;
+    const z = depth - .035 / board.unit * clamp((.76-depth)/.45,0,1);
     const dy = p.y - board.y - .05;
-    if (![x,z,dy].every(Number.isFinite) || Math.abs(x) > 1.42 || z < -.12 ||
+    if (![x,z,dy].every(Number.isFinite) || Math.abs(x) > 1.42 || depth < -.12 ||
         z > 2 || dy < -.18 || dy > (current===h.id ? .26 : .17)) continue;
     const score = h.id === current ? -1 : Math.hypot(x-paddle.x, z-paddle.z, dy / board.unit);
     if (score < best) {
@@ -30,7 +34,7 @@ export function follow(handList, current, board, paddle) {
 }
 
 function bat(side) {
-  return { side, x:0, z:side*.87, vx:0, vz:0, ice:0, shield:0 };
+  return { side, radius:side===BLUE ? BAT : KNIGHT_BAT, x:0, z:side*.87, vx:0, vz:0, ice:0, shield:0 };
 }
 
 function puck(x,z,vx,vz,owner) {
@@ -41,7 +45,7 @@ function think(s) {
   const ai = s.ai, r = s.red, rnd = s.random;
   const b = s.balls.filter(b => b.vz < 0 && b.z > -1.08)
     .sort((a,b) => (a.z + .95) / -a.vz - (b.z + .95) / -b.vz)[0];
-  ai.delay = .115 + rnd()*.078;
+  ai.delay = .142 + rnd()*.086 + .07*(1-s.pace);
   if (!b) {
     ai.x = .27 * Math.sin(s.time*2.4);
     ai.z = -.92;
@@ -54,7 +58,7 @@ function think(s) {
     const target = targets[Math.floor(rnd()*targets.length)];
     ai.aim = target?.x ?? 0;
     ai.error = (rnd()-.5)*.11;
-    ai.slip = rnd() < .16;
+    ai.slip = rnd() < .24-.08*s.pace;
     if (ai.slip) {
       ai.delay += .11;
       ai.error += rnd() < .5 ? -.19 : .19;
@@ -67,13 +71,13 @@ function think(s) {
   while (Math.abs(x)>edge) x = 2*edge*Math.sign(x)-x;
   if (ai.slip) x = .6*x + .4*b.x;
   const offset = clamp((ai.aim-x)*.06 - b.vx*.029, -.122, .122);
-  ai.x = clamp(x - offset + ai.error, BAT-1, 1-BAT);
+  ai.x = clamp(x - offset + ai.error, r.radius-1, 1-r.radius);
   ai.z = time < .14 && Math.abs(x-r.x)<.24 ? -.79 : -.95;
 }
 
 function move(p, target, speed, dt) {
-  const x = clamp(target.x, BAT-1, 1-BAT)-p.x;
-  const z = clamp(target.z * p.side, BAT, GUARD)*p.side-p.z;
+  const x = clamp(target.x, p.radius-1, 1-p.radius)-p.x;
+  const z = clamp(target.z * p.side, p.radius, GUARD)*p.side-p.z;
   const factor = p.ice > 0 ? 0 : Math.min(1 / dt, speed / Math.max(1e-8,Math.hypot(x,z)));
   p.vx = x*factor;
   p.vz = z*factor;
@@ -107,11 +111,15 @@ function hitBat(s,b,p,nx,nz) {
   if (nz*p.side < -.27) {
     z = -p.side*Math.max(.7,Math.abs(z),Math.abs(x)*.50);
   }
-  const speed = (p.side === BLUE ? 2.72+.54*stroke : 2.45+.32*stroke) + (b.heat>0 ? .42 : 0);
+  const trailing = s.wins[BLUE]<s.wins[RED];
+  const speed = p.side === BLUE
+    ? 2.72+.54*stroke+(b.heat>0 ? .42 : 0)
+    : 1.43+(trailing ? .43 : .74)*s.pace+.18*stroke+(b.heat>0 ? .26 : 0);
   const k = speed / Math.max(.01,Math.hypot(x,z));
   b.vx = x*k; b.vz = z*k; b.owner = p.side;
   b.flat = 0;
   if (p.side === RED) react(s, 'parry', .46);
+  else s.returns++;
   s.emit('hit',b,p.side);
 }
 
@@ -120,22 +128,34 @@ function react(s, face, duration) {
   s.reaction = duration;
 }
 
-function breakTower(s,t,b) {
-  t.up = false;
-  t.broken = s.time;
-  s.stop = .095;
-  const last = !s.towers.some(other => other.up && other.side === t.side);
-  s.emit('crash',t,b);
-  react(s, t.side === RED ? 'hurt' : 'cheer', 1.12);
-  if (last) {
-    s.phase = 'finish';
-    s.timer = 0;
-    s.winner = -t.side;
-    s.pickup = s.gates = null;
-    for (const p of [s.blue,s.red]) p.ice = p.shield = 0;
-    react(s, t.side === RED ? 'hurt' : 'win', 2);
-    s.emit('win',t,s.winner);
+// A rally can cost at most one tower. Retire *all* split pucks at the
+// first impact, even if several would arrive within this physics tick.
+function score(s,t,b) {
+  s.stop=.085;
+  s.timer=0;
+  s.phase='point';
+  s.gates=s.pickup=null;
+  s.next=Math.max(s.next,1.5);
+  s.balls=[b];
+  for (const p of [s.blue,s.red]) p.ice=p.shield=0;
+  if (t.side===BLUE && s.guard) {
+    s.guard=false;
+    react(s,'miss',.94);
+    s.emit('rescue',t,BLUE);
+    return;
   }
+  t.up=false;
+  t.broken=s.time;
+  s.emit('crash',t,b);
+  react(s,t.side===RED ? 'hurt' : 'cheer',1.12);
+  if (s.towers.some(other=>other.up && other.side===t.side)) return;
+  s.phase='finish';
+  s.winner=-t.side;
+  const wins = ++s.wins[s.winner];
+  if (wins===2) s.champion=s.winner;
+  react(s,t.side===RED ? 'hurt' : 'win',s.champion ? 2.6 : 1.7);
+  s.emit('win',t,s.winner);
+  if (s.champion) s.emit('champion',t,s.champion);
 }
 
 function fly(s,b,dt) {
@@ -156,7 +176,7 @@ function fly(s,b,dt) {
     for (const p of [s.blue,s.red]) {
       const x = b.x-p.x-p.vx*(dt-remaining), z = b.z-p.z-p.vz*(dt-remaining);
       const vx = b.vx-p.vx, vz = b.vz-p.vz;
-      const t = sweep(x,z,vx,vz,BAT+PUCK);
+      const t = sweep(x,z,vx,vz,p.radius+PUCK);
       if (t<=time && p!==contact) {
         const d = Math.hypot(x+vx*t,z+vz*t) || 1;
         check(t,(x+vx*t)/d,(z+vz*t)/d,p);
@@ -186,8 +206,8 @@ function fly(s,b,dt) {
         b.struck = b.age;
       }
       // Displace any initial penetration (especially on re-acquisition).
-      b.x = object.x+object.vx*(dt-remaining)+nx*(BAT+PUCK);
-      b.z = object.z+object.vz*(dt-remaining)+nz*(BAT+PUCK);
+      b.x = object.x+object.vx*(dt-remaining)+nx*(object.radius+PUCK);
+      b.z = object.z+object.vz*(dt-remaining)+nz*(object.radius+PUCK);
     } else {
       if (object==='shield') {
         const p = sz===BLUE ? s.blue : s.red;
@@ -200,8 +220,7 @@ function fly(s,b,dt) {
         s.emit('rail',b);
         if (nz && b.z<0) react(s,'miss',.58);
       } else {
-        breakTower(s,object,b);
-        if (s.phase==='finish') return;
+        return score(s,object,b);
       }
       const dot = b.vx*nx+b.vz*nz;
       b.vx-=2*dot*nx; b.vz-=2*dot*nz;
@@ -211,7 +230,7 @@ function fly(s,b,dt) {
   }
   // Escape sideways out of a pinch without imparting the hand's velocity.
   for (const p of [s.blue,s.red]) {
-    const px = p.x+p.vx*dt, pz = p.z+p.vz*dt, R = BAT+PUCK;
+    const px = p.x+p.vx*dt, pz = p.z+p.vz*dt, R = p.radius+PUCK;
     let dx=b.x-px, dz=b.z-pz;
     const d = Math.hypot(dx,dz);
     if (d>=R || !d) continue;
@@ -228,8 +247,7 @@ function fly(s,b,dt) {
     for (const t of s.towers) {
       if (t.up && Math.hypot(Math.max(0,Math.abs(t.x-b.x)-KEEP),
           Math.max(0,Math.abs(t.z-b.z)-KEEP)) < PUCK) {
-        breakTower(s,t,b);
-        if (s.phase==='finish') return;
+        return score(s,t,b);
       }
     }
   }
@@ -243,15 +261,16 @@ function collect(s,b,kind) {
   s.next = 5.4+s.random()*2.2;
   if (kind==='fire') {
     b.heat=5;
-    const k=3.7/Math.hypot(b.vx,b.vz);
+    const k=(own.side===BLUE ? 3.7 : 2.52)/Math.hypot(b.vx,b.vz);
     b.vx*=k; b.vz*=k;
   } else if (kind==='shield') own.shield=5;
-  else if (kind==='frost') other.ice=1.45;
+  else if (kind==='frost') other.ice=other.side===BLUE ? .52 : 1.35;
   else if (kind==='split' && s.balls.length===1) {
     const angle=Math.atan2(b.vx,b.vz);
     for (const a of [angle-.59,angle+.59]) {
-      const copy=puck(b.x,b.z,2.62*Math.sin(a),2.62*Math.cos(a),b.owner);
-      copy.life=6;
+      const speed=own.side===BLUE ? 2.46 : 1.75;
+      const copy=puck(b.x,b.z,speed*Math.sin(a),speed*Math.cos(a),b.owner);
+      copy.life=3.65;
       s.balls.push(copy);
     }
   } else if (kind==='gate') {
@@ -278,8 +297,8 @@ function magic(s,b,dt) {
       // blocks immediately, even when the two centres coincide.
       for (const p of [s.blue,s.red]) {
         const x=p.x+p.vx*dt, z=p.z+p.vz*dt;
-        if (Math.hypot(x-b.x,z-b.z) >= BAT+PUCK) continue;
-        b.z=z-p.side*(BAT+PUCK+EPS);
+        if (Math.hypot(x-b.x,z-b.z) >= p.radius+PUCK) continue;
+        b.z=z-p.side*(p.radius+PUCK+EPS);
         hitBat(s,b,p,0,-p.side);
         b.contact=p.side;
         b.struck=b.age;
@@ -290,16 +309,42 @@ function magic(s,b,dt) {
   }
 }
 
+function serve(s) {
+  s.phase='serve';
+  s.timer=0;
+  s.balls=[puck(0,0,0,0,RED)];
+  s.ai={delay:.22,tracking:null,x:0,z:-.91};
+}
+
 function reset(s) {
-  s.phase = 'serve'; s.timer = 0; s.winner = 0;
-  s.balls = [puck(0,0,0,0,RED)];
-  s.towers = [];
+  if (!s.wins || s.champion) {
+    s.wins={[BLUE]:0,[RED]:0};
+    s.bag=['shield'];
+  }
+  s.champion=s.winner=0;
+  s.guard=true;
+  s.elapsed=s.returns=s.pace=0;
+  s.towers=[];
   for (const side of [BLUE,RED]) {
     for (const x of [-.69,0,.69]) s.towers.push({side,x,z:LINE*side,up:true});
   }
-  s.pickup = s.gates = null; s.next = 4;
-  s.ai = { delay:.2, tracking:null, x:0,z:-.9 };
+  s.pickup=s.gates=null;
+  s.next=4.5;
+  serve(s);
   react(s,'focus',0);
+}
+
+function nextPower(s) {
+  if (!s.bag.length) {
+    const pool=powers.slice();
+    while (pool.length) s.bag.push(pool.splice(Math.floor(s.random()*pool.length),1)[0]);
+  }
+  // Save multiball until the player has actually made some returns.
+  if (s.elapsed<9 || s.returns<3) {
+    const i=s.bag.findLastIndex(kind=>kind!=='split');
+    return i<0 ? 'shield' : s.bag.splice(i,1)[0];
+  }
+  return s.bag.pop();
 }
 
 export function match(emit=()=>{}, random=Math.random) {
@@ -313,7 +358,7 @@ function step(s,target,dt) {
   s.time+=dt; s.timer+=dt;
   if ((s.reaction-=dt)<=0) s.face='focus';
   if (s.phase==='finish' || s.phase==='rebuild') {
-    if (s.phase==='finish' && s.timer>=1.65) {
+    if (s.phase==='finish' && s.timer>=(s.champion ? 2.55 : 1.65)) {
       s.phase='rebuild'; s.timer=0;
       react(s,'bow',1.5);
       s.emit('build',s.red);
@@ -321,10 +366,13 @@ function step(s,target,dt) {
     return;
   }
 
-  if (s.phase==='serve' && s.timer>.68) {
-    // Start towards the player, just off centre, at a forgiving speed.
+  if (s.phase==='point' && s.timer>.88) serve(s);
+  if (s.phase==='serve' && s.timer>(s.elapsed===0 ? 1.12 : .72)) {
+    // Aim a gentle serve at the current paddle. The player can wait for
+    // it or step in and take the initiative before it arrives.
     const b=s.balls[0];
-    b.vx=(s.random()-.5)*.8; b.vz=1.28;
+    b.vz=.98;
+    b.vx=clamp((s.blue.x+(s.random()-.5)*.18)*b.vz/Math.max(.28,s.blue.z-.15),-1.35,1.35);
     s.phase='rally';
     s.emit('serve',b);
   }
@@ -333,19 +381,18 @@ function step(s,target,dt) {
     p.ice=Math.max(0,p.ice-dt); p.shield=Math.max(0,p.shield-dt);
   }
   move(s.blue,target,4.5,dt);
-  move(s.red,s.ai,1.58,dt);
+  const lead=s.wins[BLUE]-s.wins[RED];
+  move(s.red,s.ai,1.06+(.43+.18*lead)*s.pace,dt);
 
   if (s.phase==='rally') {
+    s.elapsed+=dt;
+    s.pace=clamp(Math.min((s.elapsed-3)/11,(s.returns-1)/5),0,1);
     if (s.gates && (s.gates.life-=dt)<=0) s.gates=null;
     if (s.pickup && (s.pickup.life-=dt)<=0) { s.pickup=null; s.next=1; }
     if (!s.pickup && !s.gates && (s.next-=dt)<=0) {
-      if (!s.bag.length) {
-        const pool=powers.slice();
-        while (pool.length) s.bag.push(pool.splice(Math.floor(s.random()*pool.length),1)[0]);
-      }
       // Put tokens near a projected crossing so ordinary rallies collect them.
       const b=s.balls[0], projected=b.x-b.vx*b.z/(b.vz || .1);
-      s.pickup={kind:s.bag.pop(),x:clamp(projected+(s.random()-.5)*.27,-.75,.75),z:0,life:6};
+      s.pickup={kind:nextPower(s),x:clamp(projected+(s.random()-.5)*.27,-.75,.75),z:0,life:6};
     }
     for (let i=s.balls.length-1;i>=0;i--) {
       const b=s.balls[i];
@@ -357,7 +404,7 @@ function step(s,target,dt) {
         b.vx *= .72; b.flat=0;
       }
       fly(s,b,dt);
-      if (s.phase==='finish') break;
+      if (s.phase!=='rally') break;
       magic(s,b,dt);
       if (!b.trail.length || b.age-b.trail.at(-1).time>.014) trail(b);
     }

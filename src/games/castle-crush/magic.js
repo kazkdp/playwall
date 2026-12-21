@@ -25,6 +25,10 @@ export function sound(event,side) {
       }
       break;
     case 'power': [523,784,1046].forEach((f,i)=>tone(f,.083,.27,i*.06)); break;
+    case 'rescue':
+      [659,988,1318].forEach((f,i)=>tone(f,.077,.3,i*.081)); break;
+    case 'champion':
+      [523,659,784,1046,784,1046].forEach((f,i)=>tone(f,.093,.34,.91+i*.12)); break;
     case 'ward': tone(932,.1,.48,0,1396); break;
     case 'warp': tone(300,.065,.23,0,1110); break;
     case 'serve': tone(784,.06,.24); break;
@@ -101,7 +105,7 @@ function ribbon(root,seam,behind) {
         }
         const dx=end.x-start.x,dz=end.z-start.z,d=Math.hypot(dx,dz);
         if (d<.0001) { prev=p; continue; }
-        const w=(b.heat>0?.039:.013)*strength/d;
+        const w=(b.heat>0?.048:.019)*strength/d;
         for(const q of [start,end]) for(const sign of [-1,1]) {
           pos.setXYZ(n,q.x+sign*dz*w,.018,q.z-sign*dx*w);
           colors.setXYZW(n++,1,b.heat>0?.135:.73,.036,strength);
@@ -131,7 +135,7 @@ function shade(root,behind) {
       cursor.scale.setScalar(size); cursor.updateMatrix();
       shadows.setMatrixAt(n++,cursor.matrix);
     }
-    draw(s.blue,.477); draw(s.red,.477);
+    draw(s.blue,.542); draw(s.red,.477);
     for (const b of balls) draw(b,.274);
     for (const tower of s.towers) if (tower.up) draw(tower,.594);
     shadows.count=n; shadows.instanceMatrix.needsUpdate=true;
@@ -184,6 +188,7 @@ function enchantments(root,side) {
 
 export function magic(near,far,seam) {
   const coins=Array.from({length:3},()=>coin(near));
+  const glints=coins.map(()=>place(near,glowPlane(.355,0xffbd24,.77)));
   const map=tokens();
   const token=plane(near,.254,.254,ink({map,alphaTest:.45,side:DoubleSide}));
   const halos=[0x632aff,0xec00f9].map(c=>{
@@ -200,8 +205,16 @@ export function magic(near,far,seam) {
   const burst=(o,n,c)=>dust[Number(o.z<seam)].burst(o,n,c);
   return {
     event(e,o,side){
+      if (e==='rescue') {
+        burst(o,52,0x48edff);
+        flash[0].material.color.set(0x44deff);
+        flash[0].position.set(o.x,.18,o.z-.105);
+        flash[0].material.opacity=1;
+        flash[0].visible=true;
+      }
       if (e==='crash') {
         const f=flash[Number(o.z<seam)];
+        f.material.color.set(0xffb529);
         f.position.set(o.x,.144,o.z+.12);
         f.material.opacity=1;
         f.visible=true;
@@ -212,12 +225,18 @@ export function magic(near,far,seam) {
       sound(e,side);
     },
     update(s,dt,t) {
-      const balls=s.phase==='finish'||s.phase==='rebuild'?[]:s.balls;
+      const balls=s.phase==='serve'||s.phase==='rally' ? s.balls : [];
       coins.forEach((m,i)=>{
-        const b=balls[i]; m.visible=!!b;
+        const b=balls[i], glow=glints[i]; glow.visible=m.visible=!!b;
         if(!b)return;
         windowed(m.material,b.z<seam);
         m.position.set(b.x,0,b.z);
+        windowed(glow.material,b.z<seam);
+        glow.position.set(b.x,.01,b.z);
+        glow.material.color.set(b.heat>0?0xff500c:0xffcc53);
+        glow.rotation.x=-Math.PI/2;
+        const pulse=s.phase==='serve' ? 1.32+.3*Math.sin(t*6) : 1;
+        glow.scale.setScalar(pulse);
         m.rotation.y=t*(b.heat>0?10:3);
         m.material.emissive.set(b.heat>0?0xff3300:0x994500);
         if (b.heat>0 && dt>0) burst(b,1,0xff6114);

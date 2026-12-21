@@ -1,53 +1,40 @@
-import { Color, InstancedMesh, Object3D, PlaneGeometry } from '@iwsdk/core';
+import { Color, Float32BufferAttribute, InstancedMesh, Object3D, PlaneGeometry, SRGBColorSpace, TextureLoader } from '@iwsdk/core';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, ease } from '../kit.js';
 import { Carver, brass, cream, gold, ink, lit, mesh, paint, part, place, plane, roll, TAU } from './craft.js';
-import { END, BAT, PUCK, LINE, BLUE, clamp } from './rink.js';
+import iceUrl from './rink.webp?url';
+import { END, BAT, KNIGHT_BAT, PUCK, LINE, BLUE, clamp } from './rink.js';
 
-function frost() {
-  const rng=roll(831);
-  return canvasTex(1024,1536,(g,w,h)=>{
-    const blue=g.createLinearGradient(0,0,w*.5,h);
-    for(const [f,c] of [[0,'#7fc2dc'],[.21,'#ccedf4'],[.54,'#9bd4e6'],[.85,'#c7e9f4'],[1,'#80b7d1']]) blue.addColorStop(f,c);
-    g.fillStyle=blue; g.fillRect(0,0,w,h);
-    for (let i=0;i<8500;i++) {
-      g.save(); g.translate(rng()*w,rng()*h); g.rotate(rng()*Math.PI);
-      g.fillStyle=i%4?'#ffffff4a':'#3285aa28';
-      g.fillRect(0,0,3+rng()**5*103,.27+rng()*.81); g.restore();
-    }
-    g.translate(w/2,h/2);
-    g.strokeStyle='#34729867'; g.fillStyle='#3276aa5a'; g.lineWidth=3;
-    for(const r of [185,198]) {
-      g.beginPath(); g.arc(0,0,r,0,TAU); g.stroke();
-    }
-    g.fillRect(-w/2,-1,w,2);
-    for(let i=0;i<8;i++) {
-      g.rotate(TAU/8);
-      g.beginPath(); g.moveTo(0,0); g.lineTo(0,i%2?222:129);
-      g.lineTo(-18,34); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(0,0); g.lineTo(0,i%2?222:129); g.lineTo(18,34);
-      g.fillStyle='#edfaff8a'; g.fill(); g.fillStyle='#286e955a';
-    }
-    g.translate(-w/2,-h/2);
-    for (let i=0;i<4;i++) {
-      const fade=g.createLinearGradient(0,0,0,62);
-      fade.addColorStop(0,'#133451ad'); fade.addColorStop(1,'#43769300');
-      g.fillStyle=fade; g.fillRect(0,0,i%2?h:w,62);
-      g.translate(i%2?h:w,0); g.rotate(Math.PI/2);
-    }
-  });
+// Shared UVs and a continuous rim shadow across the glass seam. Align
+// the hand-painted stripe with the physical half-line at z = 0.
+function iceSheet(root,ice,a,b) {
+  const geo=new PlaneGeometry(2,b-a,32,28);
+  const {uv,position}=geo.attributes;
+  const colors=[];
+  for (let i=0;i<position.count;i++) {
+    const x=position.getX(i), z=(a+b)*.5-position.getY(i);
+    uv.setY(i,.509-z*(z>0?.509:.491)/END);
+    const edge=Math.min(1-Math.abs(x),END-Math.abs(z));
+    const light=1-.53*Math.exp(-edge*22);
+    const sun=Math.exp(-((.79+x+.56*z)**2)*6);
+    colors.push(light*(.88+.21*sun),light*(.93+.04*sun),.93*light+.033);
+  }
+  geo.setAttribute('color',new Float32BufferAttribute(colors,3));
+  return mesh(root,geo,ink({map:ice,vertexColors:true}),0,0,(a+b)*.5);
 }
 
 function wood() {
   const rng=roll(4442);
   return canvasTex(512,256,(g,w,h)=>{
-    g.fillStyle='#9e592c'; g.fillRect(0,0,w,h);
-    for(let i=0;i<1200;i++){
+    const wash=g.createLinearGradient(0,0,0,256);
+    for (const [k,c] of [[0,'#794126'],[.14,'#ae6227'],[.38,'#c8874c'],[.7,'#80401d'],[.95,'#64321b'],[1,'#d79f5b']]) wash.addColorStop(k,c);
+    g.fillStyle=wash;g.fillRect(0,0,w,h);
+    for(let i=0;i<750;i++){
       const y=rng()*h;
       g.beginPath(); g.moveTo(0,y);
-      g.bezierCurveTo(98,y+7,365,y-9,512,y);
+      g.bezierCurveTo(98,y+12*Math.sin(y/43),365,y-24*Math.sin(y/33),512,y+rng()*6);
       g.lineWidth=.18+rng()**4*4;
-      g.strokeStyle=i%2?'#39162738':'#ffc07538'; g.stroke();
+      g.strokeStyle=i%2?'#3916272f':'#ffc0752f'; g.stroke();
     }
     for (let i=0;i<10;i++) {
       g.strokeStyle='#581f1161'; g.beginPath();
@@ -58,26 +45,47 @@ function wood() {
       g.fillRect(rng()*512,rng()*256,rng()**4*33+1,rng()**3*6+.6);
     }
     g.strokeStyle='#ffd282aa'; g.lineWidth=6; g.strokeRect(0,0,w,h);
+    for(const y of [30,226]){
+      g.fillStyle='#3b1b19';g.fillRect(0,y-5,512,11);
+      g.fillStyle='#fad784';g.fillRect(0,y-2,512,4);
+    }
+    for(let x=0;x<512;x+=32) {
+      g.fillStyle='#5a2a1e';g.beginPath();g.moveTo(x-10,128);g.lineTo(x,89);
+      g.lineTo(x+10,128);g.lineTo(x,167);g.fill();
+      g.fillStyle='#d89849';g.fillRect(x-2,117,4,22);
+    }
   });
 }
 
 // Split both the continuous ice UVs and the wood at the glass, so even at
 // grazing angles only the projecting section is visible outside the window.
 export function table(near,far,seam) {
-  const ice=frost(), grain=wood();
+  let loaded=false;
+  const sheets=[],grain=wood();
+  const ice=new TextureLoader().load(iceUrl,()=>{loaded=true;},undefined,()=>{
+    for(const sheet of sheets){
+      sheet.material.map=null;
+      sheet.material.color.set(0x99d7ed);
+      sheet.material.needsUpdate=true;
+    }
+    loaded=true;
+  });
+  ice.colorSpace=SRGBColorSpace;
+  ice.anisotropy=4;
   for (const behind of [false,true]) {
     const root=behind?far:near, a=behind?-END:seam,b=behind?seam:END;
-    const geo=new PlaneGeometry(2,b-a);
-    const uv=geo.attributes.uv;
-    for (let i=0;i<4;i++) uv.setY(i,.5-(uv.getY(i)===1?a:b)/(2*END));
-    mesh(root,geo,ink({map:ice}),0,0,(a+b)/2).rotation.x=-Math.PI/2;
+    const iceMesh=iceSheet(root,ice,a,b);
+    iceMesh.rotation.x=-Math.PI/2;
+    sheets.push(iceMesh);
     const plank=new Carver(), hardware=new Carver();
     const end=behind?-1:1;
     const beam=new RoundedBoxGeometry(b-a,.205,.109,1,.012);
     for (const side of [-1,1]) {
       const x=side*1.054;
       plank.add(beam,0xffebe4,x,-.026,(a+b)/2,1,1,1,0,Math.PI*.5);
-      hardware.box(0xb67832,side*.998,.065,(a+b)/2,.007,.014,b-a);
+      hardware.box(0xffcc69,side*.998,.065,(a+b)/2,.007,.014,b-a);
+      hardware.box(0x49221e,x,.076,(a+b)/2,.035,.004,b-a);
+      hardware.box(0xd7a059,x,.079,(a+b)/2,.008,.004,b-a);
       hardware.box(0x552632,x,-.073,(a+b)/2,.119,.041,b-a);
       hardware.box(brass,x,-.046,(a+b)/2,.117,.016,b-a);
       const n=behind?2:3;
@@ -90,7 +98,9 @@ export function table(near,far,seam) {
         hardware.oval(0xffda68,x,.094,z,.016,.009,.016,10);
         hardware.oval(gold,x-side*.061,.042,z,.006,.017,.017,8);
       }
-      hardware.box(brass,x,.026,end*(END+.049),.126,.121,.127);
+      hardware.add(new RoundedBoxGeometry(.126,.121,.127,1,.021),brass,x,.026,end*(END+.049));
+      hardware.drum(0x783623,x,.086,end*(END+.049),.042,.012,.041,8);
+      hardware.drum(gold,x,.096,end*(END+.049),.036,.012,.032,8);
       hardware.oval(gold,x,.091,end*(END+.049),.025,.014,.025,8);
     }
     plank.add(new RoundedBoxGeometry(2,.2,.104,1,.009),0xffffff,0,-.024,end*(END+.052));
@@ -102,8 +112,9 @@ export function table(near,far,seam) {
     hardware.box(0x663035,0,-.108,(a+b)/2,2.196,.064,b-a);
     hardware.box(gold,0,-.072,end*(END+.103),2.21,.016,.012);
     plank.finish(root,{map:grain,roughness:.72});
-    hardware.finish(root,{roughness:.39,metalness:.32});
+    hardware.finish(root,{roughness:.34,metalness:.36});
   }
+  return ()=>loaded;
 }
 
 export function mallet(parent,side) {
@@ -112,11 +123,21 @@ export function mallet(parent,side) {
   p.drum(brass,0,.027,0,BAT,.01,BAT,32);
   p.drum(c,0,.051,0,BAT,.045,BAT-.003,32);
   p.drum(c,0,.079,0,BAT-.004,.011,BAT-.015,32);
-  p.drum(gold,0,.086,0,.122,.004,.122,32);
-  p.drum(c,0,.089,0,.115,.005,.115,32);
+  p.drum(gold,0,.086,0,.158,.004,.158,32);
+  p.drum(c,0,.089,0,.148,.005,.148,32);
   p.drum(c,0,.114,0,.063,.051,.041,20);
   p.oval(c,0,.156,0,.066,.059,.066,18);
-  const bat=p.finish(parent,{roughness:.37});
+  // Lacquered enamel, a scalloped grip and a double line of gilt studs.
+  for (let i=0;i<16;i++) {
+    const a=i*TAU/16;
+    p.oval(i%2 ? brass : gold,.097*Math.cos(a),.091,.097*Math.sin(a),.006,.003,.006,6);
+  }
+  p.drum(gold,0,.125,0,.053,.009,.054,20);
+  p.drum(brass,0,.21,0,.026,.008,.028,12);
+  p.drum(gold,0,.216,0,.026,.005,.02,12);
+  const bat=p.finish(parent,{roughness:.29});
+  const scale=side===BLUE ? 1 : KNIGHT_BAT/BAT;
+  bat.scale.set(scale,1,scale);
   return b=>{
     bat.position.set(b.x,0,b.z);
     bat.material.color.set(b.ice>0?0x50edff:0xffffff);
@@ -181,16 +202,29 @@ export function keeps(parent,side) {
       rivets.oval(gold,i*.087,side===BLUE?.157:.033,.143,.014,.014,.012,8);
     }
     if (side===BLUE) rivets.box(brass,0,.156,.141,.178,.01,.01);
+    for (const y of [.045,.154]) {
+      const size=y>.1?.269:.286;
+      rivets.box(brass,0,y,0,size,.011,size);
+      rivets.box(gold,0,y+.005,0,size+.002,.004,size+.002);
+    }
+    // Recessed crown in the battlement. Visible even when looking down.
+    rivets.drum(gold,0,.209,0,.077,.01,.077,16);
+    rivets.drum(side===BLUE?0x14307a:0x8e1d2a,0,.216,0,.067,.006,.067,16);
+    rivets.box(gold,0,.221,.024,.065,.004,.012);
+    for (const i of [-1,0,1]) {
+      rivets.box(gold,i*.024,.221,0,.016,.005,i===0?.065:.048,0,-i*.28);
+      rivets.oval(0xffec91,i*.032,.223,i===0?-.035:-.027,.009,.005,.009,7);
+    }
     rivets.finish(detail,{metalness:.36});
     plane(detail,side===BLUE?.106:.079,.136,ink({map:cloth,alphaTest:.5}),0,.089,.151);
     function brick(x,y,z,w,h,d,team=false) {
-      const tint=color.set(team?paint(side):cream).multiplyScalar(.67+y*.87+rng()*.19).clone();
+      const tint=color.set(team?paint(side):cream).multiplyScalar(.61+y*1.28+rng()*.245).clone();
       blocks.push({id, x:x+cx,y,z:z+LINE*side,w:w-.002,h:h-.001,d:d-.002,tint,
         vx:(rng()-.5)*.85+x*3,vy:.62+rng()*.89,vz:-side*(rng()*.47+.09)+z*1.9,
         spin:rng()*14-7, offset:rng()*.15});
     }
     for(let j=0;j<4;j++) {
-      const size=[.284,.264,.254,.29][j], y=.026+.052*j;
+      const size=[.284,.263,.247,.29][j], y=.026+.052*j;
       const count=j%2?3:2, w=size/count;
       for(const sign of [-1,1]) {
         for(let i=0;i<count;i++)
@@ -202,7 +236,7 @@ export function keeps(parent,side) {
       if (i||j) brick(i*.112,.234,j*.112,.066,.052,.066,true);
     }
   }
-  const bricks=place(parent,new InstancedMesh(new RoundedBoxGeometry(1,1,1,1,.067),
+  const bricks=place(parent,new InstancedMesh(new RoundedBoxGeometry(1,1,1,1,.091),
     lit({map:stamp(),roughness:.82}),blocks.length));
   bricks.frustumCulled=false;
   let last;

@@ -70,7 +70,7 @@ function plume(head) {
     const len=[.64,.54,.47][j], rise=[.188,.304,.342][j];
     const vane=(u,v)=>{
       const a=u*2.29;
-      const width=.096*Math.pow(Math.sin(u*Math.PI),.62)*(1-.28*(Math.floor(u*32)%2));
+      const width=.112*Math.pow(Math.sin(u*Math.PI),.62)*(1-.18*(Math.floor(u*32)%2));
       const w=width*(v-.5)*1.76;
       return [len*Math.sin(a*.824)-w*Math.cos(a),rise*Math.sin(a*(j===0?1.47:1.19))+w*Math.sin(a),j*.067-.052-u*.08+.037*Math.sin(v*Math.PI)];
     };
@@ -102,8 +102,11 @@ function helm(head) {
     const r=Math.cos(v*1.57);
     return [Math.sin(u*6.283)*.3*r,.096+.222*Math.sin(v*1.57),Math.cos(u*6.283)*r*.272-.018];
   }),scarlet);
-  const visor=(a,t,r)=>[r*Math.sin(a),.065+.042*Math.cos(a)+t*(.14+.044*(1-Math.abs(a)/1.3)),r*Math.cos(a)];
-  for(const [y,c] of [[-.06,gold],[0,maroon],[.95,copper]]) {
+  const visor=(a,t,r)=>{
+    const centre=Math.max(0,1-Math.abs(a)/1.36);
+    return [r*Math.sin(a),.041+.084*centre+t*(.125+.082*centre),r*Math.cos(a)+.025*centre];
+  };
+  for(const [y,c] of [[-.06,gold],[0,maroon],[.95,copper],[1.011,gold]]) {
     h.add(surface(28,1,(u,v)=>visor((u-.5)*2.68,y+v*.066,.308)),c);
   }
   for (let i=-4;i<=4;i++) {
@@ -114,7 +117,19 @@ function helm(head) {
       h.add(surface(1,1,(u,v)=>visor(a+(u-.5)*.083,.24+.55*v,.309)),0x26181b);
     }
   }
-  h.box(gold,0,.197,.31,.017,.187,.013);
+  h.box(gold,0,.226,.337,.017,.219,.013);
+  h.box(0x8a3019,0,.184,.344,.049,.049,.012,0,0,.785);
+  h.box(gold,0,.184,.352,.036,.036,.009,0,0,.785);
+  for(const i of [-1,1]) {
+    for(const j of [1,2,3,4]){
+      const [x,y,z]=visor(i*j*.28,.09,.311);
+      h.oval(gold,x,y,z,.008,.008,.008,6);
+    }
+    h.add(surface(10,1,(u,v)=>{
+      const a=Math.PI*u*.5;
+      return [i*(.125+.011*v)*Math.cos(a),.098+.224*Math.sin(a),.253*Math.cos(a)-.032];
+    }),brass);
+  }
   h.drum(brass,0,.314,0,.056,.049,.038);
   h.drum(gold,0,.339,0,.049,.012);
   h.finish(head,{side:DoubleSide,roughness:.38,metalness:.22});
@@ -193,13 +208,18 @@ export function knight(parent) {
   b.oval(scarlet,0,.165,.045,.237,.178,.145);
   b.drum(brass,0,.286,0,.205,.055,.171);
   b.oval(gold,0,.24,.189,.043,.043,.019);
+  b.oval(0xb11c1c,0,.24,.204,.027,.027,.013);
+  for (let i=0;i<3;i++) {
+    b.box(0x732128,0,.119+i*.035,.179,.249-i*.023,.021,.012);
+    b.box(gold,0,.126+i*.035,.188,.25-i*.023,.007,.006);
+  }
   for(const side of [-1,1]) {
     b.oval(0x9e2820,.252*side,.24,0,.131,.121,.138);
     b.drum(gold,.26*side,.216,0,.139,.027,.141,16,0,0,.42*side);
     b.oval(scarlet,.253*side,.263,0,.137,.119,.146);
     b.oval(gold,.253*side,.261,.148,.019,.019,.015,8);
   }
-  b.finish(torso);
+  b.finish(torso,{roughness:.34,metalness:.19});
   const waving=mantle(torso), reach=arm(parent);
   const face=portrait();
   mesh(head,surface(24,14,(u,v)=>{
