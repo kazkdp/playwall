@@ -360,6 +360,12 @@ export function portal(slot, game, ref, { shade = 0 } = {}) {
   // (never drawn: touch tests its shape, not its material)
   const volume = new Mesh(new CylinderGeometry(r * .92, r * .92, .05, 6).rotateX(Math.PI / 2), new MeshBasicMaterial({ visible: false }));
   volume.position.set(slot.x, slot.y, .008);
+  // Only this hex is pressable, never the preview hanging off it (Kas
+  // 2026-12-21: Snack Smash opened when reaching for its neighbours). The
+  // SDK's poke sphere also tests every child mesh, and an InstancedMesh by its
+  // raw geometry too (pointer-events ignores the instance matrices there), so
+  // a preview built from unit shapes became a press area 0.7 m round.
+  volume.intersectChildren = false;
   root.position.z = -.008;
   volume.add(root);
   return { volume, root, mask, world, inside, live, neon, steps, rings, accent, depth, slot, game };
