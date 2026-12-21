@@ -38,7 +38,7 @@ function badge(g, w, h) {
 export default {
   id: 'puff-reef',
   title: 'Puff Reef',
-  order: 183,
+  order: 185,
   color: 0xffbf26,
   room: true,
   tool: null,
