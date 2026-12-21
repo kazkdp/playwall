@@ -687,3 +687,4 @@ Save point `claude/backup-before-slingshot-polish` (main 1e929d6).
 ## 2026-12-21 — Meteor Shower retired
 - Kas asked to retire Meteor Shower. Moved to `graveyard/meteors/game/` per the graveyard rule (not built, not on the wall, not tested). Last live: main 2fff7ca.
 - Same day: Fruit Slice retired too (Kas). Moved to `graveyard/slice/` (game + its test).
+- Same day: Splat Attack retired too (Kas). Moved to `graveyard/splat/`.
