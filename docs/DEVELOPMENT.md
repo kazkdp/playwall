@@ -683,3 +683,6 @@ Save point `claude/backup-before-slingshot-polish` (main 1e929d6).
 
 ## 2026-12-17 — one potion game: Heartwood
 - Kas kept Heartwood (living tree in the room, baked trunk from Antigravity) and asked to remove every other version. Potion Pour (`potions`, the other agent's Glassvine valley) and Elixir Grove (`elixir-grove`) were deleted with their tests; restore from main 64a84e3 if ever needed. Game agents should now work in `src/games/heartwood/` for the potion game.
+
+## 2026-12-21 — Meteor Shower retired
+- Kas asked to retire Meteor Shower. Moved to `graveyard/meteors/game/` per the graveyard rule (not built, not on the wall, not tested). Last live: main 2fff7ca.
