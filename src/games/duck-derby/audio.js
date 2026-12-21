@@ -66,6 +66,7 @@ export function soundscape(parent,listener) {
   const nozzle=hiss(spray,3850,.135);
   hiss(spray,1060,.098);
   let tick=0, chirp=1.2, cooldown=0, plip=0, spraying=false, touching=false;
+  let lastTarget=null, lastGold=0, lastLook=0, lastPour=-1, lastTwirl=0, nextToy=0;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
   return {
     splash(i) {
@@ -86,6 +87,8 @@ export function soundscape(parent,listener) {
         tone(ducks[i],f/2,f/2,.09,.34,n*.117);
       }
       hiss(falls,1277,.19,1.42);
+      tone(ducks[i],1175,1175,.065,.38,1.34);
+      tone(ducks[i],1760,1760,.042,.52,1.39);
       squeak(i);
     },
     update(t,dt,race,jet,models) {
@@ -97,6 +100,47 @@ export function soundscape(parent,listener) {
         nozzle.frequency.setTargetAtTime(jet.contact?1841:3470,ctx.currentTime,.045);
         if(touching) tone(ducks[0],350,761,.037,.128);
       }
+      const [me,rival,mint]=race.ducks;
+      if(jet.on && jet.target && jet.target!==lastTarget && t>=nextToy) {
+        nextToy=t+.18;
+        switch(jet.target.type) {
+          case 'bell':
+            tone(spray,1318,1316,.12,1.01);
+            tone(spray,1977,1975,.054,.64);
+            break;
+          case 'gate':
+            tone(spray,456,810,.067,.21,0,'triangle');
+            tone(spray,812,1221,.067,.26,.076,'triangle');
+            break;
+          case 'mill':
+            for(let j=0;j<6;j++) tone(spray,289,119,.094,.11,j*.071,'triangle');
+            break;
+          case 'flower':
+            tone(spray,787,1470,.089,.33);
+            break;
+          case 'fountain': hiss(spray,2280,.28,.84); break;
+        }
+      }
+      lastTarget=jet.on?jet.target:null;
+      if(me.gold>lastGold) {
+        tone(ducks[0],784,1047,.038,.22);
+        tone(ducks[0],1175,1568,.041,.28,.08);
+      }
+      lastGold=me.gold;
+      if(rival.look>lastLook) {
+        squeak(1);
+        for(let k=0;k<5;k++) hiss(ducks[1],4870,.12,.047,k*.08);
+      }
+      lastLook=rival.look;
+      if(mint?.twirl>lastTwirl) squeak(2);
+      lastTwirl=mint?.twirl??0;
+      if(race.pour>=0 && lastPour<0) {
+        tone(falls,128,267,.12,.47,0,'triangle');
+        tone(falls,209,92,.091,.35,.19,'triangle');
+        hiss(falls,1442,.44,1.42,.49);
+        hiss(ducks[0],699,.38,1.11,.69);
+      }
+      lastPour=race.pour;
       cooldown-=dt;
       if(t>tick && race.phase==='racing' && models[1].obj.visible) {
         hiss(ducks[1],3520,.054,.041);

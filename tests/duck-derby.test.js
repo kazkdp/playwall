@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { center, width, courses, newRace, playerZ, stepRace, R, LIP, propX } from '../src/games/duck-derby/race.js';
+import { center, width, courses, newRace, playerZ, stepRace, R, LIP, propX, PARTY, targetPoint } from '../src/games/duck-derby/race.js';
 import { cast, emptyJet, handChoice } from '../src/games/duck-derby/aim.js';
 
 const push = (d,offset=0) => ({on:true,x:d.x+offset,z:playerZ(d.s)+.084});
@@ -35,25 +35,82 @@ test('opposite flanks steer across the lane at both headset rates',()=>{
   }
 });
 
-test('a simulated stream can win each course and mirror with small pointing errors',()=>{
-  for(let i=0;i<2*courses.length;i++) {
-    const race=newRace(i), d=race.ducks[0], jet=emptyJet();
-    const origin={x:i%2 ? .185 : -.185,y:.19,z:.41};
-    const hz=i%2?72:90;
-    for (let frame=0;frame<hz*37 && !d.place;frame++) {
-      const x=d.x-origin.x+.011*Math.sin(frame*.08);
-      const z=playerZ(d.s)+.073-origin.z;
-      const y=-origin.y+.085*(x*x+z*z);
-      const n=Math.hypot(x,y,z);
-      cast(jet,race,origin,{x:x/n,y:y/n,z:z/n});
-      stepRace(race,jet,1/hz);
+// Aim the actual nozzle along a ballistic path, with a little hand tremor.
+// A player can either follow the tail or line up for openings ahead.
+function runCourse(round,steer) {
+  const race=newRace(round), d=race.ducks[0], jet=emptyJet();
+  const origin={x:round%2 ? .185 : -.185,y:.248,z:.41};
+  const hz=round%2 ? 72 : 90;
+  const gates=new Set();
+  for(let frame=0;frame<hz*55 && !d.place;frame++) {
+    const aim={x:d.x,y:d.y+.036,z:playerZ(d.s)+.067};
+    const p=race.course.props.find(p=>p.s>d.s-.08 && p.s-d.s<(p.type==='fork'?1.16:.72)
+      && p.type!=='bucket' && p.type!=='fall');
+    if(steer && p) {
+      const lane=p.type==='fork' ? p.side*.228 : p.type==='gate' ? 0 : -Math.sign(p.x)*.123;
+      const error=lane*race.mirror+center(race,d.s)-d.x-.173*d.vx;
+      if(Math.abs(error)>.038) aim.x-=Math.sign(error)*.068;
+      if(p.type==='gate' && p.s>d.s+.4 && !p.response) targetPoint(aim,race,p);
     }
-    assert.equal(d.place,1);
-    assert.equal(race.phase,'party');
-    assert.equal(stepRace(race,off,.1),false);
-    play(race,3.6,()=>off);
-    assert.ok(stepRace(race,off,.01));
+    const x=aim.x-origin.x+.011*Math.sin(frame*.08);
+    const z=aim.z-origin.z, y=aim.y-origin.y+.085*(x*x+z*z);
+    const n=Math.hypot(x,y,z);
+    cast(jet,race,origin,{x:x/n,y:y/n,z:z/n});
+    if(jet.target?.type==='gate') gates.add(jet.target);
+    stepRace(race,jet,1/hz);
   }
+  if(steer) assert.equal(gates.size,race.course.props.filter(p=>p.type==='gate').length);
+  return race;
+}
+
+test('all courses and mirrors are winnable at the intended pace before celebration',()=>{
+  for(let i=0;i<2*courses.length;i++) {
+    const r=runCourse(i,true), min=20+5*r.level;
+    assert.equal(r.winner,0);
+    assert.equal(r.phase,'party');
+    assert.ok(r.time>=min && r.time<=min+5,r.course.name+' '+r.time);
+    assert.ok(r.ducks.every(d=>d.surfed));
+    play(r,PARTY-.1,()=>off);
+    assert.equal(stepRace(r,off,.05),false);
+    assert.equal(stepRace(r,off,.06),true);
+  }
+});
+
+test('following the tail alone wins the introduction but leaves an opening for purple',()=>{
+  assert.equal(runCourse(0,false).winner,0);
+  for(const round of [3,7]) {
+    const r=runCourse(round,false);
+    assert.equal(r.winner,3);
+    assert.equal(r.ducks[0].place,2);
+  }
+});
+
+test('pressure builds before a golden pulse, then bleeds off when spray stops',()=>{
+  const r=newRace(), d=play(r,.68,push);
+  assert.equal(d.pressure,1);
+  assert.equal(d.gold,0);
+  play(r,.42,push);
+  assert.ok(d.gold>0 && d.charge===0);
+  play(r,.95,()=>off);
+  assert.equal(d.gold,0);
+  assert.equal(d.pressure,0);
+  assert.equal(d.charge,0);
+});
+
+test('a paddle holds the gate open without also pushing the duck or changing other races',()=>{
+  const r=newRace(2), gate=r.course.props[0], other=newRace(2);
+  const jet={...push(r.ducks[0]),target:gate};
+  play(r,.3,()=>jet);
+  assert.equal(r.phase,'ready');
+  assert.ok(gate.open>.95);
+  assert.equal(other.course.props[0].response,0);
+  r.phase='racing';
+  play(r,1,()=>jet);
+  assert.equal(r.ducks[0].thrust,0);
+  play(r,1,()=>off);
+  assert.ok(gate.open>.99);
+  play(r,2,()=>off);
+  assert.equal(gate.response,0);
 });
 
 test('the aiming hand keeps the nozzle through small dropouts, with automatic handover',()=>{

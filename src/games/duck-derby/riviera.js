@@ -1,7 +1,8 @@
 import {
-  AlwaysStencilFunc, DoubleSide, EqualStencilFunc, KeepStencilOp, Mesh, MeshBasicMaterial, PlaneGeometry,
+  AlwaysStencilFunc, CylinderGeometry, InstancedMesh, Matrix4, DoubleSide, EqualStencilFunc, KeepStencilOp, Mesh, MeshBasicMaterial, PlaneGeometry,
   ReplaceStencilOp, ShaderMaterial, Shape, ShapeGeometry, TubeGeometry, CatmullRomCurve3, Vector3,
 } from '@iwsdk/core';
+import { scroll } from './race.js';
 import { enamel } from './model.js';
 
 const cream=0xffeac0, tile=0xd45330, sienna=0x9c3924, trim=0xf7d290;
@@ -62,7 +63,7 @@ function tree(b,x,y,z,h) {
 function flowers(b,x,y,z,w) {
   b.box(tile,x,y-.024,z,w,.051,.061);
   b.box(leaf,x,y,z,w*1.1,.038,.078);
-  for(let i=0;i<7;i++) b.rock([0xe22d58,white,0xff6164][i%3],x+w*(.45-.15*i),y+.024*Math.cos(i*5),z+.034,.024,.027,.022);
+  for(let i=0;i<5;i++) b.rock([0xe22d58,white,0xff6164][i%3],x+w*(.43-.21*i),y+.024*Math.cos(i*5),z+.034,.024,.027,.022);
 }
 function post(b,x,z,h) {
   for(let k=0;k<7;k++) b.cyl(k%2?cream:cherry,x,h*(k+.5)/7-.018,z,.015,h/7,.015,8);
@@ -144,7 +145,7 @@ function slide(b,x,z,sign) {
     path.push(new Vector3(X,y,Z));
     if(j%8===0 && j<31) b.rod(0xf8f0c8,X,-.01,Z,X,y,Z,.025);
   }
-  b.put(new TubeGeometry(new CatmullRomCurve3(path),62,.061,9,false),sign>0?0xffad14:0xff5a41,0,0,0,1,1,1);
+  b.put(new TubeGeometry(new CatmullRomCurve3(path),48,.061,7,false),sign>0?0xffad14:0xff5a41,0,0,0,1,1,1);
   for(let k=3;k<44;k+=6){
     const p=path[k], q=path[k+1];
     b.rod(cream,p.x,p.y,p.z,q.x,q.y,q.z,.064,10);
@@ -153,7 +154,7 @@ function slide(b,x,z,sign) {
 
 // The static town is one draw. Bake warm key light, cool shadow fill,
 // proximity to water and distance haze once, with no per-pixel lighting.
-function bakeTown(mesh) {
+function bakeTown(mesh,moving=false) {
   const {position,normal,color}=mesh.geometry.attributes;
   for (let i=0;i<position.count;i++) {
     const x=normal.getX(i), y=normal.getY(i), z=normal.getZ(i);
@@ -169,7 +170,7 @@ function bakeTown(mesh) {
       color.getZ(i)*(.78+.15*light)*gain+.94*fog);
   }
   mesh.geometry.deleteAttribute('normal');
-  mesh.geometry.deleteAttribute('tag');
+  if(!moving) mesh.geometry.deleteAttribute('tag');
 }
 
 function ferris(batch,root,mat) {
@@ -177,8 +178,8 @@ function ferris(batch,root,mat) {
   for (let i=0;i<12;i++) {
     const a=i*pi/6, x=Math.sin(a)*1.03,y=Math.cos(a)*1.03;
     b.rod(cream,0,0,0,x,y,0,.017);
-    b.ball([cherry,sun,blue][i%3],x,y,.036,.106,.1,.094,7);
-    b.ball(cream,x,y,.036,.112,.049,.1,7);
+    b.rock([cherry,sun,blue][i%3],x,y,.036,.106,.1,.094);
+    b.rock(cream,x,y,.036,.112,.049,.1);
   }
   b.ring(cherry,0,0,0,1.026,.031,44);
   b.ring(cream,0,0,0,.928,.019,44);
@@ -213,33 +214,13 @@ export function riviera(group,root,PW,PH,base,batch) {
   bay.mesh(root,inside(bayMat));
   for(const side of [-1,1]) {
     b.rod(tile,.24+side*.21,0,-5.84,.24,.638,-5.84,.026);
-    b.box(0xdf9765,side*2.62,-.11,-2.517,4.18,.356,4.98);
-    b.box(0xffdda0,side*2.62,.07,-2.517,4.21,.054,4.99);
-    for(let j=0;j<7;j++){
-      const z=-.28-j*.57;
-      b.box(j%2?cream:trim,side*.549,.015,z,.091,.157,.527);
-      if(j%2) post(b,side*.517,z,.19);
-      if (j%2===0) tree(b,side*.716,.09,z,.302+.08*Math.sin(j*7));
-      if(j<4) flowers(b,side*.66,.14,z,.224);
-    }
-    for(let j=0;j<4;j++) {
-      house(b,side*(.978+j*.201),-.713-j*.777,.088,.837,[.972,1.32,1.02,1.49][j],
-        [0xffa869,0xffce75,0xf68465,0xffe399][side>0?j:3-j],-side*(.894-j*.165),j);
-    }
+    b.box(0xdf9765,side*2.82,-.11,-2.517,4.04,.356,4.98);
+    b.box(0xffdda0,side*2.82,.07,-2.517,4.05,.054,4.99);
     for(let j=0;j<10;j++) {
       const x=side*(.8+j*.43);
       tree(b,x,.08,-4.62,.58+Math.cos(j*4)*.264);
       b.box(j%2?0xf7ae63:0xffcb88,x,.235,-5,.42,.47+j%3*.14,.54);
       b.cyl(tile,x,.53+j%3*.07,-5,.333,.145,.05,4,0,pi/4);
-    }
-    // Foaming overflow weirs at the sides of the canal.
-    for (let i=0;i<4;i++) {
-      const x=side*(.625+i*.083), z=-1.757+i*.089;
-      b.rock(0x387881,x,.05,z,.154,.249+.027*i,.139,1);
-      b.rock(leaf,x,.316+.018*i,z,.136,.089,.142,1);
-    }
-    for(let i=0;i<12;i++) {
-      b.rock(0xe3fff6,side*(.467+.085*Math.cos(i*3)),.024,-1.662+i*.022,.063,.066,.061);
     }
     slide(b,side*.991,-3.29,side);
     for (let i=0;i<5;i++) b.rock(0x269366,side*(.95+.19*i),.51+i*.031,-3.975,.24,.226,.23,1);
@@ -257,15 +238,237 @@ export function riviera(group,root,PW,PH,base,batch) {
   const town=b.mesh(root,inside(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide})));
   bakeTown(town);
   town.name='Porto Limone';
-  const falls=batch();
-  for (const side of [-1,1]) for(let i=0;i<10;i++) {
-    const x=side*(.555+.015*i), z=-1.657+.03*i;
-    falls.rod(i%3===0?0xcdfffc:0x58dfef,x,.267+.008*i,z,x-side*.111,.018,z+.021,.034,7);
+  const banks=quays(root,base,batch);
+  return {
+    update(time,race) {
+      wheel.rotation.z=time*.126;
+      banks.update(race);
+    },
+    dispose:banks.dispose,
+  };
+}
+
+// Each stretch of quay covers 1.36 m of track. All of the moving details
+// are painted into the same mesh as their surroundings, including the mill.
+function lemons(b,x,z) {
+  b.cyl(tile,x,.156,z,.054,.132,.071,7);
+  b.cyl(sienna,x,.267,z,.021,.182,.013,5);
+  b.rock(pine,x,.38,z,.159,.146,.14);
+  b.rock(leaf,x-.019,.432,z,.145,.137,.132);
+  for(let i=0;i<7;i++) {
+    const a=i*2.4;
+    b.rock(0xffdb27,x+.114*Math.cos(a),.398+.047*Math.cos(a*3),z+.113*Math.sin(a),.021,.029,.021);
   }
-  falls.mesh(root,inside(enamel(base,`
-    p.x+=.009*sin(19.*clock+p.y*43.+p.z*13.);
-    p.y+=.014*cos(12.*clock+p.x*44.);
-    n.z+=.37*cos(34.*clock+p.y*98.);
-  `,true)));
-  return t=>{ wheel.rotation.z=t*.126; };
+}
+
+function skiff(b,hull) {
+  // Curl the gunwales towards both ends, narrowing the keel and the bow.
+  const shape=new CylinderGeometry(1,.72,1,20);
+  const a=shape.attributes.position;
+  for(let i=0;i<a.count;i++) {
+    const z=a.getZ(i);
+    a.setX(i,a.getX(i)*(1-.42*z*z));
+    a.setY(i,a.getY(i)+.87*z**6);
+  }
+  shape.computeVertexNormals();
+  b.put(shape,hull,0,.017,0,.103,.106,.409);
+  b.put(shape,cream,0,.028,0,.105,.103,.411);
+  b.put(shape,0x9b5534,0,.031,0,.089,.103,.375);
+}
+
+function harbour(b,side) {
+  b.origin(.649*side,0,side*.11,side*.067);
+  b.part=1;
+  const hull=side>0?0x1b3856:cherry;
+  skiff(b,hull);
+  for(const sign of [-1,1]) b.box(0xe18c4f,0,.098,sign*.133,.153,.021,.071);
+  if(side<0) {
+    b.cyl(trim,0,.288,0,.011,.46,.011,5);
+    for(let j=0;j<6;j++) b.box(j%2?cream:blue,-.007-.026*Math.sin(j*.63),.153+.062*j,.019*(6-j),.018,.063,.038*(6-j));
+    b.box(cherry,0,.496,-.064,.011,.053,.134);
+  } else {
+    b.rod(trim,-.072,.136,-.161,.114,.052,.227,.011);
+    b.box(cream,0,.159,.404,.012,.161,.039);
+    b.box(sun,0,.24,.414,.015,.035,.096);
+  }
+  b.part=0; b.origin();
+  post(b,.549*side,.474,.256);
+  b.box(0xce8544,.681*side,.053,-.542,.313,.084,.204);
+  lemons(b,.904*side,.382);
+  tree(b,1.08*side,.093,-.451,.66);
+  house(b,1.164*side,-.095,.091,.87,1.03,side<0?0xffad5c:0xffce78,-side*1.22,side>0?1:2);
+}
+
+function village(b,side) {
+  house(b,.977*side,-.141,.09,.872,side>0 ? .99:1.38,side>0?0xffa15e:0xffd274,-side*.98,side>0?1:2);
+  const x=side*.69;
+  b.rod(0x734d33,x,.528,-.582,x,.573,.493,.005,4);
+  b.rod(0x734d33,x,.082,.493,x,.583,.493,.011,5);
+  b.part=2;
+  for(let i=0;i<6;i++) b.box([cream,0xea4864,blue][i%3],x,.453+i*.007,-.483+i*.16,.009,.152,.115);
+  b.part=0;
+  for(let i=0;i<8;i++) b.rock(i%3?0xe12b73:leaf,x+.045*side,.112+i*.027,.108+.06*Math.cos(2*i),.054,.068,.064);
+  lemons(b,.888*side,.435);
+}
+
+function aqueduct(b,side) {
+  const x=side*.81;
+  b.box(0xdb8848,x,.652,0,.251,.137,1.36);
+  b.box(trim,x,.723,0,.273,.04,1.36);
+  for(const sign of [-1,1]) {
+    b.box(0xe99b5e,x,.311,.563*sign,.24,.608,.213);
+    b.box(trim,x,.267,.563*sign,.26,.052,.235);
+    for(let i=0;i<6;i++) {
+      const a=(i+.5)*.131*pi/2;
+      b.box(i%2?trim:cream,x,.229+.354*Math.cos(a),sign*.459*Math.sin(a),.284,.115,.117,-sign*a);
+    }
+  }
+  if(side<0) {
+    b.part=3;
+    for(let i=0;i<12;i++) {
+      const a=i*pi/6;
+      b.box(sienna,-.641,.326+.151*Math.cos(a),.151*Math.sin(a),.037,.302,.033,a);
+      b.box(i%2?0xd36329:0xec8d38,-.637,.326+.268*Math.cos(a),.268*Math.sin(a),.161,.075,.096,a);
+    }
+    b.ring(0x8d4a2d,-.56,.326,0,.245,.024,24,0,pi/2);
+    b.cyl(sun,-.575,.326,0,.058,.21,.058,10,0,0,pi/2);
+    b.part=0;
+  } else {
+    flowers(b,.647,.236,0,.192);
+    tree(b,.7,.09,.24,.388);
+    tree(b,.757,.09,-.308,.346);
+  }
+  tree(b,side*1.2,.09,.287,.917);
+}
+
+function cascade(b,side) {
+  for(let i=0;i<7;i++) {
+    const z=(i-3)*.186, y=.247+.142*Math.cos(i*1.31);
+    b.rock(i%2?0x40777c:0x607d7c,side*.951,y*.49,z,.363,y+.229,.23);
+    b.rock(leaf,side*.86,1.39*y+.179,z,.224,.091,.243);
+    if(i%3===1) tree(b,side*.991,y+.139,z,.456);
+  }
+  b.part=4;
+  for(let i=0;i<9;i++){
+    const z=.224+(i-4)*.041;
+    b.rod(i%3?0x60dcf5:0xc3fffe,side*.775,.496,z,side*.52,.04,z+.031,.037,5);
+    b.rock(white,side*(.535+.04*Math.cos(i)),.084,z,.079,.08,.075);
+  }
+  b.part=0;
+}
+
+function crowd(b,side,n,x,y) {
+  const hats=[cherry,sun,blue,0x9361cd];
+  for(let i=0;i<n;i++) {
+    const z=(i-(n-1)*.5)*.182, shirt=hats[(i+(side>0?1:0))%4];
+    const skin=i%3?0xffbe83:0xbf724e;
+    b.part=5;
+    b.cyl(shirt,x,y+.049,z,.049,.094,.036,6);
+    b.rock(skin,x,y+.129,z,.052,.059,.052);
+    b.rock(shirt,x,y+.164,z,.059,.031,.057);
+    b.box(shirt,x-.04*side,y+.154,z,.067,.014,.079);
+    for(const sign of [-1,1]){
+      b.box(deep,x-.044*side,y+.13,z+sign*.018,.009,.016,.011);
+      b.rod(skin,x,y+.071,z+sign*.032,x-side*.034,y+.129,z+sign*.074,.013,4);
+    }
+  }
+  b.part=0;
+}
+function fair(b,side,festival) {
+  const x=side*.873;
+  if(festival) {
+    for(let i=0;i<2;i++) {
+      b.box(i?tile:trim,side*(.678+i*.269),.153+i*.069,0,.275,.154+i*.138,1.343);
+      crowd(b,side,6,side*(.667+i*.262),.229+i*.138);
+    }
+  } else {
+    for(const z of [-.286,.286]) {
+      b.cyl(side>0?cherry:blue,x,.253,z,.223,.329,.223,10);
+      b.cyl(cream,x,.468,z,.304,.186,.029,10);
+      b.cyl(side>0?sun:cherry,x,.53,z,.173,.118,.014,10);
+      b.rock(sun,x,.603,z,.031,.047,.031);
+    }
+    crowd(b,side,4,side*.579,.097);
+  }
+  for(let i=0;i<4;i++) {
+    const z=(i-1.5)*.272, y=.798+.13*Math.cos(i*4);
+    b.rod(trim,x,.294,z,x,y,z,.004,3);
+    b.rock([cherry,sun,blue,0xec6097][i],x,y,z,.089,.121,.088,1);
+  }
+}
+
+function quays(root,base,batch) {
+  const material=inside(new ShaderMaterial({
+    uniforms:base, vertexColors:true, side:DoubleSide,
+    vertexShader:`
+      attribute vec2 tag;
+      varying vec3 tint;
+      varying float depth;
+      uniform float clock;
+      void main(){
+        vec3 p=position;
+        float u=tag.x;
+        if(u==1.) p.y+=.009*sin(clock*3.+p.z*4.);
+        if(u==2.) p.x+=.023*sin(clock*4.+p.z*14.)*step(p.y,.49);
+        if(u==3.) {
+          float a=clock*1.74;
+          p.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*(p.yz-vec2(.326,0.))+vec2(.326,0.);
+        }
+        if(u==4.) p.y+=.017*sin(clock*12.+p.z*41.+p.y*57.);
+        if(u==5.) p.y+=.061*pow(.5+.5*sin(clock*9.+p.z*43.+p.x*21.),3.);
+        p=(instanceMatrix*vec4(p,1.)).xyz;
+        depth=-p.z;
+        // Let the next block enter from behind the distant villas.
+        p.x+=sign(p.x)*1.13*smoothstep(2.16,2.77,depth);
+        p.y-=1.15*smoothstep(2.29,2.76,depth);
+        tint=mix(color,vec3(.52,.79,.91),.16*smoothstep(1.3,3.36,depth));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 tint;
+      varying float depth;
+      void main(){
+        if(depth<.002) discard;
+        gl_FragColor=vec4(tint,1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const districts=[harbour,village,aqueduct,cascade,fair,(b,side)=>fair(b,side,true)];
+  const blocks=districts.map((decorate,i)=>{
+    const b=batch();
+    for(const side of [-1,1]) {
+      if(i!==0) {
+        b.box(0xe6935b,side*.716,-.022,0,.394,.195,1.36);
+        for(let j=0;j<4;j++) b.box(j%2?cream:trim,side*.718,.071,(j-1.5)*.34,.398,.048,.337);
+      }
+      decorate(b,side);
+    }
+    const mesh=new InstancedMesh(b.geometry(),material,3);
+    mesh.name='Quay '+i;
+    bakeTown(mesh,true);
+    mesh.frustumCulled=false;
+    root.add(mesh);
+    return mesh;
+  });
+  const m=new Matrix4();
+  return {
+    update(race) {
+      const cam=scroll(race), len=race.course.length;
+      for(const mesh of blocks) mesh.count=0;
+      const first=Math.floor(cam/1.36);
+      for(let k=first;k<first+3;k++) {
+        const s=(k+.5)*1.36;
+        const block=s>len-2?5:s>len-5?4:s>len*.57?3:s>len*.36?2:s>len*.12?1:0;
+        const mesh=blocks[block];
+        // Vary the skyline without having to repeat vertex buffers.
+        m.makeScale(k%2?-1:1,1+.085*Math.sin(k*4),1).setPosition(0,0,cam-s);
+        mesh.setMatrixAt(mesh.count++,m);
+      }
+      for(const mesh of blocks) {
+        mesh.visible=mesh.count>0;
+        if(mesh.visible) mesh.instanceMatrix.needsUpdate=true;
+      }
+    },
+    dispose(){ for (const mesh of blocks) mesh.dispose(); },
+  };
 }

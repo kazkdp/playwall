@@ -46,20 +46,29 @@ export function workshop() {
         return put(cached('box',()=>new BoxGeometry()),color,x,y,z,w,h,d,...rot);
       },
       ball(color,x,y,z,w,h=w,d=w,seg=10,...rot) {
-        const g=cached('s'+seg,()=>new SphereGeometry(1,seg,Math.max(4,Math.round(seg*.65))));
+        // Reserve tessellation for close silhouettes, not rivets and fruit.
+        if (Math.max(w,h,d)<.014) seg=Math.min(seg,6);
+        else if (Math.max(w,h,d)<.033) seg=Math.min(seg,9);
+        const g=cached('s'+seg,()=>new SphereGeometry(1,seg,Math.max(4,Math.round(seg*.49))));
         return put(g,color,x,y,z,w,h,d,...rot);
       },
       rock(color,x,y,z,w,h,d,detail=0,...rot) {
         return put(cached('r'+detail,()=>new IcosahedronGeometry(1,detail)),color,x,y,z,w,h,d,...rot);
       },
       cyl(color,x,y,z,r,h,rt=r,seg=12,...rot) {
+        if(r<.024) seg=Math.min(seg,12);
         const ratio=+(rt/r).toFixed(3);
         const g=cached('c'+seg+'/'+ratio,()=>new CylinderGeometry(ratio,1,1,seg));
         return put(g,color,x,y,z,r,h,r,...rot);
       },
       ring(color,x,y,z,r,t,seg=16,...rot) {
         const ratio=+(t/r).toFixed(3);
-        return put(cached('t'+seg+'/'+ratio,()=>new TorusGeometry(1,ratio,5,seg)),color,x,y,z,r,r,r,...rot);
+        return put(cached('t'+seg+'/'+ratio,()=>new TorusGeometry(1,ratio,4,seg)),color,x,y,z,r,r,r,...rot);
+      },
+      // Thin details such as a barrel band don't need buried end caps.
+      band(color,x,y,z,r,h,seg,...rot) {
+        const g=cached('band'+seg,()=>new CylinderGeometry(1,1,1,seg,1,true));
+        return put(g,color,x,y,z,r,h,r,...rot);
       },
       rod(color,x,y,z,x2,y2,z2,r,seg=6) {
         v.set(x2-x,y2-y,z2-z);
