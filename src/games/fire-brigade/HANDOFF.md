@@ -1,6 +1,6 @@
 # Fire Brigade
 
-Room game `fire-brigade`, order 193. All art, sound and behaviour live here. No external assets.
+Room game `fire-brigade`, order 194 (portal 20). All art, sound and behaviour live here. No external assets.
 The first incident is the bakery window. No timer, score, water limit or escalation for waiting.
 Rest either palm or controller at the rubber grip for 150 ms, or grab it. Aim to spray.
 Move away and return to the red cradle to stop. A fresh select away from the cradle also releases.
