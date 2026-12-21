@@ -14,6 +14,8 @@ here unless Kas names it. Never import from it.
 | `balloons/` | Balloon Pop | 2026-12-12 | Kas retired it (Balloon Mania replaces it). Same save point. |
 | `hexpower/` | Hex Power | 2026-12-12 | Kas retired it (the hex wall game). Same save point. |
 | `meteors/` | Meteor Shower | 2026-12-21 | Kas retired it. Last live: main `2fff7ca`. |
+| `splat/` | Splat Attack | 2026-12-21 | Kas retired it. Last live: main `5d0db84`. |
+| `slice/` | Fruit Slice | 2026-12-21 | Kas retired it. `tests/` holds its old test. Last live: main `5d0db84`. |
 
 Each folder holds `game/` (the old `src/games/<id>/` folder as it was) and, for
 Slingshot, `tests/` (its old tests and the Havok level simulator). Last live
