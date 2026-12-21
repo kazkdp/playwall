@@ -115,6 +115,15 @@ export function finish(inside = true) {
           spec=1.55; power=76.;
           c*=.62+.58*smoothstep(-.4,.7,reflect(-V,N).y);
         }
+        if(k>4.5){
+          // Satin slate. Mineral streaks break up the broad sky reflection.
+          float vein=grain(uv*vec2(4.,17.)+grain(uv*6.)*.74);
+          c*=.79+.23*vein+.12*grain(uv*145.);
+          float shade=smoothstep(-.1,.2,p.z+p.x*.62+3.05);
+          c*=mix(vec3(.6,.7,.83),vec3(1.),shade);
+          spec=.072+.052*vein;
+          power=23.;
+        }
         float a=max(0.,dot(N,sun));
         float rim=pow(1.-abs(dot(N,V)),3.);
         vec3 light=vec3(.53,.59,.72)+a*vec3(.69,.61,.43);
@@ -127,11 +136,12 @@ export function finish(inside = true) {
 }
 
 export const stone = 0xffedc8, ivory = 0xfff6dd, cobalt = 0x1855a4, gold = 0xe5a04b;
+const tread=0x435d70, landing=0x354d60, nosing=0x7892a3, slate=5;
 function dais(b, x, y, near, far, w) {
   const z = -(near + far)/2;
-  b.box(ivory,x,y-.069,z,w,.138,far-near,0,.016);
+  b.box(landing,x,y-.069,z,w,.138,far-near,slate,.016);
   b.box(cobalt,x,y-.11,z,w+.002,.038,far-near+.002,1,.006);
-  b.box(0xe1b77e,x,y-.38,z,w-.025,.5,far-near-.024);
+  b.box(tread,x,y-.38,z,w-.025,.5,far-near-.024,slate);
   for (const s of [-1,1]) {
     const edge = x + s * (w/2-.041);
     for (let i=0; i<15; i++) {
@@ -166,20 +176,20 @@ export function stage(root, L, wall) {
   const w = limits.right;
   for (const step of L.steps) {
     const {near, far, y, id} = step;
-    run.box(stone,w/2,y-.086,-(near+far)/2,w,.172,L.tread,0,.009);
-    run.box(ivory,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,0,.011);
+    run.box(landing,w/2,y-.086,-(near+far)/2,w,.172,L.tread,slate,.009);
+    run.box(tread,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,slate,.011);
     for (let j=0;j<7;j++) {
       const x = (j+.5)*w/7;
       run.box((id+j)%2?0x1b589e:0x2069b3,x,y-.086,-near+.003,w/7-.003,.076,.01,1);
       run.box(0x70bedb,x,y-.083,-near+.009,.031,.031,.002,1,0,0,0,.7854);
     }
     // Inlaid line and a painted contact band at the base of the riser.
-    run.box(0x30679a,w/2,y+.0003,-far+.024,w-.045,.001,.006,3);
-    run.box(0xba9b7d,w/2,y+.0002,-near-.011,w-.02,.001,.019);
+    run.box(nosing,w/2,y+.0003,-far+.019,w-.026,.001,.016,slate);
+    run.box(0x263e51,w/2,y+.0002,-near-.011,w-.02,.001,.019);
   }
   dais(run,w/2,L.bottom,L.end,limits.far,w);
   dais(lift,limits.left/2,0,limits.near,limits.far,-limits.left);
-  run.finish(root,wall).name='Nine limestone treads';
+  run.finish(root,wall).name='Nine slate treads';
   const deck = lift.finish(root,wall);
   deck.name='Receiving platform';
   return { update(level, eye) {

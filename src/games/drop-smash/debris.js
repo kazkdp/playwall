@@ -62,6 +62,13 @@ export function debrisField(s) {
       d.fluid=type;
       d.age=-rand()*.102;
       d.v.y+=.32;
+      if (type==='water') {
+        // Fine mist escapes first. Heavier beads pull off the moving rim.
+        const bead=rand();
+        d.r*=.35+.74*bead*bead;
+        d.age-=.085*bead;
+        d.v.y*=.76-.23*bead;
+      }
       // Later drops detach near the lip of the sheet and inherit its
       // forward velocity. The earliest mist comes from the latex recoil.
       d.p.y-=r*.21;

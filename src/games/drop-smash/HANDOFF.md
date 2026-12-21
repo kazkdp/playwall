@@ -23,7 +23,11 @@
 - `audio.js` builds original modal and noise buffers, 13 positional voices on the SDK listener, one early reflection and a compressor. No music or external assets.
 - Limits are 36 bodies, 16 sheets, 432 secondary pieces and 108 marks. Slow frames reduce secondary detail. Batches exist before prewarm. Game disposal removes SDK proxies, hand skins, sound nodes and instance buffers. PlaySystem frees geometry and materials.
 
-## Local checks on this branch
+## Slate and water update
+- Satin slate treads and decks have lighter nosings. The splash uses a 96 × 20 grid, tangent normals, rolled edges, sky reflections and finer mist. Check simultaneous splashes on device for added vertex cost.
+- 13 game tests and production build passed after this change. Reviewed courtyard and impact in desktop WebGL.
+
+## Initial implementation checks before the slate update
 - 13 game tests and the production build passed. The lazy module was 60.03 kB or 26.62 kB gzipped. Vite warned about existing large chunks and Zod annotations.
 - Five layouts passed the aperture checks. The machinery ray test covers 204 paths through the actual mechanism geometry. Handle centres clear the reserved home-ring cylinder in 108 configurations.
 - Scripted inputs produced 20 breaks in 20 blue drops, and nine successive single releases with a refill. The mixed test ran 24 cascades with six rinses.

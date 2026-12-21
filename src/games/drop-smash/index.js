@@ -4,8 +4,8 @@ import { sky, toy } from '../preview-kit.js';
 function back(g, w, h) {
   sky(g,w,h,'#4cbffa','#fff4c6');
   for (let i=0;i<5;i++) {
-    g.fillStyle='#1957ac'; g.fillRect(w*i*.2,h*(.58+i*.078),w*.201,h*.42);
-    g.fillStyle='#ffe4a9'; g.fillRect(w*i*.2,h*(.58+i*.078),w*.201,h*.036);
+    g.fillStyle='#435d70'; g.fillRect(w*i*.2,h*(.58+i*.078),w*.201,h*.42);
+    g.fillStyle='#7892a3'; g.fillRect(w*i*.2,h*(.58+i*.078),w*.201,h*.036);
   }
 }
 
