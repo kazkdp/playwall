@@ -1,0 +1,189 @@
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { limits, floorY } from './layout.js';
+
+export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
+  stencilFunc: T.EqualStencilFunc };
+export function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const m = new T.Mesh(geometry, material);
+  parent.add(m);
+  m.position.set(x, y, z);
+  return m;
+}
+
+function opening(root, L) {
+  const verts = [], indices = [];
+  for (const [x, y, d, w] of L.sections) {
+    const i = verts.length / 3;
+    verts.push(x - w, y, -d, x + w, y, -d);
+    if (i) indices.push(i - 2, i, i + 1, i + 1, i - 1, i - 2);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  g.setIndex(indices);
+  const mask = mesh(root, g, new T.MeshBasicMaterial({
+    colorWrite: false, depthWrite: false, depthTest: false, side: T.DoubleSide,
+    stencilWrite: true, stencilWriteMask: 0x80, stencilRef: 0x80,
+    stencilFunc: T.AlwaysStencilFunc, stencilZPass: T.ReplaceStencilOp,
+  }));
+  mask.renderOrder = -90;
+  mask.name = 'Balcony aperture';
+  return mask;
+}
+
+// One batch per rigid piece. Material codes select limestone, glaze, end grain,
+// brass and painted trim in a single sunlit finish.
+export function batch() {
+  const parts = [];
+  function add(geometry, c, x, y, z, kind = 0, rx = 0, ry = 0, rz = 0) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
+    const rgb = new T.Color(c), n = g.attributes.position.count;
+    const col = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) {
+      col[4*i] = rgb.r; col[4*i+1] = rgb.g; col[4*i+2] = rgb.b; col[4*i+3] = kind;
+    }
+    g.setAttribute('pigment', new T.BufferAttribute(col, 4));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  }
+  return {
+    add,
+    box(c, x, y, z, w, h, d, k = 0, bevel = 0, ...angles) {
+      add(bevel ? new RoundedBoxGeometry(w, h, d, 1, bevel) : new T.BoxGeometry(w,h,d),
+        c,x,y,z,k,...angles);
+    },
+    pin(c,x,y,z,r,h,k=3,rx=0,rz=0) {
+      add(new T.CylinderGeometry(r,r,h,16),c,x,y,z,k,rx,0,rz);
+    },
+    ball(c,x,y,z,r,k=1) { add(new T.SphereGeometry(r,14,10),c,x,y,z,k); },
+    finish(parent, material) {
+      const g = mergeGeometries(parts);
+      for (const part of parts) part.dispose();
+      parts.length = 0;
+      return mesh(parent,g,material);
+    },
+  };
+}
+
+export function finish(inside = true) {
+  return new T.ShaderMaterial({
+    ...(inside ? pane : {}),
+    vertexShader: `
+      attribute vec4 pigment;
+      varying vec4 paint;
+      varying vec3 n, p, eye;
+      void main(){
+        p=position; paint=pigment;
+        n=normalMatrix*normal;
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        eye=-v.xyz;
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader: `
+      varying vec4 paint;
+      varying vec3 n,p,eye;
+      float hash(vec2 a){vec3 q=fract(a.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float grain(vec2 v){
+        vec2 a=floor(v), b=fract(v); b=b*b*(3.-2.*b);
+        return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
+      }
+      void main(){
+        vec3 N=normalize(n), V=normalize(eye);
+        vec3 sun=mat3(viewMatrix)*normalize(vec3(-.54,.83,.29));
+        vec3 c=paint.rgb;
+        float spec=.035, power=16., k=paint.w;
+        vec2 uv=p.xz+p.y*vec2(.542,1.);
+        if(k<.5){
+          c*=.81+.14*grain(uv*13.)+.08*grain(uv*187.);
+          float shade=smoothstep(-.06,.16,p.z+p.x*.62+3.05);
+          c*=mix(vec3(.61,.69,.85),vec3(1.),shade);
+          float archShade=smoothstep(.11,.42,p.x-.49*p.z+.21*sin(4.*p.z)-1.09);
+          c*=mix(vec3(1.),vec3(.7,.77,.93),archShade*.63);
+          float joints=smoothstep(.485,.5,abs(fract((p.z+.025)*2.87)-.5));
+          if(abs(p.x)>1.52) c*=1.-.18*joints;
+        }else if(k<1.5){
+          spec=.49; power=52.;
+          c*=.9+.16*grain(uv*30.);
+        }else if(k<2.5){
+          float u=p.y*164.+p.x*71.+p.z*5.;
+          float rings=sin(u+grain(uv*16.)*4.+grain(uv*3.)*8.);
+          c*=.83+.11*rings+.15*grain(uv*72.)+.14*grain(uv*7.);
+          spec=.17; power=36.;
+        }else if(k<3.5){
+          spec=1.55; power=76.;
+          c*=.62+.58*smoothstep(-.4,.7,reflect(-V,N).y);
+        }
+        float a=max(0.,dot(N,sun));
+        float rim=pow(1.-abs(dot(N,V)),3.);
+        vec3 light=vec3(.53,.59,.72)+a*vec3(.69,.61,.43);
+        vec3 col=c*light+spec*(pow(max(0.,dot(normalize(V+sun),N)),power)+.32*rim);
+        col=mix(col,vec3(.66,.83,1.),smoothstep(4.,14.,length(eye))*.72);
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+export const stone = 0xffedc8, ivory = 0xfff6dd, cobalt = 0x1855a4, gold = 0xe5a04b;
+function dais(b, x, y, near, far, w) {
+  const z = -(near + far)/2;
+  b.box(ivory,x,y-.069,z,w,.138,far-near,0,.016);
+  b.box(cobalt,x,y-.11,z,w+.002,.038,far-near+.002,1,.006);
+  b.box(0xe1b77e,x,y-.38,z,w-.025,.5,far-near-.024);
+  for (const s of [-1,1]) {
+    const edge = x + s * (w/2-.041);
+    for (let i=0; i<15; i++) {
+      const l = (far-near-.08)/15;
+      b.box(i%2?0x2482b8:cobalt,edge,y+.0006,-near-.04-l*(i+.5),.028,.002,l-.004,1);
+    }
+  }
+}
+
+export function stage(root, L, wall) {
+  const trim=batch();
+  // Rails follow the two jambs around the bend. There is no crossbar at
+  // the original sill. The centre of the descending path stays clear.
+  const edge=(row,sign)=>new T.Vector3(row[0]+sign*row[3],row[1],-row[2]);
+  function rail(a,b) {
+    const dir=b.clone().sub(a);
+    const geo=new T.CylinderGeometry(.012,.012,dir.length(),12);
+    geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()));
+    trim.add(geo,cobalt,...a.clone().lerp(b,.5).toArray(),1);
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<L.sections.length;i++) {
+      const a=edge(L.sections[i],side);
+      trim.ball(gold,...a.toArray(),.018,3);
+      if(i) rail(edge(L.sections[i-1],side),a);
+    }
+  }
+  for(const row of [L.sections[0],L.sections.at(-1)]) rail(edge(row,-1),edge(row,1));
+  const border=trim.finish(root,finish(false));
+  border.name='Cobalt balcony rail';
+  const mask = opening(root,L), run = batch(), lift = batch();
+  const w = limits.right;
+  for (const step of L.steps) {
+    const {near, far, y, id} = step;
+    run.box(stone,w/2,y-.086,-(near+far)/2,w,.172,L.tread,0,.009);
+    run.box(ivory,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,0,.011);
+    for (let j=0;j<7;j++) {
+      const x = (j+.5)*w/7;
+      run.box((id+j)%2?0x1b589e:0x2069b3,x,y-.086,-near+.003,w/7-.003,.076,.01,1);
+      run.box(0x70bedb,x,y-.083,-near+.009,.031,.031,.002,1,0,0,0,.7854);
+    }
+    // Inlaid line and a painted contact band at the base of the riser.
+    run.box(0x30679a,w/2,y+.0003,-far+.024,w-.045,.001,.006,3);
+    run.box(0xba9b7d,w/2,y+.0002,-near-.011,w-.02,.001,.019);
+  }
+  dais(run,w/2,L.bottom,L.end,limits.far,w);
+  dais(lift,limits.left/2,0,limits.near,limits.far,-limits.left);
+  run.finish(root,wall).name='Nine limestone treads';
+  const deck = lift.finish(root,wall);
+  deck.name='Receiving platform';
+  return { update(level, eye) {
+    deck.position.y = floorY(L,level);
+    border.visible = mask.visible = eye.z > -L.lip + .09;
+  } };
+}
