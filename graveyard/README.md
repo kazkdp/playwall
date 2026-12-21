@@ -13,6 +13,7 @@ here unless Kas names it. Never import from it.
 | `monster-diner/` | Monster Diner | 2026-12-12 | Kas retired it. Last live: main `a5e7faf`, save point `claude/backup-before-little-railway`. |
 | `balloons/` | Balloon Pop | 2026-12-12 | Kas retired it (Balloon Mania replaces it). Same save point. |
 | `hexpower/` | Hex Power | 2026-12-12 | Kas retired it (the hex wall game). Same save point. |
+| `meteors/` | Meteor Shower | 2026-12-21 | Kas retired it. Last live: main `2fff7ca`. |
 
 Each folder holds `game/` (the old `src/games/<id>/` folder as it was) and, for
 Slingshot, `tests/` (its old tests and the Havok level simulator). Last live
