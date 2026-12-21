@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Grabbed, OneHandGrabbable, GrabSystem } from '@iwsdk/core';
-import { columns, shelfY, stock, clamp, floorY } from './layout.js';
+import { shelfY, stock, clamp, floorY } from './layout.js';
 import { matter, colors } from './dynamics.js';
 import { pocket, pack } from './cargo.js';
 import { startRoll } from './rolling.js';
@@ -9,7 +9,7 @@ const sides=['left','right'];
 const vec=new T.Vector3(), pull=new T.Vector3(), worldQ=new T.Quaternion();
 const active=h=>h && (h.start || h.active || h.shape?.pinch>.71 || h.shape?.curl>.73);
 
-export function supplyRack() {
+export function supplyRack(columns) {
   return stock.map((type,i)=>{
     const m=matter[type],[x,z]=columns[i%columns.length];
     const p=new T.Vector3(x,shelfY(Math.floor(i/columns.length))+m.half,z);
@@ -27,7 +27,7 @@ export function supplyRack() {
 export function letGo(s,b,v) {
   const {p,m}=b, {tray}=s.L;
   b.age=0; b.sleep=false; b.load=0;
-  if (Math.abs(p.x-tray.x)<tray.half+.024 && -p.z<tray.pivot+.025 &&
+  if (Math.abs(p.x-tray.x)<tray.half+.024 && -p.z<tray.pivot+.025 && -p.z>tray.near-.115 &&
       p.y<tray.y+.23 && s.tip<.15 && s.pool.filter(a=>a.mode==='tray').length<5) {
     b.mode='tray';
     p.x=clamp(p.x,tray.x-tray.half+m.r,tray.x+tray.half-m.r);
@@ -38,15 +38,22 @@ export function letGo(s,b,v) {
   }
   b.mode='free';
   b.release.copy(p);
+  // Keep the true hand position for drawing. A distant or low release
+  // gets the same short arc into the court as one beside the glass.
+  p.x=clamp(p.x,-.65,.65);
+  p.y=clamp(p.y,-.665,.12);
+  p.z=clamp(p.z,-.64,-.27);
   const stair=p.x>.012;
+  if(!stair) p.x=Math.min(-.48,p.x);
   const targetY=stair?s.L.top:floorY(s.L,s.lift);
   const vy=clamp(v.y*.34,-.43,.66);
   const time=Math.max(.18,(vy+Math.sqrt(vy*vy+19.62*Math.max(.08,p.y-targetY-m.r)))/9.81);
+  b.launchY=p.y;
   b.flight=time;
   const intent=clamp(-v.z*.46);
-  const d=stair ? .855+intent*.34:1.79+intent*.35;
-  const x=stair?clamp(.36+p.x*.5+v.x*.046,.21,.76):clamp(-.24+p.x*.31+v.x*.056,-.64,-.19);
-  b.v.set(clamp((x-p.x)/time,-1.7,1.7),vy,-clamp((d+p.z)/time,.65,4.85));
+  const d=stair ? .855+intent*.34:1.96+intent*.35;
+  const x=stair?clamp(.36+p.x*.5+v.x*.046,.21,.76):clamp(-.49+p.x*.38+v.x*.056,-.93,-.53);
+  b.v.set(clamp((x-p.x)/time,-1.7,1.7),vy,-clamp((d+p.z)/time,.65,stair ? 4.85:10.4));
   b.w.set(-4.6-intent*6,v.x*1.7,clamp(v.x*5,-4,4)+.79);
   if (stair && m.glass) startRoll(b,time);
   b.slosh.copy(b.v).multiplyScalar(-1.19);
@@ -92,14 +99,55 @@ function proxies(world,root,targets) {
   };
 }
 
-export function controls(s,root,world) {
-  const rack=supplyRack();
+export function controls(s,root,world,eye=s.L.eye) {
+  const rack=supplyRack(s.L.columns);
   const targets=[...Object.entries(s.L.handles).map(([key,p])=>({key,p:new T.Vector3(...p)})),
     ...rack.map(item=>({key:item.type,p:item.p,item}))];
   for (const t of targets) t.rotation=new T.Quaternion();
   const sdk=proxies(world,root,targets);
   const grips=new Map(), closed=new Set(), interrupted=new Set();
   const inverse=new T.Matrix4();
+  const gaze=new T.Vector3(), reach=new T.Vector3(), hit=new T.Vector3();
+  // A highlight on the fixture previews the same selection used on press.
+  // It is never attached to the player, nor is a ray drawn into the room.
+  const focus=sides.map(()=>{
+    const ring=new T.Mesh(new T.TorusGeometry(.098,.006,6,32),
+      new T.MeshBasicMaterial({color:0xffec85}));
+    ring.name='Pickup highlight';
+    ring.visible=false;
+    root.add(ring);
+    return ring;
+  });
+  function candidate(hand,point,id,pressed) {
+    // PlaySystem supplies wall-local SDK pointing directions for controllers.
+    // A reaching hand pinches along the line from the eye to the fingers.
+    const controller=hand.dir && !hand.hand && !hand.shape;
+    if(controller) reach.copy(hand.dir);
+    else reach.subVectors(point,gaze);
+    const from=controller ? point:gaze;
+    const aiming=!closed.has(id) && reach.z<-.13 && reach.lengthSq()>.22**2;
+    let best=Infinity, nearest;
+    for(const t of targets) if(free(t)) {
+      const dist=point.distanceTo(t.p);
+      let score=Infinity;
+      if(t.captured && dist<.19) score=dist-.076;
+      else if(dist<.123 && (!closed.has(id)||dist<.078)) score=dist;
+      else if(aiming && point.z>t.p.z) {
+        const k=(t.p.z-from.z)/reach.z;
+        if(k>(s.L.blocked ? 9:7)) continue;
+        const error=hit.copy(reach).multiplyScalar(k).add(from).distanceTo(t.p);
+        if(error<(t.item ? .091:.116)) score=.15+error;
+      }
+      if(score<best){best=score;nearest=t;}
+    }
+    if(pressed) for (const b of s.pool) if(b.mode==='tray') {
+      const distance=b.p.distanceTo(point);
+      if(distance<.124 && distance<best) {
+        best=distance; nearest={key:b.type,p:b.p,body:b};
+      }
+    }
+    return nearest;
+  }
   const rinseSource=new T.Vector3(0,s.L.top,-1.38);
   let draw=0;
   function acquire(id,t,hand,point) {
@@ -157,7 +205,10 @@ export function controls(s,root,world) {
     }
     sdk?.sync();
     inverse.copy(root.matrix).invert();
+    gaze.copy(eye).applyMatrix4(inverse);
     for(const id of sides) {
+      const ring=focus[id==='left'?0:1];
+      ring.visible=false;
       const hand=hands.find(h=>h.id===id);
       let g=grips.get(id);
       if(!hand) {
@@ -173,27 +224,17 @@ export function controls(s,root,world) {
         if(pressed && !hand.start) continue;
         interrupted.delete(id);
       }
-      if (!g && (pressed || targets.some(t=>t.captured && free(t)))) {
-        let nearest, best=.124;
-        for (const t of targets) if(free(t)) {
-          let dist=point.distanceTo(t.p);
-          // The back cradles will come the last few centimetres to a
-          // reaching pinch. A nearer direct grab always wins.
-          if(t.item && pressed && dist>.12 && dist<.36 && point.lengthSq()>.117) {
-            const projected=pull.copy(point).setLength(t.p.length()).distanceTo(t.p);
-            if(projected<.087 && point.length()<t.p.length()) dist=.084+.4*projected;
-          }
-          if(dist>(t.captured ? .19:.123)) continue;
-          const score=dist-(t.captured ? .076:0);
-          if(score<best && (t.captured || (pressed && (!closed.has(id)||dist<.078)))) {
-            best=score; nearest=t;
-          }
+      if(!g) {
+        const t=candidate(hand,point,id,pressed);
+        if(t && (pressed || t.captured)) {
+          acquire(id,t,hand,point);
+          g=grips.get(id);
+        } else if(t) {
+          ring.visible=true;
+          ring.position.copy(t.p);
+          ring.position.z+=t.item ? .081:.047;
+          ring.scale.setScalar(t.item ? .9:.69);
         }
-        if(pressed) for (const b of s.pool) if(b.mode==='tray' && b.p.distanceTo(point)<best) {
-          best=b.p.distanceTo(point); nearest={key:b.type,p:b.p,body:b};
-        }
-        if(nearest) acquire(id,nearest,hand,point);
-        g=grips.get(id);
       }
       if(pressed) closed.add(id); else closed.delete(id);
       if(!g) continue;

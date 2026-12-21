@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { ramp, rampY, floorY, limits, surface, clamp } from './layout.js';
+import { rampY, floorY, limits, surface, clamp } from './layout.js';
 import { support, startRoll, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
 import { pocket, pack, tumble } from './cargo.js';
 import { bottles } from './bottles.js';
@@ -41,7 +41,7 @@ function body() {
 }
 
 export function simulation(L, play = () => {}, random = Math.random) {
-  const {tray}=L;
+  const {tray,ramp}=L;
   const pool = Array.from({ length: 36 }, body);
   const stats = { breaks:0, contacts:0, pairs:0, sent:0, refills:0, stepHits:0, washed:0 };
   const s = { L, pool, play, random, stats, budget:1, clock:0, speed:1, lift:0, liftTarget:0,
@@ -127,6 +127,10 @@ export function simulation(L, play = () => {}, random = Math.random) {
       v.x += onTray ? .35 : -.124;
       b.w.z += (random()-.5)*4;
       b.release.copy(p);
+      b.launchY=p.y;
+      // The right fixture is mounted beside the frame. Aim for the first
+      // tread in court coordinates, preserving the actual launch point.
+      p.x=onTray ? .165+(p.x-tray.x) : .435+(p.x-ramp.x);
       b.flight=(v.y+Math.sqrt(v.y*v.y+19.62*Math.max(.04,p.y-L.top-m.r)))/9.81;
       if (onTray && m.glass) startRoll(b,b.flight);
       return;
@@ -156,7 +160,12 @@ export function simulation(L, play = () => {}, random = Math.random) {
     const glancing = Math.min(1,b.w.length()*m.r*.32);
     const severity = (speed+.14*glancing)/(m.threshold*b.strength);
     const stress=m.glass && !other ? glassStress(b,ground):1;
-    const energy = (severity*stress)**2;
+    // Shorter flights for a lower eye reduce the energy available on
+    // each stair. Match the original break response to the available fall.
+    const dropScale=other || !ground ? 1 : ground.id===-2 ?
+      1+(1-s.lift)*((2.003-.25)/(-L.bottom-.25)-1) :
+      (ground.id>0 || ground.id===-1) ? .118/L.rise : 1;
+    const energy = (severity*stress)**2*dropScale;
     if (s.clock > b.soundAt) {
       play(b.type,p,clamp(speed*.22,.16,1),false,ground?.id);
       b.soundAt=s.clock+.048;

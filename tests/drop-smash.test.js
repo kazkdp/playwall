@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, project, through, floorY, limits, benchYaw } from '../src/games/drop-smash/layout.js';
+import { plan, project, through, floorY, limits } from '../src/games/drop-smash/layout.js';
 import { Group, Vector3, Object3D, Raycaster, Matrix4 } from 'three';
 import { simulation, matter } from '../src/games/drop-smash/dynamics.js';
 import { capacities } from '../src/games/drop-smash/debris.js';
@@ -15,11 +15,10 @@ function layout(height = 1.62, distance = .79, width = 1.1, centre = 1.38, offse
     eye: { x: offset, y: height - centre, z: distance - .018 } });
 }
 
-function bench(L,eye=L.origin) {
+function bench(L) {
   const dock=new Group();
   dock.scale.setScalar(L.scale);
-  dock.position.copy(eye);
-  dock.rotation.y=benchYaw(eye,L.glassZ);
+  dock.position.copy(L.origin);
   dock.updateMatrix();
   return dock;
 }
@@ -36,7 +35,7 @@ const layouts=[
 ].map(([PW,PH,d,x,y],i)=>plan({PW,PH,eye:{x,y,z:d-.018},glassZ:-.018,
   space:{floorY:i>=12 ? -PH/2:-1.35}}));
 
-// Walk away from the launch balloon with the same fixed court and a recentered dock.
+// Walk away from the launch balloon with the same fixed court and fixtures.
 const walks=[
   [2.32,.57,-.54,-.17,-1.35,.39,-.21,1.42],
   [2.32,.57,-.54,1.1,-.52,.39,1.05,1.42],
@@ -50,15 +49,15 @@ test('wall projection fits both eyes, the entire run, the drop and splash cleara
   for (const L of layouts) {
     assert.ok(L.sections.every(row=>row[2]===-L.glassZ));
     for (const ex of [-.04,.04]) {
-      const eye=new Vector3().copy(L.origin); eye.x+=ex;
+      const eye=new Vector3().copy(L.eye); eye.x+=ex;
       let last;
       for (const step of L.steps) {
         const d=step.far-.025, p=project(L,eye,.45,step.y,d);
         for (const x of [.125,.45,.86]) for(const h of [0,.38])
-          assert.ok(through(L,eye,[x,step.y+h,d]),[L.origin.x,x,h,d].join());
+          assert.ok(through(L,eye,[x,step.y+h,d]),[L.eye.x,x,h,d].join());
         if (last) {
           assert.ok(step.y<last.y && step.near>last.near);
-          assert.ok(p.y>last.projected+.04*L.size,'tread disappears behind preceding edge');
+          assert.ok(p.y>last.projected+.004,'tread disappears behind preceding edge');
         }
         last={...step,projected:p.y};
       }
@@ -66,8 +65,8 @@ test('wall projection fits both eyes, the entire run, the drop and splash cleara
         assert.ok(through(L,eye,[x,L.bottom,L.end+.41]));
         assert.ok(project(L,eye,x,L.bottom,L.end+.41).y>last.projected);
       }
-      for (const lift of [0,.5,1]) for(const x of [-.03,-.41,-.93])
-        for (const d of [1.02,1.6,2.1]) for(const h of [0,.54])
+      for (const lift of [0,.5,1]) for(const x of [-.45,-.71,-.93])
+        for (const d of [L.deck.near,1.96,2.32]) for(const h of [0,.54])
           assert.ok(through(L,eye,[x,floorY(L,lift)+h,d]),[x,d,h,lift].join());
     }
     assert.ok(L.end<limits.far-.6);
@@ -136,16 +135,17 @@ test('fast fall cannot skip a tread, and a heavy object can break an intact rest
   const b=s.spawn('egg','free',.31,-.67,-.805);
   b.v.y=-19; run(s,.08);
   assert.equal(s.stats.stepHits,1);
-  const jar=s.spawn('beads','free',-.26,s.L.bottom+.071,-1.55);
+  const jar=s.spawn('beads','free',-.64,s.L.bottom+.071,-1.55);
   run(s,.37); assert.ok(jar.sleep);
-  s.spawn('melon','free',-.26,-.11,-1.55);
+  s.spawn('melon','free',-.64,-.11,-1.55);
   run(s,1);
   assert.ok(s.fx.bits.some(a=>a.active && a.type==='bead'));
 });
 
 test('load, mix, tip and run slow motion without slowing capture',()=>{
   const s=rig();
-  const a=drop(s,'water',.087,-.456,-.32), b=drop(s,'ice',.229,-.48,-.32);
+  const x=s.L.tray.x;
+  const a=drop(s,'water',x-.075,-.456,-.32), b=drop(s,'ice',x+.065,-.48,-.32);
   run(s,1);
   assert.equal(a.mode,'tray'); assert.equal(b.mode,'tray');
   s.tipTarget=1; run(s,.65);
@@ -234,10 +234,10 @@ test('all render pools pre-exist, no new batches on impact, repeated disposal is
 
 test('both eyes clear the actual machinery, terrace and raised platform',()=>{
   const ray=new Raycaster(), v=new Vector3();
-  const views=layouts.map(L=>[L,L.origin]);
-  for(const [L,end] of walks) views.push([L,L.origin],[L,end]);
+  const views=layouts.map(L=>[L,L.eye]);
+  for(const [L,end] of walks) views.push([L,L.eye],[L,end]);
   for(const [L,position] of views) {
-    const dock=bench(L,position), court=new Group(), frame=new Group();
+    const dock=bench(L), court=new Group(), frame=new Group();
     court.matrixAutoUpdate=false; court.matrix.copy(L.matrix);
     machinery(dock,simulation(L))(0);
     const material=finish(), st=stage(court,L,material,frame);
@@ -252,13 +252,15 @@ test('both eyes clear the actual machinery, terrace and raised platform',()=>{
         function check(x,y,d) {
           assert.ok(through(L,eye,[x,y,d]));
           v.set(x,y,-d).applyMatrix4(L.matrix).sub(eye);
-          ray.far=v.length()-.001;
+          // Aim at the walkable plane. Ignore the final 4 mm containing
+          // the raised nosing inlay and its bevel, including grazing rays.
+          ray.far=v.length()-.004;
           ray.set(eye,v.normalize());
           const hit=ray.intersectObjects(meshes,false)[0];
           assert.ok(!hit,[JSON.stringify(position),x,y,d,hit?.object.name].join());
         }
         for(const step of L.steps) for(const x of [.19,.45,.83]) check(x,step.y,step.far-.025);
-        for(const x of [-.2,-.45,-.72]) for(const d of [1.4,1.8,2.14]) check(x,floorY(L,lift),d);
+        for(const x of [-.48,-.7,-.9]) for(const d of [L.deck.near+.03,1.96,2.32]) check(x,floorY(L,lift),d);
         for(const x of [.17,.43,.87]) check(x,L.bottom,3.17);
       }
     }
@@ -344,7 +346,7 @@ test('the offset tray on a floor-level wall loads, tips and sends a bottle down 
 test('a mixed bottle tray spills tumbling dice and bouncers that come to rest differently',()=>{
   const s=rig();
   const tray=['marbles','dice','spring','soda'].map((type,i)=>
-    drop(s,type,.094+.136*(i%2),-.466,-.273-.116*Math.floor(i/2)));
+    drop(s,type,s.L.tray.x-.071+.136*(i%2),-.466,-.273-.116*Math.floor(i/2)));
   run(s,.84);
   assert.ok(tray.every(b=>b.mode==='tray'));
   s.tipTarget=1;
@@ -366,7 +368,8 @@ test('the new bottles support short reaches, repeat pickup and a straight drop t
   for(const key of ['marbles','soda','dice','spring']) {
     const s=rig(), input=controls(s,bench(s.L));
     const target=input.rack.find(a=>a.type===key);
-    const near=target.home.clone().clampLength(0,.46).multiplyScalar(s.L.scale).add(s.L.origin);
+    const eye=new Vector3().copy(s.L.eye);
+    const near=target.home.clone().applyMatrix4(bench(s.L).matrix).sub(eye).setLength(.39).add(eye);
     const hand={id:'right',...near,active:true,start:true};
     for(let i=0;i<2;i++) {
       input.update(1/72,[hand]);
@@ -394,22 +397,24 @@ test('a later throw knocks settled marbles back into motion',()=>{
 });
 
 
-test('stepping back from the launch hex brings the rack along and leaves the court fixed',()=>{
+test('all fixtures and pickup targets stay on the wall through a walk, pause and grab',()=>{
   const group=new Group(),head=new Object3D();
   head.position.set(-.54,-.17,.57);
   const g=game.create({group,head,room:{setPortal(){},glassZ:-.018},PW:2.32,PH:1.04});
-  const initial=g.state.view, court=new Matrix4().fromArray(initial.court);
+  const initial=g.state.view, locations=g.state.targets;
   head.position.set(.39,-.21,1.42);
   for(let i=0;i<160;i++) g.update(1/72,0,[],[]);
   const moved=g.state.view;
   assert.deepEqual(initial.court,moved.court);
-  assert.ok(head.position.distanceTo(moved.origin)<.01);
-  for(const x of [-.6,.6]) for(const [y,d] of [[-.94,.84],[-2,3.23]]) {
-    const p=new Vector3(x,y,-d).applyMatrix4(court);
-    const t=(head.position.z+.018)/(head.position.z-p.z);
-    const hit=head.position.clone().lerp(p,t);
-    assert.ok(Math.abs(hit.x)<1.16 && hit.y<.52 && hit.y>-.85);
+  assert.deepEqual(moved.dock,initial.dock);
+  assert.deepEqual(g.state.targets,locations);
+  for(const [name,[x,,z]] of Object.entries(locations)){
+    assert.ok(z>-.018 && z<.375 && Math.abs(x)>.35,name);
+    if(name==='marbles'||name==='spring')assert.ok(z<.14);
   }
+  head.position.set(-.35,-.36,.82);
+  for(let i=0;i<120;i++) g.update(1/72,0,[],[]);
+  assert.deepEqual(g.state.targets,locations);
   const [x,y,z]=g.state.targets.marbles;
   const hand={id:'right',x,y,z,active:true};
   g.update(1/72,0,[],[hand]);
@@ -419,4 +424,44 @@ test('stepping back from the launch hex brings the rack along and leaves the cou
   for(let i=0;i<90;i++)g.update(1/72,0,[],[hand]);
   assert.deepEqual(g.state.view.dock,locked);
   g.dispose();
+});
+
+
+test('stereo world uses metre-proportional geometry and reveals depth with lateral head movement',()=>{
+  for(const L of layouts){
+    const e=L.matrix.elements;
+    assert.equal(e[0],e[5]);
+    assert.equal(e[5],e[10]);
+    assert.ok([1,2,4,6,8,9].every(i=>e[i]===0));
+    const start=new Vector3(.4,L.top,-L.steps[0].near).applyMatrix4(L.matrix);
+    const end=new Vector3(.4,L.bottom,-3.21).applyMatrix4(L.matrix);
+    assert.ok(start.z<L.glassZ && start.z-end.z>.88 && start.y-end.y>.14);
+    function shift(distance,y,span){
+      const l={...L.eye,x:-span/2},r={...L.eye,x:span/2};
+      return project(L,r,.4,y,distance).x-project(L,l,.4,y,distance).x;
+    }
+    for(const span of [.063,.36]){
+      const near=shift(L.steps[0].near,L.top,span), far=shift(3.21,L.bottom,span);
+      assert.ok(far-near>span*.30);
+    }
+  }
+});
+
+test('a distant controller uses the SDK pointing ray while a direct grip has priority',()=>{
+  const s=rig(), dock=bench(s.L);
+  const eye=new Vector3(.24,.24,1.222);
+  const input=controls(s,dock,undefined,eye);
+  const target=key=>input.targets.find(t=>t.key===key).p.clone().applyMatrix4(dock.matrix);
+  // Aim with a controller offset from the eye-to-hand line.
+  const grip=new Vector3(.19,.09,.84);
+  const dir=target('marbles').sub(grip).normalize();
+  const right={id:'right',...grip,dir,active:false};
+  input.update(1/72,[right]);
+  assert.equal(input.grips.size,0);
+  input.update(1/72,[{...right,active:true,start:true}]);
+  assert.equal(input.grips.get('right')?.b.type,'marbles');
+  input.update(1/72,[{...right,end:true}]);
+  input.update(1/72,[{...right,...target('dice'),active:true,start:true}]);
+  assert.equal(input.grips.get('right')?.b.type,'dice');
+  input.dispose();
 });

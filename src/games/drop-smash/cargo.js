@@ -121,7 +121,7 @@ export function looseCargo(s,pool) {
     a.squash*=Math.exp(-dt*18);
     v.y-=dt*9.81;
     p.addScaledVector(v,dt);
-    const min=a.stair ? r:limits.left+r, max=a.stair ? limits.right-r:-r;
+    const min=a.stair ? r:limits.left+r, max=a.stair ? limits.right-r:limits.liftEdge-r;
     if (p.x<min || p.x>max) {
       p.x=clamp(p.x,min,max); v.x*=-.62;
     }

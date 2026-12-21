@@ -307,8 +307,9 @@ export function fluidsView(root,s) {
         const z=-d+.063*i, g=surface(s.L,.2,-z,s.lift);
         if (!g) continue;
         for(const w of [limits.left,limits.right]) {
-          pos.set(w/2,(w<0?floorY(s.L,s.lift):g.y)+.006,z);
-          wash.put(pos,null,Math.abs(w),.082-i*.012,.13,i===0?0xbffcff:0x41bfdf,d*6);
+          const edge=w<0 ? limits.liftEdge:0;
+          pos.set((w+edge)/2,(w<0?floorY(s.L,s.lift):g.y)+.006,z);
+          wash.put(pos,null,Math.abs(w-edge),.082-i*.012,.13,i===0?0xbffcff:0x41bfdf,d*6);
         }
       }
     }

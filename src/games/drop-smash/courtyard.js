@@ -99,7 +99,7 @@ export function courtyard(root,L,material) {
       b.box(ivory,side*1.46,L.bottom-.14,dz,.078,.01,.078,1,0,0,.7854);
     }
     for(let j=0;j<3;j++){
-      const tx=side*(1.91+.21*(j%2)), z=-.14-j*1.27;
+      const tx=side*(2.34+.32*(j%2)), z=-1.16-j*1.16;
       const base=L.bottom-.15;
       for(let i=0;i<3;i++) {
         const shade=new T.CircleGeometry(.47-i*.10,24).scale(1,.68,1);

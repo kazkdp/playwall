@@ -30,7 +30,8 @@ export function debrisField(s) {
     if (!ground) return;
     const a=marks[stamp++%marks.length];
     const far=Math.min(ground.far+z, -z-ground.near);
-    const across=ground.id===-2 ? Math.min(x-limits.left,-x) : Math.min(x,limits.right-x);
+    const across=ground.id===-2 ? Math.min(x-limits.left,limits.liftEdge-x) :
+      ground.id===-3 ? Math.min(x-limits.liftEdge,-x) : Math.min(x,limits.right-x);
     a.p.set(x,ground.y+.0015+.00027*(stamp%9),z);
     Object.assign(a,{active:true,type,color,r,life,seed,age:0,ground,
       across:Math.max(.005,across),far:Math.max(.005,far)});

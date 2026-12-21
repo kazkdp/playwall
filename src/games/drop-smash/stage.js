@@ -187,8 +187,8 @@ export function stage(root, L, wall, frame) {
     run.box(tread,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,6,.011);
     for (let j=0;j<7;j++) {
       const x = (j+.5)*w/7;
-      run.box((id+j)%2?0x1b589e:0x2069b3,x,y-.086,-near+.003,w/7-.003,.076,.01,1);
-      run.box(0x70bedb,x,y-.083,-near+.009,.031,.031,.002,1,0,0,0,.7854);
+      run.box((id+j)%2?0x1b589e:0x2069b3,x,y-.042-(L.rise-.042)/2,-near+.003,w/7-.003,L.rise-.04,.01,1);
+      run.box(0x70bedb,x,y-.042-(L.rise-.042)/2,-near+.009,.016,.016,.002,1,0,0,0,.7854);
     }
     // Inlaid line and a painted contact band at the base of the riser.
     run.box(nosing,w/2,y+.0006,-far+.019,w-.026,.001,.016,slate);
@@ -199,11 +199,24 @@ export function stage(root, L, wall, frame) {
     run.box(0x263e51,w/2,y+.0002,-near-.011,w-.02,.001,.019);
   }
   dais(run,w/2,L.bottom,L.end,limits.far,w);
-  dais(lift,limits.left/2,0,limits.near,limits.far,-limits.left);
+  // Separate the two lanes so even a raised platform leaves the flight
+  // visible from the shelf. A recessed drain sits between them.
+  const mid=(limits.left+limits.liftEdge)/2;
+  dais(lift,mid,0,L.deck.near,limits.far,limits.liftEdge-limits.left);
+  run.box(0x193447,limits.liftEdge/2,L.bottom-.03,-2.12,-limits.liftEdge,.06,2.8,5);
+  for(let j=0;j<25;j++)
+    run.box(0x517487,limits.liftEdge/2,L.bottom,-.78-.111*j,.24,.006,.022,5);
+  for(const x of [limits.liftEdge+.025,-.025])
+    run.box(gold,x,L.bottom,-2.12,.012,.01,2.8,3);
+  // Copper lift guides and vertical grooves give the drop shaft scale.
+  for(const z of [-L.deck.near-.09,-3.41]) for(const x of [limits.left+.035,limits.liftEdge-.035]){
+    lift.pin(gold,x,-.57,z,.028,1.03,3);
+    lift.pin(cobalt,x,-.25,z,.044,.33,1);
+  }
   // Oval blue inlays echo ripples on the flat drop surface.
   for(const radius of [.185,.285,.31]) {
     const g=new T.RingGeometry(radius-.011,radius,48).scale(1,.62,1);
-    lift.add(g,0x547891,limits.left/2,.001,-1.92,5,-Math.PI/2);
+    lift.add(g,0x668da5,mid,.001,-2.02,5,-Math.PI/2);
   }
   run.finish(root,wall).name='Nine slate treads';
   const deck = lift.finish(root,wall);

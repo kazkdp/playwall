@@ -1,5 +1,5 @@
 import { PositionalAudio } from 'three';
-import { knobs, clamp } from './layout.js';
+import { clamp } from './layout.js';
 
 // Modal strike (base Hz, decay, downward sweep, noise share, noise cutoff,
 // second mode ratio), plus a material-specific train of micro-impacts.
@@ -116,7 +116,7 @@ const trim={wash:.26,run:.48,tinkle:.45,fracture:.72,beads:.62,ice:.7,fizz:.58,
   marble:.8,click:.66,roll:.6,pick:.68,stretch:.62,latch:.62,drip:.63,slosh:.78};
 const delayBetween={wash:1.5,tinkle:.089,beads:.072,marble:.058,die:.061,roll:.103,
   fracture:.076,drip:.067,splash:.078,pop:.069,run:.14,stretch:.09};
-export function courtyardSound(root,listener,dock,court) {
+export function courtyardSound(root,listener,dock,court,gate) {
   const buffers=new Map(), pool=[], last=new Map();
   let ctx, mix, filter, limit, early, tail;
   function init() {
@@ -157,7 +157,7 @@ export function courtyardSound(root,listener,dock,court) {
     const pitch=key==='wash' ? 1:.91+Math.random()*.146+.064*amp-.008*(step??0);
     src.playbackRate.value=pitch;
     if (p) speaker.position.copy(p);
-    else speaker.position.fromArray(knobs.gate);
+    else if(gate) speaker.position.fromArray(gate);
     if(frame) speaker.position.applyMatrix4(frame.matrix);
     const active=pool.reduce((n,v)=>n+(v.until>now?1:0),0);
     speaker.gain.gain.value=clamp(amp)*.162*(trim[key]??1)/Math.sqrt(1+active*.21);

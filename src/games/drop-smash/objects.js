@@ -302,23 +302,26 @@ export function objectView(root,s,dock) {
   // Interpolate the complete prop, including all its liquid and cargo,
   // from the hand or chute to the court, finishing just before contact.
   const transfer=new T.Matrix4(), relative=new T.Matrix4(), identity=new T.Matrix4();
-  const arc=new T.Vector3(), vertical=new T.Vector3();
+  const offset=new T.Vector3();
   function inFlight(b) {
     const t=clamp(b.age/b.flight), mix=t*(2-t);
     for(let j=0;j<16;j++)
       transfer.elements[j]=identity.elements[j]*(1-mix)+relative.elements[j]*mix;
-    arc.subVectors(b.release,b.p).multiplyScalar(1-mix);
-    arc.addScaledVector(vertical,4*t*(1-t)*s.L.size*.83);
-    transfer.elements[12]+=arc.x;
-    transfer.elements[13]+=arc.y;
-    transfer.elements[14]+=arc.z;
+    offset.subVectors(b.release,b.p).multiplyScalar(1-mix);
+    transfer.elements[12]+=offset.x;
+    transfer.elements[14]+=offset.z;
+    // Both frames are level. Preserve the simulated vertical velocity at
+    // release and let gravity close the extra height to the recessed court.
+    // A rolling bottle must never jump up as it leaves a chute.
+    const y=relative.elements[5], base=relative.elements[13];
+    const extra=b.release.y-(base+y*b.launchY);
+    transfer.elements[13]=base+(y-transfer.elements[5])*b.p.y+extra*(1-t*t);
     for(const a of room.lists) a.transfer=transfer;
     room.draw(b,s.clock);
     for(const a of room.lists) a.transfer=null;
   }
   return function draw(supply) {
     relative.copy(dock.matrix).invert();
-    vertical.setFromMatrixColumn(relative,1);
     relative.multiply(root.matrix);
     for(const a of all) a.m.count=0;
     for(const b of supply) if(b.scale>.01) room.draw(b,s.clock);

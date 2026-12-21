@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { plan, clamp, benchYaw } from './layout.js';
+import { plan, clamp } from './layout.js';
 import { finish, stage } from './stage.js';
 import { courtyard } from './courtyard.js';
 import { simulation } from './dynamics.js';
@@ -22,22 +22,23 @@ export default {
     root.name='Drop & Smash';
     group.add(root);
     const court=new T.Group(), dock=new T.Group();
-    court.name='Overhead court';
+    court.name='Recessed courtyard';
     court.matrixAutoUpdate=false;
     court.matrix.copy(L.matrix);
-    dock.name='Reachable controls';
+    dock.name='Wall fixtures';
+    dock.position.copy(L.origin);
     dock.scale.setScalar(L.scale);
+    dock.updateMatrix();
     root.add(court,dock);
     const wall=finish(), courtyardStage=stage(court,L,wall,root);
     const sky=courtyard(court,L,wall);
-    const sound=courtyardSound(root,listener,dock,court);
+    const sound=courtyardSound(root,listener,dock,court,L.handles.gate);
     const s=simulation(L,sound.play);
     const drawBodies=objectView(court,s,dock), drawLiquids=fluidsView(court,s);
     const mechanisms=machinery(dock,s);
-    const input=controls(s,dock,world), hands=handsInFront(world);
+    const input=controls(s,dock,world,eye), hands=handsInFront(world);
     const toWall=p=>p.clone().applyMatrix4(dock.matrix).toArray();
     let elapsed=0, mean=.014, disposed=false;
-    const place=workbench(dock,L);
     function draw(dt) {
       courtyardStage.update(s.lift,eye);
       sky(s.clock);
@@ -45,7 +46,6 @@ export default {
       drawBodies(input.rack);
       drawLiquids();
     }
-    place(eye,0,false);
     draw(0);
     return {
       // Every instanced variant and effect is attached before prewarming.
@@ -65,7 +65,6 @@ export default {
         mean+=(dt-mean)*.028;
         if(elapsed>1.4) s.budget=clamp(1-(mean-.014)*65,.46,1);
         root.worldToLocal(head.getWorldPosition(eye));
-        place(eye,dt,input.grips.size>0 || s.pool.some(b=>b.mode==='free' && b.age<b.flight));
         input.update(dt,tracked);
         hands.update();
         s.update(dt);
@@ -82,23 +81,3 @@ export default {
     };
   },
 };
-
-// Keep a stable workbench while playing. A sustained step away from the
-// launch hex can bring the tools back within reach. Leaning, turning the
-// head and reaching mid-grab never drag the playfield along with the user.
-function workbench(dock,L) {
-  const anchor=new T.Vector3(), goal=new T.Vector3();
-  let away=0;
-  return (eye,dt,busy)=>{
-    if (!dt) { anchor.copy(eye); goal.copy(eye); }
-    if(busy) { away=0; return; }
-    if(eye.distanceTo(goal)>.16) {
-      away+=dt;
-      if(away>.36) { goal.copy(eye); away=0; }
-    } else away=0;
-    anchor.lerp(goal,1-Math.exp(-5*dt));
-    dock.position.copy(anchor);
-    dock.rotation.set(0,benchYaw(anchor,L.glassZ),0);
-    dock.updateMatrix();
-  };
-}
