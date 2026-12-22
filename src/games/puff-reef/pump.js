@@ -284,7 +284,8 @@ export function pumpModel(group, tank, paints, layout, width, height, glassZ) {
     ring.visible = !control.paused && Math.abs(control.pressure - 0.5) < NEUTRAL;
     top.position.y = -0.024 - travel;
     fabric.scale.set(1 + travel * 0.34, 0.137 - travel, 1 + travel * 0.34);
-    arrow.visible = (!s.started && !control.near) || control.paused;
+    arrow.visible = s.phase !== 'swim' || control.paused;
+    arrow.rotation.z = s.phase === 'prize' && !s.armed ? Math.PI : 0;
     arrow.position.set(0, 0.071 + 0.018 * Math.sin(s.time * 4) - travel, 0.012);
     air(control.paused ? 0 : control.pressure, dt, emit);
   };

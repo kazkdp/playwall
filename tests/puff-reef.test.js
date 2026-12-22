@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { round, playRound, pins, SECONDS } from '../src/games/puff-reef/round.js';
 import assert from 'node:assert/strict';
 import {
   advance,
@@ -116,7 +117,7 @@ test('first four encounters can be cleared on the same continuous pressure curve
       advance(s, 1 / hz, 0.5 + 2.3 * (target - s.y) - 0.65 * s.v);
     }
     close(s.distance, 4.862);
-    assert.equal(s.caught, 2);
+    assert.equal(s.caught, 8);
     assert.equal(s.bumps, 0);
   }
 });
@@ -159,12 +160,18 @@ test('opposing currents work at neutral pressure, and each school responds to it
     swim(s, 0.43, 0.5);
     assert.ok(s.v * sign > 0.18);
   }
-  for (const [i, wanted] of [
-    [9, 0],
-    [19, 1],
+  for (const [i, wanted, attempt] of [
+    [9, 0, 0],
+    [11, 1, 1],
   ]) {
     const response = (p) => {
-      const s = Object.assign(dive(), { started: true, distance: encounter(i).x - 0.59, y: 0, fill: p });
+      const s = Object.assign(dive(), {
+        started: true,
+        attempt,
+        distance: encounter(i, attempt).x - 0.59,
+        y: 0,
+        fill: p,
+      });
       swim(s, 0.75, p);
       return s.course.find((e) => e.i === i).reaction;
     };
@@ -185,7 +192,7 @@ test('fork offers a broad side and a small treasure side, with clearance at ever
     assert.ok((Math.abs(fishX) + length(1)) * unit < w / 2);
     assert.ok(LIMIT * unit < h / 2);
   }
-  for (const i of [6, 15, 23, 31]) {
+  for (const i of [6, 15]) {
     const e = encounter(i),
       b = e.blocks[0];
     const paths = [LIMIT - b.hi, b.lo + LIMIT].sort();
@@ -197,21 +204,34 @@ test('fork offers a broad side and a small treasure side, with clearance at ever
   }
 });
 
-test('extended swim stays on one reef with bounded live course, no stalls or out of bounds', () => {
-  const s = dive(7),
-    visited = new Set();
-  let prev = 0;
-  for (let i = 0; i < 72 * 365; i++) {
-    advance(s, 1 / 72, 0.5 + 0.49 * Math.cos(i / 60));
-    assert.ok(s.distance > prev);
-    assert.ok(Math.abs(s.y) + radius(s.fill) <= LIMIT + 1e-8);
-    assert.ok(s.course.length <= 14);
-    if (s.visitor) visited.add(s.visitor);
-    prev = s.distance;
+test('four consecutive rounds stay bounded, rotate routes and finish without stalls', () => {
+  const s = round(7),
+    visited = new Set(),
+    courses = new Set(),
+    results = [];
+  const emit = (kind, detail) => {
+    if (kind === 'finish') results.push(detail);
+  };
+  for (let j = 0; j < 4; j++) {
+    let prev = 0;
+    for (let i = 0; i < 72 * SECONDS; i++) {
+      playRound(s, 1 / 72, 0.5 + 0.49 * Math.cos(i / 60), emit);
+      assert.ok(s.distance > prev);
+      assert.ok(Math.abs(s.y) + radius(s.fill) <= LIMIT + 1e-8);
+      assert.ok(s.course.length <= 14);
+      if (s.visitor) visited.add(s.visitor);
+      if (i === 72 * 41) courses.add(s.course.map((e) => e.kind).join('-'));
+      prev = s.distance;
+    }
+    for (let i = 0; i < 30; i++) playRound(s, 1 / 72, 0, emit);
+    assert.equal(s.phase, 'prize');
+    assert.equal(s.attempt, j);
+    assert.equal(s.remaining, 0);
+    assert.ok(s.distance > 20 && s.caught > 0 && s.bumps > 0);
+    assert.equal(results.length, j + 1);
   }
+  assert.equal(courses.size, 4);
   assert.deepEqual([...visited], ['turtle', 'whale', 'manta', 'shoal', 'octopus']);
-  assert.ok(s.distance > 76.8);
-  assert.ok(s.bumps > 2 && s.caught > 0);
 });
 
 test('filtered palm travel can coast through the elevated opening and catch its pearl', () => {
@@ -233,7 +253,14 @@ test('oyster protects its treasure when closed and permits the low route when op
   const e = encounter(7);
   for (const open of [true, false]) {
     const time = (10 * Math.PI + (open ? 0 : Math.PI)) / 1.66 - e.i * 2.3;
-    const s = Object.assign(dive(), { started: true, time, distance: e.x - 0.12, y: -0.18, fill: 0.5 });
+    const s = Object.assign(dive(), {
+      started: true,
+      time,
+      swimTime: time,
+      distance: e.x - 0.12,
+      y: -0.18,
+      fill: 0.5,
+    });
     advance(s, 1 / 72, 0.5);
     assert.equal(s.bumps, open ? 0 : 1);
     assert.equal(!!s.bite, open);
@@ -308,7 +335,7 @@ test('swimming past food or brushing it with the tail gives no reward', () => {
 });
 
 test('only a clean tight route opens the extra pearl string, on either side', () => {
-  for (const i of [6, 15, 23, 31]) {
+  for (const i of [6, 15]) {
     const e = encounter(i);
     for (const path of ['tight', 'wide', 'bump']) {
       const y = path === 'tight' ? 0.342 * e.side : path === 'wide' ? -0.225 * e.side : 0;
@@ -330,7 +357,7 @@ test('only a clean tight route opens the extra pearl string, on either side', ()
         continue;
       }
       assert.deepEqual(notes.slice(0, 3), [1, 2, 3]);
-      for (let j = 0; j < 72 * 4; j++) {
+      for (let j = 0; j < 72 * 4 && s.distance < e.x + 1.32; j++) {
         const progress = Math.max(0, Math.min(1, (s.distance - e.x - 0.37) / 0.69));
         const goal = e.side * (0.318 - 0.17 * progress * progress);
         advance(s, 1 / 72, 0.5 + 2.3 * (goal - s.y) - 0.65 * s.v);
@@ -371,5 +398,142 @@ test('inflating into the lip of the slot interrupts a bite before any pearl note
     assert.equal(s.bite, null);
     assert.equal(s.joy, 0);
     assert.equal(s.bumps, 1);
+  }
+});
+
+test('a gentle press starts exactly 75 active seconds, a held pump cannot replay', () => {
+  assert.equal(SECONDS, 75);
+  for (const hz of [20, 72, 90]) {
+    const s = round(),
+      events = [];
+    const tick = (p) => playRound(s, 1 / hz, p, (k) => events.push(k));
+    for (let i = 0; i < 200; i++) tick(0.04);
+    assert.equal(s.phase, 'ready');
+    assert.equal(s.remaining, 75);
+    tick(0.12);
+    assert.equal(s.phase, 'swim');
+    for (let i = 1; i < 75 * hz - 1; i++) tick(0.5);
+    close(s.remaining, 1 / hz);
+    assert.equal(s.result, null);
+    tick(0.5);
+    close(s.swimTime, 75);
+    assert.equal(s.remaining, 0);
+    const d = s.distance;
+    for (let i = 0; i < hz; i++) tick(0.5);
+    const result = s.result;
+    assert.equal(s.phase, 'prize');
+    assert.equal(s.distance, d);
+    assert.equal(s.armed, false);
+    assert.equal(events.filter((k) => k === 'finish').length, 1);
+    assert.equal(events.filter((k) => k === 'tick').length, 5);
+    tick(0);
+    assert.equal(s.phase, 'prize');
+    assert.equal(s.armed, true);
+    tick(0.12);
+    assert.equal(s.phase, 'swim');
+    assert.equal(s.attempt, 1);
+    assert.equal(s.result, null);
+    assert.equal(s.caught, 0);
+    assert.equal(s.bumps, 0);
+    assert.equal(s.bite, null);
+    assert.equal(s.best, result.score);
+    close(s.remaining, 75 - 1 / hz);
+    assert.equal(events.filter((k) => k === 'start').length, 2);
+  }
+});
+
+test('pin thresholds are inclusive and only newly collected pins are reported', () => {
+  const all = ['puff-reef/coral-star', 'puff-reef/moon-shell', 'puff-reef/royal-pip'];
+  for (const [score, n] of [
+    [0, 0],
+    [4, 0],
+    [5, 1],
+    [13, 1],
+    [14, 2],
+    [23, 2],
+    [24, 3],
+    [40, 3],
+  ]) {
+    assert.deepEqual(pins(score), all.slice(0, n));
+    const s = Object.assign(round(1.7, 14), { phase: 'swim', started: true, remaining: 0.01, caught: score });
+    const results = [];
+    playRound(s, 0.02, 0.5, (k, result) => {
+      if (k === 'finish') results.push(result);
+    });
+    assert.deepEqual(results, [
+      {
+        gameId: 'puff-reef',
+        seconds: 75,
+        score,
+        best: Math.max(14, score),
+        record: score > 14,
+        prizes: all.slice(0, n),
+        newPrizes: all.slice(2, n),
+      },
+    ]);
+  }
+});
+
+test('the final bite can win a pin after the bell without extra movement or a second catch', () => {
+  const s = Object.assign(round(), {
+    phase: 'swim',
+    started: true,
+    remaining: 0.02,
+    caught: 4,
+    distance: encounter(2).x - 0.13,
+    y: 0.159,
+    fill: 0.5,
+  });
+  const events = [];
+  const tick = () => playRound(s, 0.05, 0.5, (k) => events.push(k));
+  tick();
+  const d = s.distance;
+  assert.equal(s.remaining, 0);
+  assert.ok(s.bite && !s.result);
+  for (let i = 0; i < 19; i++) tick();
+  assert.equal(s.distance, d);
+  assert.deepEqual(events, ['slurp', 'pearl', 'pin', 'finish']);
+  assert.equal(s.result.score, 5);
+  assert.deepEqual(s.result.newPrizes, ['puff-reef/coral-star']);
+});
+
+test('gold is reachable with one filtered palm at 72 and 90 Hz, across all four courses', () => {
+  for (const hz of [72, 90]) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const s = round(),
+        b = bellows(),
+        awards = [];
+      s.attempt = attempt;
+      const course = Array.from({ length: 17 }, (_, i) => encounter(i, attempt));
+      const targets = {
+        coral: 0.145,
+        arch: -0.17,
+        pearl: 0.159,
+        slot: 0.16,
+        oyster: -0.18,
+        spire: 0.236,
+        tunnel: -0.105,
+        gate: -0.114,
+      };
+      for (let f = 0; f < 76 * hz && !s.result; f++) {
+        const d = s.distance;
+        const { kind, x, i } = course.find((e) => e.x + 0.34 > d) ?? {};
+        const a = d - (d < 12 ? course[6] : course[15]).x;
+        let y = targets[kind] ?? 0;
+        if (kind === 'jelly') y = i < 8 ? -0.26 : 0.26;
+        if (kind === 'fork') y = i < 8 ? 0.344 : -0.344;
+        if (kind === 'up' || kind === 'down')
+          y = (kind === 'up' ? 1 : -1) * Math.max(-0.125, Math.min(0.125, (d - x + 0.18) * 0.61));
+        if (a > 0.34 && a < 1.3) y = (d < 12 ? 1 : -1) * (0.315 - 0.17 * Math.min(1, ((a - 0.33) / 0.69) ** 2));
+        if (kind === 'finish' && a >= 1.3) y = -0.04 + (d - x + 0.16) * 0.29;
+        const stroke = Math.min(1, Math.max(0, 0.5 + 3.4 * (y - s.y) - 0.77 * s.v));
+        const p = readPress(b, 1 / hz, top, [palm('left', stroke)]);
+        playRound(s, 1 / hz, p, (k, n) => {
+          if (k === 'pin') awards.push(n);
+        });
+      }
+      assert.ok(s.result.score >= 24, `course ${attempt}, ${hz} Hz scored ${s.caught}`);
+      assert.deepEqual(awards, [0, 1, 2]);
+    }
   }
 });

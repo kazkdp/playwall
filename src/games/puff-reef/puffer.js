@@ -193,6 +193,9 @@ export function puffer(parent, mat) {
       shock = s.ouch,
       joy = s.joy,
       aim = s.focus;
+    const posing = s.phase === 'ready' || s.phase === 'prize';
+    const pose = posing ? 1 : clamp(1 - s.swimTime / 0.37);
+    x += (-0.408 - x) * pose;
     const bite = s.bite ? s.bite.age / BITE_TIME : 0;
     const want = s.bite ? 1 : s.appetite;
     // Short interpolation keeps a near miss from snapping the jaw closed.
@@ -205,14 +208,14 @@ export function puffer(parent, mat) {
     const glance = clamp(1 - Math.abs((s.swimTime % 15) - 12.5) / 1.15) * (1 - aim) * (1 - hungry) * (1 - shock);
     const beat = Math.sin(t * 8.7 + 0.7 * Math.sin(t * 3));
     const wobble = Math.sin(shock * 14) * shock;
-    const bob = (s.started ? 0.003 : 0.011) * Math.sin(t * 3.25);
-    root.position.set(x - shock ** 3 * 0.034, s.y + bob, -0.143);
+    const bob = (posing ? 0.017 : 0.003) * Math.sin(t * 3.25);
+    root.position.set(x - shock ** 3 * 0.034, s.y + bob, -0.143 - 0.057 * pose);
     root.rotation.set(
       -0.2 + 0.063 * beat + joy * 0.16,
       -0.32 +
         0.042 * beat -
         shock * 0.794 -
-        0.92 * s.turn -
+        0.57 * s.turn -
         0.3 * joy -
         0.35 * hungry -
         0.65 * glance +
@@ -221,6 +224,7 @@ export function puffer(parent, mat) {
       'ZXY',
     );
     const r = radius(a);
+    root.scale.setScalar(1 + pose * (0.117 / r - 1));
     body.scale.set(length(a) * (1 - 0.19 * wobble - 0.06 * gulp), r * (1 + 0.16 * wobble + 0.072 * gulp), r * 0.94);
     const phase = (t + 0.26 * Math.sin(t * 0.47)) % 3.93,
       blink = 1 - clamp(1 - Math.abs(phase - 3.54) / 0.093);
@@ -237,7 +241,7 @@ export function puffer(parent, mat) {
       brow.position.set(0, 0.368 + 0.066 * shock + 0.02 * joy - 0.045 * aim + 0.04 * hungry, -0.085);
       brow.rotation.z = k * (0.1 - 0.45 * aim + 0.29 * shock);
     }
-    const open = Math.max(gape, shock * 0.75);
+    const open = Math.max(gape, shock * 0.75, pose * 0.12);
     lips.scale.set(
       0.86 + 0.42 * open,
       (0.32 + 0.11 * a + 0.04 * beat) * (1 - 0.86 * gulp) + 0.95 * open,

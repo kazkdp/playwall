@@ -7,7 +7,7 @@ import {
   AdditiveBlending,
 } from '@iwsdk/core';
 import { rng } from './paint.js';
-import { radius } from './dive.js';
+import { clamp, radius } from './dive.js';
 
 // All rings, shafts of moving bubbles, suspended plankton and pearl light
 // share a single batch. World-size quads stay stereo-correct in both eyes.
@@ -86,7 +86,24 @@ export function sparkle(root, layout) {
   function update(s, dt) {
     const t = s.time,
       w = layout.span + 2.4,
-      ox = layout.fishX;
+      ox = s.phase === 'swim' ? layout.fishX : -0.408;
+    if (s.phase === 'prize') {
+      const age = s.time - s.endedAt;
+      for (let i = 0; i < 48 && age < 1.6; i++) {
+        const f = clamp((age - (i % 4) * 0.09) / 1.21),
+          angle = i * 2.4;
+        const r = 0.062 + (0.122 + 0.046 * Math.cos(i * 6.2)) * Math.sqrt(f);
+        add(
+          ox + r * Math.cos(angle),
+          s.y + r * Math.sin(angle) + f * 0.15,
+          -0.026,
+          0.012 + 0.011 * (1 - f),
+          i % 2 ? 0xffdc62 : 0x84ffef,
+          Math.sin(Math.PI * f),
+          i % 3 ? 2 : 0,
+        );
+      }
+    }
     add(ox, s.y, -0.23, radius(s.fill) * 2.64, 0xffbb28, 0.74 * s.festival + 0.46 * s.joy, 1);
     for (const [a, b, c, d] of motes) {
       const x = a * w - s.distance * (0.22 + 0.48 * d);
@@ -162,7 +179,14 @@ export function sparkle(root, layout) {
     pos.needsUpdate = paint.needsUpdate = true;
     count = 0;
   }
-  return { add, burst, update };
+  return {
+    add,
+    burst,
+    update,
+    reset() {
+      sprays.length = 0;
+    },
+  };
 }
 
 // A single static batch wakes up at twilight. Each animal has its own

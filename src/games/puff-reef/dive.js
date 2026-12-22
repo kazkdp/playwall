@@ -16,11 +16,11 @@ const VISITORS = ['turtle', 'whale', 'manta', 'shoal', 'octopus'];
 // player looking for the pump or recovering tracking never misses a visit.
 function reefLife(s) {
   const t = s.swimTime;
-  const visit = Math.floor((t - 5) / 32);
-  const age = t - 5 - visit * 32;
-  s.visitor = visit >= 0 && age < 13 ? VISITORS[visit % VISITORS.length] : null;
+  const visit = Math.floor((t - 5) / 25);
+  const age = t - 5 - visit * 25;
+  s.visitor = visit >= 0 && age < 13 ? VISITORS[(visit + s.attempt * 3) % VISITORS.length] : null;
   s.visitAge = age;
-  const twilight = (t + 50) % 96;
+  const twilight = t - 43;
   const light = clamp(Math.min(twilight, 18 - twilight) / 4);
   s.festival = light * light * (3 - 2 * light);
 }
@@ -94,29 +94,26 @@ export function readPress(b, dt, top, hands, touches = []) {
   return b.pressure;
 }
 
-// Leave extra water after each fork for a hidden string of golden arches.
-// Later runs vary the approach to the fork without changing the scenery.
+// The opening is repeatable. Rotate the middle game between attempts,
+// keeping the same two forks and a final open-water pearl trail.
 const opening = ['coral', 'arch', 'pearl', 'slot', 'jelly', 'up', 'fork', 'oyster'];
 const patterns = [
   ['spire', 'shoal', 'down', 'gate', 'oyster', 'reef', 'jelly'],
-  ['tunnel', 'up', 'slot', 'guard', 'reef', 'tunnel', 'down'],
+  ['tunnel', 'up', 'slot', 'guard', 'reef', 'spire', 'down'],
   ['reef', 'oyster', 'guard', 'slot', 'down', 'arch', 'jelly'],
   ['shoal', 'arch', 'guard', 'gate', 'up', 'spire', 'tunnel'],
 ];
 
 function position(i) {
-  // Only the introductory fork is followed by an oyster in the same run.
-  const forksBehind = i === 7 ? 1 : Math.floor(i / 8);
-  return 0.83 + SPACING * i + forksBehind * 1.08;
+  if (i === 16) return 21.81;
+  return 0.83 + SPACING * i + (i >= 7 ? 1.08 : 0);
 }
 
-export function encounter(i) {
-  const run = Math.floor(i / 8),
-    n = i % 8;
-  const pattern = patterns[(run + patterns.length - 1) % patterns.length];
-  const kind = !run ? opening[n] : n === 7 ? 'fork' : pattern[(n + Math.floor((run - 1) / patterns.length) * 2) % 7];
+export function encounter(i, attempt = 0) {
+  const kind =
+    i < 8 ? opening[i] : i === 15 ? 'fork' : i === 16 ? 'finish' : patterns[attempt % patterns.length][i - 8];
   const x = position(i);
-  const sign = run % 2 ? -1 : 1;
+  const sign = i < 8 ? 1 : -1;
   const e = { i, kind, x, blocks: [], pearls: [], flow: 0, reaction: 0, hit: false };
   const block = (art, w, lo, hi) => e.blocks.push({ art, w, lo, hi, base: lo, cap: hi });
   const pearl = (dx, y, hidden = false) => e.pearls.push({ x: x + dx, y, hidden, taken: false });
@@ -130,9 +127,14 @@ export function encounter(i) {
   switch (kind) {
     case 'coral':
       block('coral', 0.27, -0.84, -0.025);
+      trail(0.145, false);
       break;
     case 'arch':
       block('arch', 0.32, -0.005, 0.84);
+      trail(-0.17, false);
+      break;
+    case 'finish':
+      for (let k = -2; k <= 2; k++) pearl(k * 0.174, -0.04 + 0.052 * k);
       break;
     case 'pearl':
       pearl(0, 0.159);
@@ -193,6 +195,7 @@ export function dive(span = 1.7) {
     distance: 0,
     next: 0,
     swimTime: 0,
+    attempt: 0,
     visitor: null,
     visitAge: 0,
     festival: 0,
@@ -220,13 +223,13 @@ export function dive(span = 1.7) {
 
 function populate(s) {
   while (s.course.length && s.course[0].x < s.distance - s.span * 0.8 - 0.8) s.course.shift();
-  while (position(s.next) < s.distance + s.span + 1.5) s.course.push(encounter(s.next++));
+  while (s.next <= 16 && position(s.next) < s.distance + s.span + 1.5) s.course.push(encounter(s.next++, s.attempt));
 }
 
 function motion(s, e, dt) {
   const a = e.blocks[0],
     b = e.blocks[1],
-    t = s.time + e.i * 2.3;
+    t = (s.started ? s.swimTime : s.time) + e.i * 2.3;
   const dx = e.x - s.distance;
   switch (e.kind) {
     case 'oyster': {
@@ -328,21 +331,22 @@ export function pearlLight(e, p, dx) {
   return k;
 }
 
+export function finishBite(s, dt, emit) {
+  const bite = s.bite;
+  bite.age += dt;
+  if (bite.age >= BITE_TIME) {
+    s.bite = null;
+    s.caught++;
+    s.phrase = s.time - s.lastBite < 1.25 ? s.phrase + 1 : 1;
+    s.lastBite = s.time;
+    s.joy = 1;
+    emit?.('pearl', s.phrase);
+  }
+}
+
 function eat(s, dt, emit) {
   s.appetite = 0;
-  if (s.bite) {
-    const bite = s.bite;
-    bite.age += dt;
-    if (bite.age >= BITE_TIME) {
-      s.bite = null;
-      s.caught++;
-      s.phrase = s.time - s.lastBite < 1.25 ? s.phrase + 1 : 1;
-      s.lastBite = s.time;
-      s.joy = 1;
-      emit?.('pearl', s.phrase);
-    }
-    return;
-  }
+  if (s.bite) return finishBite(s, dt, emit);
   if (s.ouch > 0 || s.time - s.lastBite < 0.095) return;
   const reach = length(s.fill) + PEARL + 0.049;
   for (const e of s.course) {

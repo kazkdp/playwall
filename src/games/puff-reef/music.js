@@ -66,7 +66,20 @@ export function soundtrack() {
   }
   function event(kind, phrase) {
     if (!ctx) return;
-    if (kind === 'slurp') {
+    if (kind === 'start') {
+      tone(392, 523, 0.069, 0.19);
+      tone(784, 784, 0.086, 0.44, 0.09);
+    } else if (kind === 'tick') {
+      tone(523, 659, 0.047, 0.115);
+    } else if (kind === 'pin' || kind === 'finish') {
+      const count = kind === 'finish' ? phrase.prizes.length : phrase + 1;
+      const notes = kind === 'finish' ? [0, 2, 4, 5, 4, 7] : [2, 4, 5];
+      notes.forEach((n, i) => {
+        const f = PENTA[n] * (0.5 + 0.125 * count);
+        tone(f, f, 0.084, 0.52, i * 0.092);
+        tone(f * 2, f * 2.003, 0.023, 0.21, i * 0.092);
+      });
+    } else if (kind === 'slurp') {
       tone(235, 708, 0.057, 0.18);
       tone(330, 865, 0.032, 0.11, 0.075);
     } else if (kind === 'whale') {
