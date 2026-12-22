@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Grabbed, OneHandGrabbable, GrabSystem } from '@iwsdk/core';
-import { shelfY, stock, clamp, floorY } from './layout.js';
+import { shelfY, stock, clamp, limits } from './layout.js';
 import { matter, colors } from './dynamics.js';
 import { pocket, pack } from './cargo.js';
 import { startRoll } from './rolling.js';
@@ -21,42 +21,23 @@ export function supplyRack(columns) {
   });
 }
 
-// Assist only the safe direction. Above the tray a quiet release loads it.
-// Left of the split, aim for the movable dais. Right, for the upper flight.
-// Saturating response makes a small gesture enough even on a low release.
+// Convert the release pose exactly once. Preserve lateral velocity, including
+// zero, and the up/down stroke. Only bridge the real gap in front of the wall
+// so that a gentle let-go can still drop over the lip. No lane or impact aim.
 export function letGo(s,b,v) {
-  const {p,m}=b, {tray}=s.L;
-  b.age=0; b.sleep=false; b.load=0;
-  if (Math.abs(p.x-tray.x)<tray.half+.024 && -p.z<tray.pivot+.025 && -p.z>tray.near-.115 &&
-      p.y<tray.y+.23 && s.tip<.15 && s.pool.filter(a=>a.mode==='tray').length<5) {
-    b.mode='tray';
-    p.x=clamp(p.x,tray.x-tray.half+m.r,tray.x+tray.half-m.r);
-    p.z=clamp(p.z,-tray.pivot+m.r,-tray.near-m.r);
-    p.y=Math.max(p.y,tray.y+m.half);
-    b.v.copy(v).clampLength(0,.16);
-    return;
-  }
-  b.mode='free';
-  b.release.copy(p);
-  // Keep the true hand position for drawing. A distant or low release
-  // gets the same short arc into the court as one beside the glass.
-  p.x=clamp(p.x,-.65,.65);
-  p.y=clamp(p.y,-.665,.12);
-  p.z=clamp(p.z,-.64,-.27);
-  const stair=p.x>.012;
-  if(!stair) p.x=Math.min(-.48,p.x);
-  const targetY=stair?s.L.top:floorY(s.L,s.lift);
-  const vy=clamp(v.y*.34,-.43,.66);
-  const time=Math.max(.18,(vy+Math.sqrt(vy*vy+19.62*Math.max(.08,p.y-targetY-m.r)))/9.81);
-  b.launchY=p.y;
-  b.flight=time;
-  const intent=clamp(-v.z*.46);
-  const d=stair ? .855+intent*.34:1.96+intent*.35;
-  const x=stair?clamp(.36+p.x*.5+v.x*.046,.21,.76):clamp(-.49+p.x*.38+v.x*.056,-.93,-.53);
-  b.v.set(clamp((x-p.x)/time,-1.7,1.7),vy,-clamp((d+p.z)/time,.65,stair ? 4.85:10.4));
-  b.w.set(-4.6-intent*6,v.x*1.7,clamp(v.x*5,-4,4)+.79);
-  if (stair && m.glass) startRoll(b,time);
-  b.slosh.copy(b.v).multiplyScalar(-1.19);
+  const {L}=s, {p,m}=b;
+  b.mode='free'; b.age=0; b.sleep=false; b.load=0; b.entering=true;
+  p.applyMatrix4(L.toCourt);
+  const gain=L.scale/L.size;
+  b.v.copy(v).multiplyScalar(gain);
+  const vy=clamp(b.v.y,-2.4,2.4);
+  const time=Math.max(.14,(vy+Math.sqrt(vy*vy+19.62*Math.max(.04,p.y-L.top-m.r)))/9.81);
+  const gap=Math.max(0,p.z+limits.near);
+  const flick=clamp(-b.v.z*1.85,0,5.2);
+  b.v.set(clamp(b.v.x*1.2,-3.2,3.2),vy,-(gap>0 ? (gap+.105)/time:0)-flick);
+  b.w.set(b.v.z*2.6,v.x*1.4,clamp(v.x*3,-5,5));
+  if(m.glass) startRoll(b,time);
+  b.slosh.copy(b.v).multiplyScalar(-.72);
 }
 
 // SDK grab proxies stay separate from the constrained physical mechanisms.
@@ -118,7 +99,7 @@ export function controls(s,root,world,eye=s.L.eye) {
     root.add(ring);
     return ring;
   });
-  function candidate(hand,point,id,pressed) {
+  function candidate(hand,point,id) {
     // PlaySystem supplies wall-local SDK pointing directions for controllers.
     // A reaching hand pinches along the line from the eye to the fingers.
     const controller=hand.dir && !hand.hand && !hand.shape;
@@ -140,13 +121,27 @@ export function controls(s,root,world,eye=s.L.eye) {
       }
       if(score<best){best=score;nearest=t;}
     }
-    if(pressed) for (const b of s.pool) if(b.mode==='tray') {
-      const distance=b.p.distanceTo(point);
-      if(distance<.124 && distance<best) {
-        best=distance; nearest={key:b.type,p:b.p,body:b};
-      }
-    }
     return nearest;
+  }
+  // A slow release inside a socket loads it. The same socket can be
+  // selected from a distance with a steady reach. A throw always wins.
+  function loadTarget(hand,point,velocity) {
+    if(velocity.lengthSq()>1.15**2 || s.rack.opening>.02) return null;
+    const controller=hand.dir && !hand.hand && !hand.shape;
+    if(controller) reach.copy(hand.dir);
+    else reach.subVectors(point,gaze);
+    const from=controller?point:gaze;
+    for(const slot of s.L.slots) {
+      const y=slot.y+.115;
+      if(Math.abs(point.x-slot.x)<slot.half && Math.abs(point.y-y)<.174 &&
+         Math.abs(point.z-slot.z)<.19) return slot;
+      if(reach.z>=-.13 || point.z<slot.z+.19) continue;
+      const k=(slot.z-from.z)/reach.z;
+      if(k>7)continue;
+      hit.copy(reach).multiplyScalar(k).add(from);
+      if(Math.abs(hit.x-slot.x)<slot.half && Math.abs(hit.y-y)<.15) return slot;
+    }
+    return null;
   }
   const rinseSource=new T.Vector3(0,s.L.top,-1.38);
   let draw=0;
@@ -163,15 +158,13 @@ export function controls(s,root,world,eye=s.L.eye) {
         item.color=colors[(++draw*4)%colors.length];
         item.fill=.44+.078*(draw%5);
       }
-    } else if(t.body) {
-      b=t.body; b.mode='held'; b.v.setScalar(0); b.w.setScalar(0);
+
     } else if(t.key==='slow') s.slow=!s.slow;
     else if(t.key==='rinse' && s.wash<0) {
       s.wash=0; s.stats.washed++;
       s.play('wash',rinseSource,.56);
     }
-    else if(t.key==='gate') s.gateInput(.34,true);
-    else if(t.key==='tip') { s.tipTarget=1; s.tipping=.62; }
+    else if(t.key==='gate' || t.key==='tip') s.fire(t.key==='gate');
     else if(t.key==='lift') s.liftTarget=s.liftTarget>.5?0:1;
     grips.set(id,{t,b,last:point.clone(),base:point.clone(),velocity:new T.Vector3(),lost:0,
       offset:b?b.p.clone().sub(point):null,initial:s.lift});
@@ -183,10 +176,8 @@ export function controls(s,root,world,eye=s.L.eye) {
     if (lost) interrupted.add(id);
     if (b) {
       if(lost) b.mode='idle'; // retire in place, never launch on pose loss
-      else letGo(s,b,g.velocity);
+      else if(!g.socket || !s.fill(b,g.socket.side)) letGo(s,b,g.velocity);
     }
-    if(t.key==='gate') s.gateInput(0,false);
-    if(t.key==='tip') s.tipTarget=0;
     sdk?.release(t);
     grips.delete(id);
   }
@@ -225,7 +216,7 @@ export function controls(s,root,world,eye=s.L.eye) {
         interrupted.delete(id);
       }
       if(!g) {
-        const t=candidate(hand,point,id,pressed);
+        const t=candidate(hand,point,id);
         if(t && (pressed || t.captured)) {
           acquire(id,t,hand,point);
           g=grips.get(id);
@@ -241,22 +232,33 @@ export function controls(s,root,world,eye=s.L.eye) {
       if(g.lost) { g.last.copy(point); g.velocity.setScalar(0); g.lost=0; }
       if(g.last.distanceTo(point)>.41) { release(id,g,true); continue; }
       const {t,b}=g;
-      if(!pressed && (!t.captured || hand.end)) { release(id,g,false); continue; }
+      const releasing=!pressed && (!t.captured || hand.end);
       const dx=point.x-g.base.x,dy=point.y-g.base.y,dz=point.z-g.base.z;
       if(b) {
-        g.velocity.lerp(pull.copy(point).sub(g.last).divideScalar(Math.max(.008,dt)).clampLength(0,2.8),.39);
-        b.p.copy(point).add(g.offset.multiplyScalar(Math.exp(-dt*12)));
+        // Include the last stroke. Some runtimes repeat the previous pose
+        // with the select-end event. Keep its momentum in that case.
+        pull.copy(point).sub(g.last).divideScalar(Math.max(.008,dt)).clampLength(0,2.8);
+        if(!releasing || pull.lengthSq()>.05**2) g.velocity.lerp(pull,releasing?.55:.39);
+        if(!releasing) g.offset.multiplyScalar(Math.exp(-dt*12));
+        b.p.copy(point).add(g.offset);
+        g.socket=loadTarget(hand,point,g.velocity);
+      }
+      if(releasing) { release(id,g,false); continue; }
+      if(b) {
         if (t.captured) b.q.copy(t.rotation);
         else b.q.setFromEuler(new T.Euler(-dz*2,dx*2,-dx));
         b.slosh.addScaledVector(g.velocity,dt*-4);
+        if(g.socket) {
+          ring.visible=true; ring.scale.setScalar(1.42);
+          ring.position.set(g.socket.x,g.socket.y+.115,g.socket.z+.095);
+        }
         b.load=.075;
         if((b.type==='water'||b.m.glass) && g.velocity.length()>1 && b.soundAt<s.clock) {
           const glass=b.m.glass;
           s.play(glass?.count ? glass.contents:b.type==='beads'?'beads':'slosh',b.p,.35,false,0,true);
           b.soundAt=s.clock+.26;
         }
-      } else if(t.key==='gate') {
-        s.gateInput(clamp(.34+Math.hypot(dz,dy,dx)*4.65),true);
+
       } else if(t.key==='lift' && Math.abs(dy)>.04) {
         s.liftTarget=clamp(g.initial+dy*4.7);
       }

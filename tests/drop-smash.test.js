@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, project, through, floorY, limits } from '../src/games/drop-smash/layout.js';
-import { Group, Vector3, Object3D, Raycaster, Matrix4 } from 'three';
+import { plan, project, through, floorY, limits, span, stock, surface } from '../src/games/drop-smash/layout.js';
+import { Group, Vector3, Object3D, Raycaster } from 'three';
 import { simulation, matter } from '../src/games/drop-smash/dynamics.js';
 import { capacities } from '../src/games/drop-smash/debris.js';
 import { controls, letGo } from '../src/games/drop-smash/controls.js';
 import game from '../src/games/drop-smash/game.js';
 import { stage, finish } from '../src/games/drop-smash/stage.js';
-import { courtyard } from '../src/games/drop-smash/courtyard.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
 
 function layout(height = 1.62, distance = .79, width = 1.1, centre = 1.38, offset = 0) {
@@ -45,31 +44,30 @@ const walks=[
   new Vector3(dx,dy,d-.018)
 ]);
 
-test('wall projection fits both eyes, the entire run, the drop and splash clearance',()=>{
-  for (const L of layouts) {
-    assert.ok(L.sections.every(row=>row[2]===-L.glassZ));
-    for (const ex of [-.04,.04]) {
-      const eye=new Vector3().copy(L.eye); eye.x+=ex;
-      let last;
-      for (const step of L.steps) {
-        const d=step.far-.025, p=project(L,eye,.45,step.y,d);
-        for (const x of [.125,.45,.86]) for(const h of [0,.38])
-          assert.ok(through(L,eye,[x,step.y+h,d]),[L.eye.x,x,h,d].join());
-        if (last) {
-          assert.ok(step.y<last.y && step.near>last.near);
-          assert.ok(p.y>last.projected+.004,'tread disappears behind preceding edge');
-        }
-        last={...step,projected:p.y};
+test('the opening has two equal full-length surfaces and no center gutter',()=>{
+  for(const L of layouts) {
+    assert.equal(L.deck.near,L.steps[0].near);
+    assert.equal(L.deck.far,L.landing.far);
+    for(const step of [...L.steps,L.landing]) {
+      const d=(step.near+step.far)/2;
+      for(const ratio of [.00001,.15,.65,.99]) {
+        const x=ratio*span(L,d);
+        assert.equal(surface(L,-x,d,0),L.deck);
+        assert.equal(surface(L,x,d,0),step);
       }
-      for(const x of [.12,.56,1.08]){
-        assert.ok(through(L,eye,[x,L.bottom,L.end+.41]));
-        assert.ok(project(L,eye,x,L.bottom,L.end+.41).y>last.projected);
-      }
-      for (const lift of [0,.5,1]) for(const x of [-.45,-.71,-.93])
-        for (const d of [L.deck.near,1.96,2.32]) for(const h of [0,.54])
-          assert.ok(through(L,eye,[x,floorY(L,lift)+h,d]),[x,d,h,lift].join());
     }
-    assert.ok(L.end<limits.far-.6);
+    for(const ex of [-.036,.036]) {
+      const eye=new Vector3().copy(L.eye); eye.x+=ex;
+      let last=-Infinity;
+      for(const step of [...L.steps,L.landing]){
+        const d=step.id===-1 ? 3.11:step.far-.025;
+        const p=project(L,eye,L.half*.45,step.y,d);
+        assert.ok(p.y>last,'tread disappears behind preceding edge');
+        assert.ok(through(L,eye,[L.half*.45,step.y,d]));
+        assert.ok(through(L,eye,[-L.half*.45,L.low,d]));
+        last=p.y;
+      }
+    }
   }
 });
 
@@ -84,18 +82,18 @@ function drop(s,type,x=-.18,y=-.25,z=-.43){
   return b;
 }
 
-test('a committed short lever stroke meters exactly one, then the full load clears and replenishes',()=>{
+test('the single control releases one, the large control releases the remainder once',()=>{
   const s=rig();
-  run(s,22);
-  s.gateInput(.34,true); run(s,1.2);
+  assert.equal(s.rack.count,10);
+  assert.ok(s.fire(false)); run(s,.8);
   assert.equal(s.stats.sent,1);
-  s.gateInput(0,false); run(s,.55);
-  s.gateInput(1,true); s.gateInput(0,false);
-  run(s,4.7);
-  assert.equal(s.stats.sent,9);
-  assert.ok(s.stats.pairs>0 && s.stats.stepHits>9 && s.stats.breaks>4);
-  assert.equal(s.stats.refills,1);
-  assert.equal(s.pool.filter(b=>b.mode==='hopper').length,9);
+  assert.equal(s.rack.count,9);
+  assert.ok(s.fire());
+  assert.ok(!s.fire());
+  run(s,4);
+  assert.equal(s.stats.sent,10);
+  assert.equal(s.rack.count,0);
+  assert.ok(s.stats.stepHits>=10);
 });
 
 test('a deep water drop squashes before rupture and leaves a coherent sheet then persistent residue',()=>{
@@ -119,7 +117,7 @@ test('raising the impact platform changes outcomes and supports resting objects'
   run(s,2);
   assert.ok(b.sleep && !s.stats.breaks);
   s.liftTarget=0; run(s,2);
-  assert.ok(Math.abs(b.p.y-s.L.bottom-b.m.r)<.002);
+  assert.ok(Math.abs(b.p.y-s.L.low-b.m.r)<.002);
 });
 
 test('a bottle contacts successive treads before fracture, even with gentle release',()=>{
@@ -135,25 +133,26 @@ test('fast fall cannot skip a tread, and a heavy object can break an intact rest
   const b=s.spawn('egg','free',.31,-.67,-.805);
   b.v.y=-19; run(s,.08);
   assert.equal(s.stats.stepHits,1);
-  const jar=s.spawn('beads','free',-.64,s.L.bottom+.071,-1.55);
+  const jar=s.spawn('beads','free',-.64,s.L.low+.071,-1.55);
   run(s,.37); assert.ok(jar.sleep);
   s.spawn('melon','free',-.64,-.11,-1.55);
   run(s,1);
   assert.ok(s.fx.bits.some(a=>a.active && a.type==='bead'));
 });
 
-test('load, mix, tip and run slow motion without slowing capture',()=>{
+test('free throws remain available during a load and slow motion',()=>{
   const s=rig();
-  const x=s.L.tray.x;
-  const a=drop(s,'water',x-.075,-.456,-.32), b=drop(s,'ice',x+.065,-.48,-.32);
-  run(s,1);
-  assert.equal(a.mode,'tray'); assert.equal(b.mode,'tray');
-  s.tipTarget=1; run(s,.65);
-  assert.ok(a.mode!=='tray' && b.mode!=='tray');
+  assert.ok(s.fill({type:'dice',color:0x234adb,fill:.5},-1));
+  const b=drop(s,'water',.17,-.24,-.34);
+  run(s,.86);
+  assert.ok(b.firstHit && b.firstHit.id>=0);
+  assert.equal(s.rack.count,10);
+  s.fire();
   s.slow=true; run(s,.77);
   const t=s.clock; run(s,1);
   assert.ok(s.clock-t<.18 && s.clock-t>.15);
   s.slow=false;run(s,.76);assert.ok(s.speed>.98);
+  assert.equal(s.stats.sent,10);
 });
 
 test('tracked select, interrupted hold, replacement and re-grab',()=>{
@@ -197,7 +196,8 @@ test('pressing rinse again mid-sweep neither restarts the water nor stacks sound
 test('sustained cascades, mixed materials, finite bounded aftermath and repeated wash',()=>{
   const s=rig();
   for(let i=0;i<24;i++) {
-    s.gateInput(1,true); s.gateInput(0,false);
+    s.fill({type:'water',color:0x3366cc,fill:.58},1); run(s,.5);
+    s.fire();
     const types=Object.keys(matter);
     for(let j=0;j<3;j++) drop(s,types[(3*i+j)%types.length],-.22-j*.17,-.12-j*.05);
     run(s,4.4);
@@ -210,7 +210,7 @@ test('sustained cascades, mixed materials, finite bounded aftermath and repeated
       for(const k of Object.keys(capacities)) assert.ok(!s.fx[k].some(a=>a.active));
     }
   }
-  assert.equal(s.stats.sent,216);
+  assert.equal(s.stats.sent,240);
   assert.ok(s.stats.breaks>170);
 });
 
@@ -225,14 +225,14 @@ test('all render pools pre-exist, no new batches on impact, repeated disposal is
     const [x,y,z]=g.state.targets.gate;
     g.update(.015,0,[],[{x,y,z,id:'right',active:true,start:true}]);
     for(let j=0;j<140;j++) g.update(1/72,j/72,[],[]);
-    assert.equal(g.state.stats.sent,1);
+    assert.equal(g.state.stats.sent,10);
     assert.equal(group.getObjectsByProperty('isInstancedMesh',true).length,batches.length);
     g.dispose(); g.dispose();
     assert.equal(freed,batches.length);
   }
 });
 
-test('both eyes clear the actual machinery, terrace and raised platform',()=>{
+test('the fixed fixtures clear both eyes over the platform and the stair run',()=>{
   const ray=new Raycaster(), v=new Vector3();
   const views=layouts.map(L=>[L,L.eye]);
   for(const [L,end] of walks) views.push([L,L.eye],[L,end]);
@@ -241,7 +241,6 @@ test('both eyes clear the actual machinery, terrace and raised platform',()=>{
     court.matrixAutoUpdate=false; court.matrix.copy(L.matrix);
     machinery(dock,simulation(L))(0);
     const material=finish(), st=stage(court,L,material,frame);
-    courtyard(court,L,material);
     const meshes=[...dock.children,...court.children];
     dock.updateMatrixWorld(true);
     for(const lift of [0,1]) {
@@ -259,9 +258,16 @@ test('both eyes clear the actual machinery, terrace and raised platform',()=>{
           const hit=ray.intersectObjects(meshes,false)[0];
           assert.ok(!hit,[JSON.stringify(position),x,y,d,hit?.object.name].join());
         }
-        for(const step of L.steps) for(const x of [.19,.45,.83]) check(x,step.y,step.far-.025);
-        for(const x of [-.48,-.7,-.9]) for(const d of [L.deck.near+.03,1.96,2.32]) check(x,floorY(L,lift),d);
-        for(const x of [.17,.43,.87]) check(x,L.bottom,3.17);
+        // Sample the playing area at each depth. The platform can hide
+        // the adjoining edge at oblique angles when raised above the stairs.
+        for(const ratio of [.30,.43,.56]){
+          for(const step of L.steps){
+            const d=step.far-.025;
+            check(ratio*span(L,d),step.y,d);
+          }
+          for(const d of [1.04,1.64,2.28,3.11]) check(-ratio*span(L,d),floorY(L,lift),d);
+          check(ratio*span(L,3.11),L.bottom,3.11);
+        }
       }
     }
   }
@@ -317,11 +323,11 @@ test('marbles carry through the fracture and roll down to the landing even durin
   assert.deepEqual(marbles.map(a=>a.color),colors);
   assert.ok(marbles.every(a=>a.type==='marble' && a.ground.id>=0));
   const start=marbles[0].q.clone();
-  s.gateInput(1,true); s.gateInput(0,false);
+  s.fire();
   run(s,.26);
   assert.ok(start.angleTo(marbles[0].q)>.01);
   run(s,6);
-  assert.equal(s.stats.sent,9);
+  assert.equal(s.stats.sent,10);
   for(const a of marbles) {
     assert.ok(a.active && a.sleep && a.hits>=2);
     assert.equal(a.ground.id,-1);
@@ -331,36 +337,67 @@ test('marbles carry through the fracture and roll down to the landing even durin
   assert.ok(marbles.every(a=>!a.active));
 });
 
-test('the offset tray on a floor-level wall loads, tips and sends a bottle down the staircase',()=>{
-  const s=simulation(layout(1.62,.79,1.1,.33),undefined,()=>.5);
-  const b=drop(s,'marbles',s.L.tray.x,-.46,-.32);
-  run(s,.85);
-  assert.equal(b.mode,'tray');
-  s.tipTarget=1;
-  run(s,7);
-  assert.ok(s.stats.stepHits>0);
-  assert.equal(s.stats.breaks,1);
-  assert.equal(s.fx.cargo.filter(a=>a.active && a.ground?.id===-1).length,9);
+test('each stock item fills ten places and drops from its own columns over either half',()=>{
+  for(const type of stock) for(const side of [-1,1]){
+    const s=rig();
+    const sample=s.spawn(type,'held',0,0,0,0x99cafe);
+    sample.fill=.63;
+    assert.ok(s.fill(sample,side));
+    run(s,.86);
+    const load=s.pool.filter(b=>b.mode==='loaded');
+    assert.equal(load.length,10);
+    assert.ok(load.every(b=>b.type===type && b.color===0x99cafe && b.fill===.63));
+    const x=load.map(b=>b.p.x*s.L.scale);
+    assert.ok(new Set(x).size>=3);
+    s.fire();
+    for(let frame=0; frame<45;frame++){
+      const before=load.map(b=>b.mode);
+      s.update(1/72);
+      for(const [i,b] of load.entries()) if(before[i]==='loaded' && b.mode==='free'){
+        assert.ok(Math.abs(b.p.x*s.L.size-x[i])<.004,type);
+      }
+    }
+    run(s,1.6);
+    assert.equal(s.stats.sent,10);
+    for(const b of load) {
+      // A top-row jar can shatter against a bouncing bottle before
+      // reaching the tread. Check its actual fracture location then.
+      if(b.firstHit) {
+        assert.equal(Math.sign(b.firstHit.x),side,type);
+        assert.equal(b.firstHit.id===-2,side===-1,type);
+      } else {
+        assert.ok(s.stats.pairs>0 && b.mode==='idle' && b.strike>0,type);
+        const below=surface(s.L,b.p.x,-b.p.z,s.lift);
+        assert.ok(below && (below.id===-2)===(side===-1),type);
+      }
+    }
+  }
 });
 
-test('a mixed bottle tray spills tumbling dice and bouncers that come to rest differently',()=>{
+test('a load of ten marble bottles has enough capacity for all ninety marbles',()=>{
   const s=rig();
-  const tray=['marbles','dice','spring','soda'].map((type,i)=>
-    drop(s,type,s.L.tray.x-.071+.136*(i%2),-.466,-.273-.116*Math.floor(i/2)));
-  run(s,.84);
-  assert.ok(tray.every(b=>b.mode==='tray'));
-  s.tipTarget=1;
-  run(s,8);
-  assert.ok(tray.every(b=>b.mode==='idle' && b.rolling));
-  const dice=s.fx.cargo.filter(a=>a.active && a.type==='die');
-  const balls=s.fx.cargo.filter(a=>a.active && a.type==='ball');
-  assert.equal(dice.length,6);
-  assert.equal(balls.length,5);
-  assert.ok(balls.every(a=>a.ground.id===-1 && a.sleep));
-  assert.ok(dice.some(a=>a.ground.id>=0));
-  for(const a of dice) {
-    const u=new Vector3(0,1,0).applyQuaternion(a.q.clone().invert());
-    assert.ok(a.sleep && Math.max(...u.toArray().map(Math.abs))>.999);
+  s.fill({type:'marbles',color:0x32debd,fill:.5},1);
+  run(s,.7);s.fire();run(s,7);
+  const cargo=s.fx.cargo.filter(b=>b.active);
+  assert.equal(cargo.length,90);
+  assert.ok(cargo.every(a=>a.ground.id===-1));
+});
+
+test('lateral position, direction and speed determine a free throw without lane targeting',()=>{
+  function shoot(x,vx=0,vz=0) {
+    const s=rig(), b=s.spawn('egg','held',x,-.22,-.47);
+    letGo(s,b,new Vector3(vx,0,vz));
+    run(s,1.4);
+    assert.ok(b.firstHit);
+    return {x:b.firstHit.x*s.L.size,d:b.firstHit.d,side:b.firstHit.id};
+  }
+  for(const x of [-.49,-.29,-.08,.08,.29,.49]) {
+    assert.ok(Math.abs(shoot(x).x-x*layout().scale)<.001);
+  }
+  assert.ok(shoot(-.22,1.4,-.4).x>.12 && shoot(.22,-1.4,-.4).x<-.12);
+  for(const x of [-.22,.22]){
+    const near=shoot(x),middle=shoot(x,0,-.85),far=shoot(x,0,-2.12);
+    assert.ok(near.d+.28<middle.d && middle.d+.28<far.d);
   }
 });
 
@@ -463,5 +500,51 @@ test('a distant controller uses the SDK pointing ray while a direct grip has pri
   input.update(1/72,[{...right,end:true}]);
   input.update(1/72,[{...right,...target('dice'),active:true,start:true}]);
   assert.equal(input.grips.get('right')?.b.type,'dice');
+  input.dispose();
+});
+
+test('holding in either side slot copies the held item, and a tap during filling fires once',()=>{
+  for(const side of [-1,1]) {
+    const s=rig(), dock=bench(s.L), input=controls(s,dock);
+    const pick=input.rack.find(a=>a.type==='paint').p.clone();
+    const slot=s.L.slots.find(slot=>slot.side===side);
+    const dest=new Vector3(slot.x,slot.y+.115,slot.z);
+    const tick=(p,active=true)=>{
+      input.update(1/72,[{id:'left',active,end:!active,...p.clone().applyMatrix4(dock.matrix)}]);
+      s.update(1/72);
+    };
+    tick(pick);
+    const {color,fill}=input.grips.get('left').b;
+    for(let i=1;i<=30;i++) tick(pick.clone().lerp(dest,Math.min(1,i/22)));
+    tick(dest,false);
+    assert.equal(s.rack.side,side);
+    assert.equal(s.stats.refills,1);
+    assert.equal(s.rack.count,10);
+    assert.ok(s.pool.filter(b=>b.mode==='loaded').every(b=>b.color===color && b.fill===fill));
+    const lever=new Vector3(...s.L.handles.gate);
+    tick(lever);
+    tick(lever,false);
+    assert.equal(s.stats.sent,0);
+    run(s,1.5);
+    assert.equal(s.stats.sent,10);
+    input.dispose();
+  }
+});
+
+test('a sideways flick on select-end changes the real release point and the impact',()=>{
+  const s=rig(), dock=bench(s.L), input=controls(s,dock);
+  const p=input.rack.find(a=>a.type==='egg').p.clone();
+  const tick=(p,active=true)=>input.update(1/72,[{
+    id:'right',active,end:!active,...p.clone().applyMatrix4(dock.matrix)
+  }]);
+  tick(p);
+  const b=input.grips.get('right').b, dest=new Vector3(-.19,-.18,-.45);
+  for(let i=1;i<=22;i++) tick(p.clone().lerp(dest,Math.min(1,i/12)));
+  dest.x+=.036;
+  tick(dest,false);
+  assert.equal(b.mode,'free');
+  assert.ok(Math.abs(b.p.x*s.L.size-dest.x*s.L.scale)<.001);
+  run(s,1);
+  assert.ok(b.firstHit.x>.16);
   input.dispose();
 });

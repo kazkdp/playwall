@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { limits, floorY } from './layout.js';
+import { limits, floorY, span } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -143,20 +143,36 @@ export function finish(inside = true) {
 
 export const stone = 0xffedc8, ivory = 0xfff6dd, cobalt = 0x1855a4, gold = 0xe5a04b;
 const tread=0x435d70, landing=0x354d60, nosing=0x90acb7, slate=5;
-function dais(b, x, y, near, far, w) {
-  const z = -(near + far)/2;
-  b.box(landing,x,y-.069,z,w,.138,far-near,slate,.016);
-  b.box(cobalt,x,y-.11,z,w+.002,.038,far-near+.002,1,.006);
-  b.box(tread,x,y-.38,z,w-.025,.5,far-near-.024,slate);
-  for (const s of [-1,1]) {
-    const edge = x + s * (w/2-.041);
-    for (let i=0; i<15; i++) {
-      const l = (far-near-.08)/15;
-      b.box(i%2?0x2482b8:cobalt,edge,y+.0006,-near-.04-l*(i+.5),.028,.002,l-.004,1);
+// Form two equal, uninterrupted floors. The two sides share their x=0
+// seam and use the same near/far extents and side geometry as collision.
+function lane(b,L,side,y,near,far,step=false) {
+  const depth=far-near, mid=-(near+far)/2;
+  function slab(colour,top,height,width=1,k=5,bevel=0,z=mid,d=depth) {
+    const geo=new RoundedBoxGeometry(width,height,d,1,bevel);
+    const v=geo.attributes.position;
+    for(let i=0;i<v.count;i++){
+      const x=v.getX(i)+side*.5;
+      v.setX(i,x*span(L,-v.getZ(i)-z));
     }
+    geo.computeVertexNormals();
+    b.add(geo,colour,0,top-height/2,z,k);
+  }
+  slab(landing,y-.021,.23,1,5,.006);
+  slab(step?tread:0x3b586d,y,.032,1,step?6:5,.006);
+  // Brass corner markers and paired side rails follow the true outer edge.
+  for(const inset of [.023,.057]) {
+    const a=span(L,near)-inset, c=span(L,far)-inset;
+    b.box(inset<.03?gold:0x2789a9,side*(a+c)/2,y+.0006,mid,.012,.001,
+      Math.hypot(c-a,depth)-.006,3,0,0,-side*Math.atan(L.flare));
+  }
+  b.box(0x58a7c6,side*.013,y+.0006,mid,.015,.001,depth-.004,1);
+  if(step){
+    slab(nosing,y+.001,.001,.975,5,0,-far+.017,.013);
+    slab(0x263e51,y+.0007,.001,.965,5,0,-near-.012,.016);
+    for(const x of [.048,span(L,far)-.077])
+      b.box(gold,x,y+.0014,-far+.017,.048,.001,.018,3);
   }
 }
-
 export function stage(root, L, wall, frame) {
   const trim=batch();
   // The stencil and trim stay on the wall, independent of the court tilt.
@@ -178,46 +194,44 @@ export function stage(root, L, wall, frame) {
   const border=trim.finish(frame,finish(false));
   border.name='Cobalt window surround';
   const mask = opening(frame,L), run = batch(), lift = batch();
-  const w = limits.right;
-  for (const step of L.steps) {
-    const {near, far, y, id} = step;
-    // Recess the riser behind the cap so their top faces never compete for depth.
-    const base=L.bottom-.12;
-    run.box(landing,w/2,(y-.034+base)/2,-(near+far)/2,w,y-.034-base,L.tread,slate,.009);
-    run.box(tread,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,6,.011);
-    for (let j=0;j<7;j++) {
-      const x = (j+.5)*w/7;
-      run.box((id+j)%2?0x1b589e:0x2069b3,x,y-.042-(L.rise-.042)/2,-near+.003,w/7-.003,L.rise-.04,.01,1);
-      run.box(0x70bedb,x,y-.042-(L.rise-.042)/2,-near+.009,.016,.016,.002,1,0,0,0,.7854);
+  for(const step of L.steps) lane(run,L,1,step.y,step.near,step.far,true);
+  lane(run,L,1,L.bottom,L.end,limits.far);
+  lane(lift,L,-1,0,L.deck.near,limits.far);
+  // Flush tile joints and two thin guide lines run into the distance.
+  // The platform stays flat, including beneath the joints.
+  for(let i=1;i<=6;i++) {
+    const d=limits.near+.40*i, w=span(L,d);
+    lift.box(0x263e51,-w/2,.00045,-d,w-.08,.0008,.008,5);
+  }
+  for(const ratio of [.36,.7]) {
+    const x=-L.half*ratio;
+    lift.box(0x324e65,x,.0005,-2.12,.008,.0008,2.78,5);
+  }
+  // The edge of the lift is solid throughout its travel.
+  lift.box(0x21394d,-.016,-.47,-2.12,.03,.85,2.79,5);
+  for(let j=0;j<8;j++) {
+    const d=limits.near+.174+j*.35;
+    for(const x of [-.055,-span(L,d)+.13])
+      lift.box(gold,x,.001,-d,.035,.001,.012,3);
+  }
+  // Wrap the inside of the window in slate. No scenery, third lane or
+  // background picture competes with the two playing surfaces.
+  const w=span(L,limits.far);
+  for(const side of [-1,1]) {
+    run.box(side<0 ? 0x233d51:0x243749,side*(w/2+.2),L.bottom,-limits.far-.09,w+.4,9,.16,5);
+    const y=side<0 ? L.low:L.bottom;
+    for(let j=0;j<4;j++) {
+      const c=side<0 ? 0x159e9a:0xe89a36;
+      run.box(c,side*w/2,y+.12+j*.15,-limits.far-.008,w-.03,.013,.012,1);
     }
-    // Inlaid line and a painted contact band at the base of the riser.
-    run.box(nosing,w/2,y+.0006,-far+.019,w-.026,.001,.016,slate);
-    for(const side of [.041,w-.041]) {
-      run.box(0x2482b8,side,y+.0006,-near-.10,.028,.002,.14,1);
-      run.box(gold,side,y+.001,-far+.019,.061,.002,.017,3);
-    }
-    run.box(0x263e51,w/2,y+.0002,-near-.011,w-.02,.001,.019);
   }
-  dais(run,w/2,L.bottom,L.end,limits.far,w);
-  // Separate the two lanes so even a raised platform leaves the flight
-  // visible from the shelf. A recessed drain sits between them.
-  const mid=(limits.left+limits.liftEdge)/2;
-  dais(lift,mid,0,L.deck.near,limits.far,limits.liftEdge-limits.left);
-  run.box(0x193447,limits.liftEdge/2,L.bottom-.03,-2.12,-limits.liftEdge,.06,2.8,5);
-  for(let j=0;j<25;j++)
-    run.box(0x517487,limits.liftEdge/2,L.bottom,-.78-.111*j,.24,.006,.022,5);
-  for(const x of [limits.liftEdge+.025,-.025])
-    run.box(gold,x,L.bottom,-2.12,.012,.01,2.8,3);
-  // Copper lift guides and vertical grooves give the drop shaft scale.
-  for(const z of [-L.deck.near-.09,-3.41]) for(const x of [limits.left+.035,limits.liftEdge-.035]){
-    lift.pin(gold,x,-.57,z,.028,1.03,3);
-    lift.pin(cobalt,x,-.25,z,.044,.33,1);
+  for(const side of [-1,1]) {
+    const a=span(L,limits.near), c=span(L,limits.far);
+    run.box(0x243d50,side*((a+c)/2+.045),L.bottom,-2.12,.076,8,
+      Math.hypot(c-a,2.8)+.22,5,0,0,-side*Math.atan(L.flare));
+
   }
-  // Oval blue inlays echo ripples on the flat drop surface.
-  for(const radius of [.185,.285,.31]) {
-    const g=new T.RingGeometry(radius-.011,radius,48).scale(1,.62,1);
-    lift.add(g,0x668da5,mid,.001,-2.02,5,-Math.PI/2);
-  }
+  run.box(0x223449,0,L.bottom-.54,-2.1,2*w,.8,4,5);
   run.finish(root,wall).name='Nine slate treads';
   const deck = lift.finish(root,wall);
   deck.name='Receiving platform';

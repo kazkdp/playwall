@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { limits, surface, clamp } from './layout.js';
+import { limits, surface, clamp, span } from './layout.js';
 import { colors } from './palette.js';
 import { bottles, profiles } from './bottles.js';
 
@@ -121,7 +121,8 @@ export function looseCargo(s,pool) {
     a.squash*=Math.exp(-dt*18);
     v.y-=dt*9.81;
     p.addScaledVector(v,dt);
-    const min=a.stair ? r:limits.left+r, max=a.stair ? limits.right-r:limits.liftEdge-r;
+    const edge=span(L,-p.z)-r;
+    const min=a.stair ? r:-edge, max=a.stair ? edge:-r;
     if (p.x<min || p.x>max) {
       p.x=clamp(p.x,min,max); v.x*=-.62;
     }

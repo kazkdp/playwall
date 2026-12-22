@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { pane } from './stage.js';
 import { fluids, capacities } from './debris.js';
-import { limits, floorY, clamp, surface } from './layout.js';
+import { span, floorY, clamp, surface } from './layout.js';
 
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3(), flat=new T.Quaternion();
 const pos=new T.Vector3(), normal=new T.Vector3(), spin=new T.Quaternion();
@@ -306,10 +306,10 @@ export function fluidsView(root,s) {
       for(let i=0;i<4;i++){
         const z=-d+.063*i, g=surface(s.L,.2,-z,s.lift);
         if (!g) continue;
-        for(const w of [limits.left,limits.right]) {
-          const edge=w<0 ? limits.liftEdge:0;
-          pos.set((w+edge)/2,(w<0?floorY(s.L,s.lift):g.y)+.006,z);
-          wash.put(pos,null,Math.abs(w-edge),.082-i*.012,.13,i===0?0xbffcff:0x41bfdf,d*6);
+        for(const side of [-1,1]) {
+          const w=side*span(s.L,-z);
+          pos.set(w/2,(w<0?floorY(s.L,s.lift):g.y)+.006,z);
+          wash.put(pos,null,Math.abs(w),.082-i*.012,.13,i===0?0xbffcff:0x41bfdf,d*6);
         }
       }
     }

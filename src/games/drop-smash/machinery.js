@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { batch, finish, gold, cobalt, ivory } from './stage.js';
-import { rampY, stock, shelfY, clamp } from './layout.js';
+import { stock, shelfY } from './layout.js';
 const wood=0xd89447, edge=0x995026, maple=0xf3c878, dark=0x784025;
 const turn=Math.PI/2;
 function wheel(b,r,spokes) {
@@ -15,14 +15,8 @@ function grip(b,x,y,z,c,r=.036) {
 }
 
 export function machinery(root,s) {
-  const oak=finish(false), fixed=batch(), gates=[];
-  const {handles:knobs,tray,ramp,columns}=s.L;
-  function link(batch,a,b,r,color=gold) {
-    const v=new T.Vector3().subVectors(b,a);
-    const g=new T.CylinderGeometry(r,r,v.length(),12);
-    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
-    batch.add(g,color,...a.clone().lerp(b,.5).toArray(),3);
-  }
+  const oak=finish(false), fixed=batch(), shelves=[];
+  const {handles:knobs,tray,slots,columns}=s.L;
   // One shallow, wall-backed cabinet. Every bottle faces the room.
   const mid=(columns[0][0]+columns.at(-1)[0])/2;
   const width=columns.length*.176+.028;
@@ -45,101 +39,114 @@ export function machinery(root,s) {
     }
   }
   fixed.box(edge,mid,-.844,-.614,width,.177,.072,2,.013);
-  // Barrel-staved chute, rising outer cheeks and countersunk rivets.
-  const slope=-Math.atan(.42), length=ramp.end-ramp.near, d=ramp.near+length/2;
-  for(let i=-2;i<=2;i++) fixed.box(i%2?wood:maple,ramp.x+i*.067,rampY(d)-.014,-d,
-    .066,.03,length*1.084,2,.006,slope);
-  for(const side of [-1,1]){
-    const x=ramp.x+side*(ramp.half+.011);
-    fixed.box(wood,x,rampY(d)+.024,-d,.026,.107,length*1.075,2,.009,slope);
-    fixed.box(gold,x,rampY(d)+.082,-d+.021,.026,.009,length*1.067,3,.003,slope);
-    for(let i=0;i<5;i++) {
-      const k=.224+i*.112;
-      fixed.pin(gold,x,rampY(k)+.017,-k,.009,.031,3,0,turn);
+  // One rail and one carriage for both surfaces. Each shelf pivots at
+  // its wall edge, with deep sockets for the specimen on the right.
+  const frame=s.L.sections[0][3]/s.L.scale;
+  const boxX=(slots[0].x+slots[1].x)/2, base=slots[0].y;
+  const trackY=tray.y-.046;
+  fixed.box(edge,0,trackY,-.695,frame*2+.06,.069,.04,2,.01);
+  fixed.box(gold,0,trackY,-.665,frame*2+.04,.016,.018,3,.004);
+  const cart=batch();
+  for(const sign of [-1,1]) {
+    const x=sign*tray.half;
+    cart.box(wood,x,tray.rows*.229/2-.032,-.67,.033,tray.rows*.229+.055,.045,2,.008);
+    cart.ball(gold,x,tray.rows*.229-.008,-.668,.025);
+    cart.pin(gold,x,-.045,-.636,.037,.039,3,turn);
+    cart.pin(cobalt,x,-.045,-.611,.023,.015,1,turn);
+  }
+  const carriage=cart.finish(root,oak);
+  carriage.name='Ten-place carriage';
+  for(let row=0;row<tray.rows;row++){
+    const platform=batch(), len=tray.pivot-tray.front;
+    const dw=2*tray.half/tray.cols;
+    for(let j=0;j<tray.cols;j++) {
+      const x=-tray.half+dw*(j+.5);
+      platform.box(j%2 ? maple:wood,x,-.016,len*.5,dw-.002,.032,len,2,.006);
+      platform.pin(0x155087,x,.0005,.104,.072,.003,1);
+      platform.add(new T.TorusGeometry(.074,.004,5,24),gold,x,.002,.104,3,turn);
+    }
+    platform.box(edge,0,-.013,len,2*tray.half+.01,.042,.024,2,.006);
+    platform.box(gold,0,-.011,len+.013,2*tray.half-.009,.006,.004,3);
+    for(const sign of [-1,1]){
+      platform.box(edge,sign*tray.half,.013,len*.5,.017,.063,len,2,.005);
+      platform.pin(gold,sign*tray.half,0,0,.023,.025,3,0,turn);
+    }
+    shelves.push(platform.finish(root,oak));
+  }
+
+  // Open loading wells. The raised signs show a flat bar and a stair
+  // profile, using the same side order as the two playing surfaces.
+  fixed.box(edge,boxX,base+.318,-.683,.749,.946,.052,2,.019);
+  fixed.box(cobalt,boxX,base+.322,-.647,.708,.895,.035,1,.012);
+  for(const slot of slots) {
+    const {x,y,z,side}=slot;
+    const band=side<0 ? 0x16c6bc:0xffa82e;
+    fixed.box(wood,x,y-.026,z,.332,.056,.344,2,.012);
+    fixed.box(0x102f51,x,y+.004,z,.28,.012,.288,1,.009);
+    fixed.box(band,x,y+.02,z+.152,.324,.048,.032,1,.006);
+    fixed.add(new T.TorusGeometry(.11,.01,6,32),band,x,y+.018,z,1,turn);
+    for(const k of [-1,1]) fixed.box(gold,x+k*.152,y+.045,z,.012,.087,.33,3,.005);
+    for(let j=0;j<4;j++) {
+      const h=side<0 ? .036:.044+j*.032;
+      fixed.box(band,x+(j-1.5)*.055,y+.096+h/2,-.609,.055,h,.041,1,.003);
     }
   }
-  fixed.box(edge,ramp.x,rampY(ramp.near)+.015,-ramp.near,.353,.087,.022,2,.009);
-  fixed.pin(gold,ramp.x,rampY(ramp.gate),-ramp.gate,.012,.405,3,0,turn);
-  for(let i=-1;i<=1;i++) {
-    const b=batch();
-    b.box(edge,0,.061,0,.101,.132,.018,2,.006);
-    b.box(wood,0,.071,.012,.092,.082,.014,2,.006);
-    b.pin(gold,0,.078,.027,.021,.01,3,turn);
-    b.pin(gold,0,.002,0,.017,.09,3,0,turn);
-    const leaf=b.finish(root,oak);
-    leaf.position.set(ramp.x+i*.106,rampY(ramp.gate),-ramp.gate);
-    gates.push(leaf);
+  // The smaller amber knob releases one. The red lever opens the whole
+  // carriage. Raised ×1 and ×10 marks stay legible without textures.
+  function quantity(y,ten){
+    const x=boxX-.152, z=-.609;
+    for(const sign of [-1,1]) fixed.box(ivory,x,y,z,.018,.094,.023,1,.003,0,0,.785*sign);
+    fixed.box(ivory,x+.092,y,z,.02,.115,.023,1,.003);
+    fixed.box(ivory,x+.079,y+.04,z,.046,.019,.023,1,.003,0,0,.59);
+    if(ten) for(const sign of [-1,1]){
+      fixed.box(ivory,x+.194+sign*.042,y,z,.018,.117,.023,1,.006);
+      fixed.box(ivory,x+.194,y+sign*.05,z,.089,.017,.023,1,.005);
+    }
   }
-  const gate=batch();
-  const axle=new T.Vector3(ramp.x-.173,rampY(.395),-.395);
-  const end=new T.Vector3(...knobs.gate).sub(axle);
-  link(gate,new T.Vector3(),end,.018,wood);
-  gate.pin(gold,0,0,0,.031,.046,3,0,turn);
-  grip(gate,...end.toArray(),0xe73e29,.043);
-  const handle=gate.finish(root,oak);
-  handle.position.copy(axle);
-  const b=batch(), len=tray.pivot-tray.near;
-  for (let i=-2;i<=2;i++) b.box(i%2?maple:wood,i*.062,-.013,len*.5,.061,.025,len,2,.005);
-  for(const j of [-1,1]) {
-    b.box(edge,j*tray.half,.009,len*.5,.015,.063,len,2,.005);
-    b.pin(gold,j*tray.half,0,0,.02,.02,3,0,turn);
-  }
-  b.box(edge,0,.003,len,.32,.056,.024,2,.007);
-  b.pin(gold,0,.003,0,.009,.368,3,0,turn);
-  b.box(wood,-.045,.036,len+.021,.12,.02,.042,2,.009);
-  const handleX=knobs.tip[0]-tray.x;
-  if(Math.abs(handleX+.045)>.001) link(b,new T.Vector3(-.045,.045,len+.026),new T.Vector3(handleX,.066,len+.032),.012);
-  grip(b,handleX,.066,len+.032,0xe66c25);
-  const pan=b.finish(root,oak);
-  pan.position.set(tray.x,tray.y,-tray.pivot);
+  const levers=['gate','tip'].map((key,i)=>{
+    const [x,y,z]=knobs[key], b=batch();
+    quantity(y,i===0);
+    fixed.pin(gold,x,y,-.603,.092,.046,3,turn);
+    b.pin(dark,0,0,-.089,.022,.22,2,turn);
+    grip(b,0,0,0,i ? 0xffaa21:0xe6362b,i ? .056:.074);
+    const mesh=b.finish(root,oak);
+    mesh.position.set(x,y,z);
+    return mesh;
+  });
   const fly=batch(), crank=batch(), wash=batch();
-  wheel(fly,.06,4);
-  fly.pin(cobalt,0,0,.022,.036,.032,1,turn);
-  for (const k of [-1,1]) fly.box(ivory,k*.009,0,.039,.009,.032,.003,1,.001);
-  wheel(crank,.066,3);
+  wheel(fly,.062,4);
+  fly.pin(cobalt,0,0,.022,.038,.032,1,turn);
+  for(const k of [-1,1]) fly.box(ivory,k*.011,0,.039,.009,.037,.003,1,.001);
+  wheel(crank,.068,3);
   grip(crank,0,.052,.034,0x0d9d92,.029);
-  wash.box(wood,0,-.049,-.016,.023,.1,.026,2,.007);
-  grip(wash,0,0,0,0x23bdd0);
+  wash.pin(gold,0,0,-.061,.02,.116,3,turn);
+  grip(wash,0,0,0,0x23bdd0,.05);
   const slow=fly.finish(root,oak), lift=crank.finish(root,oak), rinse=wash.finish(root,oak);
-  slow.position.fromArray(knobs.slow); lift.position.fromArray(knobs.lift); rinse.position.fromArray(knobs.rinse);
-  for(const m of [slow,lift,rinse]) {
+  slow.position.fromArray(knobs.slow);
+  lift.position.fromArray(knobs.lift);
+  rinse.position.fromArray(knobs.rinse);
+  for(const m of [slow,lift,rinse]){
     const {x,y,z}=m.position;
     fixed.pin(gold,x,y,z-.054,.011,.102,3,turn);
-    fixed.box(dark,x+Math.sign(x)*.009,y,z-.109,.04,.052,.025,2,.009);
   }
-  // Tie the controls into the sides of the opening. Nothing crosses
-  // the space in front of the flight.
-  link(fixed,new T.Vector3(...knobs.slow).add(new T.Vector3(0,0,-.11)),
-    new T.Vector3(ramp.x+.171,rampY(.343),-.343),.013);
   for(const side of [-1,1]){
-    const x=ramp.x+side*.175;
-    link(fixed,new T.Vector3(x,tray.y,-tray.pivot),new T.Vector3(x,rampY(.44),-.44),.011);
-    link(fixed,new T.Vector3(x,rampY(.23),-.23),new T.Vector3(x,tray.y-.075,-.71),.014,wood);
-    fixed.box(edge,x,-.41,-.687,.043,.62,.044,2,.006);
-  }
-  // A crossbar, wall plates and short brackets join the two fixture
-  // backs to the stationary cobalt window frame.
-  const frame=s.L.sections[0][3]/s.L.scale;
-  fixed.box(wood,ramp.x,-.127,-.686,.391,.054,.046,2,.012);
-  for(const side of [-1,1]) {
-    fixed.ball(gold,ramp.x+side*.175,-.115,-.666,.022);
-    for(const y of [-.18,-.66]) {
-      const anchor=side===1 ? ramp.x:mid;
-      const span=Math.abs(anchor-side*frame);
-      fixed.box(edge,(anchor+side*frame)/2,y,-.706,span+.064,.045,.024,2,.006);
+    for(const y of [trackY,base+.64]){
+      const anchor=side===1 ? boxX:mid;
+      fixed.box(edge,(anchor+side*frame)/2,y,-.706,Math.abs(anchor-side*frame)+.064,.045,.024,2,.006);
       fixed.box(cobalt,side*frame,y,-.696,.074,.099,.032,1,.007);
       fixed.pin(gold,side*frame,y,-.672,.015,.026,3,turn);
     }
   }
-  fixed.finish(root,oak).name='Orchard oak and brass';
-  return function update(dt) {
-    for(let i=0;i<3;i++) {
-      const target=s.full||s.lane===i?s.gate:0;
-      gates[i].rotation.x+=(-2.16*target-gates[i].rotation.x)*clamp(dt*29);
+  fixed.finish(root,oak).name='Wall cabinet and loading wells';
+  return function update(){
+    const r=s.rack;
+    carriage.position.set(r.x,tray.y,0);
+    for(const [i,m] of shelves.entries()){
+      m.position.set(r.x,tray.y+i*.229,-tray.pivot);
+      m.rotation.x=r.single ? 0 : -r.opening*.4;
     }
-    pan.rotation.x=-s.tip*.87;
-    handle.rotation.x+=(.73*s.lever-handle.rotation.x)*clamp(dt*18);
-    slow.rotation.z+=(-turn*(1-s.speed)-slow.rotation.z)*clamp(dt*11);
+    levers.forEach((m,i)=>{m.position.z=knobs[i?'tip':'gate'][2]-(r.single===!!i ? .058*r.opening:0);});
+    slow.rotation.z=-turn*(1-s.speed);
     lift.rotation.z=-s.lift*Math.PI*3.3;
     rinse.position.y=knobs.rinse[1]-(s.wash>=0 ? .052*Math.max(0,1-s.wash*1.5):0);
   };

@@ -1,12 +1,12 @@
 import { Vector3, Quaternion } from 'three';
-import { clamp, surface, floorY, limits } from './layout.js';
+import { clamp, surface, floorY, limits, span } from './layout.js';
 import { profiles, sectors, shardCentre } from './bottles.js';
 import { looseCargo } from './cargo.js';
 import { colors } from './palette.js';
 
 // Separate lifetimes for the sheet, individual projectiles and surface film.
 // All three are bounded independently, so a glass cascade cannot evict a wave.
-export const capacities={bits:432, cargo:72, waves:16, marks:108};
+export const capacities={bits:432, cargo:108, waves:16, marks:108};
 export const fluids = {
   water: { time:.54, spread:5.6, crown:1, count:31, drag:.08, stain:12 },
   dye: { time:.86, spread:6.8, crown:.62, count:19, drag:1.2, stain:58 },
@@ -30,8 +30,7 @@ export function debrisField(s) {
     if (!ground) return;
     const a=marks[stamp++%marks.length];
     const far=Math.min(ground.far+z, -z-ground.near);
-    const across=ground.id===-2 ? Math.min(x-limits.left,limits.liftEdge-x) :
-      ground.id===-3 ? Math.min(x-limits.liftEdge,-x) : Math.min(x,limits.right-x);
+    const across=Math.min(Math.abs(x),span(L,-z)-Math.abs(x));
     a.p.set(x,ground.y+.0015+.00027*(stamp%9),z);
     Object.assign(a,{active:true,type,color,r,life,seed,age:0,ground,
       across:Math.max(.005,across),far:Math.max(.005,far)});
@@ -183,8 +182,9 @@ export function debrisField(s) {
     if (a.fluid) v.multiplyScalar(1-dt*fluids[a.fluid].drag);
     p.addScaledVector(v,dt);
     if (p.z>-.73) { p.z=-.73; v.z=-Math.abs(v.z)*.5; }
-    if (p.x<limits.left+r || p.x>limits.right-r) {
-      p.x=clamp(p.x,limits.left+r,limits.right-r); v.x*=-.39;
+    const edge=span(L,-p.z)-r;
+    if (Math.abs(p.x)>edge) {
+      p.x=clamp(p.x,-edge,edge); v.x*=-.39;
     }
     if (p.z<-limits.far+r) { p.z=-limits.far+r; v.z*=-.48; }
     const ground=surface(L,p.x,-p.z,s.lift);

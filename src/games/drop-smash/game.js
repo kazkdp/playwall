@@ -1,7 +1,6 @@
 import * as T from 'three';
 import { plan, clamp } from './layout.js';
 import { finish, stage } from './stage.js';
-import { courtyard } from './courtyard.js';
 import { simulation } from './dynamics.js';
 import { objectView } from './objects.js';
 import { fluidsView } from './optics.js';
@@ -22,7 +21,7 @@ export default {
     root.name='Drop & Smash';
     group.add(root);
     const court=new T.Group(), dock=new T.Group();
-    court.name='Recessed courtyard';
+    court.name='Split court';
     court.matrixAutoUpdate=false;
     court.matrix.copy(L.matrix);
     dock.name='Wall fixtures';
@@ -30,8 +29,7 @@ export default {
     dock.scale.setScalar(L.scale);
     dock.updateMatrix();
     root.add(court,dock);
-    const wall=finish(), courtyardStage=stage(court,L,wall,root);
-    const sky=courtyard(court,L,wall);
+    const wall=finish(), courtStage=stage(court,L,wall,root);
     const sound=courtyardSound(root,listener,dock,court,L.handles.gate);
     const s=simulation(L,sound.play);
     const drawBodies=objectView(court,s,dock), drawLiquids=fluidsView(court,s);
@@ -40,8 +38,7 @@ export default {
     const toWall=p=>p.clone().applyMatrix4(dock.matrix).toArray();
     let elapsed=0, mean=.014, disposed=false;
     function draw(dt) {
-      courtyardStage.update(s.lift,eye);
-      sky(s.clock);
+      courtStage.update(s.lift,eye);
       mechanisms(dt);
       drawBodies(input.rack);
       drawLiquids();
@@ -53,7 +50,10 @@ export default {
         stats:s.stats,
         get targets(){ return Object.fromEntries(input.targets.map(t=>[t.key,toWall(t.p)])); },
         get held(){ return Array.from(input.grips.values(),g=>g.t.key); },
-        get motion(){ return {lift:s.lift,slow:s.slow,speed:s.speed,gate:s.gate,tip:s.tip,wash:s.wash}; },
+        get motion(){ return {lift:s.lift,slow:s.slow,speed:s.speed,gate:s.rack.opening,wash:s.wash}; },
+        get loader(){return {...s.rack,slots:L.slots.map(p=>toWall(new T.Vector3(p.x,p.y+.115,p.z)))};},
+        get throws(){return s.pool.filter(b=>b.mode==='free').map(b=>({type:b.type,
+          x:b.p.x,d:-b.p.z,hit:b.firstHit}));},
         get counts(){ return {bodies:s.pool.filter(b=>b.mode!=='idle').length,
           ...Object.fromEntries(['marks','bits','waves','cargo'].map(k=>[k,s.fx[k].filter(a=>a.active).length]))}; },
         get view(){ return {eye:eye.toArray(),origin:{...dock.position},scale:L.scale,

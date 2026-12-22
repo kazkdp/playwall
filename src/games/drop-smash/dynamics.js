@@ -1,7 +1,8 @@
 import { Vector3, Quaternion } from 'three';
-import { rampY, floorY, limits, surface, clamp } from './layout.js';
+import { span, floorY, limits, surface, clamp } from './layout.js';
 import { support, startRoll, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
 import { pocket, pack, tumble } from './cargo.js';
+import { loader } from './loader.js';
 import { bottles } from './bottles.js';
 import { colors } from './palette.js';
 import { debrisField } from './debris.js';
@@ -35,118 +36,31 @@ export const stepTime = 1 / 144;
 const n = new Vector3(), delta = new Vector3(), axis = new Vector3(), spin = new Quaternion();
 const travel = new Vector3();
 function body() {
-  return { release:new Vector3(), p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(), rollStart:new Quaternion(),
+  return { p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(), rollStart:new Quaternion(),
     contact:new Vector3(), pressed:new Vector3(), incoming:new Vector3(), slosh:new Vector3(), tilt:new Vector3(),
     loadout:pocket(),mode:'idle' };
 }
 
 export function simulation(L, play = () => {}, random = Math.random) {
-  const {tray,ramp}=L;
   const pool = Array.from({ length: 36 }, body);
   const stats = { breaks:0, contacts:0, pairs:0, sent:0, refills:0, stepHits:0, washed:0 };
   const s = { L, pool, play, random, stats, budget:1, clock:0, speed:1, lift:0, liftTarget:0,
-    gate:0, lever:0, tip:0, tipTarget:0, slow:false, wash:-1, refill:0, batch:0,
-    quota:0, heldGate:false, full:false, tipping:0, holdOpen:0 };
+    slow:false, wash:-1 };
   const fx = s.fx = debrisField(s);
   function spawn(type, mode, x, y, z, color = matter[type].color) {
     let b = pool.find(b => b.mode === 'idle');
     if (!b) b = pool.filter(b => b.mode === 'free' && !b.breaking).sort((a,b) => b.age-a.age)[0];
+    // Keep a whole rack available even during simultaneous ruptures.
+    if (!b && mode==='loaded') b=pool.find(b=>b.mode==='free');
     if (!b) return null;
     b.p.set(x,y,z);
     b.v.set(0,0,0); b.w.set(0,0,0); b.q.identity();
     b.contact.set(0,-1,0); b.pressed.set(0,-1,0); b.slosh.set(0,0,0); b.tilt.set(0,0,0);
-    Object.assign(b, { type, mode, color, m:matter[type], flight:0, age:0, damage:0, squash:0,
+    Object.assign(b, { type, mode, color, m:matter[type], entering:false, age:0, damage:0, squash:0,
       rolling:false,rockRate:0,rebound:0, load:0, dent:0, soundAt:0, rollAt:0, breaking:0, delay:0, sleep:false, rest:0,
-      strength:.94 + random()*.13, floor:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
+      strength:.94 + random()*.13, floor:null, firstHit:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
     pack(b);
     return b;
-  }
-
-  function reload(first = false) {
-    s.batch++;
-    for (let i=0;i<9;i++) {
-      const col = (i+1)%3, row = Math.floor(i/3), d=ramp.gate-.06-row*.113;
-      const b = spawn('water','hopper',ramp.x+(col-1)*.106,
-        rampY(d)+.056+(first ? 0 : .127+row*.054),-d,colors[i]);
-      if (b) {
-        b.q.setFromAxisAngle(axis.set(1,0,.4).normalize(),(random()-.5)*1.32);
-        b.feed = true;
-        b.load = .09;
-      }
-    }
-    if (!first) stats.refills++;
-  }
-
-  // The first detent opens one bay. A second pawl holds back its queue.
-  // Once committed, the cam finishes the stroke even on a very short pinch.
-  function gate(amount, grabbed) {
-    if (grabbed && !s.heldGate) {
-      s.quota = 1;
-      s.lane = pool.filter(b => b.mode === 'hopper').sort((a,b) => (a.p.z-b.p.z) + (Math.abs(a.p.x-ramp.x)-Math.abs(b.p.x-ramp.x))*.18)[0]?.lane ?? 1;
-      play('wood',null,.68);
-    }
-    if (grabbed && amount > .6 && !s.full) {
-      s.full = true;
-      play('latch',null,.8);
-    }
-    s.heldGate = grabbed;
-    s.lever = grabbed ? Math.max(.34,amount) : 0;
-  }
-  function boards(b, dt) {
-    const { p,v,mode,m } = b;
-    const d=-p.z;
-    if (mode === 'hopper') {
-      const lane=b.lane = clamp(Math.round((p.x-ramp.x)/.106)+1,0,2);
-      const laneX=ramp.x+(lane-1)*.106;
-      p.x = clamp(p.x,laneX-.009,laneX+.009);
-      v.x += ((laneX-p.x)*190-v.x*21)*dt;
-      const clear = s.gate > .8 && (s.full || (s.quota && lane === s.lane));
-      if (!clear && d > ramp.gate-m.r && d < ramp.gate) {
-        p.z = m.r-ramp.gate;
-        v.z = Math.max(v.z,0);
-      }
-      if (clear && d >= ramp.gate) {
-        b.mode='ramp'; stats.sent++; s.holdOpen=.22;
-        if (!s.full) s.quota=0;
-        play('stretch',p,.41);
-      }
-    }
-    const onTray = mode === 'tray';
-    if (onTray) {
-      if (p.x < tray.x-tray.half+m.r || p.x > tray.x+tray.half-m.r) {
-        p.x=clamp(p.x,tray.x-tray.half+m.r,tray.x+tray.half-m.r);
-        v.x *= -.19;
-      }
-      if (d < tray.near+m.r) { p.z=-tray.near-m.r; v.z=Math.min(0,v.z); }
-      if (s.tip < .13 && d > tray.pivot-m.r) { p.z=m.r-tray.pivot; v.z=0; }
-    }
-    const end=onTray ? tray.pivot : ramp.end;
-    if (d >= end) {
-      b.mode='free'; b.age=0;
-      v.z = Math.min(v.z,onTray ? -1.44 : -.91);
-      v.x += onTray ? .35 : -.124;
-      b.w.z += (random()-.5)*4;
-      b.release.copy(p);
-      b.launchY=p.y;
-      // The right fixture is mounted beside the frame. Aim for the first
-      // tread in court coordinates, preserving the actual launch point.
-      p.x=onTray ? .165+(p.x-tray.x) : .435+(p.x-ramp.x);
-      b.flight=(v.y+Math.sqrt(v.y*v.y+19.62*Math.max(.04,p.y-L.top-m.r)))/9.81;
-      if (onTray && m.glass) startRoll(b,b.flight);
-      return;
-    }
-    const slope=onTray ? Math.tan(s.tip*.87) : .42;
-    const ground=onTray ? tray.y+(tray.pivot-d)*slope : rampY(d);
-    const r=support(b);
-    if (p.y < ground+r) {
-      p.y=ground+r;
-      const speed = (v.y-v.z*slope)/(1+slope*slope);
-      if (speed < 0) { v.y-=speed*1.05; v.z+=speed*slope*1.05; }
-      if (onTray && s.tip < .08) v.multiplyScalar(Math.exp(-dt*8));
-      b.load=Math.max(b.load,.1);
-      b.w.x += (v.z/m.r-b.w.x)*dt*22;
-      if (speed < -.7) { b.rebound+=speed*1.9; play('wood',p,.26); }
-    }
   }
 
   function hit(b, speed, ground, impulse, other = 0) {
@@ -164,8 +78,11 @@ export function simulation(L, play = () => {}, random = Math.random) {
     // each stair. Match the original break response to the available fall.
     const dropScale=other || !ground ? 1 : ground.id===-2 ?
       1+(1-s.lift)*((2.003-.25)/(-L.bottom-.25)-1) :
-      (ground.id>0 || ground.id===-1) ? .118/L.rise : 1;
-    const energy = (severity*stress)**2*dropScale;
+      b.firstHit && (ground.id>0 || ground.id===-1) ? .118/L.rise : 1;
+    // A sideways rolling bottle spreads the first impact over its body.
+    const firstRoll=b.rolling && ground?.id>=0 && !b.firstHit;
+    const cushion=firstRoll ? (b.feed ? .43:.54) : 1;
+    const energy = (severity*stress)**2*dropScale*cushion;
     if (s.clock > b.soundAt) {
       play(b.type,p,clamp(speed*.22,.16,1),false,ground?.id);
       b.soundAt=s.clock+.048;
@@ -189,10 +106,15 @@ export function simulation(L, play = () => {}, random = Math.random) {
   function groundContact(b, old, dt) {
     const {p,v,w,m} = b, r=support(b);
     if (p.z < -limits.far+r) { p.z=-limits.far+r; v.z=Math.abs(v.z)*.27; }
-    const inLane=b.rolling && -p.z>=limits.near;
-    const side=inLane ? m.half:r, left=inLane ? limits.split : limits.left;
-    if (p.x < left+side || p.x>limits.right-side) {
-      p.x=clamp(p.x,left+side,limits.right-side); v.x*=-.27;
+    // Never steer a throw in the air. The low side bumpers only act
+    // once it has entered the play surface, including throws across x=0.
+    if (-p.z<limits.near) return;
+    const side=b.rolling?m.half:m.r;
+    const bound=span(L,-p.z)-side;
+    if (Math.abs(p.x)>bound && (b.firstHit || p.y<L.top+.18)) {
+      const sign=Math.sign(p.x);
+      p.x=sign*bound;
+      if(v.x*sign>0) v.x*=-.27;
       if (b.rolling) b.heading*=-.59;
     }
     let ground=surface(L,p.x,-p.z,s.lift);
@@ -210,7 +132,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       }
     }
     if (p.y > ground.y+r+.0001) { b.rest=0; b.floor=null; return; }
-    b.flight=0;
+    b.entering=false;
     p.y=ground.y+r;
     const speed = Math.max(0,-v.y);
     b.load=.11;
@@ -221,7 +143,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     }
     travel.copy(v);
     v.y = speed>.38 ? speed*m.bounce : 0;
-    if (b.rolling) rollContact(b,speed,ground,dt);
+    if (b.rolling && ground.id!==-2) rollContact(b,speed,ground,dt);
     else {
       const loss = Math.exp(-m.drag*dt) * (speed>.38 ? .88 : 1);
       v.x*=loss; v.z*=loss;
@@ -242,6 +164,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       }
     }
     hit(b,speed,ground,travel);
+    if(!b.firstHit) b.firstHit={x:p.x,d:-p.z,id:ground.id};
   }
 
   function collide(a,b) {
@@ -287,6 +210,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       }
       return;
     }
+    if (b.mode==='loaded') return;
     if (b.m.glass?.count && !b.sleep) tumble(b,dt);
     if (b.mode==='held') return;
     if (b.floor?.id===-2) p.y+=s.deckDy;
@@ -295,8 +219,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     delta.copy(p);
     v.y-=9.81*dt;
     p.addScaledVector(v,dt);
-    if (b.mode==='free') groundContact(b,delta,dt);
-    else boards(b,dt);
+    groundContact(b,delta,dt);
     const speed = w.length();
     if (b.rolling) rotateBottle(b,dt);
     else if (speed>.001) b.q.premultiply(spin.setFromAxisAngle(axis.copy(w).divideScalar(speed),speed*dt)).normalize();
@@ -315,28 +238,14 @@ export function simulation(L, play = () => {}, random = Math.random) {
     s.lift += clamp(s.liftTarget-s.lift,-dt*.68,dt*.68);
     s.deckDy=floorY(L,s.lift)-old;
     L.deck.y=old+s.deckDy;
-    s.tipping=Math.max(0,s.tipping-dt);
-    s.holdOpen=Math.max(0,s.holdOpen-dt);
-    s.tip += clamp((s.tipping?1:s.tipTarget)-s.tip,-dt*2.7,dt*3.4);
-    s.gate+=clamp((s.full||s.quota||s.holdOpen?1:0)-s.gate,-dt*5,dt*6);
-    let waiting=0, rolling=0;
+    feed.update(dt);
     active.length=0;
     for (const b of pool) {
       if (b.mode==='idle') continue;
       advance(b,dt);
-      if (b.mode==='hopper') waiting++;
-      if (b.mode==='ramp' || (b.feed && b.mode==='free' && !b.sleep && b.age<4)) rolling++;
-      if (b.mode!=='held' && b.mode!=='idle') {
-        for (const a of active) collide(a,b);
-        active.push(b);
-      }
-    }
-    if (!waiting) {
-      s.quota=0;
-      if (!s.heldGate && !s.holdOpen) {
-        s.full=false;
-        if (!rolling && (s.refill+=dt)>.88) { reload(); s.refill=0; }
-      }
+      if (b.mode!=='free') continue;
+      for (const a of active) collide(a,b);
+      active.push(b);
     }
     fx.step(dt);
   }
@@ -346,6 +255,8 @@ export function simulation(L, play = () => {}, random = Math.random) {
     bank+=Math.min(.055,dt)*s.speed;
     for (let i=0;bank>=stepTime && i<8;i++) { step(stepTime); bank-=stepTime; }
   }
-  reload(true);
-  return Object.assign(s,{spawn,step,update,gateInput:gate});
+  Object.assign(s,{spawn,step,update});
+  const feed=loader(s);
+  feed.fill({type:'water',fill:.58},1,true);
+  return Object.assign(s,{rack:feed.rack,fill:feed.fill,fire:feed.fire});
 }

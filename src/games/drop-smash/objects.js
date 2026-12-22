@@ -147,7 +147,7 @@ function egg() {
 
 function props(root,inside) {
   const lists=[];
-  function part(name,g,m,n=18,order=8) {
+  function part(name,g,m,n=36,order=8) {
     const b=instances(root,g,m,n,name,order);
     lists.push(b);
     return b;
@@ -158,23 +158,23 @@ function props(root,inside) {
   const gloss=wet('','',1,inside);
   const water=part('Latex and neck',balloon(),balloonMaterial(inside),36,12);
   const melon=part('Striped rind',sphere(),rindMaterial(inside));
-  const dots=part('Fruit and beads',new T.SphereGeometry(1,8,6),gloss,410);
+  const dots=part('Fruit and beads',new T.SphereGeometry(1,8,6),gloss,1150);
   const jar=lathe([[.74,-1.09],[.95,-1.04],[1,-.91],[1,.85],[.8,.97],[.81,1.06],[.73,1.04],[.78,-.88],[0,-.95]]);
   const tin=part('Enamel can',jar,solid);
-  const lid=part('Rolled rims',new T.CylinderGeometry(1,1,1,24),gloss,94);
+  const lid=part('Rolled rims',new T.CylinderGeometry(1,1,1,24),gloss,148);
   const ice=part('Ice',new RoundedBoxGeometry(1.75,1.86,1.73,2,.19),wet('',crack+`
     float mist=.21*sin(33.*p.y+p.z*22.)*sin(54.*p.x-7.*p.z);
     c+=vec3(.17+.21*mist+.52*step(fork,.042)+.21*fres);
     alpha=.53+fres*.36;
-  `,.69,inside),16,12);
-  const bubble=part('Trapped air',new T.SphereGeometry(1,9,6),wet('','alpha=.14+.8*fres;',.6,inside),144,9);
+  `,.69,inside),36,12);
+  const bubble=part('Trapped air',new T.SphereGeometry(1,9,6),wet('','alpha=.14+.8*fres;',.6,inside),440,9);
   const jelly=part('Fluted jelly',mould(),wet('p.x+=params.x*(p.y+.65)*.44;',
-    'c+=.22*tint*(1.-coord.y);',.82,inside),18,11);
+    'c+=.22*tint*(1.-coord.y);',.82,inside),36,11);
   const shell=part('Porcelain shell',egg(),solid);
   const sponge=part('Sponge layers',new T.CylinderGeometry(1,1,1,25),wet('',`
     float crumb=fract(sin(dot(floor(p*81.),vec3(8.93,7.24,1.83)))*137.7);
     c=tint*(.41+.38*crumb+.31*max(light,0.))+.09*gloss;
-  `,1,inside),48);
+  `,1,inside),108);
   const glass=glassMaterial(inside);
   const containers=profiles.map((path,i)=>{
     const shell=part('Glass '+i,bottleShape(i),glass,38,13);
@@ -184,8 +184,8 @@ function props(root,inside) {
     return {
       shell,
       level:liquid(i),
-      liquid:part('Liquid '+i,lathe(liquidPath),wet('',liquidClip,.86,inside),18,10),
-      surface:part('Meniscus '+i,new T.PlaneGeometry(5,5,10,10),meniscus(i,inside),18,11),
+      liquid:part('Liquid '+i,lathe(liquidPath),wet('',liquidClip,.86,inside),36,10),
+      surface:part('Meniscus '+i,new T.PlaneGeometry(5,5,10,10),meniscus(i,inside),36,11),
     };
   });
   function draw(b,t) {
@@ -299,35 +299,19 @@ export function objectView(root,s,dock) {
   const tin=pool(lathe([[.78,-1],[1,-.74],[.86,.52],[1,.96]],14),glossy);
   const cap=pool(new T.CylinderGeometry(1,1,1,12),glossy);
   const all=[...room.lists,...court.lists,...shards];
-  // Interpolate the complete prop, including all its liquid and cargo,
-  // from the hand or chute to the court, finishing just before contact.
-  const transfer=new T.Matrix4(), relative=new T.Matrix4(), identity=new T.Matrix4();
-  const offset=new T.Vector3();
-  function inFlight(b) {
-    const t=clamp(b.age/b.flight), mix=t*(2-t);
-    for(let j=0;j<16;j++)
-      transfer.elements[j]=identity.elements[j]*(1-mix)+relative.elements[j]*mix;
-    offset.subVectors(b.release,b.p).multiplyScalar(1-mix);
-    transfer.elements[12]+=offset.x;
-    transfer.elements[14]+=offset.z;
-    // Both frames are level. Preserve the simulated vertical velocity at
-    // release and let gravity close the extra height to the recessed court.
-    // A rolling bottle must never jump up as it leaves a chute.
-    const y=relative.elements[5], base=relative.elements[13];
-    const extra=b.release.y-(base+y*b.launchY);
-    transfer.elements[13]=base+(y-transfer.elements[5])*b.p.y+extra*(1-t*t);
-    for(const a of room.lists) a.transfer=transfer;
-    room.draw(b,s.clock);
-    for(const a of room.lists) a.transfer=null;
-  }
+  // The same rigid transform is used by physics and every instance.
+  // Keep airborne props visible above the stencil until first contact.
+  const relative=s.L.toCourt.clone().invert();
   return function draw(supply) {
-    relative.copy(dock.matrix).invert();
-    relative.multiply(root.matrix);
     for(const a of all) a.m.count=0;
     for(const b of supply) if(b.scale>.01) room.draw(b,s.clock);
     for(const b of s.pool) if(b.mode!=='idle') {
       if(b.mode!=='free') room.draw(b,s.clock);
-      else if(b.age<b.flight && !b.breaking) inFlight(b);
+      else if(b.entering && !b.breaking) {
+        for(const a of room.lists) a.transfer=relative;
+        room.draw(b,s.clock);
+        for(const a of room.lists) a.transfer=null;
+      }
       else court.draw(b,s.clock);
     }
     for(const a of s.fx.cargo) if(a.active)

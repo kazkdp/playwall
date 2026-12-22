@@ -39,7 +39,7 @@ const dice=`
 `;
 
 export function cargoView(part,inside) {
-  const n=capacities.cargo+36;
+  const n=capacities.cargo+36*9;
   const balls=part('Cat eyes and bouncers',new T.SphereGeometry(1,18,12),wet(`
     vec3 vert=normalize(vec3(instanceMatrix[0].y,instanceMatrix[1].y,instanceMatrix[2].y));
     p=p*(1.+.47*params.y)-1.47*params.y*dot(vert,p)*vert;
