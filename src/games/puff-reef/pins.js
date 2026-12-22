@@ -105,6 +105,16 @@ function royalPip(p) {
 export function prizePin(index, parent, material) {
   const p = new Paint().finish(0.49, 0.17);
   const [shadow, rim, trim] = alloys[index];
+  // Flat back and bevel under the score stamp, visible when the pin turns.
+  p.tube(
+    [
+      [0, 0, -0.02, 0.92, shadow],
+      [0, 0, -0.113, 0.875, rim],
+      [0, 0, -0.151, 0.812, trim],
+      [0, 0, -0.151, 0, rim],
+    ],
+    36,
+  );
   p.ball(0, 0, 0, 1, 1, 0.141, (x, y, z) => (z < 0.1 ? shadow : rim), 36, 10);
   p.ball(0, 0, 0.066, 0.941, 0.941, 0.102, trim, 36, 9);
   p.finish(0.19, 0.05).ball(0, 0, 0.101, 0.854, 0.854, 0.095, (x, y) => (y > 0.38 ? 0x197693 : navy), 36, 9);

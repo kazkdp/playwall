@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { launchPose, perch, PIN_RADIUS } from '../src/games/puff-reef/flight.js';
 import { round, playRound, pins, SECONDS } from '../src/games/puff-reef/round.js';
 import assert from 'node:assert/strict';
 import {
@@ -53,6 +54,37 @@ test('narrow walls keep the pump centre and both palm offsets outside home-ring 
       const { pump } = layout(width, 0.4, { x, y: 0.47, z: 0.65 }, -1.1);
       const ringX = width / 2 + 0.045;
       assert.ok(pump.x > 0 && ringX - (pump.x + 0.05) > 0.22);
+    }
+  }
+});
+
+test('a prize crosses the wall once and lands within reach, clear of the pump and home ring', () => {
+  for (const [width, height] of [
+    [0.6, 0.4],
+    [1.1, 0.66],
+    [2.8, 1.8],
+  ]) {
+    for (const eye of [
+      { x: -0.12, y: -0.22, z: 0.48 },
+      { x: 0, y: 0.24, z: 0.772 },
+      { x: 0.12, y: 0.37, z: 1.18 },
+    ]) {
+      const { pump } = layout(width, height, eye, -1.36);
+      const end = perch(eye, pump);
+      assert.ok(end.z > PIN_RADIUS);
+      assert.ok(Math.hypot(eye.x - end.x, eye.y - end.y, eye.z - end.z) < 0.55);
+      assert.ok(pump.x - end.x > 0.13 + PIN_RADIUS);
+      assert.ok(width / 2 + 0.045 - end.x > 0.22 + PIN_RADIUS);
+      const start = { x: width * 0.32, y: 0, z: -0.06 },
+        out = {};
+      assert.equal(launchPose(out, start, end, 0), 0);
+      assert.deepEqual(out, start);
+      for (let i = 1; i <= 90; i++) {
+        const z = out.z;
+        launchPose(out, start, end, i / 90);
+        assert.ok(out.z >= z && out.z <= end.z + 1e-8);
+      }
+      for (const key of ['x', 'y', 'z']) close(out[key], end[key]);
     }
   }
 });
@@ -440,6 +472,32 @@ test('a gentle press starts exactly 75 active seconds, a held pump cannot replay
     close(s.remaining, 75 - 1 / hz);
     assert.equal(events.filter((k) => k === 'start').length, 2);
   }
+});
+
+test('inspecting a prize over the pump blocks replay until release and a fresh stroke', () => {
+  const s = Object.assign(round(), {
+    phase: 'swim',
+    started: true,
+    remaining: 0.01,
+    caught: 14,
+    pin: { holder: null },
+  });
+  const tick = (pressure) => playRound(s, 0.02, pressure);
+  tick(0);
+  assert.equal(s.armed, true);
+  const result = s.result;
+  s.pin.holder = 'left';
+  for (const p of [0.9, 0, 0.6]) tick(p);
+  s.pin.holder = null;
+  tick(0.5);
+  assert.equal(s.phase, 'prize');
+  assert.equal(s.result, result);
+  assert.equal(s.armed, false);
+  tick(0);
+  tick(0.3);
+  assert.equal(s.phase, 'swim');
+  assert.equal(s.result, null);
+  assert.equal(s.best, 14);
 });
 
 test('pin thresholds are inclusive and only newly collected pins are reported', () => {

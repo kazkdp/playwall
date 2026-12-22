@@ -66,7 +66,13 @@ export function soundtrack() {
   }
   function event(kind, phrase) {
     if (!ctx) return;
-    if (kind === 'start') {
+    if (kind === 'pop') {
+      tone(215, 770, 0.086, 0.16);
+      tone(821, 1205, 0.04, 0.24, 0.076);
+    } else if (kind === 'take') {
+      tone(880, 880, 0.062, 0.27);
+      tone(1320, 1320, 0.033, 0.31, 0.04);
+    } else if (kind === 'start') {
       tone(392, 523, 0.069, 0.19);
       tone(784, 784, 0.086, 0.44, 0.09);
     } else if (kind === 'tick') {

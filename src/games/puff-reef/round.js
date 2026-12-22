@@ -58,7 +58,10 @@ export function playRound(s, dt, pressure, emit) {
     s.fill = follow(s.fill, 0.58, dt, 0.2);
     s.joy = follow(s.joy, 0.32, dt, 0.6);
     s.y = follow(s.y, 0, dt, 0.21);
-    if (pressure <= 0.03) s.armed = true;
+    // A hand turning the prize over can pass through the pump. Require
+    // release and a fresh stroke before accepting another round.
+    if (s.pin?.holder) s.armed = false;
+    else if (pressure <= 0.03) s.armed = true;
     if (!s.armed || pressure <= 0.065) {
       s.time += dt;
       return;

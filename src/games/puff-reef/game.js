@@ -8,6 +8,7 @@ import { inhabitants } from './encounters.js';
 import { sparkle } from './sparkle.js';
 import { soundtrack } from './music.js';
 import { round, playRound } from './round.js';
+import { pickup } from './pickup.js';
 import { marquee } from './marquee.js';
 
 // A Carnival host may own the record and receive one result per attempt.
@@ -31,7 +32,7 @@ function saveBest(score) {
 }
 
 export default {
-  create({ PW, PH, group, head, room, carnival }) {
+  create({ PW, PH, group, head, room, world, carnival }) {
     room.setPortal(false);
     const glass = new Group(),
       tank = new Group();
@@ -52,6 +53,8 @@ export default {
     const props = inhabitants(tank, paints.wet, view, lights.add);
     const pump = pumpModel(group, tank, paints, view, PW, PH, room.glassZ);
     const show = marquee(tank, paints, view, lights.add);
+    const prize = pickup(group, world, head, view, paints.dry, sound);
+    state.pin = prize.pin;
     windowMask(glass, tank, PW, PH);
     let swallowed = false;
     const reward = (kind, detail) => {
@@ -72,6 +75,7 @@ export default {
         return sea.ready;
       },
       update(dt, t, touches, hands) {
+        prize.read(hands);
         const p = readPress(control, dt, view.pump, hands, touches);
         const playing = state.phase === 'swim';
         // A lost hand holds the stroke in play. On the prize screen a
@@ -82,7 +86,8 @@ export default {
         paints.uniforms.tank.value.copy(tank.matrixWorld).invert();
         sea.update(state);
         const mouth = fish(state, view.fishX);
-        show(state, paused);
+        const slot = show(state, paused);
+        prize.update(state, slot, dt);
         if (swallowed) lights.burst('pearl', mouth.x, mouth.y);
         swallowed = false;
         props.update(state, mouth);
@@ -91,6 +96,7 @@ export default {
         pump(control, state, dt, sound.event);
       },
       dispose() {
+        prize.dispose();
         sound.dispose();
         props.dispose();
         sea.dispose();

@@ -155,6 +155,11 @@ function board(g, s) {
     const x = centers[i],
       lit = target <= (prize ? s.caught : best);
     dot(g, x, 513, 109, lit ? '#ffffc0' : '#08283e', lit ? gold : '#339baa', 7);
+    if (prize && i === won - 1) {
+      dot(g, x, 513, 93, navy, gold, 6);
+      words(g, s.pin.holder ? 'TURN' : s.pin.cue, x, 494, 45, gold, 0, 146);
+      words(g, s.pin.holder ? 'ME OVER' : 'TO HOLD', x, 538, 32, cream, 0, 146);
+    }
     if (lit) {
       for (const k of [-1, 1]) star(g, x + 87 * k, 433, 17, cream);
     }
@@ -181,7 +186,7 @@ function board(g, s) {
   panel(g, 141, 802, 678, 111, 52, wash(g, 802, 111, '#fcfff2', '#95ffeb', '#3ad8cc'), metal, 11);
   words(
     g,
-    !prize ? 'PRESS PUMP TO PLAY' : s.armed ? 'PRESS TO REPLAY' : 'LIFT TO REPLAY',
+    !prize ? 'PRESS PUMP TO PLAY' : s.pin.holder ? 'RELEASE PIN' : s.armed ? 'PRESS TO REPLAY' : 'LIFT TO REPLAY',
     480,
     861,
     47,
@@ -253,14 +258,19 @@ export function marquee(root, paints, layout, glint) {
   const meter = sign(root, 0.6, 0.10625, 0.302, 0.428, -0.013, 768);
   const brush = art.material.map.image.getContext('2d');
   const counter = meter.material.map.image.getContext('2d');
-  let oldPhase, oldArmed, oldScore, oldSeconds, oldPause;
+  let oldCue, oldHolder, oldPhase, oldArmed, oldScore, oldSeconds, oldPause;
   return (s, paused) => {
     const playing = s.phase === 'swim';
     const seconds = Math.ceil(s.remaining);
     cabinet.visible = !playing;
     meter.visible = playing;
     if (!playing) {
-      if (oldPhase !== s.phase || oldArmed !== s.armed) {
+      if (
+        oldPhase !== s.phase ||
+        oldArmed !== s.armed ||
+        oldHolder !== s.pin.holder ||
+        (s.result && oldCue !== s.pin.cue)
+      ) {
         board(brush, s);
         art.material.map.needsUpdate = true;
       }
@@ -269,6 +279,7 @@ export function marquee(root, paints, layout, glint) {
       for (let i = 0; i < pins.length; i++) {
         const pin = pins[i],
           x = (centers[i] - 480) * px;
+        pin.visible = true;
         const won = s.caught >= PRIZES[i].target;
         const pop = won ? Math.sin(Math.PI * clamp((age - 0.13 * i) / 0.51)) : 0;
         const breathe = 0.025 * Math.cos(s.time * 3 + i);
@@ -305,10 +316,13 @@ export function marquee(root, paints, layout, glint) {
         }
       }
     }
+    oldHolder = s.pin.holder;
+    oldCue = s.pin.cue;
     oldPhase = s.phase;
     oldScore = s.caught;
     oldSeconds = seconds;
     oldPause = paused;
     oldArmed = s.armed;
+    if (s.result?.prizes.length) return pins[s.result.prizes.length - 1];
   };
 }
