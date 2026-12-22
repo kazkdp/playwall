@@ -92,7 +92,7 @@ function flatten(q,dt) {
 }
 
 // A separate pool protects the main attraction from spray and glass churn.
-export function looseCargo(s,pool) {
+export function looseCargo(s,pool,film) {
   const {L,random,play}=s;
   const active=[];
   let nextSound=0;
@@ -111,7 +111,7 @@ export function looseCargo(s,pool) {
       a.v.z+=Math.sin(angle)*.56;
       a.w.set(random()-.5,random()-.5,random()-.5).multiplyScalar(32).addScaledVector(b.w,.47);
       Object.assign(a,{active:true,type:g.contents,color:c.color,r:g.size,age:0,life:17,
-        stair:b.p.x>=0,ground:null,sleep:false,rest:0,hits:0,squash:0});
+        stair:b.p.x>=0,ground:null,swept:false,ink:0,trackFloor:null,sleep:false,rest:0,hits:0,squash:0});
     }
   }
   function tick(a,dt) {
@@ -150,9 +150,10 @@ export function looseCargo(s,pool) {
       v.y=speed*bounce>.24 ? speed*bounce:0;
       const loss=speed>.35 ? (dice ? .67:rubber ? .94:.96):1;
       v.x*=loss; v.z*=loss;
+      const viscosity=film.touch(a,g,dt);
       if(g.id>=0 && !dice) {
         // Keep rolling across the short flats even after a head-on collision.
-        v.z=Math.min(v.z,-.49-r*6);
+        v.z=Math.min(v.z,-(.49+r*6)*(1-.84*viscosity));
       } else {
         const friction=dice ? 3.8:rubber ? 1.6:.93;
         const k=1-Math.min(1,friction*dt/(Math.sqrt(v.x*v.x+v.z*v.z)+.0001));
@@ -187,9 +188,9 @@ export function looseCargo(s,pool) {
     const closing=b.v.dot(normal)-a.v.dot(normal);
     if (closing<.14) return;
     const mass=a.type==='marble' ? .082:.031;
-    const impulse=closing*1.35/(b.m.mass+mass);
+    const impulse=closing*1.35/(b.mass+mass);
     a.p.addScaledVector(normal,sum-d);
-    a.v.addScaledVector(normal,impulse*b.m.mass);
+    a.v.addScaledVector(normal,impulse*b.mass);
     b.v.addScaledVector(normal,-impulse*mass);
     a.w.addScaledVector(axis.crossVectors(normal,up),-closing*.6/a.r);
     a.rest=0; a.sleep=false;
@@ -202,10 +203,10 @@ export function looseCargo(s,pool) {
   const moving=[];
   function step(dt) {
     moving.length=0;
-    for(const b of s.pool) if(b.mode==='free' && !b.sleep && !b.breaking && b.p.z<=-limits.near)
+    for(const b of s.pool) if(b.mode==='free' && !b.swept && !b.sleep && !b.breaking && b.p.z<=-limits.near)
       moving.push(b);
     active.length=0;
-    for(const a of pool) if(a.active) {
+    for(const a of pool) if(a.active && !a.swept) {
       if ((a.age+=dt)>a.life) { a.active=false; continue; }
       for(const b of moving) knock(a,b);
       tick(a,dt);

@@ -1,6 +1,6 @@
 import { Vector3, Quaternion } from 'three';
 import { span, floorY, limits, surface, clamp } from './layout.js';
-import { support, startRoll, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
+import { support, weigh, strikePoint, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
 import { pocket, pack, tumble } from './cargo.js';
 import { loader } from './loader.js';
 import { bottles } from './bottles.js';
@@ -56,9 +56,10 @@ export function simulation(L, play = () => {}, random = Math.random) {
     b.p.set(x,y,z);
     b.v.set(0,0,0); b.w.set(0,0,0); b.q.identity();
     b.contact.set(0,-1,0); b.pressed.set(0,-1,0); b.slosh.set(0,0,0); b.tilt.set(0,0,0);
-    Object.assign(b, { type, mode, color, m:matter[type], entering:false, age:0, damage:0, squash:0,
+    Object.assign(b, { type, mode, color, m:matter[type], entering:false, swept:false, age:0, ink:0, trackFloor:null, damage:0, crack:0, uncapped:false, surge:0, squash:0,
       rolling:false,rockRate:0,rebound:0, load:0, dent:0, soundAt:0, rollAt:0, breaking:0, delay:0, sleep:false, rest:0,
-      strength:.94 + random()*.13, floor:null, firstHit:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
+      mass:matter[type].mass, tone:1, strength:.94 + random()*.13, floor:null, firstHit:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
+    weigh(b);
     pack(b);
     return b;
   }
@@ -66,10 +67,11 @@ export function simulation(L, play = () => {}, random = Math.random) {
   function hit(b, speed, ground, impulse, other = 0) {
     if (b.breaking || speed < .36) return;
     const {m,p} = b;
-    if (m.glass) {
+    if (m.glass && b.damage<.08) {
       b.contact.set(0,-1,0);
       if(other) b.contact.copy(n).multiplyScalar(other);
       b.contact.applyQuaternion(spin.copy(b.q).invert());
+      strikePoint(b);
     }
     const glancing = Math.min(1,b.w.length()*m.r*.32);
     const severity = (speed+.14*glancing)/(m.threshold*b.strength);
@@ -82,16 +84,30 @@ export function simulation(L, play = () => {}, random = Math.random) {
     // A sideways rolling bottle spreads the first impact over its body.
     const firstRoll=b.rolling && ground?.id>=0 && !b.firstHit;
     const cushion=firstRoll ? (b.feed ? .43:.54) : 1;
-    const energy = (severity*stress)**2*dropScale*cushion;
+    // Thicker walls distribute impact. Extra load increases energy and
+    // existing cracks concentrate stress on subsequent strikes.
+    const load=m.glass ? b.mass/m.mass*(2.45/b.gauge)**.43*(1+.17*b.damage):1;
+    const energy = (severity*stress)**2*dropScale*cushion*load;
+    if (m.glass) {
+      // The liquid continues moving after the wall of the bottle stops.
+      b.surge=clamp(b.surge+speed*.21);
+      b.slosh.x+=impulse.x*.94;
+      b.slosh.z+=impulse.z*.94;
+      if(!b.uncapped && (b.type==='soda' && speed>1.55 ||
+        (b.type==='flask'||b.type==='bottle') && speed>2.45 && b.strength<1)) {
+        fx.popLid(b,impulse);
+        play('uncork',p,clamp(speed*.135,.22,.65));
+      }
+    }
     if (s.clock > b.soundAt) {
-      play(b.type,p,clamp(speed*.22,.16,1),false,ground?.id);
+      play(b.type,p,clamp(speed*.22,.16,1),false,ground?.id,false,b.tone);
       b.soundAt=s.clock+.048;
     }
     b.rebound-=m.softness*Math.min(13,speed*2.9);
     b.slosh.addScaledVector(impulse,.63);
     if (energy + b.damage >= 1 && p.z <= -limits.near+.04) {
       b.incoming.copy(impulse);
-      b.delay = m.glass ? .049 : .017 + m.softness*.053;
+      b.delay = m.glass ? (b.uncapped ? .103:.072) : .017 + m.softness*.053;
       b.breaking = b.delay;
       b.strike = speed;
       b.floor = ground;
@@ -156,6 +172,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       play(b.type==='beads'?'beads':b.type==='ice'?'tinkle':'roll',p,clamp(v.length()*.23,.11,.26));
       b.rollAt=s.clock+.165;
     }
+    fx.film.touch(b,ground,dt);
     if (ground.id<0 && v.y===0) {
       const friction=dt*(b.type==='ice' ? .31:1.42);
       v.multiplyScalar(Math.max(0,1-friction/(v.length()+.0001)));
@@ -176,7 +193,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     if (d<1e-6) n.set(1,0,0); else n.divideScalar(d);
     const soft=(a.m.softness+b.m.softness)*.5;
     const gap=Math.max(0,r-d-r*.075*soft);
-    const f=b.m.mass/(a.m.mass+b.m.mass);
+    const f=b.mass/(a.mass+b.mass);
     a.p.addScaledVector(n,gap*f); b.p.addScaledVector(n,-gap*(1-f));
     const dent=clamp((r-d)/r*1.6,0,.25);
     if (dent>a.dent) { a.pressed.copy(n).negate(); a.dent=dent; }
@@ -199,12 +216,19 @@ export function simulation(L, play = () => {}, random = Math.random) {
     const target=b.breaking && !b.m.glass ? -.49 : -b.load*b.m.softness;
     b.rebound+=((target-b.squash)*470-b.rebound*(b.type==='jelly'?6:13))*dt;
     b.squash=clamp(b.squash+dt*b.rebound,-.53,.32);
-    b.slosh.addScaledVector(b.tilt,-dt*82).multiplyScalar(Math.exp(-dt*5));
+    b.surge*=Math.exp(-dt*4.6);
+    if(b.m.glass) {
+      const progress=b.breaking ? 1-b.breaking/b.delay:0;
+      b.crack=Math.max(progress,Math.min(b.crack+dt*7.8,b.damage));
+      // Keep the surface normal above the horizontal even at high g.
+      b.slosh.y=0;
+    }
+    b.slosh.addScaledVector(b.tilt,-dt*82).multiplyScalar(Math.exp(-dt*(b.type==='honey'?10:5)));
     b.tilt.addScaledVector(b.slosh,dt).clampLength(0,.64);
     if (b.breaking) {
       if ((b.breaking-=dt)<=0) {
         stats.breaks++;
-        play(b.type,p,clamp(b.strike/5,.45,1),true);
+        play(b.type,p,clamp(b.strike/5,.45,1),true,b.floor?.id,false,b.tone);
         fx.burst(b);
         b.mode='idle';
       }
@@ -241,7 +265,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     feed.update(dt);
     active.length=0;
     for (const b of pool) {
-      if (b.mode==='idle') continue;
+      if (b.mode==='idle' || b.swept) continue;
       advance(b,dt);
       if (b.mode!=='free') continue;
       for (const a of active) collide(a,b);

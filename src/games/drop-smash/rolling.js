@@ -18,9 +18,36 @@ export function support(b) {
   return depth*r;
 }
 
+// Locate the supporting ring in the impact direction in bottle space.
+// Hold the origin in the glass as it spins and the crack propagates.
+export function strikePoint(b) {
+  const p=b.contact, width=Math.hypot(p.x,p.z);
+  let best=-Infinity, side=0, height=0;
+  for(const [r,y] of profiles[b.m.glass.shape]) {
+    const score=width*r+p.y*y;
+    if(score>best) { best=score; side=r; height=y; }
+  }
+  if(width<.001) p.set(side,height,0);
+  else p.set(p.x*side/width,height,p.z*side/width);
+}
+
+// Model the liquid as a moving ballast. Packed solids have fixed mass
+// and shift their balance as their individual pieces roll inside the jar.
+export function weigh(b) {
+  const {glass:g,mass}=b.m;
+  if(!g) return;
+  const load=g.count || g.contents==='bead' ? 0 : b.fill-.6;
+  b.mass=mass*(1+load*.71);
+  b.gauge=g.gauge*b.strength;
+  b.tone=clamp(1+.11*(b.gauge-2.45)-.26*load,.82,1.18);
+  b.balance=g.balance+load*.36;
+  b.inertia=g.inertia+load*.19+.13*b.balance*b.balance;
+}
+
 // A gentle release onto the flight tips the vessel onto its side, including
 // releases off the tray. Keep the held pose until the hand actually opens.
 export function startRoll(b,flight) {
+  weigh(b);
   b.rolling=true;
   b.rollStart.copy(b.q);
   b.turnTime=clamp(flight*.84,.11,.38);
@@ -36,7 +63,12 @@ export function rotateBottle(b,dt) {
   const u=clamp(b.age/b.turnTime);
   b.phase+=b.rate*dt;
   b.rate*=Math.exp(-dt*.13);
-  b.rockRate-=dt*(43*b.rock+3.5*b.rockRate);
+  let balance=b.balance;
+  if(g.count) {
+    for(let i=0;i<g.count;i++) balance+=b.loadout[i].p.y/(g.count*b.m.r)*.42;
+  }
+  const weight=b.floor ? balance*6.1:0;
+  b.rockRate-=dt*(43*b.rock+3.5*b.rockRate+weight);
   b.rock=clamp(b.rock+b.rockRate*dt,-.65,.65);
   b.heading+=b.w.y*dt;
   b.w.y*=Math.exp(-dt*3.8);
@@ -58,22 +90,22 @@ export function rollContact(b,speed,ground,dt) {
   const weight=Math.sin(b.phase+.4)*g.wobble;
   const along=Math.cos(b.heading), across=Math.sin(b.heading);
   const slip=v.z*along-v.x*across-b.rate*r;
-  const transfer=slip*(strike ? .82:clamp(dt*23))/(1+g.inertia);
+  const transfer=slip*(strike ? .82:clamp(dt*23))/(1+b.inertia);
   b.rate+=transfer/r;
-  v.z-=transfer*g.inertia*along;
-  v.x+=transfer*g.inertia*across;
-  const drag=Math.exp(-dt*b.m.drag)*(strike ? g.retention:1);
+  v.z-=transfer*b.inertia*along;
+  v.x+=transfer*b.inertia*across;
+  const drag=Math.exp(-dt*g.drag)*(strike ? g.retention:1);
   v.z*=drag;
   v.x*=drag*(strike ? .61:.96);
   if (strike) {
     b.rockRate-=clamp((b.rock+weight)*speed*9,-3.6,3.6);
-    b.w.y=clamp(b.w.y*.38+weight*speed*2.1,-.84,.84);
+    b.w.y=clamp(b.w.y*.38+(weight*2.1+b.balance*.24)*speed,-.84,.84);
     v.x+=weight*speed*.45;
     b.heading=clamp(b.heading*.77,-.49,.49);
     v.y*=clamp(1+weight*1.65,.79,1.18);
   }
   if (ground.id>=0) {
-    const cruise=.38+.65*g.inertia+weight;
+    const cruise=.38+.65*b.inertia+weight;
     v.z=Math.min(v.z,-cruise);
     v.x+=(-v.z*across-v.x)*(strike ? .29:.06);
   }

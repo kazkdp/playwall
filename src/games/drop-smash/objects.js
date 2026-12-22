@@ -43,13 +43,18 @@ function glassMaterial(inside) {
     vec3 ray=p-extra.xyz;
     float distanceToHit=length(ray);
     float noise=.044*sin(36.*p.y+19.*p.z)+.024*sin(62.*p.x+41.*p.z);
-    float branch=sin(5.*atan(ray.y,ray.x+.42*ray.z)+noise*6.);
+    float angle=atan(ray.y+.002,ray.x+.42*ray.z);
+    float branch=sin(5.*angle+noise*6.);
+    float fork=abs(sin(10.*angle+noise*8.+distanceToHit*3.));
     float line=abs(branch)*distanceToHit;
     line=min(line,abs(distanceToHit-.39-.085*branch+noise));
+    line=min(line,fork*distanceToHit+.05*(1.-smoothstep(.29,.48,distanceToHit)));
+    float front=distanceToHit/(.02+data.x*3.35);
     float crack=(1.-smoothstep(.008,.031,line))*smoothstep(.07,.51,data.x)
-      *(1.-smoothstep(.74,1.,distanceToHit/(.02+data.x*2.9)));
+      *(1.-smoothstep(.81,1.,front));
+    crack*=1.+.58*smoothstep(.59,.81,front);
     float foot=smoothstep(.86,.98,abs(p.y)/data.y);
-    float rimLight=pow(abs(N.y),8.)*.31+foot*.18;
+    float rimLight=(pow(abs(N.y),8.)*.31+foot*.18)*data.z;
     float reflection=smoothstep(.75,.96,-R.x)*(.26+.26*R.y);
     c=mix(vec3(.13,.46,.59),vec3(.63,.92,1.),fres)+.15*tint;
     c=c*(.36+.52*fres)+gloss+crack*.83+rimLight+reflection;
@@ -211,9 +216,10 @@ function props(root,inside) {
       const top=profiles[i].at(-2)[1], cork=profiles[i].at(-3)[0];
       const {cap,count,size,contents}=m.glass;
       const hit=b.contact ?? b.pressed;
-      bottle.shell.put(point,q,r,r,r,cap,damage,-profiles[i][0][1],0,0,hit.x,hit.y,hit.z);
+      bottle.shell.put(point,q,r,r,r,cap,b.crack??0,-profiles[i][0][1],
+        .55+.18*(b.gauge??m.glass.gauge),0,hit.x,hit.y,hit.z);
       const width=r*cork*1.054;
-      stopper.put(at(0,top+.047,0),q,width,r*.202,width,cap);
+      if(!b.uncapped) stopper.put(at(0,top+.047,0),q,width,r*.202,width,cap);
       dir.copy(up).add(b.tilt).normalize().applyQuaternion(inv);
       if(count) {
         for(let j=0;j<count;j++) {
@@ -234,7 +240,7 @@ function props(root,inside) {
       } else {
         // No sorting work while the bottle is still on its peg.
         const h=b.home ? (b.level ??= bottle.level(dir,b.fill)) : bottle.level(dir,b.fill);
-        const wobble=clamp(.12+b.tilt.length()*1.5), fizz=contents==='fizz';
+        const wobble=clamp(.12+b.tilt.length()*1.5)+2.4*(b.surge??0), fizz=contents==='fizz';
         for(const list of [bottle.liquid,bottle.surface])
           list.put(point,q,r,r,r,color,t*11,wobble,fizz?1:0,0,dir.x,dir.y,dir.z,h);
         for(let j=0;j<(fizz?24:6);j++) {

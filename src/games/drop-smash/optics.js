@@ -1,7 +1,8 @@
 import * as T from 'three';
+import { waveDepth } from './rinse.js';
 import { pane } from './stage.js';
 import { fluids, capacities } from './debris.js';
-import { span, floorY, clamp, surface } from './layout.js';
+import { limits, span, floorY, clamp, surface } from './layout.js';
 
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3(), flat=new T.Quaternion();
 const pos=new T.Vector3(), normal=new T.Vector3(), spin=new T.Quaternion();
@@ -130,9 +131,10 @@ function grid(slices,rows) {
 // channel of the travelling sheet, independently of the velocity.
 function sheetMaterial() {
   const surface=`
-    attribute float phase;
+    attribute vec4 extent;
     vec3 sheetPoint(float f, float u) {
       float t=params.x;
+      float phase=extent.x;
       float a=f+phase;
       float spread=1.-pow(1.-smoothstep(.025,.89,t),1.65);
       float fall=1.-smoothstep(.33,.93,t);
@@ -158,6 +160,13 @@ function sheetMaterial() {
       float sticky=step(.82,extra.w)*.31+step(1.25,extra.w)*.69;
       height+=sticky*(1.-radial)*fall*(.42+.39*sin(30.*radial-t*18.));
       vec2 horizontal=ray*radius+extra.xy*(spread+.15*launch)*radial;
+      // A spreading film cannot project through the front fascia. Roll
+      // its outer lip upwards where the moving rim meets a boundary.
+      float excess=max(0.,horizontal.y-extent.y);
+      height+=min(.63,excess*.51)*launch;
+      horizontal.y=clamp(horizontal.y,-extent.z,extent.y);
+      if(extent.w>0.) horizontal.x=max(horizontal.x,-extent.w);
+      else horizontal.x=min(horizontal.x,-extent.w);
       float drape=smoothstep(extra.z,extra.z+.66,-horizontal.y);
       float seconds=max(0.,t-.17)*extra.w;
       float gravity=4.905*seconds*seconds/length(instanceMatrix[1].xyz);
@@ -174,7 +183,7 @@ function sheetMaterial() {
     localNormal=u<.001 ? vec3(0.,1.,0.) : normalize(cross(angular,radial));
   `,`
     float lip=smoothstep(.87,.99,coord.y);
-    float thick=smoothstep(.54,.77,extra.w);
+    float thick=smoothstep(.64,.82,extra.w);
     float body=1.-smoothstep(.03,.36,data.x);
     // A thin film transmits the slate, while the curled edge reflects
     // bright sky and the narrow sunlit band above the arcade.
@@ -183,12 +192,16 @@ function sheetMaterial() {
     float glint=pow(max(0.,dot(R,key)),48.);
     float reflectance=.09+.78*fres;
     vec3 environment=mix(vec3(.034,.085,.14),vec3(.55,.84,1.),smoothstep(.05,.53,sky));
-    vec3 water=mix(tint*vec3(.47,.69,.82),environment,reflectance);
-    float shine=.58*band+.97*glint+.24*arc+.33*lip;
+    vec3 liquid=mix(vec3(.022,.27,.48),tint,.39);
+    vec3 water=mix(liquid*vec3(.47,.69,.82),environment,reflectance);
+    float streak=cos(37.*p.x+29.*p.z+data.x*8.);
+    float shine=.64*band+.97*glint+.33*arc+(.38+.11*streak)*lip;
     water+=vec3(.84,.96,1.)*shine;
     c=mix(water,c,thick);
     float fade=1.-smoothstep(.62,.97,data.x);
-    float opacity=.24+.41*body+.46*fres+.28*lip+.52*shine;
+    float opacity=.37+.41*body+.46*fres+.3*lip+.52*shine;
+    float foam=smoothstep(.89,.98,coord.y)*sin(3.14159*data.x);
+    c+=foam*vec3(.37,.6,.69)*(.76+.24*cos(coord.x*138.23));
     alpha=mix(min(.94,opacity),.94,thick)*fade;
   `,.86,true,true,surface);
 }
@@ -201,7 +214,8 @@ const filmFrag=`
   if(r>limit) discard;
   float wetRim=smoothstep(limit-.038,limit,r);
   float rings=sin(34.*r-data.x*17.)*(1.-data.x);
-  c=tint*(.92+.14*rings)+vec3(.82,.92,1.)*(wetRim*.48+.08*max(0.,rings)+gloss*.61);
+  float sheen=pow(max(0.,cos(p2.x*7.+p2.y*5.+r*13.+.33*sin(18.*p2.y))),12.);
+  c=tint*(.83+.14*rings+.09*sheen)+vec3(.82,.92,1.)*(wetRim*.48+.08*max(0.,rings)+gloss*.42+.075*sheen);
   if(extra.x>.5){
     float ripple=exp(-190.*sq(r-.86*data.x))*(1.-data.x);
     float sky=dot(R,mat3(viewMatrix)*vec3(0.,1.,0.));
@@ -212,21 +226,43 @@ const filmFrag=`
 `;
 export function fluidsView(root,s) {
   const sheet=instances(root,grid(96,20),sheetMaterial(),capacities.waves,'Rolling splash crowns',13);
-  const phase=new T.InstancedBufferAttribute(new Float32Array(capacities.waves),1);
-  sheet.m.geometry.setAttribute('phase',phase);
+  const extent=new T.InstancedBufferAttribute(new Float32Array(capacities.waves*4),4);
+  sheet.m.geometry.setAttribute('extent',extent);
   const skin=instances(root,new T.SphereGeometry(1,28,16),wet('',`
     float tear=dot(normalize(p),normalize(vec3(sin(data.y),.29,cos(data.y))));
     if(tear>1.-data.x*2.17+.073*sin(24.*p.y)) discard;
   `,.95,true,true),capacities.waves,'Retracting membranes',14);
   const puddle=instances(root,new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
     wet('',filmFrag,.81,true),capacities.marks,'Surface film',4);
-  const run=instances(root,grid(5,10),wet(`
-    p.x*=.72+.18*cos(8.*coord.y+params.y);
-    p.z=.24*sin(coord.y*2.8)*sin(params.y);
-  `,'',.81,true,true),96,'Edge drips',6);
+  // Start on the lip, accelerate down the riser, then turn outwards
+  // onto the next tread. The falling sheet narrows into moving rivulets.
+  const run=instances(root,grid(16,12),wet(`
+    float t=(1.-coord.y)*params.x;
+    float phase=coord.x*23.+params.y-6.*t;
+    float curl=sin(phase)+.42*sin(phase*2.41);
+    p.x*=1.-.24*t+.055*curl;
+    p.y=-t*t;
+    p.z=-.07-t*(.64+.14*curl)-.28*t*t;
+    localNormal=normalize(vec3(.29*cos(phase),.3,-1.));
+  `,`
+    float f=1.-coord.y;
+    float rib=.5+.5*sin(23.*coord.x+data.y-6.*f);
+    float fringe=smoothstep(.36,.50,abs(coord.x-.5));
+    float foam=smoothstep(.78,1.,f)*data.x;
+    float film=mix(.65,1.,rib);
+    c=mix(tint*.78,vec3(.3,.74,.95),data.z*.43)+gloss*.62+
+      vec3(.81,.95,1.)*(.26*fringe+.18*pow(rib,6.)+.5*foam);
+    alpha=(.89-data.z*.25)*film*data.w;
+  `,.81,true,true),capacities.marks,'Cascading sheets',6);
+  const tracks=instances(root,new T.PlaneGeometry(2,1).rotateX(-Math.PI/2),wet('',`
+    float side=abs(coord.x-.5)*2.;
+    float edge=1.-smoothstep(.58,.96,side+.072*sin(9.*coord.y));
+    c=tint*(.88+.21*side)+vec3(.52,.68,.9)*(.7*gloss+.11*side);
+    alpha=edge*data.x;
+  `,.88,true),capacities.trails,'Wet paint tracks',5);
   const drops=instances(root,new T.SphereGeometry(1,10,7),wet('',`
     if(data.x>.5){
-      c=tint*.44+vec3(.78,.94,1.)*(gloss+.45*fres+.22*max(-light,0.));
+      c=mix(vec3(.08,.46,.72),tint,.26)*.76+vec3(.78,.94,1.)*(gloss+.53*fres+.34*max(-light,0.));
       alpha=.49+.47*fres;
     }
   `,.82,true),capacities.bits,'Breakaway droplets',15);
@@ -237,15 +273,23 @@ export function fluidsView(root,s) {
     p.z+=cos(coil)*sin(coord.y*3.1416)*params.y;
   `,'',.84,true),90,'Viscous strands',14);
   const wash=instances(root,grid(36,6).rotateX(-Math.PI/2),wet(`
-    p.z+=.07*sin(p.x*21.+params.x);
-    p.y+=sin(coord.y*3.14159)*(.78+.19*sin(39.*coord.x+params.x));
-  `,`c+=vec3(.42)*smoothstep(.65,.95,coord.y);`,.8,true,true),8,'Rinse wave',18);
+    float pulse=sin(p.x*21.+params.x);
+    p.z+=.086*pulse;
+    p.y+=sin(coord.y*3.14159)*(.62+.14*sin(39.*coord.x+params.x));
+    localNormal=normalize(vec3(.08*pulse,1.,cos(3.14159*coord.y)));
+  `,`
+    float eddy=sin(coord.x*64.+data.x)+.55*sin(coord.x*127.-data.x*2.);
+    float foam=smoothstep(.61,.9,coord.y+.105*eddy);
+    c=mix(vec3(.035,.44,.75),tint,.44+.17*sin(coord.x*28.+data.x));
+    c=mix(c,vec3(.85,1.,1.),foam)+.4*gloss;
+    alpha=(.43+.41*foam)*data.y;
+  `,.8,true,true),8,'Rinse wave',18);
   const shadow=instances(root,new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),wet('',`
     float d=length(coord-.5)*2.;
     c=vec3(.066,.032,.075);
     alpha=(1.-smoothstep(.04,1.,d))*data.x;
   `,.42,true),64+capacities.cargo,'Contact shadows',3);
-  const pools=[sheet,skin,puddle,run,drops,thread,wash,shadow];
+  const pools=[sheet,skin,puddle,run,tracks,drops,thread,wash,shadow];
   const up=new T.Vector3(0,1,0);
   return function draw() {
     for (const pool of pools) pool.m.count=0;
@@ -253,7 +297,8 @@ export function fluidsView(root,s) {
       const {p,r,color,type,seed}=a, f=fluids[type], t=a.age/a.life;
       const step=a.ground?.id>=0;
       const edge=step?(a.ground.far+p.z)/r:100;
-      phase.setX(sheet.m.count,seed);
+      extent.setXYZW(sheet.m.count,seed,Math.max(0,-p.z-limits.near)/r,
+        Math.max(0,limits.far+p.z)/r,p.x/r);
       sheet.put(p,null,r,r,r,color,t,f.crown*a.force,f.spread*a.force,step?s.L.rise/r:0,
         clamp(a.v.x,-2,2)*.52,clamp(a.v.z,-2,2)*.63,edge,f.time);
       if (a.tear && a.age<.089) {
@@ -262,19 +307,24 @@ export function fluidsView(root,s) {
         skin.put(pos,null,r*1.24,r*.69,r*1.24,color,u,seed);
       }
     }
-    if(sheet.m.count) phase.needsUpdate=true;
+    if(sheet.m.count) extent.needsUpdate=true;
     for(const a of s.fx.marks) if(a.active) {
       const {p,r,age,type,ground,color}=a;
-      const t=clamp(age/fluids[type].time);
-      const width=r*(.19+.81*(1-(1-t)**3));
+      const t=clamp(age/(a.flowing?.19:fluids[type].time));
+      const width=r*(a.pooled?1:.19+.81*(1-(1-t)**3));
       const alpha=clamp((a.life-age)*.63);
-      puddle.put(p,null,Math.min(a.across,width),1,Math.min(a.far,width),color,t,a.seed,
-        type==='water' ? .57:.87,alpha,type==='water'?1:0);
-      if (ground.id>=0 && width>ground.far+p.z && r>.065 && age<5) {
-        const h=Math.min(s.L.rise,age*(type==='water' ? .65:.14));
-        pos.set(p.x,p.y-h*.5,-ground.far-.006);
-        run.put(pos,null,r*.31,h,.024,color,t,a.seed);
+      const reach=a.flowing && ground.id>=0 ? 1.18*a.far:width;
+      puddle.put(p,null,Math.min(a.across,width),1,Math.min(1.17*a.far,reach),color,t,a.seed,
+        type==='water' ? .65:.87,alpha,type==='water'?1:0);
+      if(a.feed>0) {
+        pos.set(p.x,p.y,-ground.far);
+        run.put(pos,null,Math.min(a.across*1.7,r*(type==='water'?1.21:.61))*a.feed,
+          s.L.rise,.064,color,a.flow,a.seed+age*10,type==='water'?1:0,a.feed);
       }
+    }
+    for(const a of s.fx.trails) if(a.active) {
+      spin.setFromAxisAngle(up,Math.atan2(a.dx,a.dz));
+      tracks.put(a.p,spin,a.width,1,a.length+.012,a.color,a.opacity*clamp(a.life-a.age));
     }
     for(const a of s.fx.bits) if(a.active && a.type==='drop' && a.age>=0) {
       const {r,p,v,fluid}=a;
@@ -302,14 +352,15 @@ export function fluidsView(root,s) {
       shadow.put(pos,null,width,1,Math.min(width,Math.max(.001,Math.min(g.far+p.z,-p.z-g.near))),0xffffff,.71*(1-height));
     }
     if (s.wash>=0) {
-      const d=.68+s.wash*2.12;
+      const d=waveDepth(s.wash);
       for(let i=0;i<4;i++){
         const z=-d+.063*i, g=surface(s.L,.2,-z,s.lift);
         if (!g) continue;
         for(const side of [-1,1]) {
           const w=side*span(s.L,-z);
           pos.set(w/2,(w<0?floorY(s.L,s.lift):g.y)+.006,z);
-          wash.put(pos,null,Math.abs(w),.082-i*.012,.13,i===0?0xbffcff:0x41bfdf,d*6);
+          const tint=s.fx.wash.tint[Number(side>0)];
+          wash.put(pos,null,Math.abs(w),.082-i*.012,.13,tint,d*6,1-i*.19);
         }
       }
     }

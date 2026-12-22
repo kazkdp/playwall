@@ -548,3 +548,114 @@ test('a sideways flick on select-end changes the real release point and the impa
   assert.ok(b.firstHit.x>.16);
   input.dispose();
 });
+
+test('liquid fill changes collision mass, balance and rolling inertia without steering',()=>{
+  function throwBottle(fill) {
+    const s=rig(), b=s.spawn('bottle','held',.21,-.3,-.48);
+    b.fill=fill;
+    letGo(s,b,new Vector3(0,0,-.29));
+    return b;
+  }
+  const light=throwBottle(.28), full=throwBottle(.82);
+  assert.ok(full.mass>light.mass && full.inertia>light.inertia);
+  assert.notEqual(full.balance,light.balance);
+  assert.equal(full.v.x,light.v.x);
+  assert.ok(full.tone<light.tone);
+});
+
+test('a pressurised bottle loses one cap and develops a crack before the shell ruptures',()=>{
+  const s=rig(), b=s.spawn('soda','free',.3,.36,-.83);
+  const caps=()=>s.fx.bits.filter(a=>a.active && a.type==='lid');
+  for(let i=0;i<120 && !b.uncapped;i++) s.update(1/72);
+  assert.equal(b.mode,'free');
+  assert.ok(b.uncapped && b.surge>.6);
+  assert.equal(caps().length,1);
+  const early=b.crack, start=caps()[0].p.clone();
+  run(s,.05);
+  assert.ok(b.crack>early && caps()[0].p.distanceTo(start)>.01);
+  run(s,.23);
+  assert.equal(s.stats.breaks,1);
+  assert.equal(caps().length,1);
+});
+
+test('runoff propagates on a delay, pools below the flight, and loses viscous material along the way',()=>{
+  function spill(type) {
+    const s=rig();
+    s.spawn(type,'free',.32,.36,-.83);
+    const wet=()=>s.fx.marks.filter(a=>a.active && a.r>.06).map(a=>a.ground.id);
+    run(s,.9);
+    assert.ok(wet().includes(0) && !wet().includes(-1));
+    run(s,3.5);
+    return new Set(wet());
+  }
+  const water=spill('water'), paint=spill('paint'), honey=spill('honey');
+  for(let i=-1;i<9;i++) assert.ok(water.has(i),i);
+  assert.ok(paint.size>honey.size && paint.size<water.size);
+});
+
+test('overlapping paints mix, then marbles take pigment onto dry slate',()=>{
+  const s=rig();
+  for(const color of [0x049efe,0xff0b29]){
+    s.spawn('paint','free',-.38,.36,-1.4,color);
+    run(s,1.1);
+  }
+  const pools=s.fx.marks.filter(a=>a.active && a.r>.18);
+  assert.equal(pools.length,1);
+  const mixed=pools[0].color;
+  assert.ok(mixed!==0x049efe && mixed!==0xff0b29);
+  s.spawn('marbles','free',-.38,.36,-1.4);
+  run(s,2.3);
+  const tracks=s.fx.trails.filter(a=>a.active && a.color===mixed);
+  assert.ok(tracks.some(a=>a.p.distanceTo(pools[0].p)>pools[0].r));
+  s.wash=0;run(s,1.6);
+  assert.ok(!tracks.some(a=>a.active));
+});
+
+test('a honey spill shortens the slide of an intact object',()=>{
+  function slide(sticky) {
+    const s=rig();
+    if(sticky) s.fx.film.deposit(-.27,-1.61,s.L.deck,'honey',0xd99722,.26,42,0);
+    run(s,.52);
+    const b=s.spawn('ice','free',-.27,s.L.low+matter.ice.r,-1.49);
+    b.v.z=-.76;
+    run(s,.6);
+    return -b.p.z-1.49;
+  }
+  assert.ok(slide(true)<slide(false)*.55);
+});
+
+test('a marble can dislodge settled fragments before a rinse carries both to the far edge',()=>{
+  const s=rig();
+  s.spawn('marbles','free',-.33,.32,-1.3);
+  run(s,3);
+  const marble=s.fx.cargo.find(a=>a.active), shard=s.fx.bits.find(a=>a.type==='glass' && a.sleep);
+  assert.ok(marble && shard);
+  // Isolate a single collision, pointing down the empty platform.
+  for(const a of s.fx.bits) if(a!==shard) a.active=false;
+  for(const a of s.fx.cargo) if(a!==marble) a.active=false;
+  shard.p.set(-.27,s.L.low+shard.r*.49,-1.53);
+  marble.p.set(-.27,s.L.low+marble.r,-1.44);
+  marble.sleep=false;
+  marble.v.set(0,0,-.87);
+  run(s,.086);
+  assert.ok(!shard.sleep && shard.v.z<-.1);
+  s.wash=0;run(s,.73);
+  for(const a of [marble,shard]) assert.ok(a.active && a.swept && -a.p.z>1.91);
+  run(s,.95);
+  assert.ok(!marble.active && !shard.active && s.wash<0);
+});
+
+test('a new drop behind the rinse front survives until the next sweep',()=>{
+  const s=rig();
+  s.spawn('paint','free',-.32,.12,-1.58);
+  run(s,1.12);
+  s.wash=0;
+  run(s,.57);
+  const fresh=s.spawn('dye','free',-.29,.1,-.98);
+  run(s,1.16);
+  assert.ok(s.wash<0 && fresh.firstHit);
+  assert.ok(s.fx.marks.some(a=>a.active && a.type==='dye' && !a.swept && a.r>.1));
+  s.wash=0;
+  run(s,1.7);
+  for(const key of Object.keys(capacities)) assert.ok(!s.fx[key].some(a=>a.active),key);
+});

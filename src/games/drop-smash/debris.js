@@ -2,13 +2,15 @@ import { Vector3, Quaternion } from 'three';
 import { clamp, surface, floorY, limits, span } from './layout.js';
 import { profiles, sectors, shardCentre } from './bottles.js';
 import { looseCargo } from './cargo.js';
+import { rinse } from './rinse.js';
+import { residue, filmCount, trailCount } from './residue.js';
 import { colors } from './palette.js';
 
 // Separate lifetimes for the sheet, individual projectiles and surface film.
 // All three are bounded independently, so a glass cascade cannot evict a wave.
-export const capacities={bits:432, cargo:108, waves:16, marks:108};
+export const capacities={bits:432, cargo:108, waves:16, marks:filmCount, trails:trailCount};
 export const fluids = {
-  water: { time:.54, spread:5.6, crown:1, count:31, drag:.08, stain:12 },
+  water: { time:.62, spread:6.35, crown:1.16, count:31, drag:.08, stain:12 },
   dye: { time:.86, spread:6.8, crown:.62, count:19, drag:1.2, stain:58 },
   honey: { time:1.66, spread:3.17, crown:.37, count:8, drag:3.3, stain:42 },
   white: { time:.88, spread:3.9, crown:.39, count:10, drag:1.8, stain:24 },
@@ -22,20 +24,13 @@ function records(n) {
 }
 export function debrisField(s) {
   const {L,play,random:rand}=s;
-  const bits=records(capacities.bits), waves=records(capacities.waves), marks=records(capacities.marks);
-  const cargo=records(capacities.cargo), cargoMotion=looseCargo(s,cargo);
-  let cursor=0, stamp=0, wave=0;
+  const bits=records(capacities.bits), waves=records(capacities.waves);
+  const film=residue(s), {marks,trails,deposit:mark}=film;
+  const cargo=records(capacities.cargo), cargoMotion=looseCargo(s,cargo,film);
+  const wash=rinse(s,[bits,cargo],marks,trails,waves);
+  let cursor=0, wave=0;
   const beads=[];
-  function mark(x,z,ground,type,color,r,life,seed) {
-    if (!ground) return;
-    const a=marks[stamp++%marks.length];
-    const far=Math.min(ground.far+z, -z-ground.near);
-    const across=Math.min(Math.abs(x),span(L,-z)-Math.abs(x));
-    a.p.set(x,ground.y+.0015+.00027*(stamp%9),z);
-    Object.assign(a,{active:true,type,color,r,life,seed,age:0,ground,
-      across:Math.max(.005,across),far:Math.max(.005,far)});
-  }
-
+  const fragments=Array.from({length:L.steps.length+2},()=>[]);
   function bit(type,b,color,r,power,lift,variant=0) {
     const a=bits[cursor++%bits.length], angle=rand()*tau, k=(.28+rand()*.72)*power;
     const v=b.incoming ?? b.v;
@@ -45,7 +40,7 @@ export function debrisField(s) {
       v.z*.56+Math.sin(angle)*k*speed);
     a.w.set(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(type==='rind'?13:29);
     a.q.copy(b.q);
-    Object.assign(a,{active:true,type,color,r,age:0,sleep:false,ground:null,variant,
+    Object.assign(a,{active:true,type,color,r,age:0,sleep:false,swept:false,ground:null,variant,
       life:type==='drop'?2.8:13+rand()*10, hits:0, split:false, fluid:null, strike:b.strike});
     return a;
   }
@@ -80,6 +75,29 @@ export function debrisField(s) {
     }
   }
 
+  // Launch from the moving lip. A loose cap must not spawn again
+  // when the rest of this same vessel eventually shatters.
+  function popLid(b,impact) {
+    const {shape,cap}=b.m.glass, path=profiles[shape], r=b.m.r;
+    const lid=bit('lid',b,cap,r*path.at(-3)[0],.73,1.66);
+    offset.set(0,r*(path.at(-2)[1]+.047),0).applyQuaternion(b.q);
+    lid.p.add(offset);
+    axis.copy(offset).normalize();
+    const fizz=b.type==='soda';
+    lid.v.crossVectors(b.w,offset).addScaledVector(impact,.32).addScaledVector(axis,fizz?1.64:.94);
+    lid.v.y=Math.max(.72,lid.v.y+.96);
+    lid.w.addScaledVector(b.w,.62);
+    b.uncapped=true;
+    if (fizz) {
+      for(let i=0;i<12*s.budget;i++) {
+        const bead=bit('foam',b,0xfff1e6,.003+rand()*.005,.38,.58);
+        bead.p.copy(lid.p);
+        bead.v.addScaledVector(axis,.7+1.21*rand());
+        bead.life=.14+.27*rand();
+      }
+    }
+  }
+
   function burst(b) {
     const {type,color,m:{r}}=b;
     const scatter=(name,c,size,n,power,lift,essential=false)=>{
@@ -99,7 +117,7 @@ export function debrisField(s) {
       }
     };
     if (b.m.glass) {
-      const {shape,cap,count,contents}=b.m.glass;
+      const {shape,count,contents}=b.m.glass;
       if (count) cargoMotion.spill(b);
       // Preserve the parent pose and the outward velocity at the point of
       // fracture, including the tangential component of the spinning glass.
@@ -115,10 +133,7 @@ export function debrisField(s) {
         a.w.addScaledVector(b.w,.43);
       }
       scatter('chip',0xe2fdff,.008,12,2.1,1.93);
-      const lid=bit('lid',b,cap,r*profiles[shape].at(-3)[0],.73,1.66);
-      offset.set(0,1,0).applyQuaternion(b.q);
-      lid.p.addScaledVector(offset,r*profiles[shape].at(-2)[1]);
-      lid.v.addScaledVector(offset,.86);
+      if(!b.uncapped) popLid(b,b.incoming);
       if (contents==='fizz') {
         for(let i=0;i<26*s.budget;i++) {
           const a=bit('foam',b,0xfff1e6,.003+rand()*.007,.85,2.4);
@@ -169,7 +184,7 @@ export function debrisField(s) {
   }
 
   function sound(a,speed) {
-    const type = ({glass:'tinkle',chip:'tinkle',crystal:'ice',rind:'melon',drop:'drip',
+    const type = ({lid:'lid',glass:'tinkle',chip:'tinkle',crystal:'ice',rind:'melon',drop:'drip',
       seed:'seed',bead:'beads',yolk:'jelly',tin:'paint'})[a.type];
     if (type && speed>.69 && rand() < (a.type==='bead' ? .12:.37))
       play(type,a.p,clamp(speed*.083,.085,.39));
@@ -259,43 +274,48 @@ export function debrisField(s) {
       const ground=surface(L,x,-z,s.lift);
       if (!ground) return;
       mark(x,z,ground,a.type,a.color,r,f.stain,a.seed);
-      if (g.id>=0 && -z+r>g.far) {
-        const next=surface(L,x,g.far+.06,s.lift);
-        mark(x,-g.far-.06,next,a.type,a.color,r*.63,f.stain,a.seed+.5);
-        play('run',a.p,.3);
-        for(let j=-2;j<=2;j++) {
-          const drip=bit('drop',a,a.color,.009,0,.1);
-          drip.fluid=a.type;
-          drip.p.set(x+j*r*.22,ground.y,-g.far-.018);
-          drip.age=-.12*(j+2)*(a.type==='water' ? .44:1);
-          drip.v.set(0,0,-.082);
-        }
+    }
+  }
+  // Use the floor ID as a broad phase. Marbles can kick settled shards,
+  // seeds and other loose pieces without testing every airborne droplet.
+  function scatterResting() {
+    for(const a of cargo) {
+      if(!a.active || a.swept || a.sleep || !a.ground || a.v.lengthSq()<.042) continue;
+      for(const b of fragments[a.ground.id+2]) {
+        if(!b.sleep) continue;
+        const radius=a.r+b.r;
+        if(Math.abs(a.p.x-b.p.x)>radius) continue;
+        offset.subVectors(b.p,a.p);
+        if(offset.lengthSq()>=radius*radius) continue;
+        offset.y=0; offset.normalize();
+        const speed=offset.dot(a.v);
+        if(speed<.13) continue;
+        const transfer=clamp(.71*a.r/b.r,.3,1);
+        b.sleep=false;
+        b.v.copy(offset).multiplyScalar(speed*transfer);
+        b.v.y=Math.min(1.2,.24+speed*.34);
+        b.w.set(b.v.z,-speed*.36,-b.v.x).multiplyScalar(9);
+        a.v.addScaledVector(offset,-speed*(.39-.26*transfer));
+        if(speed>.62) sound(b,speed);
       }
     }
   }
   function step(dt) {
     cargoMotion.step(dt);
     beads.length=0;
-    for (const a of bits) if (a.active) {
+    for(const list of fragments) list.length=0;
+    for (const a of bits) if (a.active && !a.swept) {
       if ((a.age+=dt)>a.life) a.active=false;
       else tick(a,dt);
+      if(a.active && a.sleep && a.ground) fragments[a.ground.id+2].push(a);
     }
+    scatterResting();
     for (const a of waves) if (a.active) {
       if ((a.age+=dt)>a.life) a.active=false;
       else updateWave(a,dt);
     }
-    for (const a of marks) if (a.active) {
-      if ((a.age+=dt)>a.life) a.active=false;
-      if (a.ground.id===-2) a.p.y+=s.deckDy;
-    }
-    if (s.wash>=0) {
-      s.wash+=dt;
-      const front=.68+s.wash*2.12;
-      for(const list of [bits,waves,marks,cargo]) for(const a of list)
-        if (a.active && -a.p.z<front) a.active=false;
-      for(const b of s.pool) if(b.mode==='free' && b.floor && -b.p.z<front) b.mode='idle';
-      if (front>limits.far+.23) s.wash=-1;
-    }
+    film.step(dt);
+    wash.step(dt);
   }
-  return {bits,cargo,waves,marks,burst,step};
+  return {bits,cargo,waves,marks,trails,film,wash,burst,popLid,step};
 }

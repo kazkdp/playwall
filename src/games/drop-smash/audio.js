@@ -15,7 +15,9 @@ const voices={
   dice:[478,.146,.067,.23,1990,2.11], die:[552,.062,.22,.61,2100,1.75],
   spring:[317,.15,.14,.24,1830,2.93], ball:[165,.112,.49,.086,860,1.68],
   soda:[685,.137,.025,.16,2960,2.24], fizz:[463,.58,-.22,.94,5630,1.86],
-  fracture:[1120,.30,.017,.46,4600,1.89], tinkle:[1320,.108,.012,.13,3310,1.43],
+  uncork:[321,.104,.53,.49,2140,1.68], pool:[174,.357,.21,.58,1680,1.34],
+  lid:[741,.155,.025,.11,2410,2.33], rattle:[439,.164,.022,.25,1860,2.61],
+  fracture:[962,.31,.017,.41,3760,1.89], tinkle:[1320,.108,.012,.13,3310,1.43],
   melon:[81,.199,.56,.53,673,2.65], split:[134,.272,.73,.88,1651,1.69],
   seed:[953,.036,.35,.61,2330,2.36], paint:[209,.163,.68,.78,950,1.38],
   dye:[119,.218,.51,.87,783,1.42], beads:[1231,.114,.09,.4,2640,1.34],
@@ -46,6 +48,7 @@ function resonator(out,rate,at,length,freq,level,sweep=0) {
 function waterSound(y,rate,key) {
   const wash=key==='wash', splash=key==='splash', soda=key==='fizz', drip=key==='drip';
   const duration=y.length/rate;
+  const pool=key==='pool';
   const cutoff=wash ? .115:soda ? .52:.31;
   let slow=0, high=0, mid=0;
   for(let i=0;i<y.length;i++) {
@@ -54,7 +57,13 @@ function waterSound(y,rate,key) {
     mid+=(high-mid)*cutoff;
     slow+=(mid-slow)*.023;
     const env=wash ? Math.sin(Math.PI*t)**2 : Math.min(1,i/(rate*.013))*(1-t)**2;
-    y[i]=(mid-slow)*env*(drip ? .1:1.26)*(.87+.13*Math.sin(17*t));
+    y[i]=(mid-slow)*env*(drip ? .1:pool ? .48:1.26)*(.87+.13*Math.sin(17*t));
+  }
+  if(pool) {
+    // A low hollow landing, then a pair of rising air bubbles.
+    resonator(y,rate,0,.165,136,.48,-.29);
+    resonator(y,rate,.037,.107,293,.26,.54);
+    resonator(y,rate,.086,.134,408,.19,.36);
   }
   if(splash || key==='slosh') {
     resonator(y,rate,0,.14,126,.48,-.67);
@@ -73,7 +82,7 @@ function synth(ctx,name,model) {
   const [pitch,duration,bend,noise,cutoff,ratio]=model;
   const rate=24000;
   const out=ctx.createBuffer(1,Math.round(rate*duration),rate), y=out.getChannelData(0);
-  if(['fizz','run','wash','slosh','splash','drip'].includes(name)) {
+  if(['fizz','run','wash','slosh','splash','drip','pool'].includes(name)) {
     waterSound(y,rate,name);
   } else {
     const glass=['fracture','bottle','flask','marbles','soda','dice','spring','ice','tinkle'].includes(name);
@@ -91,6 +100,27 @@ function synth(ctx,name,model) {
       low+=(Math.random()*2-1-low)*Math.min(.86,cutoff/rate*4);
       const env=name==='roll' ? Math.sin(Math.PI*t) : Math.min(1,i/23)*(1-t)**(glass ? 8:4);
       y[i]+=env*noise*low;
+    }
+    // Rounded glass sings. Faceted dice chatter in short pairs and
+    // metal caps ring in two closely spaced modes as they wobble.
+    if(name==='marble') {
+      resonator(y,rate,.003,.063,1567,.19,-.04);
+      resonator(y,rate,.012,.046,768,.24,.11);
+    } else if(name==='die') {
+      resonator(y,rate,.004,.024,266,.55,-.12);
+      resonator(y,rate,.022,.031,459,.32,-.19);
+    } else if(name==='lid') {
+      resonator(y,rate,.008,.127,766,.27);
+      resonator(y,rate,.03,.069,549,.18);
+    } else if(name==='rattle') {
+      for(let i=0;i<5;i++) resonator(y,rate,i*.026,.033,740+134*(i%3),.49-i*.067);
+    } else if(name==='uncork') {
+      resonator(y,rate,.012,.086,163,.56,.63);
+    } else if(name==='paint') {
+      resonator(y,rate,.003,.14,482,.29,-.042);
+      resonator(y,rate,.007,.12,619,.19);
+    } else if(name==='honey') {
+      resonator(y,rate,.045,.151,145,.29,-.49);
     }
     if(rough) {
       const n=name==='fracture'?22:name==='beads'?13:9;
@@ -112,9 +142,10 @@ function synth(ctx,name,model) {
 }
 
 // Relative trims are applied before summing. No automatic make-up gain.
-const trim={wash:.26,run:.48,tinkle:.45,fracture:.72,beads:.62,ice:.7,fizz:.58,
+const trim={paint:.76,wash:.19,run:.34,pool:.56,lid:.36,rattle:.38,uncork:.59,
+  tinkle:.33,fracture:.58,beads:.5,ice:.6,fizz:.48,
   marble:.8,click:.66,roll:.6,pick:.68,stretch:.62,latch:.62,drip:.63,slosh:.78};
-const delayBetween={wash:1.5,tinkle:.089,beads:.072,marble:.058,die:.061,roll:.103,
+const delayBetween={wash:1.5,uncork:.11,pool:.17,lid:.105,rattle:.18,tinkle:.106,beads:.072,marble:.058,die:.061,roll:.103,
   fracture:.076,drip:.067,splash:.078,pop:.069,run:.14,stretch:.09};
 export function courtyardSound(root,listener,dock,court,gate) {
   const buffers=new Map(), pool=[], last=new Map();
@@ -143,24 +174,26 @@ export function courtyardSound(root,listener,dock,court,gate) {
     }
   }
   init();
-  function trigger(key,p,amp,frame,delay=0,step=0) {
+  function trigger(key,p,amp,frame,delay=0,step=0,tuning=1) {
     const buffer=buffers.get(key);
     if(!buffer || ctx.state!=='running') return;
     const now=ctx.currentTime, at=now+delay;
     if((last.get(key)??-Infinity)>now-(delayBetween[key]??.038)) return;
-    const voice=pool.find(v=>v.until<=now);
+    // Keep a voice available for the rinse, even during a glass cascade.
+    const voice=key==='wash' ? pool[0]:pool.find((v,i)=>i>0 && v.until<=now);
     if(!voice) return;
     const {speaker}=voice;
     if(voice.source) voice.source.disconnect();
     const src=ctx.createBufferSource();
     src.buffer=buffer;
-    const pitch=key==='wash' ? 1:.91+Math.random()*.146+.064*amp-.008*(step??0);
+    const pitch=key==='wash' ? 1:tuning*(.943+Math.random()*.086+.036*amp-.008*(step??0));
     src.playbackRate.value=pitch;
     if (p) speaker.position.copy(p);
     else if(gate) speaker.position.fromArray(gate);
     if(frame) speaker.position.applyMatrix4(frame.matrix);
     const active=pool.reduce((n,v)=>n+(v.until>now?1:0),0);
-    speaker.gain.gain.value=clamp(amp)*.162*(trim[key]??1)/Math.sqrt(1+active*.21);
+    const crowd=1/Math.sqrt(1+active*.58+.054*active*active);
+    speaker.gain.gain.value=clamp(amp)*.155*(trim[key]??1)*crowd;
     src.connect(speaker.panner);
     speaker.hasPlaybackControl=false;
     speaker.updateMatrixWorld(true);
@@ -169,15 +202,18 @@ export function courtyardSound(root,listener,dock,court,gate) {
     voice.source=src; voice.until=at+buffer.duration/pitch;
   }
   return {
-    play(key,p,amp,broken=false,step,near=false) {
+    play(key,p,amp,broken=false,step,near=false,tuning=1) {
       if(!ctx) init();
       if(!ctx) return;
       const frame=near || !p || key==='stretch' || key==='wood' ? dock:court;
       if(broken && breakup[key]) {
         const [a,b]=breakup[key];
-        trigger(a,p,amp,frame); trigger(b,p,amp*.86,frame,.034);
+        trigger(a,p,amp,frame,0,step,tuning);
+        trigger(b,p,amp*.83,frame,.034,step);
       } else {
-        trigger(key,p,amp,frame,0,step);
+        trigger(key,p,amp,frame,0,step,tuning);
+        if((key==='marbles'||key==='dice') && amp>.4)
+          trigger('rattle',p,amp*.47,frame,.021,step,key==='dice'?.77:1);
         if((key==='bottle'||key==='flask'||key==='soda') && amp>.23) trigger('slosh',p,amp*.35,frame,.029);
       }
     },
