@@ -11,11 +11,18 @@
 // hands: grip points {id, x, y, z, speed, start, active, end} with pinch/trigger state.
 // preview {back, build} is the live mini diorama in the game's portal (see preview-kit.js).
 // Everything a game builds goes inside `group`; the play system frees it when the game ends.
+// Boards: a second selection wall is a folder like any game, with kind: 'board'
+// and room: true. A game with board: '<that id>' is a ride: it shows on that
+// board and not on the main wall; the rest of its folder is the same as any
+// game's (no `tool`: tools come from the main wall's reactor). A board's
+// create() also gets { rides, open(id, {x, y, r}) }; it may return pause()
+// (a ride is opening) and resume(id) (back from that ride). A board must stop
+// its own sounds in pause() and add no lights.
 // Adding a game = adding a folder; removing one = deleting its folder. The
 // portals are in `order` (smallest first). Shared code: kit.js, preview-kit.js.
 const found = import.meta.glob('./*/index.js', { eager: true, import: 'default' });
 
-export const GAMES = Object.values(found)
+const ALL = Object.values(found)
   .sort((a, b) => (a.order ?? 1e3) - (b.order ?? 1e3))
   .map(meta => {
     // fetch(): load game.js once (pressing or reaching for the portal starts
@@ -31,3 +38,7 @@ export const GAMES = Object.values(found)
     };
     return game;
   });
+
+// The main wall's games, and the rides of one board.
+export const GAMES = ALL.filter(g => !g.board);
+export const ridesOf = board => ALL.filter(g => g.board === board);

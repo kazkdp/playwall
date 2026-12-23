@@ -11,6 +11,9 @@ The wall is plug and play. `src/games/index.js` finds every folder in
   the next free one is after the highest `order` in the other `index.js` files.
 - It may import only from `@iwsdk/core`, `three/...`, its own folder,
   `../kit.js` and `../preview-kit.js`. Never from another game's folder.
+- Optional: `board: '<board id>'` puts the game on that second wall (such as Carnival) instead of
+  the main wall. Nothing else in the folder changes, except that it cannot use `tool`. The main
+  wall holds 20 games; `order` only has to be unique on its own wall.
 - Optional, to open smoothly: the wall builds a game (calls `create`) hidden
   right after its portal is pressed, then sends its shaders and textures to the
   GPU a little at a time (`src/play/prewarm.js`) during the launch animation; the

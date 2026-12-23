@@ -20,6 +20,13 @@
 // fades away, only their portal stays open, and the game builds whatever it
 // needs in the room (creatures coming out of the portal, a jar). See
 // createGame for what such a game is given.
+// Boards (Kas, 2026-12-23, for Carnival Games): a game with kind: 'board' is a
+// second selection wall. It opens from its portal like any room game and gets
+// `rides` (the games whose index.js says board: '<its id>') and open(id, cell).
+// Opening a ride parks the board (this.parked): it is hidden and gets no
+// updates, but stays built. The ride opens and closes through the same launch
+// as every other game, and one pull on the ring brings the board back; the
+// next pull goes to the hub. Only one ride ever exists at a time.
 // What is behind the glass stays put in the room, with true parallax
 // (2026-12-10: the old eye-level lean, which tilted it towards your eyes,
 // made it swim with your head; Kas saw the wall "come forward with you").
@@ -55,7 +62,7 @@ import { Wall } from '../wall/wall-state.js';
 import { playSpace, readPlanes } from '../wall/play-space.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
 import { createFx, disposeTree, disposeGame, gameSound, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
-import { GAMES } from '../games/index.js';
+import { GAMES, ridesOf } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
 const RING_REST = .055;       // ring sits this far in front of its socket
@@ -133,13 +140,14 @@ export class PlaySystem extends createSystem({
     this.onGlass = new Set();              // fingertips touching bare glass
     this.ring = this.makeRing();
     this.current = null;      // running game {def, group, fx, inst}
+    this.parked = null;       // the board a ride was opened from {current, launch, wave, warm, shut, hidden}
     this.phase = 'menu';      // menu | launch | playing | return
     this.phaseT = 0; this.launch = null;
     this.last = { left: null, right: null };
     this.touches = []; this.hands = []; this.lastGrip = { left: null, right: null };
     this.time = 0; this.boops = 0;
     if (import.meta.env.DEV) window.__play = () => ({
-      phase: this.phase, game: this.current?.def.id ?? null, t: this.time,
+      phase: this.phase, game: this.current?.def.id ?? null, board: this.parked?.current.def.id ?? null, t: this.time,
       wave: this.wave ? { game: this.launch?.game.id, room: this.wave.room } : null,
       eye: this.eye.toArray(), ripples: this.ripples.length,
       hexes: this.portals.map(h => ({ id: h.game.id, position: h.volume.getWorldPosition(new Vector3()).toArray(), r: h.cell.r, visible: h.volume.visible })),
@@ -291,7 +299,7 @@ export class PlaySystem extends createSystem({
 
   // Opening a game: see the top of the file.
   startGame(p) {
-    const room = !!p.game.room, R = this.reactor;
+    const room = !!p.game.room, R = this.reactor, ride = !!this.parked;
     this.clearLaunch();
     this.wave = { room };
     // The game's code loads now (if reaching for the portal has not already
@@ -300,7 +308,7 @@ export class PlaySystem extends createSystem({
     p.game.fetch().then(m => { if (!m && this.launch === p && this.phase === 'launch') this.goHome(); });
     this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.popDone = false;
     if (this.report) { this.reportPanel.hide(); this.report.start(p.game.id, this.usualGap); }
-    this.dropToolShow(); this.toolGo = !p.game.tool;
+    this.dropToolShow(); this.toolGo = ride || !p.game.tool; // (the reactor is not there on a board)
     R.beat = 0; R.flare = .3;
     this.setPull(p);
     this.charge = { shown: 0, age: 0 };
@@ -308,9 +316,50 @@ export class PlaySystem extends createSystem({
     sfx.tone({ type: 'triangle', f: 880, d: .05, peak: .05 });
     sfx.tone({ type: 'sine', f: 220, f2: 110, d: .25, peak: .05 });
   }
+  // Open a ride from the board that is playing. cell {x, y, r}: where on the
+  // wall it opens from (and goes back into), in the board group's coordinates.
+  openRide(game, cell) {
+    if (this.phase !== 'playing' || this.parked || this.current?.def.kind !== 'board' || !game) return false;
+    const { current, launch, wave, warm } = this, color = new Color(game.color);
+    this.parked = { current, launch, wave, warm, shut: this.roomShut, hidden: null };
+    for (const o of [...this.portals, ...this.empties]) o.k = 0; // the board's own portal may still be closing
+    this.current = null; this.warm = null;
+    try { current.inst.pause?.(); } catch (error) { this.gameError(current.def, error, 'pausing'); }
+    // Stands in for a hub portal: the launch only needs its place and colour.
+    this.startGame({ game, cell: { ...cell }, color, accent: new Color(game.accent ?? game.color), tintC: color, mask: {}, inside: null, hover: 0, px: cell.x, py: cell.y });
+    return true;
+  }
+  // Out of sight once the wall is dark (what it put straight into the room too).
+  hideParked() {
+    const P = this.parked;
+    if (!P || P.hidden) return;
+    P.hidden = [P.current.group, ...(P.warm?.extras ?? [])].map(o => [o, o.visible]);
+    for (const [o] of P.hidden) o.visible = false;
+  }
+  // The ride is over: its board has the wall again.
+  unpark() {
+    const P = this.parked, id = this.launch?.game.id;
+    this.clearLaunch(); this.dropToolShow(); clearSpills();
+    this.parked = null;
+    this.current = P.current; this.launch = P.launch; this.wave = P.wave; this.warm = P.warm;
+    this.roomShut = P.shut; if (this.launch) this.launch.roomK = P.shut ? 0 : 1; // a ride has its own setPortal
+    for (const [o, v] of P.hidden ?? []) o.visible = v;
+    this.others = []; this.phase = 'playing'; this.phaseT = 0;
+    this.ring.ready = false; // a ring still held must be let go before it can pull again
+    gameSound(true);
+    try { this.current.inst.resume?.(id); } catch (error) { this.gameError(this.current.def, error, 'resuming'); this.goHome(); }
+  }
+  // Free whatever is open: the game and the board behind it.
+  endAll() {
+    this.endGame();
+    if (this.parked) { this.current = this.parked.current; this.parked = null; this.endGame(); }
+  }
+  // The glass in front of the hub (0 clear .. 1); on a board it stays clear.
+  fadeGlass(v) { this.glass.setFade(this.parked ? 0 : v); }
   // Everything that is pulled into (and later springs back out of) portal p.
+  // A ride pulls nothing: the hub is already shut behind its board.
   setPull(p) {
-    this.others = [...this.portals.filter(q => q !== p), ...this.empties];
+    this.others = this.parked ? [] : [...this.portals.filter(q => q !== p), ...this.empties];
     this.dmax = 1e-3;
     for (const o of this.others) { o.d = Math.hypot(o.cell.x - p.cell.x, o.cell.y - p.cell.y); this.dmax = Math.max(this.dmax, o.d); }
   }
@@ -367,9 +416,15 @@ export class PlaySystem extends createSystem({
     const space = () => this.playSpace();
     gameSound(true);
     let inst;
-    try { inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, get tool() { return worn(); }, world: this.world, origin, space }); }
+    try { inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, get tool() { return worn(); }, world: this.world, origin, space, ...this.boardKit(def) }); }
     catch (error) { this.stage.remove(group); disposeGame(group); throw error; } // half built: nothing of it stays
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
+  }
+  // What a board gets on top: its rides, and the way to open one.
+  boardKit(def) {
+    if (def.kind !== 'board') return null;
+    const rides = ridesOf(def.id);
+    return { rides, open: (id, cell) => this.openRide(rides.find(g => g.id === id), cell) };
   }
   // Build the game hidden and start sending it to the GPU (prewarm.js).
   // Some games also put things straight into the room (their own SDK
@@ -548,6 +603,8 @@ export class PlaySystem extends createSystem({
     // The fold starts at the press (for a tool game, once the tool is on).
     if (this.toolGo && !this.blinkSt && !this.popDone) this.blinkSt = this.startBlink(L);
     const dark = !this.blinker || (this.blinkSt && this.blinker.k >= 1);
+    if (dark) this.hideParked();
+    else this.parked?.current.inst.update(dt, this.time, [], []);
     if (!this.current && L.game.module && dark && (this.toolGo || !this.blinker)) this.createHidden(L.game, width, height);
     const showAt = W.room ? POP + .05 : POP - .05;
     // in the dark a room game is shown before the pop, so its first frames happen unseen too
@@ -566,6 +623,7 @@ export class PlaySystem extends createSystem({
     if (holding) t = this.phaseT = POP - .05;
     // The reactor shuts (a tool game keeps it open until the tool is on).
     R.k = L.game.tool && !this.toolGo ? 1 : 1 - smooth((t - (L.game.tool ? TOOL_AT : 0)) / .3);
+    if (this.parked) R.k = 0;
     if (waiting) { this.toolWell(dt); return; }
     // The other portals iris shut where they are.
     const t0 = L.game.tool ? TOOL_AT : 0;
@@ -587,7 +645,7 @@ export class PlaySystem extends createSystem({
       if (!W.room) { sfx.noise({ type: 'highpass', at: .05, f: 3000, f2: 7000, a: .1, d: UNFOLD_T + .2, peak: .015 }); this.unfoldFx.begin(L.cell, width, height); this.setUnfold(0, 1.2); }
     }
     if (W.room) {
-      this.glass.setFade(1 - smooth((t - POP) / .6));
+      this.fadeGlass(1 - smooth((t - POP) / .6));
       // Its preview toys leave the portal: the game's own creatures take over.
       if (this.warm?.shown && L.inside) L.inside.visible = false;
       if (this.current && this.warm?.shown) this.firstUpdate(dt);
@@ -796,13 +854,14 @@ export class PlaySystem extends createSystem({
       this.fx.burst(new Vector3(cx, cy, .04), { n: 14, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .22, grav: .03, life: .55, size: .008 });
       this.thump(cx, cy, 1);
       for (const [r1, life, col] of [[.2, .45, 0xffffff], [.45, .6, L.accent]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
+      if (this.parked) { this.unpark(); return; }
     }
     // 2. The portal is back in the glass; its colour fades back to neon.
     L.px = cx; L.py = cy; L.k = 1; L.lz = 0; L.rs = 1;
     L.zoom = 1 - smooth((t - .7) / .45);
     L.tint = 1 - smooth((t - 1.2) / .5); L.tintC = L.color;
     L.flare = .8 * bump(t, FOLDED, .2);
-    if (room) this.glass.setFade(smooth((t - FOLDED) / .6));
+    if (room) this.fadeGlass(smooth((t - FOLDED) / .6));
     // 3. The other worlds spring back out to their places.
     let end = 1.5;
     for (const o of this.others) {
@@ -1033,7 +1092,7 @@ export class PlaySystem extends createSystem({
       // Unlocking for setup ends any game and resets to the hub.
       this.report?.cancel();
       if (this.current || this.phase !== 'menu') {
-        this.endGame(); this.toMenu();
+        this.endAll(); this.toMenu();
         if (this.worn) { this.dropGloves(); this.worn = null; }
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
       }
@@ -1080,7 +1139,7 @@ export class PlaySystem extends createSystem({
       if (this.phase === 'menu' && down && !p.wasPressed) this.startGame(p);
       p.wasPressed = down;
       const near = p.entity.hasComponent(Hovered) || this.touches.some(t => t.d < .1 && t.d > -.05 && Math.hypot(t.x - p.cell.x, t.y - p.cell.y) < p.cell.r * 1.05);
-      if (near) p.game.fetch(); // start loading the game as a hand reaches for it
+      if (near && this.phase === 'menu') p.game.fetch(); // start loading the game as a hand reaches for it
       p.hover += ((near ? 1 : 0) - p.hover) * Math.min(1, dt * 10);
     }
 

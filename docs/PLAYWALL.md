@@ -7,7 +7,7 @@ A mixed-reality toybox on a real wall, for Meta Quest, built with Meta's Immersi
 
 ## Rules
 - **Fun first.** Games are for fun, not lessons or therapy, and "sensory-friendly" must not mean dull. Avoid clichés like snow globes or "relax and blow bubbles".
-- **Simple and complete.** Each game is one thing, playable straight away. No menus, sub-games, shops, levels to unlock, crafting or meta progress (no "match bubbles to build a castle").
+- **Simple and complete.** Each game is one thing, playable straight away. No menus, sub-games, shops, levels to unlock, crafting or meta progress (no "match bubbles to build a castle"). A themed second wall (a board, such as the planned Carnival, Kas 2026-12-23) is a place to pick a game, one touch from each; its games stay simple and complete.
 - **Few buttons, direct touch.** Hands first; controllers optional. Things you can press stand out; nothing that does nothing looks like a button.
 - **No harsh fail states.** No timers, alarms or game over. Missing something just lets it go.
 - **Adult setup, then hand over.** An adult places, sizes and locks the wall; a locked wall cannot move. The wall is always upright. Passthrough stays on. Don't reward hitting hard.
