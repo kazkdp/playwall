@@ -20,4 +20,4 @@ adding, changing or removing a ride never touches it.
 
 ## Next
 - Kas checks on Quest: reach, sign size, how big the stalls feel, sound level, frame rate.
-- Later, only if Kas wants it: a shared prize shelf (Puff Reef and Goats already accept a `carnival` object).
+- Later, only if Kas wants it: a shared prize shelf (Puff Reef already accepts a `carnival` object).

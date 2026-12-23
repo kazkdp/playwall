@@ -1,7 +1,7 @@
 # Drop & Smash
 
 ## Entry and coordinates
-- `index.js` registers `drop-smash`, order 193, room mode, no tool. A Carnival ride (`board: 'carnival'`). No shared files change.
+- `index.js` registers `drop-smash`, order 193, room mode, no tool. A main wall game (Kas, 2026-12-23), not a Carnival ride. No shared files change.
 - `game.js` fixes both the split court and the fixture group to PlayWall. The host owns wall placement, return ring, passthrough, camera and both eye projections.
 - `layout.js` uses wall-local metres, y up, d = −z. Height above the floor is sampled at entry. The four wide shelves face the room, one item deep. Keep the centre clear and controls outside the return ring’s reserved cylinder.
 - The court uses uniform scale and translation. The two surfaces meet at x=0, beginning 24 mm behind the glass. Both grow equally with depth via span(L,d). Match the rendered edge, side contacts, loose contents and rinse.
