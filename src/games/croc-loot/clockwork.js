@@ -37,7 +37,7 @@ export function automaton(make,parent,uniforms,id,prize=false) {
   const b=make(), [green,dark,lime,accent]=paint[id], gold=id===3;
   const joints=Array.from({length:18},()=>new Object3D());
   const rig=joints.map(()=>new Matrix4());
-  const detail=prize?8:14;
+  const detail=prize?8:20;
   const lidShell=new SphereGeometry(1,16,6,0,2*PI,0,PI/2);
   const tooth=b.lathe([[0,0],[.96,0],[1,.19],[.61,.77],[.34,.96],[0,1]],7);
   // Telescoping plunger under the throat, measured from the moving head
@@ -52,6 +52,9 @@ export function automaton(make,parent,uniforms,id,prize=false) {
   // A segmented leather bellows follows the brass collar.
   b.joint=1; b.style=WOOD;
   b.ball(dark,0,.011,-.171,.122,.107,.094,detail);
+  b.style=0;
+  b.ball(0x62142d,0,.011,-.112,.092,.069,.054,detail);
+  b.style=WOOD;
   for (let j=0;j<3;j++) {
     b.joint=13+j;
     b.ball(j%2?dark:green,0,0,0,.102,.088,.093,10);
@@ -141,7 +144,7 @@ export function automaton(make,parent,uniforms,id,prize=false) {
     b.ring(honey,side*.033,.067,.008,.031,.003,16);
   }
   b.joint=1;
-  if (id===2||gold) crown(b,0,.233,-.152,.039,accent);
+  if (!prize||id===2||gold) crown(b,0,.233,-.152,.039,accent);
   else {
     b.cyl(accent,0,.218,-.165,.044,.022);
     b.cyl(brass,0,.232,-.165,.037,.009);
@@ -150,7 +153,8 @@ export function automaton(make,parent,uniforms,id,prize=false) {
   b.cyl(brass,0,0,0,.026,.018);
   for (let i=0;i<8;i++) b.box(honey,.027*Math.sin(i*PI/4),0,.027*Math.cos(i*PI/4),.01,.017,.012,0,i*PI/4);
   if (prize) { b.joint=3; b.rock([0xff2374,0x175dff,0xfdb421,0xac59ff][id],0,.005,0,.034,.036,.035); }
-  const model=b.mesh(parent,surface(uniforms,rig));
+  const gild={value:0};
+  const model=b.mesh(parent,surface({...uniforms,gild},rig));
   model.frustumCulled=false;
   function pivot(i,x,y,z,rx=0,ry=0,rz=0,sy=1) {
     const o=joints[i];
@@ -159,34 +163,34 @@ export function automaton(make,parent,uniforms,id,prize=false) {
   }
   const hinge=new Matrix4().makeTranslation(0,-.015,.143);
   function animate(c,s,dt) {
-    const t=s.time, w=c.warn, a=c.age;
+    const t=s.time, w=prize?0:c.warn, a=c.age;
     const laugh=!prize&&c.mood==='laugh'&&c.phase==='react';
     const sulk=!prize&&c.mood==='sulk'&&c.phase==='react';
-    const surprise=c.popped?1-ease((t-c.popped)/.48):0;
+    const surprise=!prize&&c.popped?1-ease((t-c.popped)/.48):0;
     const swing=prize&&s.wind>0?Math.sin(s.windAngle):0;
     const k=prize ? .42:c.scale;
     model.visible=prize?s.phase==='prize'&&s.tier===id:
-      c.phase!=='hidden'||(!gold&&s.phase!=='prize'&&s.elapsed<24.45);
+      c.phase!=='hidden';
     if (!model.visible) return;
-    const resting=!prize&&c.phase==='hidden';
+    gild.value=prize ? 0 : c.gild;
     if (prize) {
       model.position.copy(s.toy); model.rotation.set(0,swing*.29,swing*.102);
       model.scale.setScalar(.42*ease((s.age-.17)/.46));
     } else {
-      model.position.set(c.x,resting?-.113:c.y,resting?-.19:c.z);
+      model.position.set(c.x,c.y,c.z);
       model.scale.setScalar(k);
       model.rotation.set(sulk ? .065*Math.sin(a*12):0,laugh ? .18*Math.sin(26*a):0,
         laugh ? .09*Math.cos(23*a):.026*Math.sin(t*2+id));
     }
     const height=Math.max(.001,(.173+model.position.y)/k);
     pivot(12,0,-height,-.091,0,0,0,height);
-    const jaw=prize ? .52+.52*swing : resting ? 0 : c.jaw;
+    const jaw=prize ? .52+.52*swing : c.jaw;
     pivot(2,0,.015,-.143,-.398*jaw);
     pivot(3,0,.015,-.143,.285*(1-jaw));
     rig[2].multiply(hinge);rig[3].multiply(hinge);
     pivot(4,0,.255,-.17,0,prize?s.windAngle:Math.sin(c.key)*.81);
     pivot(11,0,.249,-.17,0,-c.key);
-    for (let j=0;j<3;j++) pivot(13+j,.014*Math.sin(t*4-j*.7),-.022-.012*j,-.245-j*.099,.1);
+    for (let j=0;j<3;j++) pivot(13+j,(prize ? 0 : -c.x*(j+1)/3/k)+.014*Math.sin(t*4-j*.7),-.022-.012*j,-.245-j*.099,.1);
     if (prize) {
       pivot(16,0,.018*swing,.04*swing);
       pivot(17,0,-.018*swing,-.04*swing);
@@ -203,7 +207,7 @@ export function automaton(make,parent,uniforms,id,prize=false) {
       const eye=joints[j].position, f=eye.z===0?1:1-Math.exp(-dt*18);
       pivot(j,eye.x+(x+dx-eye.x)*f,eye.y+(.187+dy-eye.y)*f,-.042-(dx*dx+dy*dy)*11);
       const blink=clamp((Math.cos(t*2.18+id*1.56+side*.03)-.986)*80);
-      const lid=clamp(Math.max(blink,resting ? .89:laugh ? .69:!id ? .3:0)+w*.28-surprise*.3);
+      const lid=clamp(Math.max(blink,laugh ? .69:!id ? .3:0)+w*.28-surprise*.3);
       pivot(j+1,x,.187,-.084,-1.08+lid*2.5);
       pivot(j+2,x,.239-.021*lid+.011*surprise+.006*Math.sin(t*4+side+id),-.056,
         0,0,side*(w*.56+(sulk?-.51:id===1 ? .28:-.13)));

@@ -3,77 +3,96 @@
 export const clamp = (n, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 export function ease(n) { n = clamp(n); return n*n*(3-2*n); }
 export const value = [1, 2, 2, 3, 3, 4, 5, 6, 8, 10];
-export const WARN = [.99, .78, .89];
+export const WARN = [.92, .78, .65];
 export const SNAP = .15;
-const OPEN = [2.2, 1.04, 1.52];
+const OPEN = [1.75, 1.2, .88];
+const FINALE = [9,7,6,8,5,3];
 const pt = (x=0,y=0,z=0) => ({x,y,z});
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 
 export function layout(w,h,eye,glassZ) {
   const scale = Math.min(.94,w/1.12,h/.66);
-  const depth = clamp(eye.z-.51,.19,.54)/scale;
-  const y = clamp(eye.y-.256, -.5*h+.173*scale,.5*h-.25*scale);
-  // Round the table slightly towards the outside hands. Leave Home's 22 cm
-  // exclusion circle clear even on a narrow upright wall.
+  const depth = clamp(eye.z-.49,.24,.54)/scale;
+  const y = clamp(eye.y-.31, -.5*h+.173*scale,.5*h-.25*scale);
+  // Keep the recovery pads outside Home's 22 cm exclusion circle.
   const x = Math.min(0,w*.5+.045-.22-.35*scale);
-  return {width:w,height:h,scale, x, y, glassZ, depth, chest:pt(0,-.104,depth+.178),
+  return {width:w,height:h,scale, x, y, glassZ, depth, chest:pt(0,-.104,depth+.222),
     bell:pt(-.252,-.096,depth+.161)};
 }
 
 function hand(id) {
   return {id, p:pt(), from:pt(), to:pt(), offset:pt(), down:false, valid:false,
-    lost:0, held:null, blocked:false, mode:null, touching:false};
+    pinchAge:0, lost:0, held:null, blocked:false, mode:null, touching:false};
 }
-function resetCroc(id) {
-  return {id, age:0, phase:'hidden', wait:[.07,.85,.04,0][id], count:0,
-    scale:[.89,1,1.09,1.62][id], key:0, jaw:0, warn:0, nextTick:0, mood:'',
-    travel:0, x:[-.272,0,.267,0][id], y:0, z:0, popped:0};
+function guardian() {
+  return {age:0, phase:'hidden', count:0, stage:0, gold:false, gild:0,
+    scale:1.61, key:0, jaw:0, warn:0, nextTick:0, mood:'', feint:0, dodge:0,
+    travel:0, x:0, y:0, z:0, popped:0};
 }
 function gem(i) {
-  return {i,source:i<3?i:3,kind:0,status:'hidden',owner:null,clear:false,
+  return {i,slot:0,deal:0,kind:0,status:'hidden',owner:null,clear:false,
     x:0,y:0,z:0,age:0,from:pt(),to:pt()};
 }
 export function round(table) {
   return {table,phase:'idle',age:0,time:0,elapsed:0,lights:0,run:0,score:0,combo:0,
     best:0,banked:0,fill:new Int8Array(40),caught:0,tier:0,wind:0,windAngle:0,toy:pt(),key:pt(),
-    crocs:[0,1,2,3].map(resetCroc),hands:[hand('left'),hand('right')],
-    gems:Array.from({length:15},(_,i)=>gem(i))};
+    croc:guardian(),hands:[hand('left'),hand('right')],
+    gems:Array.from({length:24},(_,i)=>gem(i))};
 }
 function phase(c,name) { c.phase=name; c.age=0; }
-function deal(s,c) {
+// One continuous character. A new offer only uses free slots, so a hand
+// can carry the previous steal and a dropped jewel never stops the game.
+function deal(s,c,emit) {
   phase(c,'rise');
-  c.mood=''; c.popped=0; c.count++;
-  c.duration=OPEN[c.id] * (s.elapsed>=17 ? .73:1) + .12*Math.sin(c.count*3.7+c.id);
+  c.mood=''; c.locked=false; c.popped=0; c.count++; c.warn=0; c.dodge=0;
+  c.stage=s.elapsed<7 ? 0 : s.elapsed<17 ? 1 : 2;
+  c.duration=OPEN[c.stage];
+  c.start=c.travel; c.lastX=c.x; c.lastFeint=c.feint;
+  let n=0;
+  const total=c.gold ? 12 : c.stage ? 2 : 1;
   for (const g of s.gems) {
-    if (g.source!==c.id) continue;
-    g.kind=c.id===3 ? [9,7,6,8,5,3][g.i%6] : s.phase==='idle'? 3 :
-      (c.count*3+c.id+s.run)%(c.id===2||s.elapsed>=17?5:6)+(c.id===2||s.elapsed>=17?5:0);
+    if (g.status!=='hidden') continue;
+    g.deal=c.count; g.slot=n;
+    g.kind=c.gold ? FINALE[n%6] : s.phase==='idle' ? 3 :
+      (c.count*3+s.run+n*2)%5+(c.stage===2 || n===1 ? 5 : 0);
     g.status='mouth'; g.age=0; g.clear=false; g.owner=null;
+    if (++n===total) break;
   }
+  emit('rise',c);
 }
 function retreat(c) {
   c.start=c.travel; c.startJaw=c.jaw; c.warn=0;
   phase(c,'retreat');
 }
 function pose(s,c) {
-  const gold=c.id===3, a=c.age, k=c.scale;
+  const a=c.age;
+  c.gild=c.gold ? ease((s.elapsed-25)/.38) : 0;
+  c.scale=1.61+.11*c.gild;
+  const k=c.scale;
   if (c.phase==='rise') {
-    c.travel=ease(a/(gold ? .74:.57)); c.jaw=ease((a-.22)/.38);
+    c.travel=c.start+(1-c.start)*ease(a/.46);
+    c.jaw=ease((a-.08)/.38);
   } else if (c.phase==='retreat') {
     c.travel=c.start*(1-ease(a/.55)); c.jaw=c.startJaw;
-  } else if (c.phase==='warn') c.jaw=1-.055*Math.sin(a*44)**2;
-  else if (c.phase==='snap') c.jaw=.97*(1-ease(a/SNAP));
-  else if (c.phase==='react') c.jaw=c.mood==='laugh' ? .48*Math.sin(a*16)**2:.17*ease(a/.2);
-  else if (c.phase==='open') c.jaw=1;
-  const wobble=s.time*2.9+c.id*2;
-  c.y=(gold ? .053:c.id===2 ? .017:0)+.006*Math.sin(wobble) - .06*(1-c.travel);
-  c.z=s.table.depth+(c.id!==1&&!gold ? .027:0)+.009*Math.cos(wobble)
-    -(s.table.depth+(gold?1.95:.43))*(1-c.travel);
-  for (const g of s.gems) if (g.source===c.id && g.status==='mouth') {
-    const i=g.i-3;
-    g.x=c.x+(gold?(i%4-1.5)*.054:0);
-    g.z=c.z+(gold?(.036-Math.floor(i/4)*.054):0);
-    g.y=c.y+(.049*(1-c.jaw)-.005)*k+(gold ? .013*Math.sin(i*4)+.009:0);
+  } else if (c.phase==='warn') c.jaw=1-(.035+.05*c.warn)*Math.sin(a*44)**2;
+  else if (c.phase==='snap') c.jaw=c.startJaw*(1-ease(a/SNAP));
+  else if (c.phase==='react') {
+    c.jaw=c.mood==='laugh' ? .44*Math.sin(a*15)**2 : .12*Math.sin(a*7)**2;
+    c.travel=1-.21*ease(a/.43);
+  } else if (c.phase==='open') c.jaw=1;
+  // A single dodge per opening. Stop the head before the bite so an exit
+  // is always measured against a predictable front lip.
+  if (c.phase==='rise') {
+    c.feint=c.lastFeint*(1-ease(a/.38));
+    c.x=c.lastX*(1-ease(a/.38));
+  } else c.x=c.feint*c.dodge;
+  c.y=.05+.006*Math.sin(s.time*2.9)-.055*(1-c.travel)+.012*c.gild;
+  c.z=s.table.depth-(s.table.depth+.34)*(1-c.travel)-.031*c.feint;
+  for (const g of s.gems) if (g.status==='mouth') {
+    const i=g.slot;
+    g.x=c.x+(c.gold ? (i%4-1.5)*.057 : c.stage ? (i-.5)*.128 : 0);
+    g.z=c.z+(c.gold ? .034-Math.floor(i/4)*.052 : .009-.019*c.feint);
+    g.y=c.y+(.049*(1-c.jaw)-.004)*k+(c.gold ? .013*Math.sin(i*4)+.009 : 0);
   }
 }
 // Sweep physical motion in short steps. Only the front and sides are exits:
@@ -88,7 +107,7 @@ function detach(s,g) {
 }
 function reclaim(s,c,emit) {
   let caught=false;
-  for (const g of s.gems) if (g.source===c.id&&!g.clear&&g.status!=='hidden') {
+  for (const g of s.gems) if (g.deal===c.count&&!g.clear&&g.status!=='hidden') {
     if (g.owner) caught=true;
     detach(s,g); g.status='hidden';
   }
@@ -97,30 +116,42 @@ function reclaim(s,c,emit) {
   phase(c,'react');
   emit(caught?'caught':c.mood,c);
 }
-function crocStep(s,c,dt,emit) {
+function guard(s,c,dt,emit) {
   c.age+=dt;
-  const gold=c.id===3;
   if (c.phase==='hidden') {
-    const allowed=s.phase==='idle'?c.id===0:s.phase==='play'&&
-      (gold?s.elapsed>=25:s.elapsed<24.45&&(c.id!==2||s.elapsed>=7));
-    // A loose gem remains playable. Wait for it before reusing its slot.
-    if (!allowed || (c.wait-=dt)>0 || (!gold&&s.gems[c.id].status!=='hidden')) return;
-    deal(s,c); emit(gold?'gold':'rise',c);
+    if (s.phase!=='play' && s.phase!=='idle') return;
+    deal(s,c,emit);
   }
   c.key+=dt*(1.25+c.warn*13);
-  if (c.phase==='rise' && c.age>=(gold ? .74:.61)) phase(c,'open');
-  if (c.phase==='open'&&!gold&&s.phase==='play'&&c.age>=c.duration) {
-    phase(c,'warn'); c.nextTick=0; emit('warning',c);
+  if (c.phase==='rise' && c.age>=.46) { c.travel=1; c.feint=0; phase(c,'open'); }
+  if (c.phase==='open' && s.phase==='play') {
+    let closest=null, distance=.185;
+    for (const h of s.hands) if (h.valid && !h.held) {
+      for (const g of s.gems) if (g.status==='mouth') {
+        const d=dist(h.p,g);
+        if (d<distance) { closest=h; distance=d; }
+      }
+    }
+    const grabbed=s.hands[0].held?.deal===c.count || s.hands[1].held?.deal===c.count;
+    const alarm=closest || grabbed || c.popped;
+    if (alarm || c.age>=c.duration) {
+      // A hand already on the jewel starts the clock but never gets
+      // dragged by the evasion. The first steal is free of time pressure.
+      const side=closest && closest.p.x!==0 ? Math.sign(closest.p.x) : (c.count%2 ? 1 : -1);
+      c.dodge=closest && !grabbed && !c.popped ? -side*[.042,.068,.085][c.stage] : 0;
+      phase(c,'warn'); c.nextTick=0; emit('warning',c);
+    }
   }
   if (c.phase==='warn') {
-    c.warn=clamp(c.age/WARN[c.id]);
-    if (c.age>=c.nextTick) {emit('tick',c); c.nextTick=c.age+.244-.181*c.warn;}
-    if (c.warn>=1) phase(c,'snap');
+    c.warn=clamp(c.age/WARN[c.stage]);
+    if (c.dodge && !c.popped && !c.locked)
+      c.feint=ease(c.age/.21);
+    if (c.age>=c.nextTick) {emit('tick',c); c.nextTick=c.age+.204-.146*c.warn;}
+    if (c.warn>=1) {c.startJaw=c.jaw; phase(c,'snap');}
   }
-  if (c.phase==='react'&&c.age>.62) retreat(c);
-  if (c.phase==='retreat'&&c.age>=.55) {
-    phase(c,'hidden'); c.travel=0; c.wait=.12+.13*c.id;
-    for (const g of s.gems) if (g.source===c.id&&g.status==='mouth') g.status='hidden';
+  if (c.phase==='react' && c.age>.43) deal(s,c,emit);
+  if (c.phase==='retreat' && c.age>=.55) {
+    phase(c,'hidden'); c.travel=0;
   }
   pose(s,c);
 }
@@ -145,7 +176,7 @@ function bank(s,h,emit) {
   emit('bank',g,h);
   if (s.phase==='idle') {
     phase(s,'count'); s.lights=1; emit('light');
-    retreat(s.crocs[0]);
+    retreat(s.croc);
   }
 }
 function inChest(b,p,down) {
@@ -153,13 +184,12 @@ function inChest(b,p,down) {
     p.y>b.y-.083 && p.y<b.y+(down ? .078 : .165);
 }
 function carry(s,h,emit) {
-  const g=h.held, c=s.crocs[g.source], p=h.p;
+  const g=h.held, c=s.croc, p=h.p;
   g.x=p.x+h.offset.x; g.y=p.y+h.offset.y; g.z=p.z+h.offset.z;
-  if (g.clear && (c.phase==='warn'||c.phase==='snap') && !outside(g,c)
+  if (g.deal===c.count && g.clear && (c.phase==='warn'||c.phase==='snap') && !outside(g,c)
      && g.z>c.z-.118*c.scale && Math.abs(g.y-c.y)<.07*c.scale) g.clear=false;
-  if (!g.clear&&outside(g,c)) {
+  if (!g.clear && outside(g,c)) {
     g.clear=true; c.popped=s.time; emit('steal',g,h);
-    if (c.id!==3 && s.phase==='play' && c.phase==='open') c.duration=Math.min(c.duration,c.age+.15);
   }
   if (!g.clear) {
     g.x=clamp(g.x,c.x-.11*c.scale,c.x+.11*c.scale);
@@ -189,16 +219,22 @@ function interact(s,h,emit) {
   }
   if (s.phase!=='idle'&&s.phase!=='play') return;
   if (!h.held && h.down && !h.blocked) {
-    let candidate=null, best=.081/s.table.scale**.6;
+    let candidate=null, best=Infinity;
     for (const g of s.gems) {
-      const c=s.crocs[g.source];
+      const c=s.croc;
       if (g.status!=='loose' && !(g.status==='mouth'&&
         (c.phase==='open'||c.phase==='warn')&&h.p.z>c.z-.116*c.scale)) continue;
       const d=dist(h.p,g);
+      const easy=g.status==='loose'||s.phase==='idle';
+      // A fresh pinch inside the jaws counts. Sweeping a closed fist
+      // across the counter cannot vacuum up each successive offer.
+      if (!easy && (h.pinchAge>.19 || h.p.z>c.z+.057*c.scale)) continue;
+      if (d>(easy ? .081 : .058-.005*c.stage)/s.table.scale**.6) continue;
       if (d<best) {best=d;candidate=g;}
     }
     if (candidate) {
       const g=h.held=candidate;
+      if (g.status==='mouth') s.croc.locked=true;
       g.status='held'; g.owner=h.id;
       h.offset.x=g.x-h.p.x; h.offset.y=g.y-h.p.y; h.offset.z=g.z-h.p.z;
       emit('grab',g,h);
@@ -211,7 +247,7 @@ function finish(s,emit) {
   s.tier=s.score>=68?3:s.score>=30?2:s.score>=10?1:0;
   for (const h of s.hands) {h.held=null; h.touching=false;}
   for (const g of s.gems) {g.status='hidden'; g.owner=null;}
-  for (const c of s.crocs) if (c.phase!=='hidden') retreat(c);
+  retreat(s.croc);
   emit('finish',s.table.chest);
 }
 function advance(s,dt,emit) {
@@ -222,21 +258,23 @@ function advance(s,dt,emit) {
   } else if (s.phase==='play') {
     s.elapsed+=dt;
     if (s.elapsed>=30-1e-8) finish(s,emit);
-    else if (s.elapsed>=24.45) for (const c of s.crocs) {
-      if (c.id<3&&c.phase!=='retreat'&&c.phase!=='hidden') {
-        for (const g of s.gems) if (g.source===c.id&&!g.clear&&g.owner) {
-          // Hand over the lane without dragging held loot through the wall.
-          g.clear=outside(g,c);
-          if (!g.clear) {detach(s,g);g.status='mouth';}
-        }
-        retreat(c);
-      }
+    else if (s.elapsed>=25 && !s.croc.gold) {
+      const c=s.croc;
+      c.gold=true;
+      // The same head turns gold. Preserve anything already in a hand.
+      for (const g of s.gems) if (g.status==='mouth') g.status='hidden';
+      for (const h of s.hands) if (h.held && !h.held.clear) h.held.clear=outside(h.held,c);
+      const jaw=c.jaw;
+      deal(s,c,emit);
+      c.jaw=jaw; c.age=.08+.38*jaw;
+      for (const h of s.hands) if (h.held&&!h.held.clear) h.held.deal=c.count;
+      emit('gold',c);
     }
   } else if (s.phase==='prize') {
     s.wind=Math.max(0,s.wind-dt);
     s.windAngle+=dt*(s.wind>0?11:.45);
   }
-  for (const c of s.crocs) crocStep(s,c,dt,emit);
+  guard(s,s.croc,dt,emit);
   for (const g of s.gems) {
     g.age+=dt;
     if (g.status==='fall'||g.status==='bank') {
@@ -267,6 +305,7 @@ export function update(s,delta,inputs,emit=silent) {
     const fist=shape?.curl>(wasDown ? .5 : .74);
     h.down=!!(input.active||input.start||input.squeeze||pinch||fist);
     if (!h.down) h.blocked=false;
+    if (!wasDown || !h.down) h.pinchAge=0;
     h.releasing=!!h.held&&wasDown&&!h.down;
     const {scale,y,glassZ}=s.table;
     h.to.x=(p.x-s.table.x)/scale; h.to.y=(p.y-y)/scale; h.to.z=(p.z-glassZ)/scale;
@@ -277,13 +316,15 @@ export function update(s,delta,inputs,emit=silent) {
     advance(s,dt/steps,emit);
     for (const h of s.hands) if (h.valid) {
       if (h.releasing) h.down=j<steps;
+      if (h.down) h.pinchAge+=dt/steps;
       const k=j/steps;
       h.p.x=h.from.x+(h.to.x-h.from.x)*k;
       h.p.y=h.from.y+(h.to.y-h.from.y)*k;
       h.p.z=h.from.z+(h.to.z-h.from.z)*k;
       interact(s,h,emit);
     }
-    for (const c of s.crocs) if (c.phase==='snap'&&c.age>=SNAP) {
+    const c=s.croc;
+    if (c.phase==='snap'&&c.age>=SNAP) {
       emit('clack',c); reclaim(s,c,emit); c.warn=0;
     }
   }

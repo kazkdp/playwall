@@ -3,7 +3,7 @@ import { ease } from './round.js';
 
 export function counter(make,parent,mat,s) {
   const {depth:d,chest, bell}=s.table;
-  const b=make(), front=d+.281;
+  const b=make(), front=d+.32;
   const wood=0x913b22, dark=0x4e2030, teal=0x11625f, red=0xda2541;
   // Brass-bound uprights frame the cut through the real wall. Convert
   // the aperture into table coordinates even when the table is off centre.
@@ -40,13 +40,17 @@ export function counter(make,parent,mat,s) {
     b.cyl(brass,side*.462,-.14,front/2,.009,front,8,PI/2);
     for (let j=0;j<5;j++) b.cyl(honey,side*.462,-.134,(j+.5)*front/5,.007,.01,8);
   }
-  for (const c of s.crocs.slice(0,3)) {
-    b.ball(0x59212a,c.x,-.172,d-.119,.124,.004,.211,16);
-    b.ball(0x175152,c.x,-.17,d-.119,.116,.004,.201,16);
-    for (const side of [-1,1]) b.box(brass,c.x+.075*side,-.164,(d-.04)*.5,.008,.008,d-.04);
-    b.cyl(bronze,c.x,-.159,d-.081,.075,.02,16);
-    b.cyl(ink,c.x,-.144,d-.081,.066,.016,16);
+  // One broad lacquered carriage with flanking brass slide rails.
+  b.ball(0x59212a,0,-.172,d-.119,.283,.004,.209,32);
+  b.ball(0x175152,0,-.17,d-.119,.271,.004,.198,32);
+  b.style=METAL;
+  for (const side of [-1,1]) {
+    b.box(brass,.187*side,-.164,(d-.04)*.5,.011,.009,d-.04);
+    for (let i=0;i<6;i++) b.cyl(honey,.187*side,-.158,(d-.04)*(i+.5)/6,.007,.005,8);
   }
+  b.cyl(bronze,0,-.159,d-.154,.156,.02,32);
+  b.cyl(ink,0,-.144,d-.154,.146,.016,32);
+  b.style=WOOD;
   b.box(teal,0,-.223,front,.941,.086,.022);
   for (let j=-9;j<=9;j++) {
     const x=.049*j;
@@ -90,7 +94,7 @@ export function counter(make,parent,mat,s) {
   const top=lid.mesh(parent,mat);
   top.position.set(0,-.091,z-.074);
   // Clock with an enamel sector, three signal lights and a real pointer.
-  const cx=-.162,cy=.336,cz=.032;
+  const cx=-.404,cy=.295,cz=.032;
   b.at(cx,0,0);
   if (railY>cy+.125) b.rod(bronze,0,cy+.115,cz,0,railY,cz,.005);
   else b.cyl(bronze,0,railY,.034,.016,.038,10,PI/2);
@@ -143,7 +147,7 @@ export function counter(make,parent,mat,s) {
       s.toy.x=.247*ease((s.age-.52)/.68)+.047*Math.sin(s.windAngle*.5)*ease(s.wind*3);
       s.toy.y=-.109+.132*a+.091*Math.sin(a*PI)-.135*ease((s.age-.74)/.6)
         +(s.wind>0 ? .015*Math.abs(Math.sin(s.windAngle)):0);
-      s.toy.z=z+.024+.038*Math.sin(s.windAngle*.37);
+      s.toy.z=z+.004+.038*Math.sin(s.windAngle*.37);
       s.key.x=s.toy.x; s.key.y=s.toy.y+.134; s.key.z=s.toy.z-.071;
     }
   };

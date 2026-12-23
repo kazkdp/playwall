@@ -45,7 +45,7 @@ function treasure(make,i) {
 
 export function loot(make,parent,mat) {
   const groups=jewels.map((_,i)=>{
-    const m=new InstancedMesh(treasure(make,i),mat,56);
+    const m=new InstancedMesh(treasure(make,i),mat,64);
     m.frustumCulled=false; parent.add(m);return m;
   });
   // At coffer scale the embossed faces and milled edges are subpixel.
@@ -61,7 +61,7 @@ export function loot(make,parent,mat) {
     const a=i*PI/2;
     spark.rock(i%2?0xffd935:0xffffd7,.011*Math.sin(a),.011*Math.cos(a),0,.006,.016,.005,0,0,-a);
   }
-  const flashes=new InstancedMesh(spark.geometry(),mat,80);
+  const flashes=new InstancedMesh(spark.geometry(),mat,90);
   flashes.frustumCulled=false; parent.add(flashes);
   let cursor=0;
   const motes=Array.from({length:60},()=>({life:0}));
@@ -83,8 +83,8 @@ export function loot(make,parent,mat) {
     const t=s.time;
     for (const g of s.gems) {
       if (g.status==='hidden') continue;
-      const c=s.crocs[g.source];
-      const f=g.status==='mouth'?ease(c.jaw*1.3)*(.9+.024*value[g.kind]):1;
+      const c=s.croc;
+      const f=g.status==='mouth'?ease(c.jaw*1.3)*(c.gold ? .91 : 1.13+.027*value[g.kind]):1;
       if (f<.01) continue;
       stamp(groups[g.kind],g.x,g.y,g.z,f,.58*Math.sin(t*2.2+g.i),.13*Math.sin(t*3+g.i));
       const light=Math.sin(4*t+g.i*4);

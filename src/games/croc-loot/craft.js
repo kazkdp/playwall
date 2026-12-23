@@ -24,6 +24,7 @@ uniform float clock;
 uniform mat4 wall;
 #ifdef JOINTS
 uniform mat4 rig[JOINTS];
+uniform float gild;
 #endif
 void main(){
   vec3 p=position, n=normal;
@@ -46,6 +47,12 @@ void main(){
   vN=normalize(mat3(modelMatrix)*n);
   vV=cameraPosition-world.xyz;
   vC=paint;
+  #ifdef JOINTS
+    if (paint.g>paint.r && paint.g>paint.b) {
+      vC=mix(paint,vec3(1.,.48,.022)*(.35+paint.g),gild);
+      if (gild>.86) finish=2.;
+    }
+  #endif
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
 export const clip=`

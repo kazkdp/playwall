@@ -5,6 +5,7 @@ import { lagoon } from './lagoon.js';
 import { automaton } from './clockwork.js';
 import { counter } from './counter.js';
 import { loot } from './loot.js';
+import { passthroughHands } from './hands.js';
 import { orchestra } from './audio.js';
 
 export default {
@@ -20,8 +21,9 @@ export default {
     const make=workshop(),mat=surface(uniforms);
     const scenery=lagoon(make,glass,root,uniforms,PW,PH);
     const tableMotion=counter(make,root,mat,state);
-    const crocs=state.crocs.map(c=>automaton(make,root,uniforms,c.id));
-    const toys=state.crocs.map(c=>automaton(make,root,uniforms,c.id,true));
+    const guardian=automaton(make,root,uniforms,1);
+    const toys=[0,1,2,3].map(id=>automaton(make,root,uniforms,id,true));
+    const passthrough=passthroughHands(world);
     const sparks=loot(make,root,mat);
     let audio, disposed=false;
     const input=[], slots=[{},{}];
@@ -36,10 +38,8 @@ export default {
       uniforms.wall.value.copy(glass.matrixWorld).invert();
       uniforms.clock.value=state.time;
       scenery(state.time); tableMotion();
-      for (let j=0;j<4;j++) {
-        crocs[j](state.crocs[j],state,dt);
-        toys[j](state.crocs[j],state,dt);
-      }
+      guardian(state.croc,state,dt);
+      for (const toy of toys) toy(state.croc,state,dt);
       sparks.draw(state,dt);
     }
     draw(0);
@@ -48,6 +48,7 @@ export default {
       update(dt,t,touches,hands=[]) {
         if (disposed||!Number.isFinite(dt)) return;
         if (audio===undefined) audio=orchestra();
+        state.handMasks=passthrough.update();
         input.length=0;
         for (const hand of hands) {
           const a=slots[hand.id==='left'?0:1];
@@ -61,7 +62,7 @@ export default {
       },
       dispose() {
         if (disposed) return;
-        disposed=true; audio?.dispose(); room.setPortal(true);
+        disposed=true; passthrough.dispose(); audio?.dispose(); room.setPortal(true);
         // PlaySystem.disposeGame frees all attached instance buffers and meshes.
       },
     };
