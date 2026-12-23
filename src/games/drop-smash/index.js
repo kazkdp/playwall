@@ -10,7 +10,7 @@ function back(g, w, h) {
 }
 
 export default {
-  id: 'drop-smash', title: 'Drop & Smash', color: 0x20b9ff, order: 193, board: 'carnival',
+  id: 'drop-smash', title: 'Drop & Smash', color: 0x20b9ff, order: 193,
   room: true, tool: null, hideWallOutline: true,
   icon(g, w, h) {
     back(g,w,h);
