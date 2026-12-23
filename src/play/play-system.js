@@ -72,6 +72,7 @@ const PULL_TICK = .04;        // a click and a buzz every 4 cm of pull
 const GRAB_R = .15;           // invisible grab sphere around the ring: the SDK's grab
                               // sphere (7 cm round the hand) only has to touch it
 const RING_KEEP = .22;        // hands this close to the ring belong to it, not the game
+const RING_KEEP_BOARD = .08;  // on a board only right at the ring, so the stalls beside it can be touched
 const SHADE = .55; // dark band under the tubes on the smoked glass
 // Launch timing (s), see the top of the file.
 const POP = .55;                  // earliest the hex opens and the game starts to unfold (s after the press)
@@ -172,8 +173,8 @@ export class PlaySystem extends createSystem({
     this.toolSt = null;       // the tool shown in the reactor while a game waits for it
     this.worn = null;         // the tool on a hand {kind, side, glove, k, off}
     this.toolGo = true;       // false while a launch waits for its tool
-    // Dev: open a game by id from the hub, or go home, without poking.
-    if (import.meta.env.DEV) window.__open = id => { const p = this.portals?.find(q => q.game.id === id); if (p && this.phase === 'menu') this.startGame(p); return !!p; };
+    // Dev: open a game by id from the hub (or a ride by id from its open board), or go home, without poking.
+    if (import.meta.env.DEV) window.__open = id => { const p = this.portals?.find(q => q.game.id === id); if (p && this.phase === 'menu') this.startGame(p); return !!p || !!this.current?.inst?.state?.go?.(id); };
     if (import.meta.env.DEV) window.__home = () => { if (this.phase === 'playing') this.goHome(); };
     if (import.meta.env.DEV) window.__playLocal = (x, y, z) => this.stage.localToWorld(new Vector3(x, y, z)).toArray();
   }
@@ -380,6 +381,7 @@ export class PlaySystem extends createSystem({
     const L = this.launch; L.mask.renderOrder = -100; L.lz = 0; L.rs = 1;
     this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false;
     this.report?.opened();
+    this.current?.inst.opened?.(); // optional: the player can see it from now on
   }
   // Back in the hub; the wall's heart beats at once.
   toMenu() {
@@ -1146,13 +1148,14 @@ export class PlaySystem extends createSystem({
     this.updateRing(dt, width, height, panel.position.y);
     if (this.phase === 'playing' && this.current) {
       // Hands at the ring belong to the ring, never to the game.
-      const s = this.ring.parts.group.position, away = (x, y) => Math.hypot(x - s.x, y - s.y) > RING_KEEP;
+      const s = this.ring.parts.group.position, keep = this.current.def.kind === 'board' ? RING_KEEP_BOARD : RING_KEEP, away = (x, y) => Math.hypot(x - s.x, y - s.y) > keep;
       // A game that throws goes home instead of stopping the wall.
       try {
-        const run = () => { this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y))); this.current.fx.update(dt); };
+        const cur = this.current; // a board may open a ride in here
+        const run = () => { cur.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y))); cur.fx.update(dt); };
         if (this.report?.recording) this.report.time("the game's update", run); else run();
       } catch (error) {
-        this.gameError(this.current.def, error, 'playing');
+        this.gameError(this.current?.def, error, 'playing');
         this.goHome();
       }
     }

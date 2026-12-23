@@ -1,6 +1,6 @@
 # Puff Reef
 
-Puff Reef is a self-contained 75-second carnival challenge at order 192 on PlayWall. Same yellow puffer portal and home ring. One continuous reef. One pump for play and an optional prize pickup.
+Puff Reef is a self-contained 75-second carnival challenge at order 192, a Carnival ride (`board: 'carnival'`). Same yellow puffer portal and home ring. One continuous reef. One pump for play and an optional prize pickup.
 
 ## How to play
 

@@ -34,7 +34,7 @@ function sailor(g,w,h) {
   g.restore();
 }
 export default {
-  id: 'duck-derby', title: 'Duck Derby', color: 0xffcc28, order: 191,
+  id: 'duck-derby', title: 'Duck Derby', color: 0xffcc28, order: 191, board: 'carnival',
   room: true, tool: null,
   icon(g, w, h) { sailor(g,w,h); },
   preview:{
