@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { SLOTS } from '../src/wall/hex-layout.js';
 
 const ROOT = new URL('../src/games/', import.meta.url).pathname;
 // A folder with no .js files yet (only assets, e.g. art dropped in ahead of the game) is not a game:
@@ -31,9 +32,22 @@ for (const f of folders) test(`game folder ${f} is self-contained`, () => {
   }
 });
 
-test('game ids and orders are unique', () => {
-  const ids = folders.map(f => meta(f).match(/\bid: '([^']+)'/)[1]);
-  const orders = folders.map(f => meta(f).match(/\border: (\d+)/)[1]);
-  assert.equal(new Set(ids).size, ids.length);
-  assert.equal(new Set(orders).size, orders.length);
+const field = (f, key) => meta(f).match(new RegExp(`\\b${key}: '?([^',\\s]+)`))?.[1];
+const boardOf = f => field(f, 'board') ?? 'main';
+
+test('game ids are unique, and orders are unique on each board', () => {
+  assert.equal(new Set(folders.map(f => field(f, 'id'))).size, folders.length);
+  const places = folders.map(f => `${boardOf(f)} ${field(f, 'order')}`);
+  assert.deepEqual(places.filter((p, i) => places.indexOf(p) !== i), []);
+});
+
+test('every game has a place: the main wall is not over-full, and rides name a real board', () => {
+  const main = folders.filter(f => boardOf(f) === 'main');
+  assert.ok(main.length <= SLOTS.length, `${main.length} games for ${SLOTS.length} portals: the last would not show`);
+  const boards = folders.filter(f => field(f, 'kind') === 'board');
+  for (const f of boards) { assert.equal(boardOf(f), 'main', `${f}: a board opens from the main wall`); assert.match(meta(f), /\broom: true/); }
+  for (const f of folders.filter(f => boardOf(f) !== 'main')) {
+    assert.ok(boards.some(b => field(b, 'id') === boardOf(f)), `${f}: no board '${boardOf(f)}'`);
+    assert.doesNotMatch(meta(f), /\btool: '/, `${f}: a ride cannot take a tool from the reactor`);
+  }
 });
