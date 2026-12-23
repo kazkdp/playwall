@@ -27,7 +27,7 @@ function icon(g, w, h) {
 }
 
 export default {
-  id: 'ice-bump', title: 'Ice Bump', color: 0x69dcff, order: 190, room: true, hideWallOutline: true,
+  id: 'ice-bump', title: 'Ice Bump', color: 0x69dcff, order: 190, board: 'carnival', room: true, hideWallOutline: true,
   icon(g, w, h) { icon(g, w, h); },
   preview: {
     back(g, w, h) {

@@ -21,7 +21,7 @@ export default {
   id: 'fire-brigade',
   title: 'Fire Brigade',
   color: 0xff5626,
-  order: 194,
+  order: 194, board: 'carnival',
   room: true,
   hideWallOutline: true,
   icon(g, w, h) {

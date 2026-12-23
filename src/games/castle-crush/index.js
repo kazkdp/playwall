@@ -19,7 +19,7 @@ function crest(g,w,h) {
 }
 
 export default {
-  id: 'castle-crush', title: 'Castle Crush', color: 0xffb536, order: 184,
+  id: 'castle-crush', title: 'Castle Crush', color: 0xffb536, order: 184, board: 'carnival',
   room: true, hideWallOutline: true,
   icon(g, w, h) { crest(g,w,h); },
   preview: {
