@@ -54,7 +54,7 @@ import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { playSpace, readPlanes } from '../wall/play-space.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
+import { createFx, disposeTree, disposeGame, gameSound, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
@@ -365,7 +365,10 @@ export class PlaySystem extends createSystem({
     // space(): where the game may put things (src/wall/play-space.js): 'front' of
     // the wall, or 'around' the player when the wall stands free in the room.
     const space = () => this.playSpace();
-    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, get tool() { return worn(); }, world: this.world, origin, space });
+    gameSound(true);
+    let inst;
+    try { inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, get tool() { return worn(); }, world: this.world, origin, space }); }
+    catch (error) { this.stage.remove(group); disposeGame(group); throw error; } // half built: nothing of it stays
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Build the game hidden and start sending it to the GPU (prewarm.js).
@@ -375,8 +378,16 @@ export class PlaySystem extends createSystem({
   createHidden(def, width, height) {
     const W = this.world, scene = W.scene, before = new Set();
     scene?.traverse(o => before.add(o));
-    if (this.report) this.report.time('building the game', () => this.createGame(def, width, height));
-    else this.createGame(def, width, height);
+    try {
+      if (this.report) this.report.time('building the game', () => this.createGame(def, width, height));
+      else this.createGame(def, width, height);
+    } catch (error) {
+      // what a half-built game had already put straight into the room goes too
+      const left = [];
+      scene?.traverse(o => { if (!before.has(o) && before.has(o.parent)) left.push(o); });
+      for (const o of left) { o.removeFromParent(); disposeGame(o); }
+      throw error;
+    }
     const group = this.current.group, extras = [];
     scene?.traverse(o => { if (!before.has(o) && o !== group && before.has(o.parent) && !group.getObjectById(o.id)) extras.push(o); });
     const shown = extras.map(o => o.visible);
@@ -443,13 +454,25 @@ export class PlaySystem extends createSystem({
   endGame() {
     if (!this.current) return;
     for (const side of ['left', 'right']) this.skinController(this.input?.xr?.visualAdapters?.controller?.[side], false);
-    this.current.inst.dispose?.();
-    this.stage.remove(this.current.group); disposeTree(this.current.group);
-    this.current = null;
+    // Whatever goes wrong in a game's own clean-up, the wall lets go of it:
+    // a game left here would open again from the next portal.
+    const { def, inst, group } = this.current;
+    this.current = null; this.warm = null;
+    try { inst?.dispose?.(); } catch (error) { this.gameError(def, error, 'closing'); }
+    gameSound(false);
+    this.stage.remove(group);
+    disposeGame(group);
+  }
+  // A game failed: say which one. The caller takes the player back.
+  gameError(def, error, when) {
+    console.error(`[PlayWall] game error in ${def?.id} (${when})`, error);
+    (window.__frameErrors ??= []).push(`${def?.id}: ${error?.message}`);
   }
   // Going home: the reverse of the launch (the Vacuum Collapse).
   goHome() {
     const L = this.launch, cur = this.current, room = !!cur?.room;
+    if (this.blinkSt) this.clearLaunch(); // called off while opening: light the wall again
+    gameSound(false, COLLAPSE);
     if (this.report?.recording) this.showReport(this.report.finish());
     this.phase = 'return'; this.phaseT = -COLLAPSE; this.popDone = false; this.outN = 0;
     // The Vacuum Collapse: every piece the game drew is sucked into the
@@ -479,7 +502,12 @@ export class PlaySystem extends createSystem({
   animate(dt, width, height) {
     const L = this.launch, R = this.reactor, W = this.wave;
     for (const p of this.portals) p.flare = 0;
-    if (this.phase === 'launch') this.animateLaunch(this.phaseT, dt, width, height);
+    if (this.phase === 'launch') {
+      // A game that fails while it is built or opening takes the player back
+      // to the wall (there is no pull-ring yet to leave with).
+      try { this.animateLaunch(this.phaseT, dt, width, height); }
+      catch (error) { this.gameError(L?.game, error, 'opening'); this.goHome(); }
+    }
     else if (this.phase === 'return') this.animateReturn(this.phaseT, dt);
     else if (this.phase === 'playing') {
       for (const p of [...this.portals, ...this.empties]) p.k = 0;
@@ -1026,7 +1054,10 @@ export class PlaySystem extends createSystem({
     this.lastMs = nowMs;
     if (this.report) { const r = this.report.frame(); if (r) this.showReport(r); }
     // A game built for another wall size restarts at the new size.
-    if (this.phase === 'playing' && this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) { const def = this.current.def; this.endGame(); this.createGame(def, width, height); }
+    if (this.phase === 'playing' && this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) {
+      const def = this.current.def; this.endGame();
+      try { this.createGame(def, width, height); } catch (error) { this.gameError(def, error, 'resizing'); this.goHome(); }
+    }
     this.root.updateMatrixWorld(true);
     // Dev builds can slow time down to record the animations (window.__timeScale).
     const dt = Math.min(delta || .016, .05) * (import.meta.env.DEV ? (window.__timeScale ?? 1) : 1);
@@ -1062,8 +1093,7 @@ export class PlaySystem extends createSystem({
         const run = () => { this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y))); this.current.fx.update(dt); };
         if (this.report?.recording) this.report.time("the game's update", run); else run();
       } catch (error) {
-        console.error('[PlayWall] game error in', this.current.def?.id, error);
-        (window.__frameErrors ??= []).push(`${this.current.def?.id}: ${error?.message}`);
+        this.gameError(this.current.def, error, 'playing');
         this.goHome();
       }
     }

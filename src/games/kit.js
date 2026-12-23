@@ -44,20 +44,31 @@ export function canvasTex(w, h, draw) {
 }
 
 // ---- sound: tiny synthesiser, no audio files or network ----
-let ctx = null, noiseBuf = null, master = null;
+let ctx = null, noiseBuf = null, master = null, gameOut = null;
 function audio() {
   if (ctx) return ctx;
   try {
     ctx = new AudioContext();
     master = ctx.createGain(); master.gain.value = .55; master.connect(ctx.destination);
+    gameOut = ctx.createGain(); gameOut.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch { ctx = null; }
   return ctx;
 }
-// The shared audio context, its master gain and a second of white noise
-// (for long-running sounds such as the wall's hum), or null without audio.
-export function audioOut() { const c = audio(); return c ? { ctx: c, master, noise: noiseBuf } : null; }
+// For a game's own long-running sounds: the shared audio context, the gain to
+// connect to and a second of white noise, or null without audio. `master` is
+// the running game's channel: the wall fades it out as the game goes home, so
+// a loop a game forgot to stop is never heard on the wall.
+export function audioOut() { const c = audio(); return c ? { ctx: c, master: gameOut, noise: noiseBuf } : null; }
+// The wall opens the game channel for each game and closes it in `fade` s.
+export function gameSound(on, fade = 0) {
+  if (!ctx) return;
+  const g = gameOut.gain, t = ctx.currentTime;
+  g.cancelScheduledValues(t);
+  if (!fade) { g.setValueAtTime(on ? 1 : 0, t); return; }
+  g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? 1 : 0, t + fade);
+}
 function envelope(g, t, o) {
   const a = o.a ?? .005, d = o.d ?? .2, peak = o.peak ?? .2;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
@@ -129,6 +140,23 @@ export function disposeTree(obj) {
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) { if (m.map && !m.map.userData.shared) m.map.dispose(); m.dispose(); }
   });
+}
+
+// Free a whole game when it ends: disposeTree, plus every other picture its
+// materials use (normal maps, shader uniforms) and instanced meshes' own
+// buffers. Only for the end of a game: pieces freed during play may share
+// those with pieces still in use. Pictures drawn by a render target belong to
+// that target and are left to the game.
+export function disposeGame(obj) {
+  const free = tx => { if (tx?.isTexture && !tx.isRenderTargetTexture && !tx.userData.shared) tx.dispose(); };
+  obj.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    for (const m of [].concat(o.material || [])) {
+      for (const v of Object.values(m)) free(v);
+      for (const u of Object.values(m.uniforms ?? {})) for (const v of [].concat(u?.value ?? [])) free(v);
+    }
+  });
+  disposeTree(obj);
 }
 
 // ---- effects: particles and ripples living inside one game's group ----
