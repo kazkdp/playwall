@@ -259,3 +259,75 @@ test('30, 72, 90 and 120 Hz agree over a full round with simultaneous moving bal
   const expected = trial(30);
   for (const hz of [72, 90, 120]) assert.deepEqual(trial(hz), expected);
 });
+
+const fit = { scale: 1, x: 0, y: 0, glass: 0 };
+
+test('a pinched ball follows the finger pads but opening the fingers alone cannot throw it', () => {
+  const s = newLane(),
+    palm = { ...s.docks[0] },
+    tip = { ...palm, y: palm.y + 0.04 };
+  const shape = { palm, tip, pinch: 0.94, curl: 0.28 };
+  const frame = () => playHands(s, fit, [{ id: 'left', hand: true, shape }], 1 / 90);
+  frame();
+  const b = s.balls[0];
+  tip.x += 0.035;
+  for (let i = 0; i < 12; i++) frame();
+  assert.equal(b.x, tip.x);
+  assert.ok(b.y < tip.y);
+  tip.z -= 0.046;
+  shape.pinch = 0.1;
+  frame();
+  assert.equal(b.mode, 'off');
+  assert.equal(s.phase, 'idle');
+});
+
+test('cupped grip follows palm orientation and ignores thumb release while curled', () => {
+  const s = newLane(),
+    palm = { ...s.docks[1] };
+  const shape = { palm, normal: { x: 0, y: 1, z: 0 }, pinch: 0, curl: 0.68 };
+  const frame = (end) => playHands(s, fit, [{ id: 'right', hand: true, shape, end }], 1 / 72);
+  frame(false);
+  for (let i = 0; i < 8; i++) frame(false);
+  assert.ok(s.balls[0].y > palm.y + 0.03);
+  shape.pinch = 0.91;
+  frame(false);
+  shape.pinch = 0.15;
+  frame(true);
+  assert.equal(s.balls[0].mode, 'held');
+  for (let i = 0; i < 8; i++) {
+    palm.z -= 0.008;
+    frame(false);
+  }
+  shape.curl = 0.1;
+  frame(false);
+  assert.equal(s.phase, 'count');
+});
+
+test('opening roll travels during all three lights and reaches the deck from its release height', () => {
+  const s = newLane(),
+    b = take(s, s.docks[1], 'right');
+  b.x = 0.1;
+  b.y = 0.24;
+  release(s, b, 0, -0.2);
+  let z = b.z;
+  for (let i = 0; i < 10; i++) {
+    advance(s, 0.1);
+    assert.ok(b.z < z);
+    assert.equal(b.x, 0.1);
+    assert.equal(s.phase, 'count');
+    if (i === 0) assert.ok(b.y > R && b.y < 0.24);
+    z = b.z;
+  }
+  assert.equal(b.mode, 'roll');
+});
+
+test('changing the nearest pin cannot redirect the same release', () => {
+  function line(x) {
+    const s = empty();
+    spawn(s, 'classic', x, -1.35);
+    const b = roll(s, 0.055, 0.015);
+    run(s, 0.4);
+    return [b.x, b.z, b.vx, b.vz];
+  }
+  assert.deepEqual(line(-0.04), line(0.115));
+});

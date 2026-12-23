@@ -8,11 +8,14 @@ Inspect `__play().state.lane` and `__play().state.fit`.
 ## Play
 
 - Close either hand around a returned ball or use a controller trigger. Push gently towards the glass and release. Lateral movement adds hook.
-- The opening ball waits for three lights. The round runs for 45 seconds of tracked play. A lost grip drops its ball safely and play pauses if all tracking disappears.
+- The opening ball rolls through the three-light countdown. The round runs for 45 seconds of tracked play. A lost grip drops its ball safely and play pauses if all tracking disappears.
 - The Kingpin arrives at 35 seconds. Three distinct balls can topple him. The crown, stride and stars show damage.
 - Touch the wind-up toy when it arrives to send it on a five-second walk. Roll either oversized return ball to replay. Variants are per round with no persistent inventory.
 
 ## Files and constraints
+
+- `overlay.js` reuses the tracked IWSDK depth hand to clear game pixels for passthrough. It shares the original skeleton and geometry, and releases only its own material and mesh.
+- Pinches carry the ball below the fingertips. A curled hand cups it along the palm normal. Palm motion drives release, with a 105 ms buffer for late opening. The landing uses the actual carry height and only steers inward for releases beyond the rails.
 
 - `game.js` owns the SDK grab proxies, effects and lifecycle. PlaySystem releases the attached resources. `hands.js` samples wall-local palms and select state because SDK grabs alone have no soft bowling release or curl threshold.
 - `lane.js` owns layout, formations, scoring and a fixed 144 Hz simulation. PlayWall disables SDK physics. The solver sweeps discs in the lane plane with a vertical separation check, elastic impulses, spin, lift and damped tilt. Scoring requires physical contact and tipping. Caps are 38 pins, 12 balls and four escapees.

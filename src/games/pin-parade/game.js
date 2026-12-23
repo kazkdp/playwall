@@ -1,3 +1,4 @@
+import { handOverlay } from './overlay.js';
 import {
   Group,
   Vector3,
@@ -127,9 +128,11 @@ export default {
       fx.update(dt);
       art.end();
     }
+    const overlay = handOverlay(world),
+      state = { lane, fit, visibleHands: 0 };
     render(0);
     return {
-      state: { lane, fit },
+      state,
       hidesControllers: true,
       update(delta, now, touches = [], hands = []) {
         if (disposed) return;
@@ -137,6 +140,7 @@ export default {
         if (audio === undefined) audio = orchestra() ?? null;
         t += dt;
         for (let i = 0; i < 2; i++) holders[i] = grips[i].read();
+        state.visibleHands = overlay.update(hands);
         const tracked = playHands(lane, fit, hands, dt, holders);
         if (tracked || lane.phase === 'idle' || lane.phase === 'prize') advance(lane, dt);
         render(dt);
@@ -146,6 +150,7 @@ export default {
         if (disposed) return;
         disposed = true;
         for (const proxy of grips) proxy.dispose();
+        overlay.dispose();
         audio?.dispose();
         room.setPortal(true);
         // PlaySystem.disposeGame owns the attached batches, materials and maps.

@@ -216,10 +216,10 @@ export function take(s, dock, hand) {
 
 // Project a soft underarm motion onto the lane. The impulse budget is identical
 // for a small push and a hard swing. A modest lateral component adds hook.
-export function release(s, b, vx, vz) {
+export function release(s, b, vx, vz, vy = 0) {
   if (b.mode !== 'held') return false;
   b.owner = null;
-  if (!Number.isFinite(vx + vz + b.x + b.y + b.z) || vz > -0.025 || b.z < -0.17) {
+  if (!Number.isFinite(vx + vy + vz + b.x + b.y + b.z) || vz > -0.025 || b.z < -0.35) {
     b.mode = 'off';
     return false;
   }
@@ -240,34 +240,37 @@ export function release(s, b, vx, vz) {
     s.round++;
     s.emit('tick', null, 3);
   }
-  const x = clamp(b.x, -0.21, 0.21),
-    lateral = clamp(vx / Math.max(0.21, -vz), -1, 1);
-  const target = clamp(x * 0.47 + lateral * 0.245, -0.21, 0.21);
-  let best = 0.125,
-    aim = target;
-  for (const p of s.pins)
-    if (p.mode === 'walk' && p.z < b.z) {
-      const d = Math.abs(p.x - target) + (p.kind === 'king' ? -0.05 : 0);
-      if (d < best) {
-        best = d;
-        aim = target + (p.x - target) * 0.61;
-      }
-    }
-  if (s.phase === 'count') aim = target * 0.32;
+  // Keep the player's line. Only guide a release outside the playable
+  // boards back across the rail. Never select a target from the pin list.
+  const lateral = clamp(vx / Math.max(0.32, -vz), -1, 1);
+  const edge = HALF - R - 0.006;
+  const laneX = clamp(b.x, -edge, edge);
+  const correction = b.x - laneX;
+  const lift = clamp(vy, -0.8, 0.65);
+  const gravity = 9.81;
+  const drop = Math.max(0, b.y - R);
+  const flight = clamp((lift + Math.sqrt(lift * lift + 2 * gravity * drop)) / gravity, 0.045, 0.38);
+  const duration = Math.max(flight, Math.min(0.17, Math.abs(correction) * 0.85));
+  const startZ = Math.min(s.front - 0.026, b.z);
+  const travel = s.phase === 'count' ? 1.53 : 0.86;
+  const speed = (startZ - GATE) / travel + 0.13 * travel;
+  const sideSpeed = (lateral * 0.175 - clamp(correction * 1.22, -0.23, 0.23)) / travel;
   Object.assign(b, {
     mode: 'feed',
     age: 0,
-    fromX: b.x,
+    duration,
+    lift,
     fromY: b.y,
+    fromX: b.x,
     fromZ: b.z,
-    laneX: x * 0.6,
-    laneZ: clamp(b.z - 0.075, 0.065, s.front - 0.04),
-    aim,
-    spin: lateral * 0.39,
+    laneX: clamp(laneX + sideSpeed * duration, -edge, edge),
+    laneZ: startZ - speed * duration,
+    speed,
+    sideSpeed,
+    spin: (lateral * 0.105) / travel,
     source: { hits: 0, id: ++s.sequence },
     chain: 0,
   });
-  s.emit('roll', b);
   return true;
 }
 
@@ -446,16 +449,22 @@ function ballStep(s, b, h) {
   if (b.mode === 'off') return;
   b.age += h;
   if (b.mode === 'feed') {
-    const f = smooth(b.age / 0.135);
-    b.x = b.fromX + (b.laneX - b.fromX) * f;
-    b.y = b.fromY + (R - b.fromY) * f;
+    const f = Math.min(1, b.age / b.duration);
+    // Continuous forward motion through the countdown. The arc starts at
+    // the actual carry height and meets the boards under gravity.
+    const prevZ = b.z;
     b.z = b.fromZ + (b.laneZ - b.fromZ) * f;
-    if (f === 1 && s.phase === 'play') {
+    b.x = b.fromX + (b.laneX - b.fromX) * f;
+    b.y = R + (b.fromY - R) * (1 - f * f) + b.lift * b.duration * f * (1 - f);
+    b.y = Math.max(R, b.y);
+    b.rot += (b.z - prevZ) / R;
+    if (f === 1) {
       b.mode = 'roll';
       b.age = 0;
-      b.vz = -(b.z - GATE) / 0.85;
-      b.vx = (b.aim - b.x) / 0.74 - b.spin * 0.27;
+      b.vz = -b.speed;
+      b.vx = b.sideSpeed;
       b.y = 0;
+      s.emit('roll', b);
     }
   } else if (b.mode === 'roll') {
     b.vx += b.spin * h;

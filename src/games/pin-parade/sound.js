@@ -81,8 +81,8 @@ export function orchestra() {
           voice(280, 620, 0.084, 0.09, 0, 'sine', pan);
           break;
         case 'roll':
-          voice(123, 56, 0.21, 0.2, 0.1, 'sine', pan);
-          voice(720, 230, 0.16, 0.27, 0.11, 'noise', pan);
+          voice(123, 56, 0.21, 0.2, 0, 'sine', pan);
+          voice(720, 230, 0.16, 0.27, 0.01, 'noise', pan);
           break;
         case 'return':
           voice(430 * r, 135, 0.14, 0.28, 0, 'noise', pan);
