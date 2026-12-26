@@ -14,6 +14,7 @@ import {
 } from '@iwsdk/core';
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
 import { OUTLINES, accentColorFor, isHero } from './paper-roster.js';
+import { visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
@@ -22,6 +23,7 @@ const css = c => '#' + new Color(c).getHexString();
 
 // Species-specific 2D markings clipped inside the painted silhouette (px coords, +y down, r radius)
 function drawSpeciesMarkings(g, kind, r, accCss) {
+  if (visitorArt[kind]) return drawVisitorInk(g, visitorArt[kind], r);
   g.fillStyle = accCss;
   g.strokeStyle = accCss;
   g.globalAlpha = 0.86;
@@ -124,7 +126,7 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   mode = 'on_page', colors = null, rainbow = false, sectionColors = null,
 } = {}) {
-  const art = OUTLINES[kind] ?? OUTLINES.plane;
+  const art = OUTLINES[kind] ?? visitorArt[kind] ?? OUTLINES.plane;
   g.save();
   g.translate(cx, cy);
   g.rotate(rot);

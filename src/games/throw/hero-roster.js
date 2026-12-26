@@ -9,6 +9,7 @@ import {
   Mesh, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial,
   Vector3, Quaternion, Euler, Color, Object3D, DoubleSide, SRGBColorSpace, DynamicDrawUsage,
 } from '@iwsdk/core';
+import { makeRexMask, REX_UNIFORMS, REX_WASH } from './trex-wash.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Detect .glb files actually present in src/games/throw/assets/ (Vite macro in browser; Node-safe fallback)
@@ -405,8 +406,6 @@ const FRAG_WATERCOLOUR_BODY = `
 `;
 
 const FRAG_PAINT_MIX = `
-  float _mask = 0.0;
-  float _wetEdge = 0.0;
   if (_rev > 0.001) {
     vec3 _bSpan = max(uBBoxMax - uBBoxMin, vec3(0.001));
     float _dist = length((vOrigPos - _hitP) / _bSpan);
@@ -472,7 +471,12 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
     roughness: 0.92,
     metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'playwall-throw-origami-hero-v3';
+  const trex = config.id === 'trex';
+  if (trex) {
+    uniforms.uTrialWash = { value: false };
+    uniforms.uRexMask = { value: null };
+  }
+  mat.customProgramCacheKey = () => trex ? 'throw-trex-wash-v1' : 'playwall-throw-origami-hero-v3';
 
   mat.onBeforeCompile = sh => {
     for (const k of Object.keys(uniforms)) sh.uniforms[k] = uniforms[k];
@@ -641,6 +645,7 @@ uniform float uZoneReveal[4];
 uniform vec3 uZoneHitPos[4];
 uniform vec3 uZoneTint[4];
 uniform float uZoneRainbow[4];
+${trex ? REX_UNIFORMS : ''}
 varying vec3 vOrigPos;
 varying vec3 vLocalPos;
 varying vec3 vNormPos;
@@ -698,13 +703,19 @@ ${FRAG_WATERCOLOUR_BODY}
       _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3]; _isRb = uZoneRainbow[3];
     }
   }
-${FRAG_PAINT_MIX}`
+  float _mask = 0.0;
+  float _wetEdge = 0.0;
+${trex ? REX_WASH + ' else {' : ''}
+${FRAG_PAINT_MIX}
+${trex ? '}' : ''}`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+  ${trex ? 'if (uTrialWash) roughnessFactor = mix(roughnessFactor, .62, _wetEdge); else {' : ''}
   roughnessFactor = mix(roughnessFactor, 0.76, _mask * smoothstep(0.45, 0.95, _shade));
-  roughnessFactor = mix(roughnessFactor, 0.35, _wetEdge);`
+  roughnessFactor = mix(roughnessFactor, 0.35, _wetEdge);
+  ${trex ? '}' : ''}`
       );
   };
 
@@ -795,6 +806,8 @@ ${FRAG_WATERCOLOUR_BODY}
   vec3 _hitP = vInstHitPos;
   vec3 _tint = vInstTint.rgb;
   float _isRb = vInstTint.w;
+  float _mask = 0.0;
+  float _wetEdge = 0.0;
 ${FRAG_PAINT_MIX}`
       )
       .replace(
@@ -937,7 +950,7 @@ export function createHeroPool(parent) {
   function sync(id, {
     visible = true, pos, quat, scale = 1, time = 0, animPhase = 0,
     wakeAmount = 0, hitPulse = 0, turnRate = 0, pitchRate = 0,
-    zoneReveal, zoneHitPos, zoneTint, zoneRainbow,
+    zoneReveal, zoneHitPos, zoneTint, zoneRainbow, trialWash = false,
   } = {}) {
     hideAllExcept(visible ? id : null);
     if (!id || !visible) return;
@@ -953,6 +966,10 @@ export function createHeroPool(parent) {
     const u = matObj.mat.userData?.shader?.uniforms ?? matObj.uniforms;
     u.uTime.value = time;
     u.uAnimPhase.value = animPhase;
+    if (u.uTrialWash) {
+      u.uTrialWash.value = trialWash;
+      if (trialWash) u.uRexMask.value ??= makeRexMask();
+    }
     u.uWakeAmount.value = wakeAmount;
     u.uHitPulse.value = hitPulse;
     u.uTurnRate.value = turnRate;
@@ -1043,6 +1060,7 @@ export function createHeroPool(parent) {
       }
       entry.geo?.dispose(); entry.geo = null;
       entry.mapTex?.dispose(); entry.mapTex = null;
+      entry.matObj?.uniforms.uRexMask?.value?.dispose();
       entry.matObj?.mat?.dispose(); entry.matObj = null;
     }
     entries.clear();
