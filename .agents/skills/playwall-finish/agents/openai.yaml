@@ -1,0 +1,6 @@
+interface:
+  display_name: "PlayWall Game Finalisation"
+  short_description: "Finish one main game from design to Quest 3 sign-off"
+  default_prompt: "Use $playwall-finish to start or resume the selected PlayWall main game. Check saved decisions and show me what happens today, what you recommend and the next open question."
+policy:
+  allow_implicit_invocation: true
