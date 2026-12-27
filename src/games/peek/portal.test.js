@@ -1,0 +1,126 @@
+// Browser integration check for the near-plane mask and real IWER joint poses.
+// The test runs in memory. No dev server, downloaded browser or XR hardware.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { build } from 'esbuild';
+
+const executablePath=[chromium.executablePath(),'/usr/bin/google-chrome','/usr/bin/chromium']
+  .find(path=>existsSync(path));
+
+test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and accepts a fingertip',
+  {skip:executablePath?false:'Chrome not installed',timeout:60000},async t=>{
+    const {outputFiles}=await build({
+      stdin:{resolveDir:fileURLToPath(new URL('.',import.meta.url)),contents:`
+        import * as T from 'three';
+        import { XRDevice,metaQuest3 } from 'iwer';
+        import game from './game.js';
+        window.exercise=()=> (${exercise.toString()})(T,XRDevice,metaQuest3,game);
+      `},
+      bundle:true,format:'esm',write:false,platform:'browser',target:'chrome120',
+      define:{'import.meta.env.DEV':'false'},logLevel:'silent'
+    });
+    const browser=await chromium.launch({executablePath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    try {
+      const page=await browser.newPage();
+      page.setDefaultTimeout(12000);
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+      await page.route('**/*',route=>{
+        const path=new URL(route.request().url()).pathname;
+        if(path==='/')return route.fulfill({contentType:'text/html',body:'<body><script type="module" src="/check.js"></script></body>'});
+        if(path==='/check.js')return route.fulfill({contentType:'text/javascript',body:outputFiles[0].text});
+        return route.abort();
+      });
+      await page.goto('https://peek.test/');
+      assert.deepEqual(errors,[]);
+      const result=await page.evaluate(()=>window.exercise());
+      t.diagnostic(JSON.stringify(result));
+      assert.deepEqual(errors,[]);
+      assert.ok(result.stereo && result.hand);
+      assert.deepEqual(result.window,[true,true]);
+      assert.deepEqual(result.inside,[true,true]);
+      assert.ok(result.entered && result.withdrew);
+      assert.ok(result.distance<.04 && result.revealed);
+      assert.equal(result.found,1);
+      assert.equal(result.glError,0);
+    } finally {await browser.close();}
+  });
+
+async function exercise(T,XRDevice,metaQuest3,game){
+  const device=new XRDevice(metaQuest3);
+  device.installRuntime({forceInstall:true});
+  device.primaryInputMode='hand';
+  device.hands.right.connected=true;
+  device.position.set(0,1.55,0);
+  const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor','hand-tracking']});
+  const ref=await session.requestReferenceSpace('local-floor');
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=64;
+  const xr=canvas.getContext('webgl2',{xrCompatible:true,stencil:true});
+  session.updateRenderState({baseLayer:new XRWebGLLayer(session,xr)});
+  const scene=new T.Scene(),head=new T.Group(),group=new T.Group();
+  scene.add(head,group);
+  const renderer=new T.WebGLRenderer({alpha:true,stencil:true,antialias:false});
+  renderer.setSize(96,96);
+  const gl=renderer.getContext(),pixel=new Uint8Array(4);
+  let views,tip;
+  function sample(){
+    return new Promise((resolve,reject)=>session.requestAnimationFrame((_,frame)=>{
+      try {
+        const pose=frame.getViewerPose(ref);
+        head.position.copy(pose.transform.position);
+        head.quaternion.copy(pose.transform.orientation);
+        views=pose.views.map(v=>v.transform);
+        const right=Array.from(session.inputSources).find(s=>s.handedness==='right' && s.hand);
+        if(right)tip=frame.getJointPose(right.hand.get('index-finger-tip'),ref)?.transform.position;
+        resolve();
+      } catch(e){reject(e);}
+    }));
+  }
+  await sample();await sample();
+  const inst=game.create({group,head,room:{setPortal(){}},space:()=>({scanned:true,x0:-4,x1:4,z0:-4,z1:4})});
+  const {state}=inst;
+  const tick=(n,tips=[])=>{for(let i=0;i<n;i++)inst.update(.02,0,tips,[]);};
+  function render(full){
+    return views.map(v=>{
+      const camera=new T.PerspectiveCamera(80,1,.05,25);
+      camera.position.copy(v.position);
+      camera.quaternion.copy(v.orientation);
+      renderer.render(scene,camera);
+      function visible(x,y){
+        gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return pixel[3]>128;
+      }
+      return visible(48,48) && visible(12,88)===full;
+    });
+  }
+  tick(178);render(false); // compile burst material
+  tick(160);
+  const aperture=render(false);
+  const gate=state.gates[0];
+  for(const dz of [.84,.48,.16,.065,.008,-.035]){
+    device.position.z=gate.z+dz;
+    await sample();tick(15);
+  }
+  const entered=state.inside,inside=render(true);
+  device.position.z=gate.z+.23;
+  await sample();tick(18);
+  const withdrew=!state.inside;
+  let toy;
+  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  if(!tip)throw Error('Missing emulated right hand');
+  const offset=new T.Vector3().copy(toy.position).sub(tip);
+  const hand=device.hands.right.position;
+  hand.set(hand.x+offset.x,hand.y+offset.y,hand.z+offset.z);
+  await sample();await sample();
+  const distance=toy.position.distanceTo(tip);
+  const revealed=state.search.revealed;
+  tick(12,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
+  const glError=gl.getError();
+  inst.dispose();renderer.dispose();await session.end();
+  return {stereo:views.length===2,hand:!!tip,window:aperture,inside,entered,withdrew,distance,revealed,active:state.active,found:state.found,glError};
+}
