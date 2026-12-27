@@ -144,6 +144,36 @@ function fox({ pair, panel, loft, eye, part }) {
   }
 }
 
+function crane({ loft, fold, pair, eye, part, fan }) {
+  // A raised diamond back, a deep keel and a reverse-folded tail.
+  fold([[-11,1,0],[-7,4,3.9,.8,-3],[0,7,5.4,.1,-4.8],
+    [7,3.3,3.5,0,-2.5],[19,6,0]],1.18,.83);
+  pair(1.44,[0,2,5],[4,.4,5],[0,8,17]);
+  pair(.72,[0,-1.4,7],[4,.4,5],[0,8,17]);
+  part(2);
+  // An angular S-bend opens from the breast to a slender bill.
+  fold([[-21.5,12,0],[-18.5,14,1.9,12.1,10.5],[-15,13,1.6,10,7.8],
+    [-12,10,1.58,6.4,3.6],[-9,6,2.15,2.5,-1.3],[-4,1,0]],1.26,.72);
+  loft([[-23,12,0,0],[-20.5,12.6,2.3,2.25],[-18,12.8,2.4,2.45],
+    [-15.5,12,0,0]], [1.54,1.06,.86,.71]);
+  fold([[-30,9,0],[-22,13,1.5,12,11],[-20,12,0]],1.87,2.21);
+  eye(2.36,12.92,-20.25,.62,.1);
+  part(1);
+  // A pleated fan tucks under the leading edge. Its outer corners
+  // separate into pointed paper feathers as the wing opens.
+  const root=[3,2,-6,.67], elbow=[13,6,-7], tip=[32,5,8];
+  const wrist=[16,4.8,-9], seam=[13,3.8,-4];
+  pair(1.26,root,wrist,elbow);
+  pair(.81,wrist,tip,elbow);
+  pair(1.42,root,seam,wrist);
+  pair(1.16,seam,tip,wrist);
+  pair(.82,root,elbow,seam);
+  pair(.68,seam,elbow,tip);
+  fan(elbow,[root,[3,1,6],[8,1.8,8],[11,.6,8],[15,2.1,11],
+    [17,1,9],[22,3,12],[23,1.9,9],[28,3.8,11],[27,3,7],tip],
+    [.82,1.3,.91,1.27,.85,1.24,.71,1.31,.96,1.27],.14);
+}
+
 function swallow({ pair, fold, eye, part, fan }) {
   fold([[-13,1,0],[-10,2.6,1.75,1,-.4],[-6,2.4,2.5,.8,-1.6],
     [1,1.4,2.3,.1,-1.3],[9,.22,0]],1.22,.86);
@@ -177,11 +207,12 @@ function luna({ pair, fold, fan, part, eye }) {
   pair(.54,[7,1,11],[10,.2,9.6],[5.2,.6,16]);
 }
 
-function angelfish({ fold, panel, pair, eye, part }) {
-  // Tall paper diamond, almost edge-on from the front.
-  fold([[-13,0,0],[-8,4.7,1.23,.53,-3.7],[-3,7.7,1.87,1,-6.8],
-    [2,6.2,1.34,-.45,-5.35],[8,0,0]],1.04,.91);
-  eye(1.31,.58,-8,.63,.12);
+function angelfish({ loft, panel, pair, eye, part }) {
+  // Faceted cheeks and a tucked belly between the tall paper sails.
+  loft([[-13,0,0,0],[-10,.15,1.6,3],[-7,.54,2.45,5.7],[-3,.5,3.08,7.65],
+    [2,.37,2.32,5.98],[6,0,1,2],[8,0,0,0]], [1.33,1.04,.88,.65]);
+  eye(2.14,.78,-8.32,.64,.29);
+  pair(1.35,[2.52,.5,-7],[2.38,3.4,-5],[3.19,.47,-3],[2.57,-2.76,-5]);
   // Folded sails and the two long filament fins.
   for (const s of [-1,1]) {
     const root = [0,4*s,-6,.68], peak = [0,16*s,9], mid = [1.15,9*s,2];
@@ -191,8 +222,10 @@ function angelfish({ fold, panel, pair, eye, part }) {
   }
   pair(.55, [.54,-4,-5],[1,-3,-3],[1.4,-13,3],[1.6,-17,9]);
   part(1);
-  pair(.52, [1.63,1,-4],[5.7,-2,3],[5,-4,1],[1,-2,-4]);
-  pair(1.28, [1.63,1,-4],[5.7,-2,3],[5,0,2]);
+  const hinge = [2.87,.86,-4.7], tip = [6.8,-2,3], rib = [5.74,-.8,.4];
+  pair(.52,hinge,tip,[5,-4,1],[2.63,-2,-4]);
+  pair(1.28,hinge,rib,tip);
+  pair(.82,hinge,[5.1,1,1],rib);
   part(2);
   for (const s of [-1,1]) {
     const base = [0,0,6,.7], rim = [0,s*7,16], pleat = [.85,s*2.4,14];
@@ -219,12 +252,37 @@ function wings(hinge, amplitude, glide) {
       transformed.y += .012*smoothstep(.05,.22,position.z)*sin(uPhase*.52);
     }`;
 }
+const CRANE_POSE = `
+  if (joint == 1.) {
+    float span = max(abs(position.x)-.03,0.);
+    float beat = uPhase - span*2.8;
+    float effort = .11+.89*smoothstep(-.27,.38,sin(uPhase*.27));
+    float angle = .19 + effort*(.68*sin(beat)+.11*sin(2.*beat));
+    transformed.x += sign(position.x)*span*(cos(angle)-1.);
+    transformed.y += span*sin(angle);
+  } else if (joint == 2.) {
+    float reach = smoothstep(.07,.2,-position.z);
+    transformed.y += .014*reach*sin(uPhase*.54);
+    transformed.x += .018*reach*sin(uPhase*.31);
+  }`;
 const FISH_POSE = `
   float wave = sin(uPhase - position.z*13.);
   transformed.x += wave * (.002 + .046*smoothstep(-.02,.165,position.z));
-  if (joint == 1.) transformed.z += .018*sin(uPhase*1.8)*smoothstep(.018,.055,abs(position.x));`;
+  if (joint == 1.) {
+    float fin = smoothstep(.03,.068,abs(position.x));
+    transformed.z += .014*sin(uPhase*1.8)*fin;
+    transformed.y += .017*cos(uPhase*1.8)*fin;
+  }`;
+// A short listening pause between trots. The same envelope plants all
+// four paws, so the fox can turn its head without freezing mid-stride.
+function listen(t) {
+  const x = Math.max(0, Math.min(1, (Math.sin(t*.93 - 1.35)-.68)/.23));
+  return x*x*(3-2*x);
+}
+
 const FOX_POSE = `
-  float bob = .009 * (.5 - .5*cos(2.*uPhase));
+  float trot = 1.-uListen;
+  float bob = .009 * trot * (.5 - .5*cos(2.*uPhase));
   if (joint >= 3.) {
     // Diagonal pairs trot together. Stance feet travel backwards at
     // ground speed. On the return stroke they lift and tuck in.
@@ -233,28 +291,29 @@ const FOX_POSE = `
     float stride = t < .5 ? 1.-4.*t : -cos(swing*3.14159265);
     float lift = sin(swing*3.14159265);
     float shin = 1.-smoothstep(.045,.27,position.y);
-    transformed.z += .093*stride*shin + .027*lift*sin(shin*3.14159265);
-    transformed.y += .054*lift*shin + bob*(1.-shin);
+    transformed.z += trot*(.093*stride*shin + .027*lift*sin(shin*3.14159265));
+    transformed.y += .054*trot*lift*shin + bob*(1.-shin);
   } else {
     transformed.y += bob;
     if (joint == 1.) {
-      float turn = .16*sin(uPhase*.32) + .08*sin(uPhase*.13);
+      float turn = .16*sin(uPhase*.32) + .08*sin(uPhase*.13) + .4*uListen;
       vec2 neck = position.xz - vec2(0.,.16);
       transformed.xz = mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*neck + vec2(0.,.16);
-      transformed.y += .008*sin(2.*uPhase-.8);
+      transformed.y += .008*sin(2.*uPhase-.8) + .014*uListen;
       transformed.x += sign(position.x)*.012*sin(uPhase*.9)*smoothstep(.46,.59,position.y);
     } else if (joint == 2.) {
       float tip = smoothstep(.14,.59,-position.z);
       transformed.x += .13*tip*sin(uPhase*.52 + position.z*3.);
-      transformed.y += .038*tip*sin(uPhase-.8);
+      transformed.y += tip*(.038*sin(uPhase-.8) + .078*uListen);
     }
   }`;
 
 export const visitors = ENABLED ? {
   ...seaVisitors,
+  crane: { build: crane, flight: 'crane', radius: .2, span: .64, washSeconds: .56, pose: CRANE_POSE, frequency: 5.35 },
   toucan: { ...seaVisitors.toucan, pose: wings(.03,.68,true) },
   fox: {
-    build: fox, walkSpeed: 0.76, radius: 0.23, span: 0.96, washSeconds: 0.76, pose: FOX_POSE,
+    build: fox, walkSpeed: 0.4, listen, radius: 0.23, span: 0.96, washSeconds: 0.76, pose: FOX_POSE,
     // Local spheres for muzzle & ears, chest, haunches and brush.
     targets: [[0.385, 0.25, 0.166], [0.246, 0.09, 0.17], [0.218, -0.12, 0.16], [0.29, -0.355, 0.125]],
   },
@@ -263,11 +322,14 @@ export const visitors = ENABLED ? {
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
 } : {};
 
-// Keep previous prototypes available for comparison without loading them.
-const trialKinds = ['whale', 'luna', 'swallow', 'angelfish', 'hatchling', 'toucan', 'squid'];
-const flocks = { swallow: [1,.86,.81], angelfish: [1,.88,.82] };
-export const firstPageVisitors = ENABLED ? trialKinds.flatMap((kind, flock) =>
-  (flocks[kind] ?? [1]).map(scale => ({ kind, scale, flock, wave: 0 }))) : [];
+// One scale per animal. Heroes also use their existing roster scale.
+// The GLB T-Rex and folded fox stand about 40 and 27 cm high.
+const trialFlocks = [
+  ['whale', [.88]], ['crane', [1,.89]], ['angelfish', [1,.91,.84]],
+  ['hatchling', [1.09]], ['fox', [.46]], ['trex', [.39]],
+];
+export const firstPageVisitors = ENABLED ? trialFlocks.flatMap(([kind, scales], flock) =>
+  scales.map(scale => ({ kind, scale, flock, wave: 0, miniature: kind === 'trex' }))) : [];
 
 // Leave room to turn before a wall. Keep the formation level during climbs
 // and limit its yaw rate so a waypoint reversal cannot swap the wing tips.
@@ -277,7 +339,7 @@ function inward(x, lo, hi, margin) {
 
 export function steerVisitors(fl, room, dt) {
   const { pos, vel } = fl;
-  const margin = flocks[fl.visitorKind] ? .72 : .4;
+  const margin = fl.visitorKind === 'crane' || fl.visitorKind === 'angelfish' ? .82 : .4;
   vel.x += inward(pos.x, room.x0, room.x1, margin) * dt * 4;
   vel.z += inward(pos.z, room.z0, room.zMax, margin) * dt * 4;
   const delta = Math.atan2(vel.x, vel.z) - fl.heading;
@@ -300,6 +362,14 @@ export function sampleVisitor(fl, f, out) {
   f.animPhase = t*f.visitor.frequency - rank*.64;
   f.flightBank = -.23*fl.turn;
   switch (f.kind) {
+    case 'crane': {
+      // The second bird rides just behind the first, a beat late.
+      lateral = rank*(.69 + .055*Math.cos(t*1.06));
+      back = rank*.38;
+      rise = .12*Math.sin(f.animPhase*.27) - .17*rank;
+      f.flightBank += .08*Math.cos(f.animPhase*.27);
+      break;
+    }
     case 'swallow': {
       const swoop = t*1.73 - rank*.29;
       lateral = side*(.43 + .043*Math.sin(t*1.2));
@@ -338,6 +408,12 @@ export function sampleVisitor(fl, f, out) {
 
 // Paper reserves, ink and pigment weights stay in rest coordinates.
 const details = {
+  crane: `
+    if (vFold.z == 1.) {
+      float band = abs(p.z - .27*abs(p.x) + .026);
+      dye = mix(dye,1.68,1.-smoothstep(.003,.008,band));
+      delay = .18*smoothstep(.035,.32,abs(p.x));
+    }`,
   luna: `
     vec2 wing = vec2(abs(p.x),p.z);
     vec2 moon = (wing - vec2(.102,-.039))*vec2(.81,1.);
@@ -417,6 +493,7 @@ function createVisitor(kind, paper, geometry) {
     uPigment: { value: new Color() }, uHit: { value: new Vector3() },
     uRainbow: { value: 0 }, uFlash: { value: 0 }, uSpan: { value: design.span },
   };
+  if (design.listen) uniforms.uListen = { value: 0 };
   if (design.zones) Object.assign(uniforms, {
     uReveal: { value: [0,0,0,0] },
     uTint: { value: Array.from({length:4}, () => new Color()) },
@@ -427,7 +504,7 @@ function createVisitor(kind, paper, geometry) {
   material.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     const vary = 'varying vec3 vSheet, vFold;\n';
-    sh.vertexShader = vary + 'attribute vec3 aFold; uniform float uPhase;\n' +
+    sh.vertexShader = vary + 'attribute vec3 aFold; uniform float uPhase, uListen;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vSheet = position;
@@ -539,8 +616,9 @@ export function createVisitorRenderer(parent) {
       }
       return;
     }
+    if (design.listen) u.uListen.value = f.state === 'fly' ? design.listen(f.t) : 0;
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
-    const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z))*Math.PI/.186;
+    const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z)/f.scale)*Math.PI/.186;
     // During flight the group clock already drives the wing beats.
     if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency;
     u.uPhase.value = f.animPhase;

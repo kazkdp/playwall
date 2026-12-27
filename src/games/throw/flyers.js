@@ -216,9 +216,9 @@ const ANIM_CFG = {
 };
 
 // Lay out varied-size creature outlines cleanly across both sketchbook pages (schoolmates near each other!)
-function layoutPage(items, PW, PH) {
+function layoutPage(items, PW, PH, retry = 0) {
   const slots = [];
-  const density = items.length > 9 ? 0.86 : 0.96;
+  const density = items === firstPageVisitors ? 0.91 - retry * 0.05 : (items.length > 9 ? 0.86 : 0.96);
   const baseUnit = Math.min(PW * 0.068, PH * 0.112) * density;
   const gutterHalf = PW * 0.062;
   const maxX = PW * 0.445, maxY = PH * 0.415;
@@ -228,13 +228,15 @@ function layoutPage(items, PW, PH) {
     .sort((a, b) => (isHero(b.kind) ? 10 : b.scale) - (isHero(a.kind) ? 10 : a.scale));
 
   for (const it of sorted) {
-    const r = isHero(it.kind)
+    // Only the whale needs the large left-page space on the trial spread.
+    const featured = isHero(it.kind) && !it.miniature;
+    const r = featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     for (let tries = 0; tries < 180; tries++) {
-      const pageSide = isHero(it.kind) ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
+      const pageSide = featured ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
       const xMin = pageSide < 0 ? -maxX + r : gutterHalf + r * 0.88;
       const xMax = pageSide < 0 ? -gutterHalf - r * 0.88 : maxX - r;
       if (xMin >= xMax) continue;
@@ -264,12 +266,15 @@ function layoutPage(items, PW, PH) {
         }
       }
     }
+    // Retry a crowded trial spread before accepting intersecting outlines.
+    if (!best && items === firstPageVisitors && retry < 3) return layoutPage(items, PW, PH, retry + 1);
     const pos = best ?? bestAny ?? { x: (slots.length % 2 ? 1 : -1) * PW * 0.24, y: rand(-PH * 0.26, PH * 0.14) };
     if (!flockCenter.has(it.flock)) flockCenter.set(it.flock, { x: pos.x, y: pos.y });
     slots.push({
       id: it.idx,
       kind: it.kind,
       scale: it.scale,
+      miniature: it.miniature,
       flock: it.flock ?? it.idx,
       wave: it.wave ?? 0,
       x: pos.x,
@@ -941,13 +946,15 @@ export function createFlyers({
         flocks.set(flockId, makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom, visitor && lead.kind));
       }
       const flockBaseDelay = lead.wave === 0
-        ? (isHero(lead.kind) ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
+        ? (isHero(lead.kind) && !lead.miniature ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
         : 7.2 + flockId * 1.1; // Wave 1 waits calmly on the page until poked, 1 hit scored, or ~7s!
 
       members.forEach((slot, rank) => {
         const isGlbHero = isHero(slot.kind);
         const isPackPup = slot.kind === 'wolfPup';
-        const heroCfg = isGlbHero ? getHeroConfig(slot.kind) : null;
+        const baseCfg = isGlbHero ? getHeroConfig(slot.kind) : null;
+        // Shorter steps and a quicker cadence for the miniature only.
+        const heroCfg = slot.miniature ? { ...baseCfg, walkSpeed: .43, flapHz: 1.42 } : baseCfg;
         const isWalkerHero = Boolean(heroCfg?.isWalker);
         let paperBounds = null;
         if (visitor?.zones) {
@@ -963,7 +970,7 @@ export function createFlyers({
         const peelAt = flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
         // Land on opposite sides of the book when both walkers enter.
-        const otherWalker = visitor?.walkSpeed && list.find(x => x.walker);
+        const otherWalker = (slot.miniature || visitor?.walkSpeed) && list.find(x => x.walker);
         const f = {
           slot,
           kind: slot.kind,
@@ -1444,7 +1451,8 @@ export function createFlyers({
         }
       } else if (f.state === 'fly') {
         if (f.walker) {
-          updateFloorWalker(f, dt);
+          const pause = f.visitor?.listen?.(f.t) ?? 0;
+          updateFloorWalker(f, dt * (1 - pause));
         } else if (isGlbHero) {
           const surge = f.hitSurgeT > 0 ? Math.sin((f.hitSurgeT / 0.42) * Math.PI) : 0;
           f.angle += f.orbit.w * dt * (1 + surge * 1.15);

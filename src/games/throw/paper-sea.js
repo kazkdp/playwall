@@ -2,69 +2,80 @@
 // +Z heading. Single-hit animals face -Z like the original paper flyers.
 const INK = -1;
 
-function whale({ fold, pair, eye, part }) {
-  // A kite fold runs from the flukes to the forehead. The shallow belly
-  // tucks up beneath the jaw, leaving a long folded lip on each cheek.
-  fold([[-79,8,0],[-58,10,8,3,-2],[-29,13,14,2,-6],
-    [10,18,21,1,-12],[52,17,22,-1,-14],[80,12,18,-2,-11],
-    [97,5,10,-2,-6],[102,-2,0]],1.1,.82);
-  const lip = [22.5,-1,51], corner = [18.4,-2,80], nose = [0,-2,102.5];
-  const chin = [0,-12,79], throat = [0,-15,42];
-  pair(1.54,lip,[18.45,-.72,80],corner);
-  pair(1.54,corner,[18.45,-.72,80],nose);
-  pair(.84,lip,corner,chin,throat);
-  pair(.93,corner,nose,chin);
-  eye(20.15,1.25,55,2.32,-.14);
-  // Short dorsal fold and a bifurcated tail with upturned corners.
-  pair(1.38,[0,10,-52],[0,21,-46],[3,11,-30],[0,15,-18]);
-  const base = [0,6,-66,.65], tip = [47,15,-101], notch = [0,8,-88];
-  const ridge = [25,13,-86], edge = [29,8,-104];
-  pair(1.15,base,[24,8,-76],ridge);
-  pair(.83,[24,8,-76],tip,ridge);
+function whale({ loft, pair, eye, part }) {
+  // Tucked cheeks and a broad folded crown taper into the tail stock.
+  loft([[-84,8,0,0],[-69,9,9,6],[-53,7,10,9],[-26,4,16,15],
+    [9,3,25,23],[42,2,29,26],[72,1,27,21],[91,0,19,14],
+    [99,-1,11,9],[102,-3,0,0]], [1.16,1,.84,.7]);
+  // A second layer wraps under the chin. Its top edge makes a smile.
+  const cheek = [28,1,31], lip = [30,-4,50], jaw = [27.7,-6,73];
+  const front = [19,-5,93], nose = [0,-3,103];
+  const chin = [0,-19,83], keel = [0,-26,43], throat = [0,-18,7];
+  pair(.86,cheek,lip,keel,throat);
+  pair(.64,lip,jaw,chin,keel);
+  pair(.83,jaw,front,nose,chin);
+  pair(1.46,cheek,[30,-2.8,50],lip);
+  pair(1.46,lip,[30,-2.8,50],[27.7,-4.9,73],jaw);
+  pair(1.46,jaw,[27.7,-4.9,73],[19,-3.9,93],front);
+  pair(1.46,front,[19,-3.9,93],nose);
+  eye(28.95,3.8,49,2.75,-.08);
+  pair(1.38,[0,15,-39],[0,30,-37],[4,16,-22],[0,22,0]);
+  // Each half of the fluke has a leading fold, a lifting tip and a notch.
+  const base = [0,9,-62,.65], tip = [52,17,-106], notch = [0,8,-89];
+  const ridge = [28,15,-86], edge = [32,8,-102], leading = [31,10,-75];
+  pair(1.15,base,leading,ridge);
+  pair(.83,leading,tip,ridge);
   pair(1.42,ridge,tip,edge);
   pair(.94,base,ridge,edge,notch);
-  // Tapered pectoral flippers attached along the shoulder crease.
   part(1);
-  const root = [19,-.8,26,.66], hinge = [15,-3,8,.72];
-  const wrist = [48,-13,1], fin = [62,-21,-32], trailing = [46,-19,-20];
-  pair(.94,root,wrist,hinge);
+  const root = [25,0,41,.66], hinge = [17,-10,5,.72];
+  const wrist = [55,-19,9], fin = [67,-29,-33], trailing = [45,-24,-20];
+  const fold = [42,-9,14];
+  pair(.94,root,fold,hinge);
+  pair(.67,root,wrist,fold);
+  pair(1.24,fold,wrist,hinge);
   pair(1.28,hinge,wrist,trailing);
   pair(.43,wrist,fin,trailing);
   pair(.87,hinge,trailing,[35,-15,-12]);
 }
 
-function hatchling({ fold, part, eye, pair, panel }) {
-  // Shallow pleated shell, with a second star fold visible from below.
+function hatchling({ loft, part, eye, pair, panel }) {
+  // Individual folded shell plates meet along recessed seams. The
+  // overhanging rim leaves a narrow shadow above the folded belly.
   const ring = (r,y) => Array.from({length:10},(_,i) => {
     const a = Math.PI*i/5;
     return [Math.cos(a)*r, y, Math.sin(a)*r*1.18];
   });
-  const inner=ring(5.1,2.64), rim=ring(11,.25), edge=ring(10.7,-.35);
+  const inner=ring(5.6,6.3), rim=ring(10.6,1.2), edge=ring(11.6,.25);
+  const base=ring(9.3,-1.5), belly=[0,-3.4,0];
   for (let i=0;i<10;i++) {
     const j=(i+1)%10;
     const a=inner[i], b=inner[j], c=rim[j], d=rim[i];
-    const ridge=[(a[0]+c[0])*.54,2.35,(a[2]+c[2])*.54];
+    const ridge=[(a[0]+c[0])*.54,5.4,(a[2]+c[2])*.54];
     const inset = v => v.map((x,k)=>x*.91+ridge[k]*.09);
     const corners=[a,b,c,d];
     for (let k=0;k<4;k++) {
       const v=corners[k], w=corners[(k+1)%4];
-      panel(.17,v,w,inset(w),inset(v));
+      panel(1.68,v,w,inset(w),inset(v));
       panel([1.48,.93,1.19,.62][k],inset(v),inset(w),ridge);
     }
-    panel(i%2 ? 1.42 : .76,[0,3.4,0],a,b);
-    panel(1.5,d,c,edge[j],edge[i]);
-    const pleat = [(a[0]+b[0])*.53,-1.72,(a[2]+b[2])*.53,.81];
-    panel(.82,edge[i],edge[j],pleat);
-    panel(1.22,edge[i],pleat,[0,-1.22,0]);
-    panel(.98,edge[j],pleat,[0,-1.22,0]);
+    panel(i%2 ? 1.42 : .76,[0,8.1,0],a,b);
+    panel(.65,d,c,edge[j],edge[i]);
+    panel(1.5,edge[i],edge[j],base[j],base[i]);
+    panel(i%2 ? 1.14 : .84,base[i],base[j],belly);
   }
-  fold([[-19,.45,0],[-16,2.36,2.9,.42,-.94],[-11,1.43,2.5,0,-1.2],[-6,0,0]],1,.83);
-  eye(2.8,.63,-15.9,.49,.17);
+  part(2);
+  loft([[-20,1.7,0,0],[-18.4,2,2.9,1.8],[-15.5,2.4,3.7,3.2],
+    [-12,1.5,2.7,2.1],[-6,0,1.9,1.6],[-4,0,0,0]], [1.18,.94,.81,.65]);
+  eye(3.49,2.84,-16.72,.71,.28);
+  part(0);
   pair(.82,[4,0,6],[10,0,8],[13,-1,15],[7,-.4,13]);
   pair(1.35,[0,0,8],[2,0,10],[0,-.6,15]);
   part(1);
-  const hinge=[7,0,-7,.66], elbow=[16,.9,-10], wrist=[19,-.5,-4], tip=[23,-2,6];
+  const hinge=[7,0,-7,.66], elbow=[16,1.5,-11], wrist=[19,-.5,-4], tip=[23,-2,6];
   pair(.87,hinge,elbow,wrist);
+  pair(1.32,hinge,[14,-1.5,-10],elbow);
+  pair(.76,hinge,wrist,[14,-1.5,-10]);
   pair(1.16,hinge,wrist,[10,-1,-1]);
   pair(.63,elbow,tip,wrist);
   pair(1.33,wrist,tip,[10,-1,-1]);
@@ -111,16 +122,16 @@ function squid({ fold, pair, eye, panel, part }) {
 
 export const seaVisitors = {
   whale: {
-    build: whale, span: 2.06, zones: true,
+    build: whale, span: 2.09, zones: true,
     pose: `
       float tail = smoothstep(-.1,1.04,-position.z);
       float beat = uPhase - tail*1.48;
-      transformed.y += .217*tail*sin(beat);
+      transformed.y += .26*tail*sin(beat);
       transformed.z += tail*.048*sin(beat)*sin(beat);
       transformed.x += .044*tail*sin(beat*.5);
       transformed.y += .026*sin(uPhase-.6)*position.z;
       if (joint == 1.) {
-        float lever = max(abs(position.x)-.22,0.);
+        float lever = max(abs(position.x)-.25,0.);
         transformed.y += lever*.48*sin(uPhase-.86);
         transformed.z += lever*.14*cos(uPhase-.86);
       }`,
@@ -139,12 +150,17 @@ export const seaVisitors = {
       dye = mix(dye,.12,1.-smoothstep(-1.005,-.975,p.z));`,
   },
   hatchling: {
-    build:hatchling, flight:'goldfish', radius:.19, span:.46, frequency:3.15, washSeconds:.56,
+    build:hatchling, flight:'goldfish', radius:.19, span:.46, frequency:2.8, washSeconds:.56,
     pose:`if (joint == 1.) {
       float stroke = sin(uPhase-1.9*abs(position.x));
       float reach = max(0.,abs(position.x)-.082);
       transformed.y += reach*(.65*stroke-.13*cos(2.*uPhase));
       transformed.z += reach*.48*cos(uPhase);
+    } else if (joint == 2.) {
+      float peek = smoothstep(.1,.95,sin(uPhase*.42)) * smoothstep(.055,.14,-position.z);
+      transformed.z -= .021*peek;
+      transformed.y += .014*peek;
+      transformed.x += .024*peek*sin(uPhase*.68);
     }`,
     detail:`delay = .18*smoothstep(.045,.22,abs(p.x));`,
   },
