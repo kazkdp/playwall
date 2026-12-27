@@ -59,8 +59,8 @@ export function hidingSpot(eye,boxes,gates,active,edges=[]) {
 }
 
 // Single vertex-colour draw with a rolled gold brim, inset, silk ribbon
-// and a band of four-point stars. The top hides the rabbit until lift-off.
-export function rabbitHat(parent){
+// and a band of four-point stars. The top hides Peek until lift-off.
+export function aviatorHat(parent){
   const p=[],rgb=[],color=new T.Color(),tau=2*Math.PI;
   function put(x,y,z,c){
     const a=Math.atan2(x,z);
@@ -97,7 +97,7 @@ export function rabbitHat(parent){
 }
 
 export function runAway(parent){
-  const hat=rabbitHat(parent),launch=new T.Vector3(),bend=new T.Vector3();
+  const hat=aviatorHat(parent),launch=new T.Vector3(),bend=new T.Vector3();
   let spot,age=0,nextCall=0,shown=false;
   function begin(start,eye,place,side){
     spot=place;age=0;shown=false;nextCall=2;

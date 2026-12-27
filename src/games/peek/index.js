@@ -7,24 +7,36 @@ function icon(g, w, h) {
   function oval(c,x,y,a,b,r=0) {
     g.fillStyle=c; g.beginPath(); g.ellipse(x,y,a,b,r,0,Math.PI*2); g.fill();
   }
+  // Compact portrait for the wall. The skin and rig load only on entry.
   for(const s of [-1,1]){
-    oval('#ff943b',50+s*18,26,9,24,s*.38);
-    oval('#723143',50+s*25,10,7.6,8);
-    oval('#ff6667',50+s*18,26,4.5,14,s*.38);
+    oval('#925236',50+s*30,30,14,30,s*.62);
+    oval('#edb881',50+s*30,30,13,29,s*.62);
+    oval('#f7988c',50+s*31,30,10,26,s*.62);
+    oval('#ffb8a5',50+s*32,30,7,21,s*.62);
+    oval('#ffdfbc',50+s*24,45,3,9,s*.82);
   }
-  oval('#1bddcf',50,79,25,10);
-  oval('#ff963e',50,53,38,32);
-  oval('#fff0bf',50,64,29,17);
+  oval('#cd8354',50,88,20,17);
+  oval('#ffebd0',50,89,12,12);
+  oval('#e2a575',50,53,29,28);
+  oval('#ffecd3',50,66,29,15);
+  oval('#542e28',50,34,28,6);
   for(const s of [-1,1]){
-    oval('#fff5d8',50+s*14,49,12,14);
-    oval('#2a1835',50+s*13,49,8.7,11);
-    oval('#ffffff',47+s*13,45,3.2,3.6);
-    oval('#ff727a',50+s*23,61,5,2.4);
-    oval('#ffae53',50+s*26,76,11,10);
-    oval('#fff0bf',50+s*26,76,7,6);
+    oval('#71392c',50+s*13,32,13,10,s*.5);
+    oval('#ffca6e',50+s*13,30,12,9,s*.5);
+    oval('#543325',50+s*13,30,10,7.3,s*.5);
+    oval('#91bfd7',50+s*13,30,8.7,6,s*.5);
+    oval('#e8faff',48+s*13,29,2,5,.72);
+    oval('#422327',50+s*14,55,7,7.7);
+    oval('#fff9eb',50+s*14,55,6.4,6.6);
+    oval('#532a25',50+s*13,55,5.8,6.7);
+    oval('#221725',50+s*13,54,5,5.6);
+    oval('#fffefa',48+s*13,52,1.7,1.7);
+    oval('#f99888',50+s*21,64,4.6,2.6);
   }
-  oval('#321930',50,60,4,2.5);oval('#592637',50,67,6,3);
-  oval('#ff8484',50,68,3.6,1.6);g.restore();
+  oval('#61272b',50,68,5.9,5.6);
+  oval('#fa8e83',50,71,4.1,2.2);
+  for(const s of [-1,1])oval('#ffecd3',50+s*4,63,5,3);
+  oval('#c15b61',50,61,3,1.8);g.restore();
 }
 
 export default {

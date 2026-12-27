@@ -126,8 +126,7 @@ async function exercise(T,XRDevice,metaQuest3,game){
   }
   await move(.18);
   const withdrew=!state.inside;
-  let toy;
-  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  const toy=group.getObjectByName('Peek');
   if(!tip)throw Error('Missing emulated right hand');
   const offset=new T.Vector3().copy(toy.position).sub(tip);
   const hand=device.hands.right.position;

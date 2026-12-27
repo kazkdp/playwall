@@ -4,6 +4,7 @@ import { Group, Vector3 } from 'three';
 import { headingOf, choose, crossing, layout, round, tag } from './hunt.js';
 import { roomEdges } from './placement.js';
 import { hidingSpot } from './escape.js';
+import { earFlyer } from './peek.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
 
@@ -188,8 +189,7 @@ test('game opens once, records an empty visit, reveals Peek, tags once and re-hi
   assert.equal(group.getObjectByName('Peek paw trail').visible,false);
   approach(1);ticks(170);
   assert.equal(state.active,1);
-  let toy;
-  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  const toy=group.getObjectByName('Peek');
   assert.ok(toy.visible);
   const hand=toy.position.clone();
   ticks(1,[hand]);assert.equal(state.phase,'caught');
@@ -222,8 +222,7 @@ test('stationary mode supports a complete hunt without moving the head',()=>{
   assert.equal(state.active,-1);
   ticks(1,[{x:0,y:0,z:eye.z-.32}]);
   ticks(140);
-  let toy;
-  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  const toy=group.getObjectByName('Peek');
   assert.equal(state.active,target);
   assert.ok(toy.visible);
   const reach=head.position.clone().lerp(toy.position,.42);
@@ -241,8 +240,7 @@ test('a discovered toy is still taggable after looking away and back',()=>{
   approach(1);ticks(40);
   assert.equal(state.active,1);
   approach(0);ticks(14);
-  let hand;
-  group.traverse(o=>{if(o.isInstancedMesh)hand=o.position.clone();});
+  const hand=group.getObjectByName('Peek').position.clone();
   ticks(1,[hand]);
   assert.equal(state.found,1);
   ticks(110);
@@ -333,4 +331,24 @@ test('compact room escape accepts a directed pinch without leaving the starting 
   assert.equal(state.found,1);
   assert.equal(state.phase,'caught');
   close();
+});
+
+test('the high-five target tracks the skinned wrist through flight and a rotated portal',()=>{
+  const stage=new Group(),toy=earFlyer(stage);
+  const mesh=toy.mesh;
+  stage.position.set(.72,-.1,1.4);stage.rotation.y=-.64;
+  mesh.position.set(.12,-.24,-.6);mesh.rotation.set(.17,.91,-.13);
+  mesh.scale.set(1,.85,1);
+  for(const s of [-1,1]){
+    const hand=mesh.skeleton.getBoneByName(s<0?'Paw_L':'Paw_R');
+    for(const t of [.18,.85,1.13]){
+      toy.pose(t,.4,.12,.4,1,0,0,false,s,1,{flight:.67});
+      stage.updateMatrixWorld(true);
+      const target=mesh.localToWorld(toy.paw.clone());
+      const palm=hand.getWorldPosition(new Vector3());
+      assert.ok(palm.distanceTo(target)<.008);
+      assert.equal(tag(target,{x:0,y:0,z:0},[palm],[],false),palm);
+    }
+  }
+  toy.dispose();disposeGame(stage);
 });

@@ -4,7 +4,7 @@ import { choose, crossing, ease, finite, headingOf, layout, opening, round, tag 
 import { roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
-import { plush } from './peek.js';
+import { earFlyer } from './peek.js';
 import { glints } from './glints.js';
 import { tracks, drifts } from './clues.js';
 import { hidingSpot, runAway } from './escape.js';
@@ -31,7 +31,7 @@ export default {
     group.add(stage);stage.add(hall,seams);
     const backdrop=new T.Group();
     hall.add(backdrop);
-    const toy=plush(stage),bunny=toy.mesh,land=landscape(backdrop);
+    const toy=earFlyer(stage),flyer=toy.mesh,land=landscape(backdrop);
     function sample(){
       if(!head)return false;
       group.worldToLocal(head.getWorldPosition(eye));
@@ -61,7 +61,7 @@ export default {
     }
     greet(heading,0);
     hall.visible=seams.visible=false;
-    bunny.position.copy(start);bunny.scale.setScalar(.001);
+    flyer.position.copy(start);flyer.scale.setScalar(.001);
     lastEye.copy(eye);
 
     function change(index){
@@ -76,13 +76,13 @@ export default {
       }
     }
     function unmask(){
-      bunny.material.stencilWrite=false;
+      flyer.material.stencilWrite=false;
       hall.visible=false;
       for(const l of list)l.mask.visible=false;
     }
     function celebrate(hand){
       getaway.hat.visible=false;
-      from.copy(bunny.position);
+      from.copy(flyer.position);
       state.found++;state.phase='caught';elapsed=0;
       state.inside=false;change(-1);unmask();
       hand.buzz?.(.27,68);
@@ -96,28 +96,28 @@ export default {
       const t=elapsed, end=intro?3.54:1.98;
       const u=ease(t/(intro ? .79 : .56));
       const vanish=ease((t-end+.43)/.43);
-      unmask();seams.visible=false;bunny.visible=true;
-      bunny.position.lerpVectors(intro?start:from,home,u);
-      bunny.position.y+=Math.sin(u*Math.PI)*.17+.017*Math.sin(time*5)+vanish*.14;
-      bunny.rotation.y=Math.atan2(eye.x-bunny.position.x,eye.z-bunny.position.z);
-      bunny.rotation.z=intro?-.21*Math.sin(u*Math.PI):Math.PI*2*u;
+      unmask();seams.visible=false;flyer.visible=true;
+      flyer.position.lerpVectors(intro?start:from,home,u);
+      flyer.position.y+=Math.sin(u*Math.PI)*.17+.017*Math.sin(time*5)+vanish*.14;
+      flyer.rotation.y=Math.atan2(eye.x-flyer.position.x,eye.z-flyer.position.z);
+      flyer.rotation.z=intro?-.21*Math.sin(u*Math.PI):Math.PI*2*u;
       const scale=(intro ? .02+.98*u : 1)*(1-vanish)+.001;
-      bunny.scale.set(scale*(1+vanish*.27),scale*(1-.24*vanish),scale);
+      flyer.scale.set(scale*(1+vanish*.27),scale*(1-.24*vanish),scale);
       const cover=ease((t-1.32)/.32)*(1-ease((t-2.47)/.25));
       toy.pose(time,0,.24,intro?cover:0,intro?ease(t/.62)*(1-ease((t-1)/.39)):0,
-        intro?ease((t-2.73)/.21):1,cover);
-      if(intro && t>=.79 && !wasSeen){voiceBox.call(bunny.position,true);wasSeen=true;}
+        intro?ease((t-2.73)/.21):1,cover,false,1,0,{flight:Math.sin(Math.PI*u)});
+      if(intro && t>=.79 && !wasSeen){voiceBox.call(flyer.position,true);wasSeen=true;}
       if(t>=end){
-        stars.burst(bunny.position);
+        stars.burst(flyer.position);
         sfx.noise({type:'highpass',f:2100,f2:6900,d:.26,peak:.029});
         if(!intro){state.search=round(gates.length,state.search);state.round++;}
         state.phase='search';elapsed=wait=0;nextHint=5;hintTime=-10;lastEye.copy(eye);
-        bunny.visible=false;
+        flyer.visible=false;
         for(const l of list)l.uniforms.spread.value=0;
       }
     }
     function checkTag(hands,tips,remote){
-      paw.copy(toy.paw).multiply(bunny.scale).applyQuaternion(bunny.quaternion).add(point);
+      paw.copy(toy.paw).multiply(flyer.scale).applyQuaternion(flyer.quaternion).add(point);
       const hit=tag(point,eye,hands,tips,remote) || tag(paw,eye,hands,tips,remote);
       if(hit)celebrate(hit);
     }
@@ -126,12 +126,12 @@ export default {
       if(arrived)stars.burst(point);
       if(call)voiceBox.call(getaway.hat.position);
       if(guide || (call && aim.copy(point).sub(eye).normalize().dot(forward)<.4))stars.guide(eye,headingOf(forward),point);
-      bunny.position.copy(point);
-      bunny.rotation.set(0,Math.atan2(eye.x-point.x,eye.z-point.z),.32*Math.sin(u*2*Math.PI));
+      flyer.position.copy(point);
+      flyer.rotation.set(0,Math.atan2(eye.x-point.x,eye.z-point.z),.32*Math.sin(u*2*Math.PI));
       const distance=eye.distanceTo(point);
-      bunny.scale.setScalar((.77+.23*rise)*ease((distance-.12)/.25)+.001);
+      flyer.scale.setScalar((.77+.23*rise)*ease((distance-.12)/.25)+.001);
       toy.pose(time,0,.4,0,rise,Math.sin(u*Math.PI),0,false,1,rise,
-        {tongue:Math.sin(rise*Math.PI)});
+        {tongue:Math.sin(rise*Math.PI),flight:Math.sin(u*Math.PI)});
       if(rise>.93 && aim.copy(point).sub(eye).normalize().dot(forward)>.55)
         checkTag(hands,tips,surface || gates[0].windowOnly);
     }
@@ -150,7 +150,7 @@ export default {
       if(!state.inside)change(choose(gates,eye,forward,state.active,hands));
       const active=state.active;
       seams.visible=!state.inside;
-      hall.visible=bunny.visible=trail.mesh.visible=false;
+      hall.visible=flyer.visible=trail.mesh.visible=false;
       let opened=false;
       for(let i=0;i<list.length;i++){
         const l=list[i],u=l.uniforms;
@@ -228,11 +228,11 @@ export default {
         +.056*Math.sin(Math.PI*emerge)+.132*Math.sin(Math.PI*run)+.035*achoo;
       const z=backdrop.position.z-(.54+.14*run)*(1-emerge)-TAG_DEPTH*emerge;
       point.set(x,y,z).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw).add(hall.position);
-      bunny.visible=true;
-      bunny.position.copy(point);
-      bunny.rotation.set(0,gate.yaw+limit((local.x-x)*1.2)*.38,-side*(.27*peek+.12*emerge));
-      bunny.scale.set(1+.1*achoo,1-.14*(1-peek)*(1-emerge)+.09*inhale-.13*achoo,1);
-      windowed(bunny.material,state.inside);
+      flyer.visible=true;
+      flyer.position.copy(point);
+      flyer.rotation.set(0,gate.yaw+limit((local.x-x)*1.2)*.38,-side*(.27*peek+.12*emerge));
+      flyer.scale.set(1+.1*achoo,1-.14*(1-peek)*(1-emerge)+.09*inhale-.13*achoo,1);
+      windowed(flyer.material,state.inside);
       const nearHand=hands.some(h=>Math.hypot(h.x-point.x,h.y-point.y,h.z-point.z)<.32);
       handClose+=((nearHand?1:0)-handClose)*(1-Math.exp(-dt*11));
       // Present the outside paw for a high five. Keep the other paw
@@ -240,7 +240,7 @@ export default {
       const offer=emerge*(.79+.21*Math.sin(since*5));
       toy.pose(time,limit((local.x-x)*2),limit(local.y-y),.66*handClose,
         offer,0,1-Math.max(tilt(age),emerge,Math.sin(Math.PI*run)),theme===1,side,emerge,
-        {tug,tongue,inhale,achoo});
+        {tug,tongue,inhale,achoo,flight:Math.sin(Math.PI*run)});
       // Reject tags through a closed seam or the cover. The projected
       // centre must actually be visible from the player's head.
       const f=local.z/Math.max(.001,local.z-z);
@@ -285,7 +285,7 @@ export default {
         stars.update(dt,state.inside);
       },
       dispose(){
-        voiceBox?.dispose();land.dispose();
+        voiceBox?.dispose();toy.dispose();land.dispose();
         room.setPortal(true);
       }
     };

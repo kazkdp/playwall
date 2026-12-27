@@ -16,7 +16,8 @@ IWER stereo entry, both side turns, withdrawal and hand contact passed locally. 
 9. scenery.js uses one mesh of vertex-coloured props and an analytical painted sky and floor. Only the chosen scene draws.
 10. The ten themes are Palm Cay, Firefly Hollow, Moonrise, Buttercup Hill, Cloud Sea, First Snow, Toadstool Wood, Painted Mesa, Coral Garden and Crown Keep.
 11. The intro prepares compact geometries over several frames. The game frees cached sheets and PlayWall frees the active tree.
-12. peek.js poses an instanced plush, including ears, eye highlights, paws, eyebrows, squash and tail. No external models.
+12. aviator.js builds the Ear-Flyer in one skinned mesh with 6,662 triangles and 27 joints. Six joints per ear. Keep the drawn proportions at game scale.
+    aviator-paint.js draws the 2K expression atlas. peek.js drives the wingbeats, eyes and hand contacts and frees the skeleton. No external models.
 13. sound.js uses the SDK listener for positional squeaks. Inspected cracks dim when attention moves on.
 14. Every round keeps its hiding place across visits. Peek glances out, ducks, emerges and waits for a tag.
 15. Direct contact, short reach and pinch or controller aim all use PlayWall samples. The moving target needs a per-frame distance test.
@@ -29,5 +30,5 @@ IWER stereo entry, both side turns, withdrawal and hand contact passed locally. 
 
 ## Next checks
 1. On headset try a room with a diagonal wall and a tight space. Check the path to every gate and the compact hand cue.
-2. On Quest verify both eyes at the threshold, rim clipping, hand depth, sound direction and play space. Scanned boxes cannot guarantee clearance.
+2. On Quest verify both eyes at the threshold, ear clearance at the rim, palm contact, sound direction and play space. Scanned boxes cannot guarantee clearance.
 3. Check the fourth hunt with and without furniture, directed reach, tracking gaps, ring exit and sustained frame time.
