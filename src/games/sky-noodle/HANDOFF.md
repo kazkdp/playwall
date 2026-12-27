@@ -5,6 +5,7 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 ## Mochi · main game
 - The ordinary Sky Noodle portal always opens Mochi. No character switch or special URL. Kas prefers the shorter silhouette. Keep the hand flight, course, scoring point and ring help unchanged.
 - mochi.js and mochi-finish.js draw the lavender hatchling with broad star-patterned wings. The ring crest folds the wings and feet into the gold slipstream. Seeds grow the little tail and horns. Check the silhouette and wing tuck on Quest.
+- Both wings are double size. The rig beats for lift, glides on steady flight, banks into turns, gathers at a rim and rolls once on lap completion. Close to the eyes the outer fan folds at the wrist. All cues are cosmetic. Check wing clearance and the roll on Quest.
 - index.js draws the lightweight wall portrait. Only game.js loads the 3D dragon.
 
 ## Round 3 · the hand is the engine (Claude, Kas 2026-12-27: "you leave your hands and it plays on auto mode")

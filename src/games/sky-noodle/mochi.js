@@ -1,4 +1,4 @@
-import { Group, Vector3 } from '@iwsdk/core';
+import { Group, Quaternion, Vector3 } from '@iwsdk/core';
 import { Sculpt, GOLD, LIGHT } from './sculpt.js';
 import { clamp, crest, damp, ease } from './flight.js';
 import { mochiFinish, SAIL, SCALES, FACE, EYE, HORN, BELLY, FIN } from './mochi-finish.js';
@@ -141,8 +141,9 @@ function wing(parent,mat,side){
   }
   const membrane=sail.mesh(wrist,mat);
   membrane.geometry.computeVertexNormals();
-  shoulder.scale.x=side;
-  return {shoulder,wrist};
+  // Mirror the complete wing, including the wrist, about the body.
+  shoulder.scale.set(2*side,2,2);
+  return {shoulder,wrist,side,tips};
 }
 
 function body(parent,mat){
@@ -190,6 +191,60 @@ function body(parent,mat){
   return {paws,tip};
 }
 
+// Visual cues only. The heading comes from actual motion, never the target.
+// Anticipate the rim with the same three visible openings the player sees.
+function gatherWings(s){
+  let gather=0;
+  for(let i=0;i<Math.min(3,s.gates.length);i++){
+    const q=s.gates[i],speed=s.vel.dot(q.normal);
+    if(Math.abs(speed)<.1)continue;
+    const dx=q.center.x-s.pos.x,dy=q.center.y-s.pos.y,dz=q.center.z-s.pos.z;
+    const eta=(dx*q.normal.x+dy*q.normal.y+dz*q.normal.z)/speed;
+    if(eta<0 || eta>.24)continue;
+    const miss=Math.hypot(dx-eta*s.vel.x,dy-eta*s.vel.y,dz-eta*s.vel.z);
+    gather=Math.max(gather,ease(1-eta/.24)*ease((1.6-miss/q.radius)/.48));
+  }
+  return gather;
+}
+
+// At short wall distances a turn can put a wing between the eyes and
+// the dragon. Fold the outer fan at the wrist before it clips. Project
+// the five fingertips onto the sight line instead of testing every vertex.
+const view=new Vector3(),inverse=new Quaternion();
+function fanReach({shoulder,wrist,tips},viewer,unit,pleat){
+  view.subVectors(viewer,shoulder.position)
+    .applyQuaternion(inverse.copy(shoulder.quaternion).invert())
+    .divide(shoulder.scale).sub(wrist.position);
+  const distance=view.length();
+  const available=distance-.285/(shoulder.scale.y*unit);
+  if(available>3)return 1;
+  view.normalize().applyQuaternion(inverse.copy(wrist.quaternion).invert());
+  let extent=0;
+  for(const [x,y,z] of tips)
+    extent=Math.max(extent,x*view.x+y*view.y+z*pleat*view.z);
+  return clamp(available/(extent*1.05+.14),.25,1);
+}
+
+function poseWing(wing,phase,glide,fold,bank,time,viewer,unit){
+  const {shoulder,wrist,side}=wing;
+  // The inside wing shortens and lowers in a turn. Let the outside sail
+  // stay open for lift. The wrist trails the shoulder by part of a beat.
+  const inside=Math.max(0,-side*bank);
+  const sweep=fold+(1-fold)*inside*.33;
+  const drive=(1-glide)*(1-sweep);
+  const stroke=Math.sin(phase);
+  const lift=.075+.61*drive*stroke+.04*glide*Math.sin(time*3.7)-.12*inside;
+  const twist=.44+.14*Math.cos(phase)*drive-.26*glide;
+  shoulder.rotation.set(twist*(1-sweep),side*(.06+1.29*sweep),
+    side*(lift*(1-sweep)-.105*sweep),'YZX');
+  wrist.rotation.set(.14*drive,.24*sweep,
+    .36*drive*Math.sin(phase-.95)-.19*sweep+.05*glide,'YXZ');
+  // Pleat the web between the fingers as they line up behind the shoulders.
+  const pleat=1-.77*sweep;
+  const reach=fanReach(wing,viewer,unit,pleat);
+  wrist.scale.set(reach,reach,reach*pleat);
+}
+
 export function makeMochi(parent,uniforms,tailSpark){
   const rig=joint(parent),mat=mochiFinish(uniforms);
   rig.name='Mochi';
@@ -199,43 +254,58 @@ export function makeMochi(parent,uniforms,tailSpark){
   const right=new Vector3(),up=new Vector3(),back=new Vector3();
   const wind=slipstream(parent,uniforms,spine,spine.map(()=>right),spine.map(()=>up));
   let yaw=0,pitch=0,beat=0,lastCrest=-1;
+  const viewer=new Vector3();
+  let glide=0,tuck=0,bank=0,rollStart=-Infinity,rollSide=1;
+  const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
   return (s,dt,eye)=>{
     const {pos,vel,time,still,scale}=s;
     const front=crest(s);
-    const tuck=front<0?0:ease(front/.16)*(1-ease((front-.76)/.57));
     const speed=Math.hypot(vel.x,vel.z);
-    const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
     const heading=speed>.035?Math.atan2(vel.x,vel.z):yaw;
     const look=Math.atan2(eye.x-pos.x,eye.z-pos.z);
     const target=heading+turn(look-heading)*still*still;
-    yaw+=turn(target-yaw)*damp(9+7*s.wind,dt);
+    const bend=turn(target-yaw);
+    const moving=ease((vel.length()-.12)/.45)*(1-still);
+    const lean=clamp(s.tilt-.68*bend*moving,-.92,.92);
+    bank+=(lean-bank)*damp(9,dt);
+    yaw+=bend*damp(9+7*s.wind,dt);
     const slope=Math.atan2(vel.y,Math.max(.06,speed));
     const gazeAngle=Math.atan2(eye.y-pos.y,Math.hypot(eye.x-pos.x,eye.z-pos.z));
     pitch+=(-clamp(slope*(1-still)+gazeAngle*still,-1.23,1.23)-pitch)*damp(10,dt);
-    beat+=dt*(14+7*s.wind)*(1-.72*tuck);
+    // Glide on a steady line, beat for lift on climbs and in hover.
+    const climb=ease((vel.y-.06)/.54);
+    const cruise=moving*(1-climb)*(1-ease(Math.abs(bend)/.78));
+    glide+=(cruise-glide)*damp(8,dt);
+    const dive=Math.max(ease((-vel.y-.18)/.75),ease((-vel.z-.55)/1.12)*(1-climb));
+    const ring=front<0?0:1-ease((front-.32)/.44);
+    const fold=Math.max(.72*dive,.94*gatherWings(s),ring);
+    tuck+=(fold-tuck)*damp(fold>tuck?26:12,dt);
+    beat+=dt*(11.5+5*climb+2*s.wind)*(1-.62*tuck);
+    // One axial victory roll per lap. Rotate the rig about the scoring
+    // point so the pilot, the camera and the ring crossing stay untouched.
+    if(s.events.includes('lap')){
+      rollStart=time;
+      rollSide=bank<0?-1:1;
+    }
+    const rollAge=(time-rollStart)/.76;
+    const roll=rollAge<1?rollSide*2*Math.PI*ease(rollAge):0;
     const flap=Math.sin(beat),unit=.056*scale;
     // The head stays at the ring scoring point through each turn.
     rig.position.copy(pos);
     rig.scale.setScalar(unit);
-    rig.rotation.set(pitch,yaw,s.tilt,'YXZ');
-    head.rotation.set(.065*still*Math.sin(beat*.5)-.14*s.joy,.105*s.search*Math.sin(time*3),-.31*s.tilt);
+    rig.rotation.set(pitch,yaw,bank+roll,'YXZ');
+    head.rotation.set(.065*still*Math.sin(beat*.5)-.14*s.joy,.105*s.search*Math.sin(time*3),-.31*bank);
     gaze.scale.y=1-.97*s.blink;
     mat.uniforms.fold.value=tuck;
     mat.uniforms.regal.value=s.royal;
-    for(const {shoulder,wrist} of wings){
-      const side=shoulder.scale.x;
-      shoulder.rotation.set((.51+.16*Math.cos(beat))*(1-tuck),side*(.08+1.22*tuck),
-        side*((.12+.64*flap)*(1-tuck)+.26*tuck),'YZX');
-      wrist.rotation.set(.18*(1-tuck),.26*tuck,.37*Math.sin(beat-.94)*(1-tuck)-.22*tuck);
-      // Pleat the sail between the fingers when the wrist sweeps back.
-      wrist.scale.z=1-.68*tuck;
-    }
+    viewer.subVectors(eye,pos).applyQuaternion(inverse.copy(rig.quaternion).invert()).divideScalar(unit);
+    for(const wing of wings)poseWing(wing,beat,glide,tuck,bank,time,viewer,unit);
     for(let i=0;i<paws.length;i++){
       const paw=paws[i];
       paw.rotation.x=.43+.27*Math.sin(beat*.64+i*2.1)*(1-tuck)+.97*tuck;
       paw.rotation.z=i===0?-s.wave*(2+.26*flap):0;
     }
-    tip.rotation.y=.4*Math.sin(beat*.5)*(1-tuck);
+    tip.rotation.y=(.4*Math.sin(beat*.5)*(1-.65*glide)+.45*bank)*(1-tuck);
     tip.rotation.x=.13*Math.cos(beat*.5)-.31*tuck;
     tip.scale.setScalar(1+.056*s.growth);
     // Feed the existing paint and gold ring wake with stage-space samples.
