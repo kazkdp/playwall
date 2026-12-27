@@ -185,27 +185,6 @@ function spine(dragon) {
   };
 }
 
-function hare(part,{cut,dot}){
-  for(const s of [-1,1]) {
-    part([26,-48,124],[36,-15],(t,e)=>[s*.25*e*Math.sin(8*t+s)],g=>{
-      g.translate(36,-15);g.rotate(s*.31);
-      cut(0,'M0 6L-16 -38 -10 -78 6 -46 10 1Z','M0 6L-10 -78 6 -46Z','M3 -7L-11 -59 -7 -25Z');
-    });
-  }
-  part([0,21,210],[0,0],null,()=>{
-    cut(0,'M-56 9L-88 -12 -95 14 -71 31Z','M-88 -12L-71 31 -95 14Z');
-    cut(0,'M-77 18L-55 -21 -20 -32 22 -12 46 35 71 47 79 60 35 60 15 41 -32 46 -60 61Z',
-      'M-77 18L-20 -32 22 -12 14 14Z','M-77 18L14 14 35 60 -60 61Z','M-4 -8L22 -12 46 35 16 21Z');
-    cut(0,'M8 -10L31 -38 63 -39 91 -9 74 10 37 13Z',
-      'M8 -10L31 -38 91 -9 36 -12Z','M8 -10L36 -12 74 10 37 13Z');
-    eyes(dot,59,-16);dot(88,-8,3);
-  });
-  part([-31,32,108],[-38,16],(t,e)=>[e*.34*Math.sin(10*t)],()=>{
-    cut(0,'M-67 18L-38 -7 -13 18 -24 40 4 54 6 62 -59 62Z',
-      'M-38 -7L-13 18 -59 62Z','M-67 18L-38 -7 -59 62Z');
-  });
-}
-
 function hummingbird(part,{cut,dot}){
   function wing(){
     cut(0,'M-5 12L-61 -82 -12 -57 3 -20Z','M-5 12L-61 -82 -12 -57Z','M-5 12L-34 -48 3 -20Z',
@@ -262,5 +241,5 @@ export const storyCuts = {
   goldfish:swimmer('goldfish'), betta:swimmer('betta'),
   dragon:spine(true), oarfish:spine(false),
   jellyfish:swimmerArms(true), squid:swimmerArms(false),
-  hare, hummingbird, dragonfly,
+  hummingbird, dragonfly,
 };

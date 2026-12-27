@@ -11,7 +11,7 @@ import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
 import { formation, regroup, createPlay } from './packs.js';
-import { makeSpread, layoutPage, nextPeel, roomLimit } from './spreads.js';
+import { makeSpread, layoutPage, nextPeel, ROOM_LIMIT } from './spreads.js';
 import { visitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { createMotionPicker, react, flourish, celebrate, heroRecoil, celebrateWalker } from './paper-motion.js';
 import { longPaper } from './long-paper.js';
@@ -400,38 +400,12 @@ export function createFlyers({
     const w = f.walker;
     const fy = floor();
     const hp = head();
-    // Follow the oldest remaining hare. Aim behind its feet, alternating
-    // sides. A kit takes over its own waypoint route if the adult is painted.
-    const leader = f.kind==='hare' && f.family.find(m=>m.state==='fly');
-    const following = leader && leader!==f;
-    let pace = w.speed;
-    const chase=encounter?.a.kind==='fox' ? encounter : null;
-    if(chase?.a===f){
-      w.target.copy(chase.b.pos);
-      safeFloorPos(w.target);
-      pace*=1+.65*chase.pulse;
-      w.retargetT=1;
-    }
-    if (following) {
-      const v = leader.walker.walkVel;
-      const heading = Math.atan2(v.x,v.z);
-      const sign=f.rank%2 ? -1 : 1;
-      const side=sign*(.22+.5*(chase?.pulse ?? 0)+.25*Math.sin(Math.PI*f.scatter));
-      const back=(.18+f.scale*.2)*Math.ceil(f.rank/2);
-      w.target.copy(leader.pos);
-      w.target.x += side*Math.cos(heading)-back*Math.sin(heading);
-      w.target.z -= side*Math.sin(heading)+back*Math.cos(heading);
-      w.target.add(f.spacing);
-      safeFloorPos(w.target);
-      pace *= Math.min(1.45, w.target.distanceTo(f.pos)*3);
-      w.retargetT = 0;
-    }
     w.retargetT -= dt;
     _a.subVectors(w.target, f.pos);
     _a.y = 0;
     const dist = _a.length();
     if (room.around) { _a.subVectors(walkerDetour(f.pos, w.target, _det), f.pos); _a.y = 0; _a.setLength(Math.max(dist, 1e-3)); }
-    if (chase?.a!==f && !following && (dist < 0.35 || w.retargetT <= 0)) {
+    if (dist < 0.35 || w.retargetT <= 0) {
       w.target.copy(w.nextTarget);
       pickFloorWaypoint(w.step++, w.dir, w.nextTarget);
       w.retargetT = rand(3.2, 5.2);
@@ -451,22 +425,9 @@ export function createFlyers({
     w.walkVel.y = 0;
     const sp = w.walkVel.length();
     const surgeBoost = 1 + (f.reaction==='freeze' ? -.86 : .55)*f.hitPulse;
-    if (sp > 1e-4) w.walkVel.multiplyScalar((pace * surgeBoost) / sp);
+    if (sp > 1e-4) w.walkVel.multiplyScalar((w.speed * surgeBoost) / sp);
     f.pos.x += w.walkVel.x * dt;
     f.pos.z += w.walkVel.z * dt;
-    if (leader) {
-      // A resting kit has no stride to steer. Let passing siblings slide
-      // around it instead of waiting for the next hop to separate them.
-      for (const mate of f.family) {
-        if (mate===f || mate.state!=='fly') continue;
-        const dx=f.pos.x-mate.pos.x, dz=f.pos.z-mate.pos.z;
-        const d=Math.hypot(dx,dz);
-        if(d>=.18) continue;
-        const push=(.18-d)*.48;
-        f.pos.x+=push*(d>.001 ? dx/d : Math.sign(f.rank-mate.rank));
-        if(d>.001) f.pos.z+=push*dz/d;
-      }
-    }
     safeFloorPos(f.pos);
     f.vel.copy(w.walkVel);
     f.pos.y = fy;
@@ -744,16 +705,14 @@ export function createFlyers({
   }
 
   const pickMotion = createMotionPicker();
-  let untilPeel = 0, peelGap = 0, activeLimit = 0;
+  let untilPeel = 0;
 
   function spawnPage(pageNum) {
     clear();
     scanRoom();
     play = pageNum>1 ? createPlay() : null;
     const spec = makeSpread(pageNum,getAvailableHeroIds());
-    activeLimit = roomLimit(pageNum,spec);
     untilPeel = .65;
-    peelGap = pageNum===1 ? 1.32 : pageNum===2 ? 1.1 : .85;
     const slots = layoutPage(spec, PW, PH);
     sketchbook.setPage(slots, pageNum);
 
@@ -812,7 +771,7 @@ export function createFlyers({
           rank,
           formOffset: new Vector3(...off),
           family, flock:flocks.get(flockId),
-          scatter:0, hopClock:0, hopCount:rank%2 ? 3 : 2,
+          scatter:0,
           spacing:new Vector3(),
           orbit: isGlbHero && !isWalkerHero ? makeHeroOrbit(heroCfg) : null,
           visitor, paperBounds, ribbon,
@@ -883,22 +842,10 @@ export function createFlyers({
         // Big animals never come straight at the player as they leave the book
         // (Kas 2026-12-07): start the loop where the way out keeps clear of the head.
         if (f.orbit) f.angle = safeEntryAngle(f);
-        if (slot.kind==='hare') f.walker.speed=.94*Math.sqrt(slot.scale);
-        if (rank && slot.kind==='hare') {
-          const lead = family[0].walker;
-          f.walker.dir = lead.dir;
-          f.walker.walkVel.copy(lead.walkVel);
-          f.walker.target.copy(lead.target);
-          f.walker.target.x -= lead.dir*.23*Math.ceil(rank/2);
-          f.walker.target.z += .22*rank;
-          safeFloorPos(f.walker.target);
-        }
         family.push(f);
         list.push(f);
       });
     }
-    // The first family can play together even before the first throw.
-    if (pageNum===1) list.sort((a,b)=>Number(b.kind==='hare')-Number(a.kind==='hare'));
     return slots;
   }
 
@@ -1227,12 +1174,12 @@ export function createFlyers({
   function update(dt, time, hands = []) {
     untilPeel -= dt;
     if (untilPeel<=0) {
-      const next = nextPeel(list,activeLimit);
+      const next = nextPeel(list,ROOM_LIMIT);
       if (next) {
         next.queued=false;
         // Schools leave in a short stagger, solo arrivals get more space.
         const mate = list.some(f=>f.queued && f.slot.flock===next.slot.flock);
-        untilPeel = mate ? .3 : peelGap;
+        untilPeel = mate ? .24 : .56;
       }
     }
     if ((roomScanT += dt) > 1.5) {
@@ -1292,7 +1239,7 @@ export function createFlyers({
           if(mate===f || mate.state!=='fly') continue;
           _a.subVectors(f.pos,mate.pos);
           const d=_a.length();
-          const gap=f.kind==='hare' ? .19 : f.kind==='manta' ? .47 : .27;
+          const gap=f.kind==='manta' ? .47 : .27;
           if(d<gap && d>.001) f.spacing.addScaledVector(_a,dt*6*(gap-d)/d);
         }
         f.spacing.clampLength(0,.21);
@@ -1358,10 +1305,7 @@ export function createFlyers({
       } else if (f.state === 'fly') {
         if (f.walker) {
           const pause = f.visitor?.listen?.(f.t) ?? 0;
-          if(f.visitor?.hop) f.hopClock += dt*(1+.06*f.rank);
-          const bound = f.visitor?.hop?.(f.hopClock,f.hopCount);
-          updateFloorWalker(f, dt * (bound ?? (1 - pause)));
-          if (bound !== undefined) f.pos.y += .11 * f.scale * bound;
+          updateFloorWalker(f, dt * (1 - pause));
         } else if (isGlbHero) {
           const surge = heroCfg.rig==='swim' ? f.hitPulse : 0;
           const kick = f.reaction==='dive' ? .55 : f.reaction==='shake' ? .24 : 1.15;
@@ -1638,11 +1582,7 @@ export function createFlyers({
         } else if (isWalkerHero || smallWalker) {
           // Floor-walking orientation: strictly face horizontal velocity (+Z forward), never sideways moonwalking!
           const horiz = Math.hypot(f.vel.x, f.vel.z);
-          if (f.kind==='hare' && f.state==='fly' && horiz<.04) {
-            const turn=.35*Math.sin(f.hopClock*6+f.phase);
-            _q.setFromAxisAngle(_up,f.prevHeading+turn);
-            f.quat.slerp(_q, Math.min(1,dt*5));
-          } else if (horiz > 0.04) {
+          if (horiz > 0.04) {
             const heading = Math.atan2(f.vel.x, f.vel.z);
             let dHeading = heading - f.prevHeading;
             if (dHeading > Math.PI) dHeading -= Math.PI * 2;

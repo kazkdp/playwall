@@ -16,7 +16,7 @@ import { rand, pick, easeOutBack, glowPlane, sfx, createFx, tracker, PENTA, RAIN
 import { accentColorFor, BALL_COLORS, isHero } from './paper-roster.js';
 import { createSplash } from './splash.js';
 import { createSketchbook } from './sketchbook.js';
-import { makeSwallow, throwKind, makeTrail, nextStrike, trackStrike, clearLeg } from './paper-swallow.js';
+import { makeRicochetBall, RICOCHET_RADIUS, makeDots, throwKind, makeTrail, nextStrike, trackStrike, clearLeg } from './ricochet.js';
 import { createFlyers } from './flyers.js';
 
 const BALL_R = 0.044;         // ~8.8 cm glossy paint ball — big, clear, and juicy!
@@ -127,16 +127,16 @@ export default {
       },
     });
 
-    function cancelBolts() {
-      for(let i=balls.length-1;i>=0;i--) if(balls[i].bird) removeBall(balls[i]);
-      for(const [id,ball] of held) if(ball.bird) {
+    function cancelRicochets() {
+      for(let i=balls.length-1;i>=0;i--) if(balls[i].dots) removeBall(balls[i]);
+      for(const [id,ball] of held) if(ball.dots) {
         held.delete(id);
         disposeBall(ball);
       }
     }
 
     function startPage(num) {
-      cancelBolts();
+      cancelRicochets();
       page.num = num;
       page.got = 0;
       page.landed = 0;
@@ -169,7 +169,7 @@ export default {
 
     function completePage() {
       page.complete = true;
-      cancelBolts();
+      cancelRicochets();
       page.over = true;
       page.overT = 0;
       page.turnDelay = 2.6;
@@ -181,7 +181,7 @@ export default {
 
     function expirePage() {
       if (page.over) return;
-      cancelBolts();
+      cancelRicochets();
       page.over = true;
       page.overT = 0;
       page.t = 0;
@@ -194,7 +194,7 @@ export default {
     function flipToNextPage() {
       if (sketchbook.turning) return;
       page.turnDelay = -1;
-      cancelBolts();
+      cancelRicochets();
       const nextNum = page.num + 1;
       sketchbook.turnPage(() => {
         startPage(nextNum);
@@ -270,19 +270,16 @@ export default {
 
     function makeBall(kind = null, forcedCol = null) {
       const col = forcedCol ?? pick(BALL_COLORS), rainbow = kind === 'rainbow';
-      const r = kind === 'giant' ? BALL_R * 1.9 : kind==='paperSwallow' ? .063 : BALL_R;
-      const m = new Mesh(
+      const ricochet = kind==='ricochet';
+      const r = kind === 'giant' ? BALL_R * 1.9 : ricochet ? RICOCHET_RADIUS : BALL_R;
+      const m = ricochet ? makeRicochetBall(col) : new Mesh(
         kind === 'giant' ? giantGeo : ballGeo,
         new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.36, roughness: 0.16, metalness: 0.04 })
       );
       const h = glowPlane(r * 3.8, col, rainbow || kind === 'giant' ? 0.34 : 0.26);
       m.add(h);
-      const bird = kind==='paperSwallow' ? makeSwallow(col) : null;
-      if(bird) {
-        m.add(bird);
-        bird.scale.setScalar(.01);
-        m.material.transparent=true;
-      }
+      const dots = ricochet ? makeDots(r) : null;
+      if (dots) m.add(dots);
       // Orbiting paint-sparkle ring on Rainbow & Giant super-balls so you instantly know you popped a special!
       let orbit = null;
       if (rainbow || kind === 'giant') {
@@ -299,7 +296,7 @@ export default {
       }
       m.scale.setScalar(0.01);
       return {
-        m, halo: h, bird, orbit, col, kind, rainbow, r,
+        m, halo: h, dots, orbit, col, kind, rainbow, r,
         peakHold: 0.8, prevHold: 0.8, born: 0, popT: 0,
         ema: new Vector3(), last: null, samp: [],
         pos: new Vector3(), vel: new Vector3(), pv: new Vector3(),
@@ -422,10 +419,7 @@ export default {
       const p0 = b.m.position.clone();
       const v0 = vel.clone();
       if (!quiet) assist(p0, v0);
-      if (b.bird) {
-        b.bird.scale.setScalar(1);
-        b.bird.rotation.set(0,0,0);
-        b.m.material.visible=false;
+      if (b.dots) {
         b.seen=[];
         b.trail=makeTrail(ballsGroup,b.col);
         b.trail.add(p0,v0,headPoint);
@@ -450,13 +444,7 @@ export default {
 
     const _c = new Color();
     function styleBall(b) {
-      if (b.bird && !b.trail) {
-        const k=Math.min(1,Math.max(0,(b.popT-.06)/.28));
-        b.bird.scale.set(.04+.96*k*k,k,k);
-        b.bird.rotation.z=.12*Math.sin((time-b.born)*5);
-        b.m.material.opacity=1-k;
-        b.m.material.visible=k<1;
-      }
+      if (b.dots && !b.trail) faceDots(b);
       if (b.rainbow) {
         _c.setHSL((time * 0.7 + b.born) % 1, 0.95, 0.55);
         b.m.material.color.copy(_c);
@@ -484,7 +472,7 @@ export default {
     }
 
     const clearHop=(a,b)=>clearLeg(a,b,headPoint,flyers.room,floorY);
-    function finishBolt(b) {
+    function finishRicochet(b) {
       fx.burst(b.pos,{n:16,colors:[b.col,0xfff4d9,accentColorFor(b.col)],tex:'square',
         speed:.88,up:.28,grav:1.2,life:.48,size:.018,spin:8});
       removeBall(b);
@@ -493,9 +481,11 @@ export default {
       applyHit(hit,b,b.vel,hit.pos);
       buzz(b,.7,35);
       b.seen.push(hit.f);
+      const geo=b.dots.geometry;
+      geo.setDrawRange(0,geo.index.count*(3-b.seen.length)/3);
       b.chainStart ??= b.t;
       const next=b.seen.length<3 && nextStrike(b.pos,b.seen,flyers.aimTargets(),clearHop);
-      if(!next) return finishBolt(b);
+      if(!next) return finishRicochet(b);
       b.leg={f:next.f,segIdx:next.segIdx,sections:next.f.sectionsHit,
         from:b.pos.clone(),goal:next.pos.clone(),age:0,
         duration:.15+.11*b.pos.distanceTo(next.pos)};
@@ -504,23 +494,28 @@ export default {
       const leg=b.leg;
       const hit=trackStrike(leg,flyers.aimTargets(leg.f));
       if(page.over || !hit || b.t-b.chainStart>.85 ||
-        leg.from.distanceTo(hit.pos)>1.95 || !clearHop(b.pos,hit.pos)) return finishBolt(b);
+        leg.from.distanceTo(hit.pos)>1.95 || !clearHop(b.pos,hit.pos)) return finishRicochet(b);
       leg.goal.copy(hit.pos);
       const u=Math.min(1,(leg.age+=dt)/leg.duration);
       b.pos.lerpVectors(leg.from,leg.goal,u);
-      b.pos.y+=.13*Math.sin(Math.PI*u);
+      // Keep a visible bounce, flattening it under a low ceiling.
+      const rise=Math.min(.22,Math.max(0,flyers.room.yCeil-Math.max(leg.from.y,leg.goal.y)-.01));
+      b.pos.y+=rise*4*u*(1-u);
       if(!clearHop(_prev,b.pos) || hitsRoomWall(b)){
         b.pos.copy(_prev);
-        return finishBolt(b);
+        return finishRicochet(b);
       }
       b.vel.subVectors(b.pos,_prev).divideScalar(Math.max(.001,dt));
-      poseBolt(b);
+      poseRicochet(b);
       if(u===1) strike(b,hit);
     }
-    function poseBolt(b) {
+    function faceDots(b) {
+      _vDir.subVectors(headPoint,b.m.position).normalize();
+      b.m.quaternion.setFromUnitVectors(_zAxis,_vDir);
+    }
+    function poseRicochet(b) {
       b.m.position.copy(b.pos);
-      b.m.rotation.set(-Math.atan2(b.vel.y,Math.hypot(b.vel.x,b.vel.z)),
-        Math.atan2(b.vel.x,b.vel.z),.14*Math.sin(b.t*14),'YXZ');
+      faceDots(b);
       b.trail.add(b.pos,b.vel,headPoint);
     }
 
@@ -643,7 +638,7 @@ export default {
         b.pos.addScaledVector(b.vel, dt);
         b.m.position.copy(b.pos);
         const spd = b.vel.length();
-        if (b.bird) poseBolt(b);
+        if (b.dots) poseRicochet(b);
         else if (spd > 0.35) {
           _vDir.copy(b.vel).divideScalar(spd);
           b.m.quaternion.setFromUnitVectors(_zAxis, _vDir);
@@ -662,7 +657,7 @@ export default {
         const extraR = b.kind === 'giant' ? AREA_GIANT : 0;
         const hit = !page.over ? flyers.hitTest(b.pos, b.r + extraR, _prev) : null;
         if (hit) {
-          if(b.bird) {
+          if(b.dots) {
             b.pos.copy(hit.contact ?? hit.pos);
             strike(b,hit);
             continue;

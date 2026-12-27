@@ -7,12 +7,12 @@ import { HERO_SEQUENCE } from './hero-roster.js';
 const group = (kind,...sizes) => sizes.map(scale=>({kind,scale}));
 const pups = group('wolfPup',.8,.78,.76,.74,.72);
 const chapters = [
-  null, // two quiet companions and three little hares
+  null, // Opening groups are rolled together below.
   ['peregrine','swallow','luna','dragonfly','butterfly'],
   ['trex','rhamphorhynchus','pterodactyl','bat','hummingbird'],
   ['koi','goldfish','betta','squid'],
   ['kiteRay','manta','jellyfish','hatchling','squid','betta'],
-  ['fox','hare','phoenix','butterfly','plane','orchid'],
+  ['fox','crane','phoenix','butterfly','plane','orchid'],
   ['wolf',pups,'luna','bat'],
   ['hammerhead','goldfish','thresher','sailfish'],
   ['owl','bat','swallow','shuriken','hummingbird','orchid','comet'],
@@ -37,32 +37,47 @@ function remix(index,random) {
   const companions = {
     owl:'bat', hammerhead:'goldfish', dragon:'swallow', turtle:'hatchling', koi:'goldfish',
   };
-  const pack=companions[lead] ?? pick(['manta','hare','angelfish','jellyfish','butterfly','pterodactyl'],random);
+  const pack=companions[lead] ?? pick(['manta','bat','angelfish','jellyfish','butterfly','pterodactyl'],random);
   const extra=pick(['dragonfly','crane','hatchling','swallow'].filter(k=>k!==pack),random);
-  return [main,pack,pack==='hare'?'fox':'peregrine',guest,extra];
+  return [main,pack,pick(['fox','peregrine'],random),guest,extra];
 }
 
-export function roomLimit(page,items) {
-  const base=page===1 ? 3 : page===2 ? 4 : items[0].kind==='wolf' ? 6 : 5;
-  // Leave room for the shark or bird alongside its school.
-  let limit=base;
-  for(const item of items){
-    const count=items.filter(s=>s.flock===item.flock).length;
-    if(count>1 && item.kind!=='wolfPup') limit=Math.max(limit,count+(page===1?0:1));
-  }
-  return limit;
+export const ROOM_LIMIT = 8;
+
+// The first two groups share five places. Keep the opening readable with
+// a gliding family, two solo visitors and a fluttering group on the right.
+function opening(random) {
+  const rays=random()<.5 ? 2 : 3;
+  return [
+    group('manta',...[1.32,.99,.78].slice(0,rays)), 'crane', 'hatchling',
+    group('butterfly',...[1.04,.87,.72].slice(0,5-rays)),
+    pick(['luna','hummingbird','dragonfly'],random),
+  ];
 }
+
+const swimmers = ['squid','sailfish','betta','thresher','hatchling','manta','jellyfish','angelfish'];
+const flyers = ['crane','luna','butterfly','swallow','dragonfly','hummingbird','orchid','comet','peregrine'];
 
 export function makeSpread(pageNum,available=HERO_SEQUENCE,random=Math.random) {
-  const entries = pageNum===1
-    ? [group(pick(['manta','butterfly'],random),1.24),group(pick(['crane','hatchling'],random),1),'hare']
+  const entries = pageNum===1 ? opening(random)
     : chapters[pageNum-1] ?? remix(pageNum-chapters.length-1,random);
-  // Replace the whole pup entry before budgeting. A missing wolf must
-  // still leave five or more distinct drawings even on a solo bat roll.
+  // Replace the whole pup entry before budgeting when its rig is absent.
   const roster = entries.includes(pups) && !available.includes('wolf')
     ? entries.flatMap(entry=>entry===pups ? ['dragonfly','butterfly'] : [entry])
     : entries;
-  const groups = rollPacks(roster,[0,5,8,8][pageNum] ?? 10,random);
+  const budget=pageNum<=3 || pageNum===7 ? ROOM_LIMIT : 10;
+  // Toys still have their own stamp, but never use an animal's place
+  // in the first eight arrivals.
+  const toys=roster.filter(k=>k==='plane' || k==='shuriken');
+  const groups=rollPacks(roster.filter(k=>!toys.includes(k)),budget-toys.length,random);
+  // Leave the last one or two solos in the book on longer pages. This
+  // keeps the first eight places available to complete groups.
+  let reserve = groups.reduce((n,g)=>n+(Array.isArray(g) ? g.length : 1),0)-ROOM_LIMIT;
+  for(let i=groups.length-1;i>0 && reserve>0;i--){
+    if(typeof groups[i]!=='string') continue;
+    groups.push(...groups.splice(i,1));
+    reserve--;
+  }
   const items=[];
   for(const [flock,entry] of groups.entries()){
     const members = typeof entry==='string' ? group(entry,scales[entry] ?? 1) : entry;
@@ -81,6 +96,14 @@ export function makeSpread(pageNum,available=HERO_SEQUENCE,random=Math.random) {
       items.push({...animal,kind,scale,flock,paperWhale});
     }
   }
+  // A small pack roll leaves space for other one-hit visitors. Select
+  // without replacement so each species keeps its own renderer identity.
+  const pool=[4,5,8,10].includes(pageNum) ? swimmers : flyers;
+  while (items.length<ROOM_LIMIT) {
+    const kind=pick(pool.filter(k=>!items.some(item=>item.kind===k)),random);
+    items.push({kind,scale:scales[kind] ?? 1,flock:items.at(-1).flock+1});
+  }
+  for(const kind of toys) items.push({kind,scale:scales[kind],flock:items.at(-1).flock+1});
   return items;
 }
 
@@ -111,7 +134,7 @@ export function layoutPage(items,PW,PH) {
     // Each youngster keeps its own touch area and stamp. Wake the family
     // in peel order, including when the group spans the gutter.
     const stamp = rank ? Math.min(size,leadSize*Math.sqrt(item.scale/items[start].scale)) : size;
-    const grounded=['trex','wolf','wolfPup','hare','fox'].includes(item.kind);
+    const grounded=['trex','wolf','wolfPup','fox'].includes(item.kind);
     return {
       ...item,id,x:x*PW,y:y*PH,r:stamp*unit,touchRadius:size*unit,
       rot:grounded ? 0 : .12*Math.sin(4*id+items.length),
@@ -125,17 +148,19 @@ export function layoutPage(items,PW,PH) {
 // Reservations count until the animal is painted. Slots already returning
 // are free, so a fast player can keep painting throughout the celebration.
 export function nextPeel(list,limit) {
-  let next,active=0;
-  for (const f of list) {
-    if (f.state==='wait' && f.queued) next ??= f;
-    else if (f.state==='wait' || f.state==='peel' || f.state==='out' || f.state==='fly') active++;
+  let active=0;
+  for(const f of list){
+    if((f.state==='wait' && !f.queued) || f.state==='peel' || f.state==='out' || f.state==='fly') active++;
   }
-  if (!next || active>=limit) return;
-  // Wait for enough room for the whole family before starting its stagger.
-  // Explicit touches can still call a group immediately.
-  let count = 0;
-  for (const f of list) {
-    if (f.state==='wait' && f.queued && f.slot.flock===next.slot.flock) count++;
+  if(active>=limit) return;
+  // If a whole pack won't fit yet, invite a smaller group or a solo
+  // instead. Preserve the existing stagger for members already leaving.
+  for(const next of list){
+    if(next.state!=='wait' || !next.queued) continue;
+    let count=0;
+    for(const f of list){
+      if(f.state==='wait' && f.queued && f.slot.flock===next.slot.flock) count++;
+    }
+    if(active+count<=limit) return next;
   }
-  if (active+Math.min(limit,count)<=limit) return next;
 }

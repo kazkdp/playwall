@@ -9,7 +9,6 @@ const moves = {
   oarfish:[fins,['ribbon','glide']], kiteRay:[fins,['glide','ribbon']],
   rhamphorhynchus:[birds,air], sailfish:[fins,water],
   peregrine:[birds,air], thresher:[fins,water],
-  hare:[['pop','shake','freeze'],['leap','skip']],
   betta:[fins,water], comet:[birds,air], orchid:[wings,air],
   crane:[['flutter','pop','freeze'],air], swallow:[birds,air],
   luna:[wings,air], angelfish:[fins,water], hatchling:[['pop','freeze','dive'],water],

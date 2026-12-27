@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from '@iwsdk/core';
-import { makeSpread, layoutPage, nextPeel, roomLimit } from '../src/games/throw/spreads.js';
+import { makeSpread, layoutPage, nextPeel, ROOM_LIMIT } from '../src/games/throw/spreads.js';
 import { families, formation, regroup, createPlay, encounters } from '../src/games/throw/packs.js';
-import { throwKind, nextStrike, trackStrike, clearLeg } from '../src/games/throw/paper-swallow.js';
+import { throwKind, nextStrike, trackStrike, clearLeg } from '../src/games/throw/ricochet.js';
 
 function generator(seed){
   return ()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
@@ -15,9 +15,18 @@ test('Pack sizes, render identities and reachable encounters across 4,800 seeded
     const random=generator(seed);
     for(let n=1;n<=48;n++){
       const items=makeSpread(n,undefined,random);
-      const limit=roomLimit(n,items);
-      assert.ok(items.length>=5 && items.length<=10 && limit<=8);
+      const limit=ROOM_LIMIT;
+      assert.ok(items.length>=8 && items.length<=10);
       const slots=layoutPage(items,2.4,1.4);
+      const queue=slots.map(slot=>({slot,state:'wait',queued:true}));
+      for(let i=0;i<8;i++){
+        const next=nextPeel(queue,limit);
+        assert.ok(next,'opening stalled on page '+n+' at '+i+' for '+items.map(s=>s.kind));
+        assert.ok(!['plane','shuriken'].includes(next.slot.kind));
+        next.queued=false;
+      }
+      assert.equal(nextPeel(queue,limit),undefined);
+      assert.ok(slots.every(s=>s.kind!=='hare'));
       const groups=Map.groupBy(slots,s=>s.kind);
       for(const [kind,group] of groups){
         const spec=families[kind];
@@ -60,7 +69,7 @@ test('Pack sizes, render identities and reachable encounters across 4,800 seeded
 test('An unavailable wolf cannot strand a short spread below the minimum layout',()=>{
   for(const n of [7,18]) {
     const slots=makeSpread(n,['dragon'],()=>.999);
-    assert.ok(slots.length>=5 && !slots.some(s=>s.kind==='wolfPup'));
+    assert.ok(slots.length>=8 && !slots.some(s=>s.kind==='wolfPup'));
     assert.equal(layoutPage(slots,2.4,1.4).length,slots.length);
   }
 });
@@ -114,21 +123,21 @@ test('Encounters require flying partners, stop on paint or recall, and respect c
   }
 });
 
-test('Paper Swallow selection respects giant and rainbow priority and averages one in twelve',()=>{
+test('Ricochet selection respects giant and rainbow priority and averages one in twelve',()=>{
   let count=0;
   for(let i=1;i<=88000;i++){
     const kind=throwKind(i,()=>((i-1)%1000)/1000);
     if(i%8===0)assert.equal(kind,'rainbow');
     else if(i%11===0)assert.equal(kind,'giant');
-    if(kind==='paperSwallow')count++;
+    if(kind==='ricochet')count++;
   }
   assert.ok(Math.abs(count/88000-1/12)<.002);
 });
 
-test('A bolt favours a sibling, never repeats a hero and drops a contested reservation',()=>{
+test('A ricochet favours a sibling, never repeats a hero and drops a contested reservation',()=>{
   const from=new Vector3(0,0,1);
   const hit=(kind,flockId,x)=>({f:{kind,flockId,state:'fly',sectionsHit:0},pos:new Vector3(x,0,1),segIdx:0});
-  const first=hit('hare',0,0), sibling=hit('hare',0,.7), hero=hit('dragon',1,.4);
+  const first=hit('goldfish',0,0), sibling=hit('goldfish',0,.7), hero=hit('dragon',1,.4);
   const targets=[first,hit('plane',2,.1),hit('shuriken',3,.1),hero,sibling];
   const seen=[first.f];
   assert.equal(nextStrike(from,seen,targets,()=>true),sibling);

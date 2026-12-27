@@ -1,51 +1,69 @@
-import { BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, DoubleSide, Color, Vector3, MeshBasicMaterial, DynamicDrawUsage } from '@iwsdk/core';
+import { SphereGeometry, BufferGeometry, BufferAttribute, Mesh, DoubleSide, Color, Vector3, MeshBasicMaterial, DynamicDrawUsage } from '@iwsdk/core';
 
 // Special throws reuse the same grip, release, wash and scoring paths.
 export function throwKind(sequence,random=Math.random) {
   if (sequence%8===0) return 'rainbow';
   if (sequence%11===0) return 'giant';
   // Rainbow and giant occupy 18 of 88 spawns. Roll on the remaining 70.
-  if (random()<88/(70*12)) return 'paperSwallow';
+  if (random()<88/(70*12)) return 'ricochet';
   return null;
 }
 
-// Millimetres, beak along local +Z. The paper lining shows at the keel,
-// wing creases and forked tail. All facets share one draw.
-export function makeSwallow(pigment) {
-  const positions=[], colors=[];
-  const ink=new Color(pigment), lining=new Color(0xfff4d9);
-  const wash=ink.clone().lerp(lining,.37), shade=ink.clone().multiplyScalar(.58);
-  function fold(a,b,c,tint) {
-    for (const point of [a,b,c]) {
-      positions.push(point[0]/1000,point[1]/1000,point[2]/1000);
-      colors.push(tint.r,tint.g,tint.b);
+export const RICOCHET_RADIUS=.063;
+
+// Bake the light into the pigment once. The dots and highlight stay
+// legible in passthrough even when there is little directional light.
+export function makeRicochetBall(pigment) {
+  const sphere=new SphereGeometry(RICOCHET_RADIUS,32,24);
+  const normals=sphere.getAttribute('normal');
+  const colors=new Float32Array(normals.count*3);
+  const light=new Vector3(-.48,.55,.68).normalize();
+  const n=new Vector3(), dye=new Color(pigment), tint=new Color(), white=new Color(0xfff9ee);
+  for(let i=0;i<normals.count;i++){
+    n.fromBufferAttribute(normals,i);
+    const lit=Math.max(0,n.dot(light));
+    const rim=Math.pow(1-Math.abs(n.z),3);
+    tint.copy(dye).multiplyScalar(.25+.8*lit).lerp(white,.16*rim+.88*Math.pow(lit,85));
+    tint.toArray(colors,3*i);
+  }
+  sphere.setAttribute('color',new BufferAttribute(colors,3));
+  return new Mesh(sphere,new MeshBasicMaterial({vertexColors:true,toneMapped:false}));
+}
+
+// Three white dots with ink rims sit on the curved face of the ball.
+// Each impact shortens the same draw range by one dot.
+export function makeDots(radius) {
+  const vertices=[], colors=[], indices=[];
+  const steps=20;
+  function point(x,y,brightness) {
+    vertices.push(x,y,Math.sqrt(radius*radius-x*x-y*y)+.0008);
+    colors.push(brightness,brightness,brightness);
+  }
+  for(let i=0;i<3;i++){
+    const angle=Math.PI/2+i*2*Math.PI/3;
+    const x=.39*radius*Math.cos(angle), y=.39*radius*Math.sin(angle);
+    const center=vertices.length/3;
+    point(x,y,1);
+    for(const [r,light] of [[.172,1],[.19,.025],[.235,.025]]){
+      for(let j=0;j<steps;j++){
+        const a=j*2*Math.PI/steps;
+        point(x+radius*r*Math.cos(a),y+radius*r*Math.sin(a),light);
+      }
+    }
+    for(let j=0;j<steps;j++){
+      const a=center+1+j, b=center+1+(j+1)%steps;
+      indices.push(center,a,b);
+      for(const offset of [0,steps]){
+        const u=a+offset, v=b+offset;
+        indices.push(u,u+steps,v,v,u+steps,v+steps);
+      }
     }
   }
-  const nose=[0,0,94], spine=[0,17,22], keel=[0,-14,12], rump=[0,1,-41];
-  for (const sign of [-1,1]) {
-    const shoulder=[sign*19,1,32], elbow=[sign*59,19,17];
-    const wing=[sign*117,33,-54], notch=[sign*49,8,-19];
-    const hip=[sign*12,2,-28], tail=[sign*37,12,-108];
-    fold(nose,spine,shoulder,ink);
-    fold(nose,shoulder,keel,lining);
-    fold(shoulder,spine,rump,wash);
-    fold(shoulder,rump,keel,shade);
-    fold(shoulder,elbow,notch,wash);
-    fold(elbow,wing,notch,ink);
-    fold(shoulder,notch,hip,shade);
-    fold(notch,wing,[sign*77,14,-41],lining);
-    fold(hip,rump,tail,ink);
-    fold(hip,tail,[sign*23,5,-54],wash);
-  }
-  const geometry=new BufferGeometry();
-  geometry.setAttribute('position',new BufferAttribute(new Float32Array(positions),3));
-  geometry.setAttribute('color',new BufferAttribute(new Float32Array(colors),3));
-  geometry.computeVertexNormals();
-  const mesh=new Mesh(geometry,new MeshStandardMaterial({
-    vertexColors:true,side:DoubleSide,roughness:.92,emissive:ink,emissiveIntensity:.13,
-  }));
-  mesh.rotation.y=Math.PI;
-  return mesh;
+  const geo=new BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position',new BufferAttribute(new Float32Array(vertices),3));
+  geo.setAttribute('color',new BufferAttribute(new Float32Array(colors),3));
+  return new Mesh(geo,new MeshBasicMaterial({vertexColors:true,toneMapped:false}));
 }
 
 const MAX_HOP=1.65;
@@ -92,7 +110,7 @@ export function trackStrike(leg,targets) {
 }
 
 // A narrow, two-sided strip with a warm white crease and pigment edges.
-// Fixed storage and one draw per flying bolt, independent of flight time.
+// Fixed storage and one draw per flying ball, independent of flight time.
 export function makeTrail(parent,color) {
   const size=32, geo=new BufferGeometry(), colors=[], indices=[];
   const pos=new BufferAttribute(new Float32Array(size*9),3).setUsage(DynamicDrawUsage);

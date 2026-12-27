@@ -1,6 +1,8 @@
 # Throw! — animal packs, playful chases and the Paper Swallow
 
-**Approved direction for the next implementation.** The room should be fun to watch for thirty seconds even if nobody throws paint. A family pauses between hops, fish part around a passing shark, and a folded swallow connects three targets with a streak of colour.
+**Historical plan.** See [HANDOFF.md](HANDOFF.md) for the current roster, eight-animal opening and Ricochet Ball.
+
+The room should be fun to watch for thirty seconds even if nobody throws paint. A family pauses between hops, fish part around a passing shark, and a folded swallow connects three targets with a streak of colour.
 
 The seven passes below are new work. Preserve the shipped game described in [HANDOFF.md](HANDOFF.md). The percentages, timing and suggested implementation details are starting points for tuning. Always group rabbits and goldfish, keep packs single-species, and keep the game gentle.
 

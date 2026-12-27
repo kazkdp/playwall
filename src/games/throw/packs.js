@@ -1,7 +1,6 @@
 // Min, max, probability, adult scale, smallest and largest young.
 // Scales are absolute, including the original species' size exactly once.
 export const families = {
-  hare: [3,5,1,.56,.392,.50],
   goldfish: [4,7,1,.915,.55,.79],
   angelfish: [3,5,.78,.85,.55,.75],
   manta: [2,4,.72,1.32,.73,1.05],
@@ -86,7 +85,7 @@ export function regroup(fl,dt) {
 // One encounter at a time. Store references only while both participants
 // are eligible. The flight and floor solvers still own the actual poses.
 export const encounters = [
-  ['fox','hare'], ['hammerhead','goldfish'], ['owl','bat'],
+  ['hammerhead','goldfish'], ['owl','bat'],
   ['peregrine','swallow'], ['dragon','butterfly'], ['dragon','swallow'],
   ['turtle','hatchling'], ['goldfish','goldfish'],
   ['butterfly','butterfly'], ['manta','manta'],

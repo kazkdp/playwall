@@ -359,7 +359,6 @@ export function createLivingPage(group,slots) {
         roll = .13*swim; glide = 13*e*Math.sin(3.5*t); lift=6*swim; break;
       case 'dragon': case 'oarfish': lift = 7*swim; break;
       case 'jellyfish': case 'squid': lift = -15*e*Math.sin(6*t); roll=.08*swim; break;
-      case 'hare': lift = -26*e*Math.max(0,Math.sin(10*t)); glide=11*e*Math.sin(5*t); break;
       case 'hummingbird': case 'dragonfly': lift = 7*swim; glide = 12*e*Math.sin(7*t); break;
       case 'manta': case 'kiteRay': lift = 9*swim; roll = .17*e*Math.sin(4*t); break;
       case 'crane': lift = -13*e*Math.cos(7*t); glide = 11*e*Math.sin(3*t); break;

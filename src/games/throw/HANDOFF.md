@@ -1,6 +1,6 @@
-# Throw! — packs and Paper Swallow
+# Throw! — eight arrivals and the Ricochet Ball
 
-Read AGENTS.md first. [The seven-pass plan](PACKS-AND-SWALLOW.md) describes this update. The implementation builds on the eleven living spreads at 11012af. Keep changes in Throw and its tests.
+Read AGENTS.md first. [The seven-pass plan](PACKS-AND-SWALLOW.md) records the earlier design. This handoff supersedes its opening, roster and projectile details. The implementation builds on the eleven living spreads at 11012af. Keep changes in Throw and its tests.
 
 ## Game contracts
 
@@ -10,12 +10,12 @@ Read AGENTS.md first. [The seven-pass plan](PACKS-AND-SWALLOW.md) describes this
 
 ## Active code
 
-- spreads.js keeps 11 chapters plus endless remixes. Layout supports 5–10 separate stamps. The first spread has three little hares and two rotating companions. The first four-section hero arrives on page 3. Dragon and turtle share page 11.
-- packs.js rolls each single-species group once. It reserves required families first, keeps scale and phase with each slot and handles moving seats, succession and short encounters. Hares always travel in threes to fives and goldfish in fours to sevens.
-- flyers.js owns automatic and touch releases, clearance, flight, walking, hit dispatch, recall and returns. The reservation limit expands to fit a pack and its partner, up to eight automatic arrivals. Keep render rank and return slot stable when the leader changes.
-- paper-trial.js shares each sheet between its rank-keyed actors. small-paper.js supplies hare hops. paper-roster.js instances fish and other sheets. hero-roster.js handles GLBs and pups. ribbon-dragon.js animates long animals.
+- spreads.js keeps 11 chapters plus endless remixes. Each spread has 8–10 individual stamps. The first eight arrivals are animals. Mantas and butterflies open the book with a crane, a hatchling and a rotating visitor. The first four-section hero arrives on page 3. Dragon and turtle share page 11.
+- packs.js rolls each single-species group once. It reserves required families first, keeps scale and phase with each slot and handles moving seats, succession and short encounters. Goldfish always travel in fours to sevens.
+- flyers.js owns automatic and touch releases, clearance, flight, walking, hit dispatch, recall and returns. Stagger up to eight automatic arrivals. Keep packs together and save paper toys for later. Keep render rank and return slot stable when the leader changes.
+- paper-trial.js shares each sheet between its rank-keyed actors. paper-roster.js instances fish and other sheets. hero-roster.js handles GLBs and pups. ribbon-dragon.js animates long animals.
 - sketchbook.js and living-page.js share the finale texture. Small drawings retain the original touch area. paper-motion.js supplies individual reactions and return paths.
-- game.js and paper-swallow.js unfold the paperSwallow projectile, distinct from the swallow bird. Rainbow and giant retain priority. Roughly one in twelve spawns is a Swallow. The first leg uses ordinary physics. Up to two more contacts reuse the original pigment, once per animal, with a short, bounded ribbon. Recheck reservations and clearance each frame.
+- game.js and ricochet.js keep the Ricochet Ball round from pickup to impact. Three bright dots count down its hits. The swallow bird remains a paintable animal. Rainbow and giant retain priority. Roughly one in twelve spawns is a Ricochet Ball. The first leg uses ordinary physics. Up to two more contacts reuse the original pigment, once per animal, with a short, bounded ribbon. Recheck reservations and clearance each frame.
 
 ## Verification
 

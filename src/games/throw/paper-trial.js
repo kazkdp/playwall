@@ -2,7 +2,6 @@
 // Flockmates share a folded sheet but keep independent poses and paint.
 import { anchorWash, PAPER_PAINT } from './paper-paint.js';
 import { paperLight } from './paper-light.js';
-import { smallPaper } from './small-paper.js';
 import { angularPaper } from './angular-paper.js';
 import { stars } from './paper-stars.js';
 import { seaVisitors } from './paper-sea.js';
@@ -325,7 +324,6 @@ const FOX_POSE = `
 export const visitors = {
   ...stars,
   ...angularPaper,
-  ...smallPaper,
   ...seaVisitors,
   crane: { build: crane, flight: 'crane', radius: .2, span: .64, washSeconds: .56, pose: CRANE_POSE, frequency: 5.35 },
   fox: {
@@ -667,8 +665,7 @@ export function createVisitorRenderer(parent) {
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z)/f.scale)*Math.PI/.186;
     // During flight the group clock already drives the wing beats.
-    if (design.hop) f.animPhase = f.state === 'fly' ? design.hop(f.hopClock,f.hopCount) : 0;
-    else if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
+    if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
     u.uPhase.value = f.animPhase;
     if (f.slot.colors) {
       if (f.washTime === undefined) {

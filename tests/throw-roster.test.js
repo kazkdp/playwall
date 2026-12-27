@@ -97,8 +97,8 @@ test('Ribbon dragon keeps four target zones on its curved spine and cleans up on
 
 test('Spreads introduce one-hit targets first and include every playable design', () => {
   const pages = Array.from({length:12},(_,i)=>makeSpread(i+1));
-  assert.equal(pages[0].length,5);
-  assert.equal(pages[0].filter(s=>s.kind==='hare').length,3);
+  assert.equal(pages[0].length,8);
+  for(const kind of ['manta','butterfly']) assert.ok(pages[0].filter(s=>s.kind===kind).length>=2);
   assert.ok(pages.slice(0,2).flat().every(s=>!isHero(s.kind)));
   assert.equal(pages[2].filter(s=>isHero(s.kind)).length,1);
   assert.deepEqual(pages[10].filter(s=>isHero(s.kind)).map(s=>s.kind),['dragon','turtle']);
@@ -108,7 +108,7 @@ test('Spreads introduce one-hit targets first and include every playable design'
   }
   assert.ok(pages.flat().some(s=>s.kind==='whale' && s.paperWhale));
   assert.ok(pages.flat().some(s=>s.kind==='whale' && !s.paperWhale));
-  for(const retired of ['tropicbird','toucan','stoat','glider','seahorse','bee','flyingFish','octopus','mantis']){
+  for(const retired of ['hare','tropicbird','toucan','stoat','glider','seahorse','bee','flyingFish','octopus','mantis']){
     assert.ok(!kinds.has(retired) && !SPECIES.includes(retired));
   }
 });
@@ -197,27 +197,10 @@ test('Three independent moving paper rigs retain reachable zones through turns a
   assert.equal(parent.children.length,0);
 });
 
-test('The hare bounds along the floor, stops between pairs of hops and stays hittable', async () => {
-  const { visitors, createVisitorRenderer } = await import('../src/games/throw/paper-trial.js');
-  const { Group } = await import('@iwsdk/core');
-  const hare = visitors.hare;
-  assert.ok(hare.walkSpeed > 0 && !hare.flight);
-  assert.ok(hare.hop(.18) > 0 && hare.hop(.66) > 0);
-  assert.equal(hare.hop(.42),0);
-  assert.equal(hare.hop(1.15),0);
-  const renderer = createVisitorRenderer(new Group());
-  const bounds = renderer.bounds('hare');
-  assert.equal(bounds.min.y,0);
-  for (const [y,z,r] of hare.targets) {
-    assert.ok(y >= bounds.min.y && y <= bounds.max.y && z >= bounds.min.z && z <= bounds.max.z && r > 0);
-  }
-  renderer.dispose();
-});
-
 test('Authored and remixed spreads have distinct reachable slots, including with unavailable GLBs', () => {
   for (const available of [HERO_SEQUENCE,['dragon']]) for (let n=1;n<=48;n++) {
     const items=makeSpread(n,available);
-    assert.ok(items.length>=5 && items.length<=10);
+    assert.ok(items.length>=8 && items.length<=10);
     const schools = new Map();
     for(const item of items) {
       assert.ok(storyPartCount([item])>0,item.kind);
