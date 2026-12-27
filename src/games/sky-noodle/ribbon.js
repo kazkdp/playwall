@@ -63,7 +63,7 @@ export function ribbon(parent, mat, tailSpark) {
     extension+=(.032*state.approach-extension)*damp(12,dt);
     // Leave room for the plume between the one-metre lock and the
     // glass. A grown tail should never disappear through the pane.
-    const length=.52+.144*growth+extension;
+    const length=.52+.24*(state.boost??0)+.144*growth+extension;
     const ds=scale*(length+state.rush.pose*(.70-length))/spans;
     // Trail just below the line of sight so a low weave doesn't cut
     // the plume off at the sill. Ease out of this pose on breakout.
@@ -151,7 +151,7 @@ export function ribbon(parent, mat, tailSpark) {
     }
   }
 
-  return (state,dt,yaw,unit,tail,feet) => {
+  return (state,dt,yaw,unit,tail,feet,wings) => {
     updateSpine(state,dt,yaw,unit);
     const { growth, wave, struck } = state;
     const t=state.time*state.pace;
@@ -210,6 +210,17 @@ export function ribbon(parent, mat, tailSpark) {
       foot.rotation.x=.354*Math.sin(stroke-.8);
       if(i===0) leg.rotateZ(wave*(1.94+.46*Math.sin(19*t)));
       leg.scale.setScalar(unit*(i<2?1:.83));
+    }
+    for(let i=0;i<2;i++){
+      const wing=wings[i],side=i?-1:1,j=14;
+      wing.visible=!!state.road;
+      if(!wing.visible)continue;
+      wing.position.copy(points[j]).addScaledVector(right[j],side*.31*unit);
+      pose.makeBasis(right[j],up[j],forward.copy(tangent[j]).negate());
+      wing.quaternion.setFromRotationMatrix(pose);
+      wing.rotateY(side*(.19+1.24*state.boost));
+      wing.rotateZ(side*.35*Math.sin(state.paddle*1.7)*(1-state.boost));
+      wing.scale.setScalar(unit);
     }
     // More than one hoop can be threaded at once. Only a real crossing
     // by the plume in the same direction gets the little finishing kick.

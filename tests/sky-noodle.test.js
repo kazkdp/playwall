@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
+import {drive} from '../src/games/sky-noodle/drive.js';
 import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
@@ -1829,5 +1830,86 @@ test('closing the only usable shoulder never mirrors the sky target during appro
   for(let i=2;i<=11;i++){
     space.advance();
     assert.equal(space.gates[0].room,false);
+  }
+});
+
+test('one road through both worlds: delayed visual pilot and still-hand control',()=>{
+  for(const id of ['left','right',null]){
+    const f=drive(1.5,1),s=f.state,palm=new Vector3(0,0,1);
+    const hands=[{id:id??'left',hand:true,shape:{palm}}];
+    const history=[],aim=new Vector3();
+    let seed=47,breakouts=0;
+    // Uniform noise with a 1 cm standard deviation per axis.
+    const shake=()=>((seed=seed*16807%2147483647)/2147483647-.5)*.034641;
+    for(let i=0;i<4200 && s.lap<3;i++){
+      const q=s.hoop;
+      // The pilot sees Pip and the visible opening only. React 21 frames later.
+      history.push(q.center.clone().sub(s.pos).multiplyScalar(.22/q.radius));
+      if(id && history.length>21){
+        const error=history.shift();
+        error.z=0;
+        aim.addScaledVector(error,1/60).clampLength(0,.2);
+        palm.x=aim.x+shake(); palm.y=aim.y+shake();
+      }
+      f.step(1/60,hands);
+      if(s.events.includes('breakout'))breakouts++;
+      if(s.events.includes('ring')){
+        assert.ok(s.boost>=.25 && s.boost<=.8);
+        assert.ok(s.struck.contact.distanceTo(s.struck.center)<=s.struck.radius);
+      }else if(i && s.hoop!==q)assert.equal(s.streak,0);
+    }
+    assert.equal(s.lap,3);
+    assert.equal(breakouts,3);
+    assert.ok(s.time>45 && s.time<63);
+    if(id)assert.ok(s.count>=24,id+' hit '+s.count);
+    else assert.equal(s.count,6);
+  }
+});
+
+test('palm depth and small wobble are ignored, loss hovers and a grip recentres',()=>{
+  const a=drive(1.4,1),b=drive(1.4,1);
+  const palm=new Vector3(0,0,1),hand={id:'left',hand:true,shape:{palm}};
+  const grip={id:'right',x:0,y:0,z:1};
+  for(let i=0;i<80;i++){
+    palm.set(.019*Math.sin(i),0,1+.3*Math.sin(i));
+    a.step(.01,[hand]); b.step(.01,[grip]);
+    assert.ok(a.state.pos.equals(b.state.pos));
+  }
+  const p=a.state.pos.clone();
+  palm.y=-.6;
+  for(let i=0;i<40;i++)a.step(.01,i<20?[hand]:[]);
+  assert.equal(a.state.mode,'hover');
+  assert.ok(a.state.pos.equals(p));
+  grip.x=.34;
+  a.step(.01,[grip]);
+  assert.ok(a.state.pos.distanceTo(p)<.01);
+  assert.equal(a.state.hand,'right');
+  assert.equal(a.state.controller,true);
+});
+
+test('road fit keeps targets ahead, inside the glass or clear of a scanned obstruction',()=>{
+  for(const [width,height,x,z] of [[1.5,1,0,1.6],[.9,.62,.1,1.2],[1.2,.8,-.08,.85]]){
+    const eye=new Vector3(x,.22,z),f=drive(width,height);
+    const area={x0:-1,x1:1,ceilY:1,floorY:-1,z1:2,
+      obstacles:[{min:new Vector3(-1,-1,.56),max:new Vector3(1,.6,.9)}]};
+    const hands=[{id:'right',x:0,y:0,z:.5}];
+    const s=f.step(.01,hands,eye,area);
+    assert.equal(s.all.filter(q=>q.room).length,5);
+    for(const q of s.all){
+      const to=q.center.clone().sub(eye);
+      assert.ok(to.length()>=clearance);
+      assert.ok(Math.atan2(Math.abs(to.x),-to.z)<35*Math.PI/180);
+      if(q.room)assert.ok(q.center.z>0 && q.center.z<.56);
+      else for(const side of [-.034,.034]){
+        const view=eye.clone();view.x+=side;
+        const t=z/(z-q.center.z);
+        const hit=view.lerp(q.center,t);
+        assert.ok(Math.abs(hit.x)+t*q.radius<width/2);
+        assert.ok(Math.abs(hit.y)+t*q.radius<height/2);
+      }
+    }
+    const frozen=s.all.map(q=>q.center.clone());
+    f.step(.01,hands,eye.set(.12,.28,1.2));
+    s.all.forEach((q,i)=>assert.ok(q.center.equals(frozen[i])));
   }
 });

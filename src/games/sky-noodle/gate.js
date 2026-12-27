@@ -1,6 +1,6 @@
 import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
-  InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
+  InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3, Vector4,
 } from '@iwsdk/core';
 import { bore, halfDepth, rim, side } from './courses.js';
 import { TAU, ease } from './flight.js';
@@ -139,13 +139,25 @@ const vertexShader=`
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`;
 
+// A nearer preview must never draw through the gold opening, in either eye.
+const previewMask=`
+  uniform vec4 targetDisc;
+  void clearTarget(){
+    if(signal.x==0. && targetDisc.w>0.){
+      vec3 axis=targetDisc.xyz-eye;
+      vec3 ray=normalize(point-eye);
+      if(length(cross(axis,ray))<1.18*targetDisc.w)discard;
+    }
+  }`;
+
 const finish=`
   ${pane}
   ${common}
+  ${previewMask}
   uniform float clock;
   varying vec3 outward;
   void main(){
-    clipGlass();
+    clipGlass(); clearTarget();
     float a=min(signal.x,1.), aligned=signal.y;
     vec3 view=normalize(eye-point), n=normalize(outward);
     vec3 light=normalize(vec3(-.47,.82,.47));
@@ -209,9 +221,10 @@ const finish=`
 const shine=`
   ${pane}
   ${common}
+  ${previewMask}
   uniform float clock;
   void main(){
-    clipGlass();
+    clipGlass(); clearTarget();
     float x=abs(coord.z);
     float alpha;
     vec3 c;
@@ -305,6 +318,7 @@ function membrane(parent,uniforms){
 }
 
 export function gate(parent,uniforms,capacity) {
+  uniforms.targetDisc={value:new Vector4(0,0,0,0)};
   const stream=()=>new InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(DynamicDrawUsage);
   const centre=stream(),axis=stream(),action=stream(),flight=stream();
   function layer(geometry,glow) {
@@ -333,6 +347,8 @@ export function gate(parent,uniforms,capacity) {
     flight.setXYZW(i,v.x,v.y,v.z,pop);
   }
   return s=>{
+    const {center:c,radius}=s.hoop;
+    uniforms.targetDisc.value.set(c.x,c.y,c.z,s.road?radius:0);
     let count=0;
     const hint=s.hint*(.14+.14*Math.sin(s.time*4.1));
     for(let j=0;j<s.all.length;j++) {

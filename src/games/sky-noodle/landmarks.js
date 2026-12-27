@@ -159,7 +159,7 @@ export function landmarks(parent,uniforms,windowTest){
   let start=Infinity;
   return s=>{
     if(s.events.includes('landmark'))start=s.time;
-    if(s.rush.active || s.run.phase==='ready')start=Infinity;
+    if(s.rush.active || s.run?.phase==='ready')start=Infinity;
     wake.value=Math.max(-1,s.time-start);
     for(let i=0;i<4;i++)places[i].visible=i===s.sky && !s.rush.active;
     // Keep every branch behind the six-metre turn, even at full reach.

@@ -2,11 +2,13 @@
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
-## Start here after the chat reset
-- Fetch current main before editing. Kas’s Quest screenshot showed gold, ruby and preview rings overlapping despite passing 3D clearance tests. Check visibility from the player’s eyes on every course. Keep the direct launch and either-hand push.
-- Full banks can reach 1.85 m sideways from the wall centre and 86 cm behind the player. These are upper limits. The scan uses approximate boxes. Unscanned rooms get a compact side turn. Short turns use three or two full-size rings.
-- Kas wants broad, continuous flight and a 25% slower trial. Compare with [5f82940](https://github.com/kazkdp/playwall/commit/5f82940) on Quest. Preserve comfortable reach, the viewer guard and gentle grazing assist.
+## Current build · room ring feel test
+- IWSDK 1.3.0. Sky Noodle opens directly on one untimed road, five sky rings and five room rings. No race UI, records, worlds or tunnel. Keep the previous flight and tests until Kas approves step 1.
+- Raise either palm or grip. Depth is automatic. Lower to hover, raise to centre. Tune quiet zone, gain, response, speed, push and assistance at the top of drive.js. road.js fits the reference loop once on launch. Scans use approximate boxes. The wall and camera stay fixed.
+- gate.js clips blue previews away from the gold target per eye. path.js draws the road. song.js uses the hit streak. pip.js and ribbon.js sweep the wings and stretch the tail.
+- Next on Quest: check three first-time laps with either hand, opening visibility, room clearance, smooth breakout and hand loss. Only proceed to the child tuning pass after Kas flies it.
 
+## Previous Grand Circuit baseline (inactive)
 ## Current direction
 - A child should be able to fly Pip with one hand and no instructions. The camera is fixed. The mint baby dragon has a cream belly, coral mane, gold horns, whiskers and paddling feet. See `concept.png`.
 - Always open directly on Grand Circuit, Route 1, four worlds. No launch UI or saved choice. Optional test links accept `?skyMode=sprint&skyRoute=2` (routes 1–16), `adventure` (two worlds) or `free` (endless untimed). See [WORLDS.md](WORLDS.md).
@@ -41,10 +43,3 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - The rush isolates XY steering from palm depth. A 427 ms blend sets depth 1 m behind the pane. Pip looks down -Z, banks, and sends a swimming stroke from neck to plume even when the hand is still. A tracking gap holds lateral position and cannot score.
 - A 467 ms exit carries Pip deeper to 1.38 m inside the sky, with the next gold ring over 2 m inside. Centre the current palm during exit. Keep this join through the Free Flight wrap. Never eject Pip into the room.
 - The sky scroll, prismatic entry, path, wind and streaks add no draws. The per-eye clip rejects fragments in front of the pane throughout the rush and exit.
-
-## Verification and next Quest checks
-- Passed 90 game tests, 284 repository tests and production build. Tested 7,776 clearance setups and 12,096 centred sky pairs. Completed 480 simulated races across 16 seeds, six wall setups and five room fits. No XR input changes or new IWER run. Validate time cue, steering and comfort on Quest.
-- Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The eight rush and room tests need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
-1. On Quest, check the stationary world at 6 m, a single level sweep, a vertical run on a tall pane and the low room pass without resting the hand. Check the HUD above the pane and ruby separation when leaning.
-2. Check that the swimming stroke and banks read in the tunnel. Watch the handoff into Rainbell Gorge and the first pull back to the room. Measure performance. Target 90 FPS, minimum 72.
-3. Compare saved seconds, wall size, elapsed time and medals on Route 1. Check that the checkpoint feels distinct with the clock out of view. Try muted play, a late rescue, a deliberate timeout and a retry. The time fit comes from scripted laps and needs human tuning.

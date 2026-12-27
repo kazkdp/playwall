@@ -48,10 +48,10 @@ export function path(parent,uniforms){
         float alpha=(.22*soft+.40*core+.65*chevron*soft);
         vec3 gold=vec3(1.,.49,.023),blue=vec3(.012,.35,1.);
         vec3 c;
-        if(tunnel>.5){
+        if(tunnel>.5 || bolt<0.){
           float f=brush.z+u;
           c=mix(gold,vec3(.025,.71,1.),smoothstep(0.,.83,f));
-          alpha*=.96-.092*f;
+          alpha*=bolt<0.?.53*smoothstep(0.,.2,f)*(1.-smoothstep(2.,3.,f)):.96-.092*f;
         }else if(brush.z<.5){
           float head=u-bolt;
           float pulse=smoothstep(-.38,0.,head)*(1.-smoothstep(0.,.09,head));
@@ -76,8 +76,11 @@ export function path(parent,uniforms){
   mesh.name='Flight path';mesh.frustumCulled=false;mesh.renderOrder=3;parent.add(mesh);
   const knots=Array.from({length:steps+1},()=>new Vector3());
   const axis=new Vector3(),view=new Vector3(),wing=new Vector3(),last=new Vector3();
-  function strip(leg,a,b,eye,tunnel=false){
-    for(let i=0;i<=steps;i++)arc(a,b,i/steps,knots[i]);
+  function strip(leg,a,b,eye,tunnel=false,s=null){
+    for(let i=0;i<=steps;i++){
+      if(s)s.road.sample(s.u+(leg+i/steps)*.095,knots[i]);
+      else arc(a,b,i/steps,knots[i]);
+    }
     last.copy(a.right);
     for(let i=0;i<=steps;i++){
       const p=knots[i],k=leg*stride+2*i;
@@ -98,6 +101,13 @@ export function path(parent,uniforms){
   return s=>{
     mesh.visible=!s.run?.ended;
     if(!mesh.visible)return;
+    if(s.road){
+      bolt.value=-1;
+      geometry.setDrawRange(0,3*steps*6);
+      for(let i=0;i<3;i++)strip(i,s.hoop,s.gates[1],s.eye,false,s);
+      xyz.needsUpdate=true;
+      return;
+    }
     if(s.rush.active){
       const n=s.rush.visible-1;
       geometry.setDrawRange(0,n*steps*6);

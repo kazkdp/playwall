@@ -49,6 +49,17 @@ function forelock(parent,mat) {
 }
 
 
+function wing(parent,mat,side){
+  const b=new Sculpt();
+  for(let i=0;i<3;i++){
+    const tip=side*(1.34-.22*i),z=.18-.33*i;
+    b.sweep([[0,0,0,.09],[tip*.52,.15,z*.7,.24],[tip*.84,.29,z,.15],
+      [tip,.48,z-.08,.005]],i===0?cream:ice,MINT,10,10,.34);
+  }
+  b.sweep([[0,0,.08,.08],[side*.38,.08,.22,.09],[side*.84,.21,.26,.08],[side*1.34,.48,.1,.008]],coral,HAIR,10);
+  return b.mesh(parent,mat);
+}
+
 function paw(parent,mat,s) {
   const joint = pivot(parent,0,0,0), arm = new Sculpt(), toes = new Sculpt();
   arm.sweep([[s*.242,0,0,.137],[s*.582,-.042,0,.183],[s*.478,-.333,.133,.155],[s*.542,-.37,.227,.134]],mint,MINT,10);
@@ -97,6 +108,7 @@ export function makePip(parent,uniforms,tailSpark) {
   const locks = forelock(head,mat);
   const ears = [-1,1].map(s=>ear(head,mat,s));
   const whiskers = [-1,1].map(s=>whisker(head,mat,s));
+  const wings=[1,-1].map(s=>wing(rig,mat,s));
   const feet = [1,-1,1,-1].map(s=>paw(rig,mat,s));
   const tail = plume(rig,mat), body = ribbon(rig,mat,tailSpark);
   const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -159,6 +171,6 @@ export function makePip(parent,uniforms,tailSpark) {
       whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave+.23*wave);
       whiskers[i].rotation.y = s*(.212*speed+.29*state.flourish+.068*Math.cos(t*4.3));
     }
-    return body(state,dt,yaw,unit,tail,feet);
+    return body(state,dt,yaw,unit,tail,feet,wings);
   };
 }

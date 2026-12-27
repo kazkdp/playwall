@@ -160,6 +160,7 @@ export function song(parent,listener) {
         puff(t,.52,470,3510,.14,.17);
         break;
       case 'breakout':
+        if(s.road)bell(t,19,.09);
         chime?.position.copy(s.pos);
         tone(impact,t,168,.51,.39,.003,37,'sine',.15);
         tone(impact,t,282,.30,.13,.006,74,'silk',.13);
@@ -169,7 +170,7 @@ export function song(parent,listener) {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
         const chain=s.run?.banked && !s.struck.entry && s.run.chain>0;
-        const note=chain?call[(s.run.chain-1)%3]:hoops[s.struck.index%hoops.length];
+        const note=s.road?ascent[(s.streak-1)%ascent.length]:chain?call[(s.run.chain-1)%3]:hoops[s.struck.index%hoops.length];
         const f=freq(key+(s.struck.tunnel?ascent[s.rush.streak-1]:note));
         if(s.struck.ruby)bell(t+.11,19,.083);
         music.gain.cancelScheduledValues(t);
@@ -244,7 +245,7 @@ export function song(parent,listener) {
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
         if(s.approach>(rising ? .025 : .10)) {
-          const note=s.rush.active?ascent[s.rush.streak]:hoops[s.hoop.index%hoops.length];
+          const note=s.road?ascent[s.streak%ascent.length]:s.rush.active?ascent[s.rush.streak]:hoops[s.hoop.index%hoops.length];
           const pitch=freq(key+note-5*(1-s.approach));
           if(rising)lift.frequency.setTargetAtTime(pitch,now,.018);
           else lift.frequency.setValueAtTime(pitch,now);
@@ -255,7 +256,7 @@ export function song(parent,listener) {
           rising=false;
         }
         {
-          const energy=Math.max(s.rush.energy,.32*s.flourish);
+          const energy=Math.max(s.road?s.wind:s.rush.energy,.32*s.flourish);
           windBand.frequency.setTargetAtTime(240+1220*energy*energy,now,.085);
           windLevel.gain.setTargetAtTime(energy<.002?0:.155*energy,now,.053);
         }
