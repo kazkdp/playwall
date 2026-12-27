@@ -16,15 +16,16 @@ the agreed design, measurements, headset checklist and open sign-off.
   hit order per finale. A deflation counts once and travels under containment.
   spatial-room.js reads finite vertical XR walls and depth-only furniture.
   space() supplies safe limits. reach.js recovers blocked targets.
-- rescue.js alternates roaming with reach passes. Free animals rebound
+- rescue.js fans ten launches out from two rows, then alternates
+  roaming with staggered reach passes. Free animals rebound
   earlier than held animals. tether.js shares cord points between drawing
   and two grips. SDK rigid handles cannot follow two points on a flexible
   cord. Brief tracking loss holds the animal, longer loss drops it.
 - home.js assigns ring i to animal i. Loop and ring share a colour.
   Only a held animal raises a pulsing target 12 cm in front of the board.
   The magnet needs 4 cm of recent approach from the tracked grip.
-  Allow a softer grip near the ring. Limit attraction to 14 cm in the
-  board plane and 12 cm in depth, split halfway between neighbours.
+  Allow a softer grip near the ring. Allow up to 24 cm laterally
+  and 42 cm from the board. Trim the zone near neighbouring pins.
   No distance push, loose-end trigger or release. Body grip still works.
   Tracking loss resets approach. Resting inside cannot score.
   The end clicks onto its pin first. The animal stays above it.

@@ -2,7 +2,7 @@
 
 - **Game and folder** — Balloon Mania, `src/games/balloon-mania`
 - **Status and stage** — Quest check · Stage 7 verification
-- **Last updated and revision** — 2026-12-27, magnetic rings f34064e on 331aca8
+- **Last updated and revision** — 2026-12-27, stronger attraction and wider launch 20b6a70 on 3cc1b50
 - **Last working Quest build** — Kas tested the earlier three-round game. Exact headset revision unconfirmed.
 - **Next actions** — Check ring reach, comfort and frame budget on Quest 3. Record the build and verdict.
 
@@ -65,7 +65,17 @@ Kas requested these changes on 2026-12-27 in response to the earlier Quest build
 
 ## 7. Verification
 
-### Magnetic rings on 2026-12-27
+### Wider launch and stronger attraction on 2026-12-27
+
+Kas found the magnet too weak and the animals crowded together. The active ring now responds up to 42 cm from the board instead of 24 cm. Lateral reach rises from 14 to 24 cm where space allows. Adjacent ring centres remain excluded. The hand still needs 4 cm of recent approach. The ten animals depart in different directions from two rows at alternating speeds. Shorter visits leave more room to roam.
+
+- In a simulated 5 m square at 72 Hz, three seconds after launch, the group spanned 3.98 m across and 2.46 m in depth, up from 1.45 m and 0.97 m. Two animals were within 80 cm horizontally of the player, previously all ten. In four square rooms from 1.8 to 5 m, every string passed within 72 cm in 30 seconds. The head clearance stayed at least 45 cm.
+- `node --test tests/balloon-mania.test.js` passed all 35 after updating two expectations for the wider reach. Tests include the new launch at 72, 90 and 120 Hz, relaxed grip, tracking recovery, stationary jitter and wrong pins.
+- `npm run build` and `git diff --check` passed. IWER with `npm run dev:runtime` and system Chromium completed 112 pops and ten rescues, including a shared string. All ten stayed held at 57 cm and at an incorrect ring before the hand moved towards the matching ring at 36 cm. The game returned to the menu. Certificate errors affected optional CDN input models. Tracked hands worked.
+- The first `npm test` run passed 616 of 617 while IWER was active. A separate PEEK! portal assertion failed. A standalone rerun passed all 617 with none skipped and no changes to PEEK!.
+- On Quest, check the first three seconds of the launch and try bringing the hand roughly 40 cm from the board. Confirm that an idle hand does not score and the animals remain comfortable to catch.
+
+### Earlier magnetic rings on 2026-12-27
 
 Kas found the precise ring touch too difficult on the headset. In f34064e each raised ring attracts its matching grip within 14 cm laterally and 12 cm in depth. The nearer pin owns overlap. Attachment requires inward movement and 4 cm of recent progress. Tracking loss resets progress. A softer grip works near the target, while opening the hand drops the animal. The rim grows and brightens and the loose string or loop bends towards it.
 
