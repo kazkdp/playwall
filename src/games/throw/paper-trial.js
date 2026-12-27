@@ -341,11 +341,11 @@ export const visitors = {
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
 };
 
-// One of each design. The first six peel in order, then fill openings
+// One of each design. The first five peel in order, then fill openings
 // in the room from the remaining illustrations, one at a time.
 const opening = [
   ['rhamphorhynchus',1], ['sailfish',1], ['peregrine',1], ['thresher',1],
-  ['seahorse',.8], ['hare',1.12],
+  ['hare',1.12],
 ];
 export const OPENING_COUNT = opening.length;
 export const firstPageVisitors = [
@@ -421,11 +421,6 @@ export function sampleVisitor(fl, f, out) {
     case 'thresher':
       lateral=.14*Math.sin(t*1.55);
       f.flightBank=.11*Math.sin(t*1.55)-.12*fl.turn;
-      break;
-    case 'seahorse':
-      rise=.069*Math.cos(f.animPhase);
-      lateral=.058*Math.sin(t*1.6);
-      f.flightBank*=.31;
       break;
     case 'betta':
       lateral=.145*Math.sin(t*1.8);
@@ -820,14 +815,6 @@ export const visitorArt = {
       [[-.05,.06],[.05,.06],[.23,-.23],[.08,-.56],[.03,-.69],[.2,-.8],[.07,-.99],[-.08,-.81],[-.05,-.58],[.11,-.23]],
     ],
     creases:[[[0,.83],[0,.01]],[[-.96,.01],[-.21,.41],[0,.1],[.21,.41],[.96,.01]]],
-  },
-  seahorse:{
-    scale:.8,
-    fill:[[[.83,.4],[.48,.39],[.32,.23],[.41,-.08],[.02,-.44],[.09,-.69],[.4,-.65],[.35,-.49],[.24,-.54],
-      [.36,-.38],[.58,-.5],[.47,-.83],[.05,-.92],[-.28,-.67],[-.25,-.33],[-.11,-.17],[-.57,-.28],[-.65,.13],
-      [-.36,.34],[-.31,.59],[-.08,.97],[.18,.83],[.42,.61],[.83,.51]]],
-    creases:[[[.38,.39],[-.24,.54],[.39,-.08],[-.23,-.28]],[[-.56,-.21],[-.13,.08],[-.6,.11]]],
-    eyes:[[.21,.57,.08]],
   },
   hare:{
     fill:[[[.95,.05],[.64,.4],[.54,.94],[.37,.42],[.03,.89],[.21,.29],[-.28,.38],

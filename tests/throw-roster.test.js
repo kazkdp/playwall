@@ -91,16 +91,16 @@ test('Ribbon dragon keeps four target zones on its curved spine and cleans up on
   assert.equal(parent.children.length,0);
 });
 
-test('Throw! opens with the featured six, then admits one waiting paper animal per vacancy', async () => {
+test('Throw! opens with the featured five, then admits one waiting paper animal per vacancy', async () => {
   const { firstPageVisitors, releaseVisitor, visitors, visitorArt, OPENING_COUNT } = await import('../src/games/throw/paper-trial.js');
   const { createMotionPicker } = await import('../src/games/throw/paper-motion.js');
   const pickMotion = createMotionPicker();
   const kinds = firstPageVisitors.map(s => s.kind);
-  assert.deepEqual(kinds.slice(0,OPENING_COUNT), ['rhamphorhynchus','sailfish','peregrine','thresher','seahorse','hare']);
-  for (const retired of ['tropicbird','toucan','stoat','glider']) {
+  assert.deepEqual(kinds.slice(0,OPENING_COUNT), ['rhamphorhynchus','sailfish','peregrine','thresher','hare']);
+  for (const retired of ['tropicbird','toucan','stoat','glider','seahorse']) {
     assert.ok(!kinds.includes(retired) && !SPECIES.includes(retired));
   }
-  assert.equal(kinds.length,28);
+  assert.equal(kinds.length,27);
   for (const kind of kinds.slice(0,OPENING_COUNT)) {
     assert.ok(!SPECIES.includes(kind) && !HERO_SEQUENCE.includes(kind));
     if(isHero(kind)) assert.equal(visitorArt[kind].sections.length,4);
@@ -133,7 +133,7 @@ test('Throw! opens with the featured six, then admits one waiting paper animal p
     }
     f.state='return';
   }
-  assert.equal(hits,40);
+  assert.equal(hits,39);
   assert.equal(releaseVisitor(list),false);
   assert.equal(releaseVisitor([{state:'done',queued:true}]),false);
 });

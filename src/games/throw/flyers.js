@@ -1794,11 +1794,7 @@ export function createFlyers({
       // Velocity & facing orientation (+Z nose forward for GLB Heroes & Pack Wolves, -Z forward for swarm flyers)
       if (dt > 0) f.vel.subVectors(f.pos, f.prevPos).divideScalar(dt);
       if (f.state !== 'knock' && !((smallWalker || (showcase && !isGlbHero)) && f.state === 'hit')) {
-        if (f.kind === 'seahorse') {
-          // Turn to face the swim direction while keeping the coil underneath.
-          _eul.set(.1*Math.sin(f.animPhase),Math.atan2(-f.vel.x,-f.vel.z),f.flightBank ?? 0);
-          f.quat.slerp(_q.setFromEuler(_eul),Math.min(1,dt*6));
-        } else if (f.kind === 'jellyfish') {
+        if (f.kind === 'jellyfish') {
           _eul.set(
             clamp01(Math.abs(f.vel.z)) * Math.sign(f.vel.z) * 0.16,
             Math.atan2(f.vel.x, f.vel.z) * 0.25,

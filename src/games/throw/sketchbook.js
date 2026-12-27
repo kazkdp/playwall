@@ -180,8 +180,6 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   mode = 'on_page', colors = null, rainbow = false, sectionColors = null, sectionRainbow = null,
 } = {}) {
   const art = OUTLINES[kind] ?? visitorArt[kind] ?? OUTLINES.plane;
-  // Keep the full touch target even for a miniature drawing.
-  r *= art.scale ?? 1;
   g.save();
   g.translate(cx, cy);
   g.rotate(rot);
