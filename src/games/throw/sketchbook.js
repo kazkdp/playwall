@@ -13,7 +13,7 @@ import {
   CanvasTexture, SRGBColorSpace, DoubleSide, DynamicDrawUsage, Object3D, Color,
 } from '@iwsdk/core';
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
-import { OUTLINES, accentColorFor, isHero } from './paper-roster.js';
+import { OUTLINES, accentColorFor, isHero, isPaperAnimal } from './paper-roster.js';
 import { createLivingPage } from './living-page.js';
 import { firstPageVisitors, visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
@@ -37,12 +37,14 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.moveTo(-r * 0.78, r * 0.42); g.lineTo(-r * 0.15, r * 0.16);
     g.stroke();
   } else if (kind === 'butterfly') {
-    // Wingtip margins + twin Monarch eyespots + hindwing dots
+    // Wingtip margins + twin Monarch eyespots + hindwing crescents
     for (const sx of [-1, 1]) {
       g.beginPath(); g.arc(sx * r * 0.82, -r * 0.42, r * 0.26, 0, Math.PI * 2); g.fill();
       g.lineWidth = Math.max(1.8, r * 0.065);
       g.beginPath(); g.arc(sx * r * 0.48, -r * 0.34, r * 0.16, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.arc(sx * r * 0.34, r * 0.42, r * 0.10, 0, Math.PI * 2); g.fill();
+      g.beginPath();
+      g.arc(sx*r*.34,r*.42,r*.1,0,Math.PI);
+      g.lineWidth = .056*r; g.stroke();
     }
   } else if (kind === 'crane') {
     // Chiyogami diagonal wing stripes + bright crown/beak
@@ -55,13 +57,20 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
       g.stroke();
     }
   } else if (kind === 'manta') {
-    // Reef constellation spots + swept wingtip trim
-    const spots = [[-0.28, -0.10], [0.28, -0.10], [0, -0.24], [-0.46, 0.02], [0.46, 0.02], [-0.18, 0.14], [0.18, 0.14], [0, 0.02]];
-    for (const [ux, uy] of spots) {
-      g.beginPath(); g.arc(ux * r, uy * r, r * 0.065, 0, Math.PI * 2); g.fill();
-    }
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.90, 0, r * 0.22, 0, Math.PI * 2); g.fill();
+    // Paired crests follow the same swept folds as the moving ray.
+    for (const sx of [-1,1]) {
+      for (const offset of [0,.14]) {
+        g.lineWidth = r*(offset ? .038 : .075);
+        g.beginPath();
+        g.moveTo(0,(-.25+offset)*r);
+        g.lineTo(sx*.84*r,(.018+offset)*r);
+        g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(sx*.74*r,-.28*r);
+      g.lineTo(sx*1.04*r,0);
+      g.lineTo(sx*.74*r,.28*r);
+      g.fill();
     }
   } else if (kind === 'bat') {
     // Ear tips + scalloped wing-rib crescents
@@ -109,9 +118,10 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     // Bold body bands
     for (const x of [0.46, 0.12, -0.22, -0.56]) g.fillRect(x * r - r * 0.08, -r * 0.42, r * 0.16, r * 0.84);
   } else if (kind === 'goldfish') {
-    // Scale dots + striped fan tail
+    // Overlapping scales and striped fan tail
     for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
-      g.beginPath(); g.arc(ux * r, uy * r, r * 0.08, 0, Math.PI * 2); g.fill();
+      g.lineWidth = r*.04;
+      g.beginPath(); g.arc(ux*r,uy*r,r*.11,.54*Math.PI,1.46*Math.PI); g.stroke();
     }
     g.lineWidth = Math.max(1.8, r * 0.06);
     for (const uy of [-0.40, 0, 0.40]) { g.beginPath(); g.moveTo(-r * 0.50, 0); g.lineTo(-r * 0.86, uy * r); g.stroke(); }
@@ -171,7 +181,8 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   } else if (mode === 'colored') {
     // Returned in full patterned duo-tone watercolour!
     const mainCol = colors?.[0] ?? 0xff4081;
-    const accCol = accentColorFor(mainCol);
+    const animal = isPaperAnimal(kind);
+    const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.52).getHex() : accentColorFor(mainCol);
     // Soft watercolour paper bloom underneath
     g.save();
     g.shadowColor = css(mainCol);
@@ -227,13 +238,14 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
       g.clip();
       const grad = g.createLinearGradient(-r * 0.8, -r * 0.8, r * 0.8, r * 0.8);
       grad.addColorStop(0, css(mainCol));
-      grad.addColorStop(1, css(mainCol));
+      if (animal) grad.addColorStop(.52, css(mainCol));
+      grad.addColorStop(1, animal ? css(new Color(mainCol).multiplyScalar(.42)) : css(mainCol));
       g.fillStyle = grad;
       g.globalAlpha = 0.90;
       g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
       drawSpeciesMarkings(g, kind, r, css(accCol));
       // Paper crease highlight wash
-      g.fillStyle = 'rgba(255,255,255,0.16)';
+      g.fillStyle = animal ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.16)';
       if (polys[0]) { trace(polys[0]); g.closePath(); g.fill(); }
       g.restore();
     }

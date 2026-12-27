@@ -1,5 +1,6 @@
 // Optional page-one visitors. Set ENABLED to false to restore the original spread.
 // Flockmates share a folded sheet but keep independent poses and paint.
+import { paperLight } from './paper-light.js';
 import { seaVisitors } from './paper-sea.js';
 import {
   BufferGeometry, BufferAttribute, Color, DoubleSide, Mesh, MeshStandardMaterial,
@@ -493,6 +494,7 @@ function createVisitor(kind, paper, geometry) {
     uPigment: { value: new Color() }, uHit: { value: new Vector3() },
     uRainbow: { value: 0 }, uFlash: { value: 0 }, uSpan: { value: design.span },
   };
+  if (paperLight[kind] && !design.zones) uniforms.uPaintAge = { value: 0 };
   if (design.shellLight) uniforms.uShell = { value: [0,0] };
   if (design.listen) uniforms.uListen = { value: 0 };
   if (design.zones) Object.assign(uniforms, {
@@ -517,6 +519,8 @@ function createVisitor(kind, paper, geometry) {
       uniform vec3 uPigment, uHit;
       uniform float uWash, uSpan, uRainbow, uFlash;
       uniform sampler2D uPaper;
+      ${uniforms.uPaintAge ? 'uniform float uPaintAge;' : ''}
+      ${design.zones ? 'uniform float uPhase;' : ''}
       ${design.shellLight ? 'uniform vec2 uShell;' : ''}
       ${design.zones ? 'uniform vec3 uTint[4], uOrigin[4]; uniform float uReveal[4], uPrism[4];' : ''}
     ` + sh.fragmentShader.replace('#include <color_fragment>', `
@@ -551,7 +555,7 @@ function createVisitor(kind, paper, geometry) {
         fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
                      * (.68+.32*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
-        ${design.shellLight ?? ''}
+        ${design.shellLight ?? paperLight[kind] ?? ''}
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
     `).replace('#include <emissivemap_fragment>', `
@@ -633,6 +637,7 @@ export function createVisitorRenderer(parent) {
       }
       f.washTime += dt;
     }
+    if (u.uPaintAge) u.uPaintAge.value = f.washTime ?? 0;
     if (u.uShell) u.uShell.value[0] = f.washTime ?? 0;
     u.uWash.value = Math.min(1,(f.washTime ?? 0)/design.washSeconds);
     u.uPigment.value.set(f.paintColor);

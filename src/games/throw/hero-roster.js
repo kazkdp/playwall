@@ -233,7 +233,6 @@ export const HERO_SEQUENCE = [
   'dragon',
   'trex',
   'koi',
-  'mantis',
   'phoenix',
   'wolf',
   'hammerhead',
@@ -708,6 +707,11 @@ ${FRAG_WATERCOLOUR_BODY}
 ${trex ? REX_WASH + ' else {' : ''}
 ${FRAG_PAINT_MIX}
 ${trex ? '}' : ''}`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  ${trex ? 'totalEmissiveRadiance += rexLight;' : ''}`
       )
       .replace(
         '#include <roughnessmap_fragment>',

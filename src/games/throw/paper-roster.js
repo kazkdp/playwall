@@ -15,6 +15,8 @@ export const SPECIES = [
   'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken',
   'hummingbird', 'bee', 'goldfish',
 ];
+// The plane and shuriken keep their original two-colour ink treatment.
+export const isPaperAnimal = kind => kind !== 'plane' && kind !== 'shuriken' && SPECIES.includes(kind);
 export const HERO_SPECIES = ['dragon', 'koi', 'phoenix'];
 export const GLB_HERO_SPECIES = [
   'dragon', 'trex', 'koi', 'mantis', 'phoenix', 'wolf', 'hammerhead', 'octopus', 'whale', 'owl', 'turtle',
@@ -746,20 +748,26 @@ varying vec4 vPaint2;
 varying vec4 vHitPos;
 varying float vFlash;
 
-float origamiPattern(float patId, vec3 p) {
+// travel is the order in which the folds catch the light, independent
+// of the ink front. A negative value keeps the original prop treatment.
+float origamiPattern(float patId, vec3 p, out float travel) {
+  travel = -1.;
   float ax = abs(p.x);
   if (patId > 22.5) {
     // 23: Goldfish — overlapping scale rows + striped fan-tail rays
+    travel = smoothstep(-.096,.13,p.z+.23*abs(p.y));
     float scales = step(0.55, fract((p.z + abs(p.y) * 0.6) * 55.0)) * (1.0 - smoothstep(0.040, 0.050, p.z));
     float tail = smoothstep(0.050, 0.064, p.z) * step(0.45, fract(p.y * 60.0));
     return clamp(max(scales * 0.8, tail), 0.0, 1.0);
   } else if (patId > 21.5) {
     // 22: Bumblebee — bold body bands + bright wings
+    travel = .22*floor(clamp((p.z+.075)*32.,0.,4.)) + .12*step(.04,ax);
     float bands = step(0.5, fract(p.z * 38.0 + 0.25)) * (1.0 - smoothstep(0.040, 0.052, ax));
     float wings = smoothstep(0.045, 0.052, p.y);
     return clamp(max(bands, wings * 0.7), 0.0, 1.0);
   } else if (patId > 20.5) {
     // 21: Hummingbird — shining throat gorget + crown + wingtip and tail-fan trim
+    travel = smoothstep(.01,.16,length(vec3(ax,p.y,p.z+.06)));
     float gorget = (1.0 - smoothstep(-0.035, -0.028, p.z)) * smoothstep(-0.090, -0.080, p.z) * (1.0 - smoothstep(0.004, 0.012, p.y));
     float crown = smoothstep(0.018, 0.024, p.y) * (1.0 - smoothstep(-0.040, -0.030, p.z));
     float tips = max(smoothstep(0.090, 0.100, ax), smoothstep(0.072, 0.082, p.z));
@@ -772,42 +780,51 @@ float origamiPattern(float patId, vec3 p) {
     float band = 1.0 - smoothstep(0.004, 0.008, abs(ax - 0.042));
     return clamp(max(nose, max(tip, band * 0.85)), 0.0, 1.0);
   } else if (patId < 1.5) {
-    // 1: Butterfly — Monarch wingtip trim + twin eyespot rings + hindwing dots
+    // 1: Butterfly — crescents open on both wings at once.
+    travel = smoothstep(.01,.1,ax + .26*p.z);
     float dEye = length(vec2(ax - 0.055, p.z + 0.022));
     float eyeRing = (1.0 - smoothstep(0.017, 0.021, dEye)) * smoothstep(0.007, 0.010, dEye);
     float dHind = length(vec2(ax - 0.040, p.z - 0.040));
-    float hindDot = 1.0 - smoothstep(0.010, 0.013, dHind);
+    float hindMoon = (1.-smoothstep(.014,.017,dHind))
+                   * smoothstep(.009,.012,length(vec2(ax-.035,p.z-.036)));
     float trim = smoothstep(0.074, 0.080, ax);
-    return clamp(max(eyeRing, max(hindDot, trim)), 0.0, 1.0);
+    return clamp(max(eyeRing, max(hindMoon, trim)), 0.0, 1.0);
   } else if (patId < 2.5) {
     // 2: Paper Crane — chiyogami chevron wing bands + contrasting crown/beak & tail tip
+    travel = smoothstep(.018,.17,ax + .3*p.z);
     float chev = step(0.56, fract((ax + p.z * 0.55) * 26.0)) * smoothstep(0.036, 0.045, ax);
     float crown = 1.0 - smoothstep(-0.085, -0.070, p.z);
     float tail = smoothstep(0.074, 0.085, p.z);
     return clamp(max(chev * 0.88, max(crown, tail)), 0.0, 1.0);
   } else if (patId < 3.5) {
-    // 3: Manta Ray — reef constellation spots + swept wingtip & cephalic trim
-    float spots = smoothstep(0.42, 0.55, sin(p.x * 96.0) * cos(p.z * 96.0)) * (1.0 - smoothstep(0.10, 0.12, ax));
-    float rim = max(smoothstep(0.118, 0.128, ax), 1.0 - smoothstep(-0.092, -0.080, p.z));
-    return clamp(max(spots * 0.9, rim), 0.0, 1.0);
+    // 3: Manta — twin wave crests spread from the spine to the tips.
+    float crest = p.z + .04 - ax*.31;
+    float wave = 1.-smoothstep(.003,.008,abs(crest));
+    float wake = 1.-smoothstep(.002,.005,abs(crest-.022));
+    travel = smoothstep(.0,.16,ax+.26*p.z);
+    return max(smoothstep(.119,.15,ax),max(wave,.68*wake));
   } else if (patId < 4.5) {
     // 4: Origami Bat — twilight scalloped wing ribs + bright folded ears
+    travel = 1.-smoothstep(.004,.14,ax-p.z*.32);
     float ribs = (1.0 - smoothstep(0.13, 0.20, abs(fract(ax * 19.0 - p.z * 7.0) - 0.5))) * smoothstep(0.028, 0.036, ax);
     float ears = smoothstep(0.020, 0.026, p.y) * (1.0 - smoothstep(-0.022, -0.012, p.z));
     return clamp(max(ribs * 0.85, ears), 0.0, 1.0);
   } else if (patId < 5.5) {
     // 5: Dragonfly — iridescent ringed needle tail + banded stained-glass wingtips
+    travel = ax > .017 ? .48*smoothstep(.01,.12,ax) : .45+.55*smoothstep(.0,.14,p.z);
     float rings = step(0.48, fract(p.z * 32.0)) * smoothstep(0.005, 0.018, p.z) * (1.0 - smoothstep(0.012, 0.018, ax));
     float wband = max(smoothstep(0.086, 0.092, ax), 1.0 - smoothstep(0.006, 0.010, abs(ax - 0.052)));
     return clamp(max(rings, wband * smoothstep(0.02, 0.03, ax)), 0.0, 1.0);
   } else if (patId < 6.5) {
     // 6: Jellyfish — alternating pleated lampshade stripes + ombre ribbon tips
+    travel = smoothstep(-.072,.14,-p.y);
     float ang = atan(p.z, p.x) * 0.1591549 + 0.5;
     float pleats = step(0.5, fract(ang * 8.0)) * smoothstep(-0.005, 0.008, p.y);
-    float ribbons = smoothstep(-0.025, -0.105, p.y);
+    float ribbons = 1.-smoothstep(-.105,-.025,p.y);
     return clamp(max(pleats * 0.78, ribbons), 0.0, 1.0);
   } else if (patId < 7.5) {
     // 7: Pterodactyl — prehistoric crest blaze + double razor wingtip warpaint
+    travel = smoothstep(-.06,.17,ax+p.z*.45);
     float crest = smoothstep(0.022, 0.030, p.y) * (1.0 - smoothstep(-0.020, -0.005, p.z));
     float w1 = smoothstep(0.125, 0.132, ax);
     float w2 = 1.0 - smoothstep(0.006, 0.010, abs(ax - 0.092));
@@ -852,23 +869,47 @@ float origamiPattern(float patId, vec3 p) {
   vec3 _basePaper = diffuseColor.rgb * _foldShade;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
+  vec3 _paperLight = vec3(0.);
   if (_sp > 0.001) {
-    float _dist = length(vLocalPos - vHitPos.xyz);
-    float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
-             + cos(vLocalPos.y * 70.0 - vLocalPos.x * 48.0) * 0.006;
-    float _front = _sp * 0.42;
-    float _mask = 1.0 - smoothstep(_front - 0.038, _front + 0.010, _dist + _n);
-    _mask = max(_mask, smoothstep(0.94, 1.0, _sp));
-    _wetEdge = (1.0 - abs(_mask * 2.0 - 1.0)) * step(0.01, _mask) * step(_mask, 0.99) * (1.0 - smoothstep(0.92, 1.0, _sp));
-    float _pat = origamiPattern(vHitPos.w, vOrigPos);
-    vec3 _pCol = mix(vPaint.rgb, vPaint2.rgb, _pat * 0.88);
-    if (vPaint2.w > 0.5) {
-      float _band = fract(_dist * 7.5 + vHitPos.x * 2.0 + _pat * 0.28);
-      vec3 _rb = clamp(abs(mod(_band * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-      _pCol = mix(vec3(1.0), _rb, 0.90);
+    float travel;
+    float _pat = origamiPattern(vHitPos.w, vOrigPos, travel);
+    if (travel >= 0.) {
+      // Each animal's own clock starts on contact. Keep markings pinned
+      // to the paper as the wings bend and the creature rolls home.
+      float age = _sp;
+      float d = length(vOrigPos-vHitPos.xyz);
+      float front = age*.69 - d;
+      float wet = max(smoothstep(-.022,.032,front),smoothstep(.46,.57,age));
+      float edge = (1.-smoothstep(.003,.027,abs(front-.016)))*(1.-smoothstep(.45,.57,age));
+      vec3 hue = vPaint.rgb;
+      if (vPaint2.w > .5) {
+        float band = dot(vOrigPos,vec3(2.9,2.1,3.1))+.5;
+        hue = .52+.46*cos(6.2831853*(band+vec3(0.,.667,.333)));
+      }
+      float beat = age - (.23 + .52*travel);
+      float gleam = smoothstep(-.09,.045,beat)*(1.-smoothstep(.05,.29,beat));
+      float ink = smoothstep(-.1,.05,beat)*_pat;
+      vec3 pearl = mix(hue,vec3(1.,.96,.85),.44);
+      vec3 printed = mix(hue,pearl,ink)*(.25+.75*_basePaper);
+      diffuseColor.rgb = mix(_basePaper,printed,wet);
+      _paperLight = wet*(hue*(.31+.13*_key) + pearl*(.29*ink+gleam*(.28+.61*_pat)+.42*edge));
+    } else {
+      float _dist = length(vLocalPos - vHitPos.xyz);
+      float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
+               + cos(vLocalPos.y * 70.0 - vLocalPos.x * 48.0) * 0.006;
+      float _front = _sp * 0.42;
+      float _mask = 1.0 - smoothstep(_front - 0.038, _front + 0.010, _dist + _n);
+      _mask = max(_mask, smoothstep(0.94, 1.0, _sp));
+      _wetEdge = (1.0 - abs(_mask * 2.0 - 1.0)) * step(0.01, _mask) * step(_mask, 0.99) * (1.0 - smoothstep(0.92, 1.0, _sp));
+      vec3 _pCol = mix(vPaint.rgb, vPaint2.rgb, _pat * 0.88);
+      if (vPaint2.w > 0.5) {
+        float _band = fract(_dist * 7.5 + vHitPos.x * 2.0 + _pat * 0.28);
+        vec3 _rb = clamp(abs(mod(_band * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+        _pCol = mix(vec3(1.0), _rb, 0.90);
+      }
+      vec3 _colored = _pCol * (0.34 + 0.66 * _basePaper);
+      diffuseColor.rgb = mix(_basePaper, _colored, _mask);
     }
-    vec3 _colored = _pCol * (0.34 + 0.66 * _basePaper);
-    diffuseColor.rgb = mix(_basePaper, _colored, _mask);
   } else {
     diffuseColor.rgb = _basePaper;
   }`
@@ -876,6 +917,7 @@ float origamiPattern(float patId, vec3 p) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+  totalEmissiveRadiance += _paperLight;
   if (_wetEdge > 0.001) {
     vec3 _edgeCol = vPaint2.w > 0.5 ? vec3(1.0, 0.95, 0.85) : mix(vPaint2.rgb, vec3(1.0), 0.45);
     totalEmissiveRadiance += _edgeCol * _wetEdge * 1.15;

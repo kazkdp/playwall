@@ -19,7 +19,8 @@ test('Throw! has all 12 small species plus 3 procedural keys & all 11 GLB Heroes
     'hammerhead', 'octopus', 'whale', 'owl', 'turtle',
   ];
   assert.deepEqual(GLB_HERO_SPECIES, expected11);
-  assert.deepEqual(HERO_SEQUENCE, expected11);
+  assert.deepEqual(HERO_SEQUENCE, expected11.filter(id => id !== 'mantis'),
+    'keep the mantis asset out of the playable rotation');
   for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'bee', 'goldfish']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);

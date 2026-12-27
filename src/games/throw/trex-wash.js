@@ -60,6 +60,7 @@ uniform bool uTrialWash;`;
 // Injected after the usual section lookup. The base cardstock is untouched
 // until that section is struck. The eye alone retains its original ink.
 export const REX_WASH = `
+  vec3 rexLight = vec3(0.);
   if (uTrialWash) {
     vec3 p = vNormPos;
     vec2 uv = clamp(p.zy, vec2(.001),vec2(.999));
@@ -75,6 +76,7 @@ export const REX_WASH = `
     vec4 weights = vec4(head, (1.-head)*trunk,
       (1.-trunk)*(1.-rightLeg), (1.-trunk)*rightLeg);
     vec3 ink = vec3(0.);
+    float pulse = 0.;
     for (int i=0; i<4; i++) {
       float reveal = uZoneReveal[i];
       if (weights[i] > .001 && reveal > .001) {
@@ -90,6 +92,9 @@ export const REX_WASH = `
         }
         ink += hue*coverage;
         _mask += coverage;
+        // A second, sharp ridge of light runs behind each wash from its own hit.
+        pulse += coverage*(1.-smoothstep(.025,.155,abs(border-.19)))
+               * (1.-smoothstep(.83,1.,reveal));
         _wetEdge += coverage*(1.-smoothstep(.018,.078,abs(border-.028)))*(1.-smoothstep(.78,1.,reveal));
       }
     }
@@ -100,12 +105,19 @@ export const REX_WASH = `
       smoothstep(.48,.565,p.z)*(1.-smoothstep(.65,.71,p.z))*smoothstep(.27,.43,p.y);
     dye = mix(dye,max(dye,1.04),thigh);
     float strength = dye + speck.x*.13 + grain.y*.1 + _wetEdge*.44;
-    vec3 colour = mix(vec3(.99,.94,.84),ink,clamp(strength,0.,1.));
+    vec3 colour = mix(vec3(.99,.94,.84),ink,clamp(.73+.27*strength,0.,1.));
     colour *= exp2(-2.05*max(0.,strength-1.));
     colour *= mix(vec3(.54,.57,.67),vec3(1.08,1.04,.99),smoothstep(.05,.95,_key));
     colour *= (1.-.36*_inkEdge)*(1.+.08*speck.y);
     float eye = (1.-smoothstep(.012,.024,length((p.zy-vec2(.887,.925))*vec2(2.,1.))))
               * (1.-smoothstep(.045,.16,_luma));
     colour = mix(colour,vec3(.018,.012,.028),eye);
+    // Follow the hand-cut dorsal plates, jaw folds and ankle cuffs. Leave
+    // the printed recesses dark so the miniature still reads as paper.
+    float crest = smoothstep(1.33,1.71,dye);
+    float notch = 1.-smoothstep(.11,.21,dye);
+    float trim = (.55*crest+.38*notch)*(1.-.5*_inkEdge);
+    rexLight = (1.-eye)*(_mask*ink*(.25+.16*_key)
+             + mix(ink,vec3(1.,.92,.76),.42)*(pulse*(.36+trim)+.42*trim*_mask));
     diffuseColor.rgb = mix(_cardstock,colour,clamp(_mask,0.,1.));
   }`;

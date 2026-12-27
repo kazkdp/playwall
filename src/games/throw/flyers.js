@@ -8,7 +8,7 @@ import {
   SceneUnderstandingSystem, XRMesh, XRPlane,
 } from '@iwsdk/core';
 import { rand, pick, clamp01, sfx } from '../kit.js';
-import { createPaperRenderer, SPECIES, isHero, BASE_RADIUS, accentColorFor } from './paper-roster.js';
+import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
 import { visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { PEEL_T } from './sketchbook.js';
@@ -62,9 +62,9 @@ const SPREADS = [
     { kind: 'shuriken', scale: 1.16, flock: 4, wave: 1 },
     { kind: 'shuriken', scale: 0.82, flock: 4, wave: 1 },
   ],
-  // Page 4: Giant Stilt-Mantis (Towering Floor Walker!)
+  // Page 4: Winged Dragon
   [
-    { kind: 'mantis', scale: 1.0, flock: 0, wave: 0 },
+    { kind: 'dragon', scale: 1.0, flock: 0, wave: 0 },
     { kind: 'dragonfly', scale: 1.24, flock: 1, wave: 0 },
     { kind: 'dragonfly', scale: 0.84, flock: 1, wave: 0 },
     { kind: 'butterfly', scale: 1.20, flock: 2, wave: 0 },
@@ -162,7 +162,9 @@ const SPREADS = [
 function makeSpread(pageNum) {
   if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
   const heroIds = getAvailableHeroIds();
-  const heroKind = heroIds[(pageNum - 1) % heroIds.length];
+  // Start a fresh rotation after the authored pages, even with a retired hero.
+  const index = pageNum > SPREADS.length ? pageNum - SPREADS.length - 1 : pageNum - 1;
+  const heroKind = heroIds[index % heroIds.length];
   if (pageNum <= SPREADS.length) {
     const spread = SPREADS[pageNum - 1].map(x => ({ ...x }));
     if (spread[0] && isHero(spread[0].kind) && !heroIds.includes(spread[0].kind)) {
@@ -1876,9 +1878,11 @@ export function createFlyers({
         const freqBoost = f.state === 'return' ? 1.45 : f.dodgeT > 0 ? 1.55 : 1.0;
         _scl.setScalar(renderScale);
         _mat.compose(f.pos, f.quat, _scl);
+        // Reuse the instance's wash channel for seconds since impact.
+        if (f.slot.colors && isPaperAnimal(f.kind)) f.washTime = (f.washTime ?? 0) + dt;
         renderer.push(f.kind, _mat, {
           phase: f.phase, freq: cfg.freq * freqBoost, amp: cfg.amp, flash: f.flash,
-          paintColor: f.paintColor, accentColor: f.accentColor, spread: f.spread, rainbow: f.rainbow,
+          paintColor: f.paintColor, accentColor: f.accentColor, spread: f.washTime ?? f.spread, rainbow: f.rainbow,
           hitLocal: f.hitLocal,
         });
         renderer.pushShadow(f.pos.x, fy, f.pos.z, f.hitRadius * 0.95, f.pos.y - fy);
