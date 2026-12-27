@@ -46,6 +46,7 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
       assert.ok(result.turns.every(Boolean) && result.turns.length===8);
       assert.deepEqual(result.inside,[true,true]);
       assert.ok(result.entered && result.withdrew);
+      assert.ok(result.gapClosed);
       assert.ok(result.distance<.04 && result.revealed);
       assert.equal(result.found,1);
       assert.equal(result.glError,0);
@@ -84,9 +85,12 @@ async function exercise(T,XRDevice,metaQuest3,game){
     }));
   }
   await sample();await sample();
-  const inst=game.create({group,head,room:{setPortal(){}},space:()=>({scanned:true,x0:-4,x1:4,z0:-4,z1:4})});
+  // Sampled poses advance at 20 ms per tick. Shader compilation and
+  // synchronous GPU readback are not missing tracking samples.
+  let ms=0;
+  const inst=game.create({group,head,trackingClock:{now:()=>ms},room:{setPortal(){}},space:()=>({scanned:true,x0:-4,x1:4,z0:-4,z1:4})});
   const {state}=inst;
-  const tick=(n,tips=[])=>{for(let i=0;i<n;i++)inst.update(.02,0,tips,[]);};
+  const tick=(n,tips=[])=>{for(let i=0;i<n;i++){ms+=20;inst.update(.02,0,tips,[]);}};
   function render(full){
     return views.map(v=>{
       const camera=new T.PerspectiveCamera(80,1,.05,25);
@@ -126,6 +130,11 @@ async function exercise(T,XRDevice,metaQuest3,game){
   }
   await move(.18);
   const withdrew=!state.inside;
+  await move(-.035);
+  const reentered=state.inside;
+  ms+=300;tick(1);
+  const gapClosed=reentered && !state.inside && state.active===-1;
+  await move(.18);
   const toy=group.getObjectByName('Peek');
   if(!tip)throw Error('Missing emulated right hand');
   const offset=new T.Vector3().copy(toy.position).sub(tip);
@@ -137,5 +146,5 @@ async function exercise(T,XRDevice,metaQuest3,game){
   tick(12,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
   const glError=gl.getError();
   inst.dispose();renderer.dispose();await session.end();
-  return {stereo:views.length===2,hand:!!tip,closed,turns,window:aperture,inside,entered,withdrew,distance,revealed,active:state.active,found:state.found,glError};
+  return {stereo:views.length===2,hand:!!tip,closed,turns,window:aperture,inside,entered,withdrew,gapClosed,distance,revealed,active:state.active,found:state.found,glError};
 }

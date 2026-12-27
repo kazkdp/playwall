@@ -20,7 +20,7 @@ function furniture(group, room) {
 const limit=v=>Math.max(-1,Math.min(1,v));
 
 export default {
-  create({group,room,head,listener,space,origin,world}) {
+  create({group,room,head,listener,space,origin,world,trackingClock=performance}) {
     room.setPortal(false);
     const localDir=new T.Vector3();
     const eye=new T.Vector3(),forward=new T.Vector3(),q=new T.Quaternion();
@@ -266,7 +266,7 @@ export default {
     return {
       state,
       update(dt,t,tips=[],hands=[]){
-        const now=performance.now();
+        const now=trackingClock.now();
         const gap=last && now-last>260;last=now;
         if(!sample() || gap || eye.distanceTo(lastEye)>.48){
           change(-1);stage.visible=false;stars.update(0,true);
