@@ -1,58 +1,36 @@
-// A folded face with a dark nose, little inset ink eyes and a cream chin.
-function face({pair,fold},z,wide) {
-  const p=(x,y,d)=>[x*wide,y,z+d];
-  const nose=p(0,1,-7), brow=p(3.6,4,-1), cheek=p(4.4,1,0);
-  pair(.65,nose,p(0,6,1),brow);
-  pair(.44,p(0,6,1),brow,p(0,4,6));
+// Walkers face +Z. Both pairs of feet have a flat crease at floor height.
+function hare({fold,pair,part}) {
+  fold([[-11,8,0],[-7,12,4.8,6,2],[-2,11,4.4,6,2],[5,11,3.7,7,3],[10,9,0]],1.17,.51);
+  fold([[-15,13,0],[-11,12,2.6,10,8],[-8,8,0]],.44,1);
+  const nose=[0,10,15], brow=[3.2,13,9], cheek=[3.9,10,8], crown=[0,15,7], nape=[0,13,2];
+  pair(.65,nose,crown,brow);
+  pair(.44,crown,brow,nape);
   pair(.98,nose,brow,cheek);
-  pair(.36,nose,cheek,p(0,-2,0));
-  pair(1.26,cheek,brow,p(0,4,6));
-  pair(.76,p(0,-2,0),cheek,p(0,4,6));
-  fold([[z-8,1,0],[z-6,1.66,.91,1,.46],[z-5,1,0]],-1,-1);
-  // A small diamond inked directly onto the cheek.
-  const dot=(a,b)=>p(3.6*a+4.4*b+.06,1+3*a,-7+6*a+7*b);
+  pair(.36,nose,cheek,[0,7,8]);
+  pair(1.26,cheek,brow,nape);
+  pair(.76,[0,7,8],cheek,nape);
+  fold([[13,10,0],[14,10.66,.91,10,9.46],[16,10,0]],-1,-1);
+  const dot=(a,b)=>[3.2*a+3.9*b+.06,10+3*a,15-6*a-7*b];
   pair(-1,dot(.52,.12),dot(.62,.17),dot(.49,.32),dot(.35,.33));
-}
-
-function glider(sheet) {
-  const {pair,fold,part}=sheet;
-  fold([[-12,1,0],[-6,4,4,1,-2],[1,3,4,0,-3],[10,1,0]],1.13,.5);
-  face(sheet,-8,1);
-  pair(1.34,[2.5,4,-9],[6,7.8,-8],[5,4,-6],[3,.8,-6]);
-  pair(.48,[2.5,4,-9],[6,7.8,-8],[3.4,3,-8]);
   part(1);
-  // Tension creases run from the shoulders to all four outstretched feet.
-  const root=[2,1,-6], heel=[14,0,12], wrist=[19,3,-11], hip=[1,1,7], mid=[12,-2,1];
-  pair(1.16,root,wrist,mid);
-  pair(.69,root,mid,hip);
-  pair(.97,hip,mid,heel);
-  pair(.55,[2,1,-7],wrist,root);
-  pair(.6,hip,heel,[2,1,6]);
-  pair(.43,[1,1,7],[2,1,6],[3,0,1]);
-  pair(1.48,wrist,[21,3,-12],[21,2,-10],[18.2,2.3,-9.7]);
-  pair(1.46,heel,[15,.3,14],[13,0,14],[12.4,0,11]);
+  const root=[1.5,13,8], tip=[6,26,-3], ridge=[3.8,21,3];
+  pair(1.26,root,[1.2,20,5],tip,ridge);
+  pair(.61,root,ridge,tip,[6,19,2]);
+  pair(1.22,root,[6,19,2],[3,12,6]);
   part(2);
-  fold([[6,1,0],[10,2.3,1.7,1,-.3],[15,5,2,3,1],
-    [19,6,1.9,5,3],[23,3,1.4,2,.9],[26,0,0]],1.25,.55);
-}
-
-function hare(sheet) {
-  const {fold,pair,part}=sheet;
-  fold([[-10,2,0],[-5,4,3.7,1,-3],[2,5,4.2,0,-3.5],[7,4.6,4,0,-3],[11,2,0]],1.17,.51);
-  face(sheet,-8,.88);
-  fold([[8,2,0],[11,5,2.6,3,1],[15,6,0]],.44,1);
-  part(1);
-  const root=[1.5,4,-8], tip=[6,18,4], ridge=[3.8,12,-3];
-  pair(1.26,root,[1.2,11,-5],tip,ridge);
-  pair(.61,root,ridge,tip,[6,10,-2]);
-  pair(1.22,root,[6,10,-2],[3,3,-6]);
-  part(2);
-  pair(.77,[2,1,-3],[4,-4,-5],[5,-5,-14],[3,-6,-12]);
-  pair(1.28,[2,1,-3],[4,-4,-5],[4,-2,0]);
+  pair(.77,[2,7,4],[4,0,5],[4,0,12],[4.5,1.5,11]);
+  pair(1.28,[2,7,4],[4,0,5],[4,4,1]);
   part(3);
-  pair(1.18,[2,3,6],[5,1,5],[4,-4,2],[2,-2,7]);
-  pair(.72,[4,-4,2],[5,1,5],[5,-3,12],[3,-5,17]);
-  pair(.51,[4,-4,2],[3,-5,17],[2,-5.5,15]);
+  pair(1.18,[2,10,-6],[5.8,5,-2],[5,0,-8],[2,3,-10]);
+  pair(.72,[5,0,-8],[5.8,5,-2],[5,1,2],[4,0,3]);
+  pair(.51,[2,10,-6],[4.5,6,-9],[5,0,-8]);
+}
+
+// Two bounds, then sit. The same arc drives travel, foot tuck and the hit targets.
+function hop(time) {
+  const cycle=time%1.52;
+  const t=(cycle<.48 ? cycle : cycle-.48)/.36;
+  return t<1 ? 4*t*(1-t) : 0;
 }
 
 function seahorse({pair,panel,fold,part,eye}) {
@@ -85,39 +63,26 @@ function seahorse({pair,panel,fold,part,eye}) {
 }
 
 export const smallPaper = {
-  glider: {
-    build:glider,flight:'goldfish',frequency:3.9,span:.43,radius:.186,washSeconds:.57,
-    pose:`
-      if(joint==1.) {
-        float reach=max(0.,abs(position.x)-.028);
-        transformed.y+=reach*(.23*sin(uPhase-3.*position.z)+.55*uReaction);
-      }
-      if(joint==2.) transformed.x+=.066*sin(uPhase-position.z*8.)*smoothstep(.06,.26,position.z);`,
-    detail:`
-      float glint=abs(p.z+.58*abs(p.x)-.049);
-      dye=mix(dye,.18,step(.5,vFold.z)*(1.-smoothstep(.003,.011,glint)));
-      delay=.18*smoothstep(.03,.19,abs(p.x));`,
-  },
   hare:{
-    build:hare,flight:'butterfly',frequency:4.8,span:.35,radius:.151,washSeconds:.56,
+    build:hare,walkSpeed:.94,hop,span:.36,radius:.15,washSeconds:.56,
+    targets:[[.079,-.035,.098],[.113,.091,.075],[.199,.032,.065]],
     pose:`
-      float hop=sin(uPhase);
       if(joint==1.) {
-        float hinge=smoothstep(.04,.18,position.y);
-        transformed.z+=hinge*(.046*cos(uPhase-.6)+.036*uReaction);
-        transformed.x+=hinge*.019*sign(position.x)*sin(uPhase-.45);
+        float hinge=smoothstep(.13,.26,position.y);
+        transformed.z-=hinge*(.057*uPhase+.036*uReaction);
+        transformed.x+=hinge*.019*sign(position.x)*uReaction;
       }
       if(joint==2. || joint==3.) {
-        float paw=smoothstep(.055,.165,abs(position.z));
-        transformed.z-=paw*sign(position.z)*(.5-.5*hop)*.083;
-        transformed.y+=paw*.031*cos(uPhase);
+        float stretch=uPhase*(1.-smoothstep(.0,.06,position.y));
+        transformed.z+=stretch*(joint==2. ? .03 : -.076);
+        transformed.y+=stretch*.014;
       }`,
     detail:`
-      float tip=smoothstep(.07,.18,p.y);
+      float tip=smoothstep(.14,.26,p.y);
       dye=mix(dye,1.78,tip);
       delay=.27*tip;`,
     shine:`
-      float stroke=1.-smoothstep(.005,.029,abs(p.y-.36*(uPaintAge-.17)));
+      float stroke=1.-smoothstep(.005,.029,abs(p.y-.44*(uPaintAge-.08)));
       fluorescent+=wet*step(.042,p.y)*stroke*mix(hue,paper,.55);`,
   },
   seahorse:{

@@ -2,7 +2,6 @@
 // here are centimetres. Positive Z faces forward and Y is up.
 export const longPaper = {
   oarfish: { orbitPreset:'eyeCruise', step:.042, beat:3.25, sway:.052, lift:.128, twist:.12, audioFreq:355 },
-  stoat: { orbitPreset:'prowl', step:.031, beat:4.4, sway:.043, lift:.061, twist:.09, audioFreq:480 },
   kiteRay: { orbitPreset:'kite', step:.029, beat:2.9, sway:.115, lift:.07, twist:.52, audioFreq:308 },
 };
 
@@ -27,38 +26,34 @@ function eye({vertices,face,point}, a,b,c,side,u,v,r) {
   edge.forEach((p,j)=>face(centre,p,edge[(j+1)%10],-1));
 }
 
-function spineBody(sheet,stoat) {
+function oarfish(sheet) {
   const {point,face,quad}=sheet;
   let last, peak;
   for(let i=0;i<=32;i++){
     const t=i/32;
-    const profile=stoat
-      ? 1+.16*Math.cos((t-.1)*14)-.56*Math.min(1,Math.max(0,(t-.55)*7))
-      : (1+.14*Math.sin(t*6))*(1-.95*t*t);
-    const h=(stoat?5.3:6.5)*profile, w=(stoat?4.8:2.65)*profile;
+    const profile=(1+.14*Math.sin(t*6))*(1-.95*t*t);
+    const h=6.5*profile, w=2.65*profile;
     const ring=[[0,h],[w*.91,h*.36],[w,h*.12],[w,-h*.08],[w*.77,-h*.57],
       [0,-h],[-w*.77,-h*.57],[-w,-h*.08],[-w,h*.12],[-w*.91,h*.36]]
       .map(([x,y])=>point(i,x,y,0));
     if(last){
       for(let k=0;k<10;k++){
         const m=(k+1)%10, j=Math.min(k,9-k);
-        const stripe = stoat ? j===4 : j===2;
-        const tone=stoat && i>=29 ? .52 : [1.14,1,.96,.89,.8][j];
+        const stripe = j===2;
+        const tone=[1.14,1,.96,.89,.8][j];
         quad(last[k],last[m],ring[m],ring[k],tone,stripe?.46:0);
       }
     }
-    if(!stoat){
-      const next=point(i,(i%2?1.45:-1.45)*profile,h+profile*(4.6+1.1*Math.sin(t*12)),-1.6);
-      if(last) quad(last[0],peak,next,ring[0],i%2?1.18:.77,.14);
-      peak=next;
-    }
+    const next=point(i,(i%2?1.45:-1.45)*profile,h+profile*(4.6+1.1*Math.sin(t*12)),-1.6);
+    if(last) quad(last[0],peak,next,ring[0],i%2?1.18:.77,.14);
+    peak=next;
     last=ring;
   }
-  const tip=point(32,0,stoat?1:0,-5);
-  last.forEach((p,k)=>face(p,last[(k+1)%10],tip,stoat?.49:1));
+  const tip=point(32,0,0,-5);
+  last.forEach((p,k)=>face(p,last[(k+1)%10],tip,1));
   for(const s of [-1,1]){
     const P=(x,y,z)=>point(0,s*x,y,z);
-    const nose=P(0,.4,stoat?14:13), crown=P(0,stoat?6:7,4);
+    const nose=P(0,.4,13), crown=P(0,7,4);
     const brow=P(4,3.7,5), cheek=P(5.2,-.35,3);
     const chin=P(0,-4.3,6), nape=P(0,4,-3), throat=P(0,-4,-3);
     const back=P(3.3,.5,-3);
@@ -70,28 +65,12 @@ function spineBody(sheet,stoat) {
     face(chin,throat,nose,.74,.25);
     face(brow,crown,nape,1.15);
     eye(sheet,nose,brow,cheek,s,.39,.27,.63);
-    if(stoat){
-      face(P(0,1.44,13),P(1.1,.46,12.92),P(0,-.58,13),-1);
-      const ear=P(4.12,9,.45);
-      face(brow,ear,P(1.6,4,2),1,.38);
-      face(ear,brow,back,.76);
-      // Two flat folded pairs of reaching paws, hinged at shoulder and hip.
-      for(const [i,dir] of [[4,1],[17,-1]]){
-        const leg=(x,y,z,k)=>point(i,s*x,y,z,{leg:dir,lever:k});
-        const root=leg(3.2,1,0,0), elbow=leg(6.5,-7,dir*4,.45);
-        const wrist=leg(6,-9,dir*12,1), paw=leg(6.6,-10,dir*18,1);
-        face(root,elbow,wrist,1.13);
-        quad(root,leg(2,-3,-dir*3,0),leg(4,-11,dir*9,.8),wrist,.82);
-        face(wrist,paw,leg(3.6,-11,dir*10,.85),1.24,.27);
-      }
-    } else {
-      const crest=P(2.8,12,-5);
-      face(crown,P(.5,6,1),crest,.75);
-      face(crown,crest,P(4,14,-13),1.1,.19);
-      const root=P(4,.4,1), blade=P(13,-12,-7);
-      face(root,blade,P(5,-2,3),.8);
-      face(root,P(8,-2,-6),blade,1.22,.22);
-    }
+    const crest=P(2.8,12,-5);
+    face(crown,P(.5,6,1),crest,.75);
+    face(crown,crest,P(4,14,-13),1.1,.19);
+    const root=P(4,.4,1), blade=P(13,-12,-7);
+    face(root,blade,P(5,-2,3),.8);
+    face(root,P(8,-2,-6),blade,1.22,.22);
   }
 }
 
@@ -135,5 +114,5 @@ function kite(sheet) {
 
 export function cutLongPaper(sheet,kind) {
   if(kind==='kiteRay') kite(sheet);
-  else spineBody(sheet,kind==='stoat');
+  else oarfish(sheet);
 }

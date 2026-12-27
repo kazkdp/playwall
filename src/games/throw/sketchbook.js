@@ -167,7 +167,7 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 }
 
 const faceDots = {
-  oarfish:[[.74,.12]], stoat:[[.77,.16]], kiteRay:[[.065,.69],[-.065,.69]],
+  oarfish:[[.74,.12]], kiteRay:[[.065,.69],[-.065,.69]],
   goldfish: [[.59,.1]],
   hummingbird: [[.31,.15]], wolfPup: [[.67,.41]],
   trex: [[.65,.64]], wolf: [[.65,.39]], turtle: [[.085,.64],[-.085,.64]],
@@ -180,6 +180,8 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   mode = 'on_page', colors = null, rainbow = false, sectionColors = null, sectionRainbow = null,
 } = {}) {
   const art = OUTLINES[kind] ?? visitorArt[kind] ?? OUTLINES.plane;
+  // Keep the full touch target even for a miniature drawing.
+  r *= art.scale ?? 1;
   g.save();
   g.translate(cx, cy);
   g.rotate(rot);

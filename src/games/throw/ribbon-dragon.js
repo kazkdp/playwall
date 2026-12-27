@@ -192,7 +192,7 @@ export function createRibbon(parent,kind) {
       spine[i].copy(spine[i-1]).addScaledVector(direction,step);
     }
     for(let i=0;i<=COUNT;i++){
-      const t=i/COUNT, phase=time*(profile?.beat ?? 3.15)-t*(kind==='stoat' ? 6 : 8.6)+f.phase;
+      const t=i/COUNT, phase=time*(profile?.beat ?? 3.15)-t*8.6+f.phase;
       forward[i].subVectors(spine[Math.max(0,i-1)],spine[Math.min(COUNT,i+1)]).normalize();
       across[i].crossVectors(UP,forward[i]).normalize();
       delta.copy(spine[i]).addScaledVector(across[i],scale*Math.sin(phase)*(profile?.sway ?? .128)*Math.min(1,4*t));
@@ -237,14 +237,10 @@ export function createRibbon(parent,kind) {
       sp.r=(profile ? (i===0 ? .116 : .09-.022*i/COUNT) : i===0 ? .155 : i===COUNT ? .14 : .103)*scale/f.scale;
       if(j%4===2) bounds.zoneOrigins[sp.zone].copy(sp.pos);
     }
-    const stride=Math.sin(time*4.4+f.phase);
     for(let k=0;k<vertices.length;k++){
       const {i,pose}=vertices[k];
       let {x,y,z}=vertices[k];
-      if(pose?.leg){
-        y+=pose.lever*stride*.033*pose.leg;
-        z-=pose.lever*(.5+.5*stride)*.056*pose.leg;
-      } else if (pose?.wing) {
+      if (pose?.wing) {
         const reach=Math.max(0,Math.abs(x)-.09);
         const angle=.32+(.54+.19*f.hitPulse)*Math.sin(time*2.9+f.phase-reach*2.7);
         x+=Math.sign(x)*reach*(Math.cos(angle)-1);

@@ -2,6 +2,7 @@
 // Flockmates share a folded sheet but keep independent poses and paint.
 import { paperLight } from './paper-light.js';
 import { smallPaper } from './small-paper.js';
+import { angularPaper } from './angular-paper.js';
 import { stars } from './paper-stars.js';
 import { seaVisitors } from './paper-sea.js';
 import {
@@ -326,10 +327,10 @@ const FOX_POSE = `
 
 export const visitors = {
   ...stars,
+  ...angularPaper,
   ...smallPaper,
   ...seaVisitors,
   crane: { build: crane, flight: 'crane', radius: .2, span: .64, washSeconds: .56, pose: CRANE_POSE, frequency: 5.35 },
-  toucan: { ...seaVisitors.toucan, pose: wings(.03,.68,true) },
   fox: {
     build: fox, walkSpeed: 0.4, listen, radius: 0.23, span: 0.96, washSeconds: 0.76, pose: FOX_POSE,
     // Local spheres for muzzle & ears, chest, haunches and brush.
@@ -343,15 +344,16 @@ export const visitors = {
 // One of each design. The first six peel in order, then fill openings
 // in the room from the remaining illustrations, one at a time.
 const opening = [
-  ['oarfish',.94], ['glider',1.1], ['kiteRay',.95],
-  ['seahorse',1.24], ['stoat',1], ['hare',1.12],
+  ['rhamphorhynchus',1], ['sailfish',1], ['peregrine',1], ['thresher',1],
+  ['seahorse',.8], ['hare',1.12],
 ];
 export const OPENING_COUNT = opening.length;
 export const firstPageVisitors = [
   ...opening,
+  ['oarfish',.94], ['kiteRay',.95],
   ['betta',1.08], ['comet',1], ['orchid',1.04], ['dragon',1],
   ['hatchling',1.09], ['crane',1], ['angelfish',1], ['fox',.46],
-  ['whale',.88], ['luna',1.05], ['toucan',1], ['squid',1], ['swallow',1],
+  ['whale',.88], ['luna',1.05], ['squid',1], ['swallow',1],
   ['manta',1.32], ['goldfish',1.22], ['bat',1.22],
   ['dragonfly',1.22], ['hummingbird',1.22], ['jellyfish',1.22],
   ['butterfly',1.22], ['pterodactyl',1.22],
@@ -402,19 +404,28 @@ export function sampleVisitor(fl, f, out) {
   f.animPhase = t*f.visitor.frequency - rank*.64;
   f.flightBank = -.23*fl.turn;
   switch (f.kind) {
-    case 'glider':
-      rise=.16*Math.cos(t*1.8);
-      lateral=.19*Math.sin(t*1.4);
-      f.flightBank+=.21*Math.sin(t*1.4);
+    case 'rhamphorhynchus':
+      rise=.12*Math.cos(t*1.3);
+      f.flightBank+=.21*Math.sin(t*1.3);
+      break;
+    case 'sailfish':
+      lateral=.09*Math.cos(t*2.1);
+      rise=.055*Math.sin(t*2.1);
+      f.flightBank*=.55;
+      break;
+    case 'peregrine':
+      // Fold back the wrists as the falcon drops into its stoop.
+      rise=.18*Math.cos(f.animPhase*.25);
+      f.flightBank+=.16*Math.cos(f.animPhase*.25);
+      break;
+    case 'thresher':
+      lateral=.14*Math.sin(t*1.55);
+      f.flightBank=.11*Math.sin(t*1.55)-.12*fl.turn;
       break;
     case 'seahorse':
       rise=.069*Math.cos(f.animPhase);
       lateral=.058*Math.sin(t*1.6);
       f.flightBank*=.31;
-      break;
-    case 'hare':
-      rise=.155*Math.sin(f.animPhase);
-      lateral=.065*Math.sin(t*1.65);
       break;
     case 'betta':
       lateral=.145*Math.sin(t*1.8);
@@ -466,9 +477,6 @@ export function sampleVisitor(fl, f, out) {
       lateral = .104*Math.sin(t*2.8);
       rise = .092*Math.sin(t*3.6);
       f.flightBank += .23*Math.sin(t*2.8);
-      break;
-    case 'toucan':
-      rise = -.10*Math.cos(f.animPhase*.21);
       break;
   }
   const x = Math.sin(fl.heading), z = Math.cos(fl.heading);
@@ -718,7 +726,8 @@ export function createVisitorRenderer(parent) {
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z)/f.scale)*Math.PI/.186;
     // During flight the group clock already drives the wing beats.
-    if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
+    if (design.hop) f.animPhase = f.state === 'fly' ? design.hop(f.t) : 0;
+    else if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
     u.uPhase.value = f.animPhase;
     if (f.slot.colors) {
       if (f.washTime === undefined) {
@@ -764,6 +773,36 @@ function symmetric(points) {
   return [...points, ...points.slice(1,-1).reverse().map(([x,y]) => [-x,y])];
 }
 export const visitorArt = {
+  rhamphorhynchus:{
+    fill:[symmetric([[0,.82],[.13,.31],[.5,.46],[.99,-.19],[.52,.01],[.08,-.2],
+      [.038,-.54],[.16,-.73],[0,-.99]])],
+    creases:[[[0,.73],[0,-.96]],[[-.98,-.18],[-.47,.21],[0,-.12],[.47,.21],[.98,-.18]],
+      [[-.51,.45],[-.47,.21],[-.52,.01]],[[.51,.45],[.47,.21],[.52,.01]],[[-.15,-.73],[.15,-.73]]],
+    eyes:[[-.061,.4,.031],[.061,.4,.031]],
+  },
+  sailfish:{
+    fill:[[[1,.04],[.43,.09],[.31,.16],[.23,.63],[-.04,.59],[-.29,.44],[-.52,.06],
+      [-.68,.02],[-.96,.36],[-.81,-.04],[-.94,-.42],[-.67,-.1],[-.13,-.22],
+      [-.21,-.42],[.17,-.22],[.4,-.06]]],
+    creases:[[[.4,.06],[.08,.12],[-.68,-.03]],[[.31,.16],[.08,.12],[-.05,.57]],
+      [[-.28,.44],[.08,.12],[.23,.63]],[[-.19,-.4],[.22,-.04],[.17,-.22]]],
+    eyes:[[.31,.005,.045]],
+  },
+  peregrine:{
+    fill:[symmetric([[0,.61],[.14,.52],[.2,.32],[.49,.51],[.84,.18],[.97,-.53],
+      [.74,-.29],[.79,-.48],[.15,-.19],[.26,-.73],[0,-.83]])],
+    creases:[[[0,.59],[0,-.79]],...[-1,1].flatMap(s=>[[[s*.98,-.52],[s*.44,.19],[s*.19,.32]],
+      [[s*.49,.5],[s*.44,.19],[s*.15,-.19],[0,-.31],[s*.26,-.73]]])],
+    eyes:[[-.083,.43,.042],[.083,.43,.042]],
+  },
+  thresher:{
+    fill:[[[.99,-.09],[.68,.09],[.38,.13],[.09,.48],[.12,.12],[-.37,-.05],
+      [-.65,.4],[-.98,.69],[-.64,.19],[-.52,-.1],[-.68,-.41],[-.38,-.19],
+      [.01,-.28],[-.14,-.59],[.41,-.29],[.73,-.23]]],
+    creases:[[[.94,-.1],[.37,-.08],[-.4,-.12],[-.75,.44]],[[.38,.12],[.12,.12]],
+      [[-.12,-.56],[.44,-.1],[.4,-.3]]],
+    eyes:[[.7,-.058,.052]],
+  },
   oarfish:{
     sections:[
       [[.98,.08],[.72,.32],[.42,.47],[.55,.27],[.39,.18],[.5,-.25],[.65,-.05],[.78,-.08]],
@@ -782,21 +821,8 @@ export const visitorArt = {
     ],
     creases:[[[0,.83],[0,.01]],[[-.96,.01],[-.21,.41],[0,.1],[.21,.41],[.96,.01]]],
   },
-  stoat:{
-    sections:[
-      [[1,.08],[.8,.26],[.62,.43],[.64,.21],[.42,.09],[.42,-.1],[.69,-.08]],
-      [[.42,.09],[.16,.21],[-.08,.18],[-.08,-.05],[.26,-.15],[.71,-.31],[.42,-.1]],
-      [[-.08,.18],[-.34,.09],[-.48,.03],[-.48,-.08],[-.64,-.28],[-.26,-.11],[-.08,-.05]],
-      [[-.48,.03],[-.69,.24],[-.86,.17],[-1,-.04],[-.72,.08],[-.48,-.08]],
-    ],
-    creases:[[[.96,.08],[.61,.05],[.27,-.07],[.04,.1],[-.24,.01],[-.51,-.04]]],
-  },
-  glider:{
-    fill:[symmetric([[0,.78],[.21,.9],[.25,.56],[.96,.68],[.59,.05],[.79,-.6],[.14,-.31],[0,-.93]])],
-    creases:[[[0,.37],[-.96,.68],[-.13,-.24],[0,.37],[.96,.68],[.13,-.24],[0,.37]]],
-    eyes:[[-.11,.58,.06],[.11,.58,.06]],
-  },
   seahorse:{
+    scale:.8,
     fill:[[[.83,.4],[.48,.39],[.32,.23],[.41,-.08],[.02,-.44],[.09,-.69],[.4,-.65],[.35,-.49],[.24,-.54],
       [.36,-.38],[.58,-.5],[.47,-.83],[.05,-.92],[-.28,-.67],[-.25,-.33],[-.11,-.17],[-.57,-.28],[-.65,.13],
       [-.36,.34],[-.31,.59],[-.08,.97],[.18,.83],[.42,.61],[.83,.51]]],
@@ -804,10 +830,11 @@ export const visitorArt = {
     eyes:[[.21,.57,.08]],
   },
   hare:{
-    fill:[[[.96,.13],[.68,.41],[.35,.94],[.32,.4],[-.1,.8],[.19,.32],[-.32,.24],[-.7,.32],[-.83,.51],[-.84,.12],
-      [-.66,.04],[-.93,-.44],[-.53,-.28],[-.18,-.2],[.32,-.18],[.82,-.38],[.55,-.05]]],
-    creases:[[[.96,.13],[.43,.14],[.18,.32],[-.16,-.2],[-.61,.24],[-.54,-.26]]],
-    eyes:[[.61,.19,.064]],
+    fill:[[[.95,.05],[.64,.4],[.54,.94],[.37,.42],[.03,.89],[.21,.29],[-.28,.38],
+      [-.63,.25],[-.9,.38],[-.84,.05],[-.71,.03],[-.57,-.39],[-.04,-.39],[-.14,-.23],
+      [.3,-.21],[.33,-.39],[.77,-.39],[.6,-.11]]],
+    creases:[[[.94,.05],[.4,.04],[.21,.29],[-.13,-.22],[-.59,.23],[-.57,-.39]],[[.41,.04],[.3,-.21]]],
+    eyes:[[.61,.17,.064]],
   },
   betta: {
     fill: [[[-.97,.61],[-.65,.68],[-.33,.34],[-.44,.7],[-.18,.78],[.19,.42],[.68,.34],[.96,.06],
@@ -835,12 +862,6 @@ export const visitorArt = {
       [[0,.32],[.23,0],[0,-.28],[-.23,0],[0,.32]], [[-.4,.24],[-.23,0],[-.45,-.26]],
       [[.4,.24],[.23,0],[.45,-.26]]],
     eyes: [[-.096,.746,.042],[.096,.746,.042]],
-  },
-  toucan: {
-    fill: [[[-.94,-.5],[-.46,-.14],[-.22,.28],[-.58,.76],[.02,.61],[.16,.37],[.3,.48],
-      [.7,.42],[.94,.22],[.97,.02],[.77,.11],[.48,.09],[.23,-.19],[-.2,-.27],[-.85,-.64]]],
-    creases: [[[-.46,-.14],[.16,.37],[-.17,.36],[-.58,.76]],[[.48,.09],[.47,.38],[.94,.22]]],
-    eyes: [[.35,.25,.066]],
   },
   squid: {
     fill: [symmetric([[0,.94],[.42,.48],[.5,.17],[.22,.24],[.25,-.08],[.13,-.23],

@@ -96,9 +96,11 @@ test('Throw! opens with the featured six, then admits one waiting paper animal p
   const { createMotionPicker } = await import('../src/games/throw/paper-motion.js');
   const pickMotion = createMotionPicker();
   const kinds = firstPageVisitors.map(s => s.kind);
-  assert.deepEqual(kinds.slice(0,OPENING_COUNT), ['oarfish','glider','kiteRay','seahorse','stoat','hare']);
-  assert.ok(!kinds.includes('tropicbird') && !SPECIES.includes('tropicbird'));
-  assert.equal(kinds.length,27);
+  assert.deepEqual(kinds.slice(0,OPENING_COUNT), ['rhamphorhynchus','sailfish','peregrine','thresher','seahorse','hare']);
+  for (const retired of ['tropicbird','toucan','stoat','glider']) {
+    assert.ok(!kinds.includes(retired) && !SPECIES.includes(retired));
+  }
+  assert.equal(kinds.length,28);
   for (const kind of kinds.slice(0,OPENING_COUNT)) {
     assert.ok(!SPECIES.includes(kind) && !HERO_SEQUENCE.includes(kind));
     if(isHero(kind)) assert.equal(visitorArt[kind].sections.length,4);
@@ -131,16 +133,16 @@ test('Throw! opens with the featured six, then admits one waiting paper animal p
     }
     f.state='return';
   }
-  assert.equal(hits,42);
+  assert.equal(hits,40);
   assert.equal(releaseVisitor(list),false);
   assert.equal(releaseVisitor([{state:'done',queued:true}]),false);
 });
 
-test('Four independent moving paper rigs retain reachable zones through turns and leave together', async () => {
+test('Three independent moving paper rigs retain reachable zones through turns and leave together', async () => {
   const { Group, Quaternion, Vector3 } = await import('@iwsdk/core');
   const { createRibbon } = await import('../src/games/throw/ribbon-dragon.js');
   const parent = new Group();
-  const rigs = ['oarfish','kiteRay','stoat','dragon'].map(kind=>createRibbon(parent,kind));
+  const rigs = ['oarfish','kiteRay','dragon'].map(kind=>createRibbon(parent,kind));
   const f = {
     pos:new Vector3(), quat:new Quaternion(), scale:.95, phase:.6, hitPulse:0, state:'fly',
     zoneReveal:[1,1,1,1], zoneTint:[0x112233,0xee3300,0x22aaff,0x44dd22], zoneRainbow:[],
@@ -158,8 +160,25 @@ test('Four independent moving paper rigs retain reachable zones through turns an
       assert.ok(hitSpheres.some(s=>s.zone===zone && s.pos.equals(origin)));
     }
   }
-  assert.equal(parent.children.length,4);
+  assert.equal(parent.children.length,rigs.length);
   for (const mesh of parent.children) assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
   rigs.forEach(rig=>rig.dispose());
   assert.equal(parent.children.length,0);
+});
+
+test('The hare bounds along the floor, stops between pairs of hops and stays hittable', async () => {
+  const { visitors, createVisitorRenderer } = await import('../src/games/throw/paper-trial.js');
+  const { Group } = await import('@iwsdk/core');
+  const hare = visitors.hare;
+  assert.ok(hare.walkSpeed > 0 && !hare.flight);
+  assert.ok(hare.hop(.18) > 0 && hare.hop(.66) > 0);
+  assert.equal(hare.hop(.42),0);
+  assert.equal(hare.hop(1.15),0);
+  const renderer = createVisitorRenderer(new Group());
+  const bounds = renderer.bounds('hare');
+  assert.equal(bounds.min.y,0);
+  for (const [y,z,r] of hare.targets) {
+    assert.ok(y >= bounds.min.y && y <= bounds.max.y && z >= bounds.min.z && z <= bounds.max.z && r > 0);
+  }
+  renderer.dispose();
 });

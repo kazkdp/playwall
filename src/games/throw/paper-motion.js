@@ -7,11 +7,12 @@ const air = ['loop','glide','ribbon'];
 const water = ['ribbon','glide','skip'];
 const moves = {
   oarfish:[fins,['ribbon','glide']], kiteRay:[fins,['glide','ribbon']],
-  stoat:[['dive','shake','ripple'],['leap','ribbon']],
-  glider:[['pop','bloom','tumble'],air], hare:[['pop','shake','freeze'],['leap','skip']],
+  rhamphorhynchus:[birds,air], sailfish:[fins,water],
+  peregrine:[birds,air], thresher:[fins,water],
+  hare:[['pop','shake','freeze'],['leap','skip']],
   seahorse:[['ripple','bloom','freeze'],water],
   betta:[fins,water], comet:[birds,air], orchid:[wings,air],
-  crane:[['flutter','pop','freeze'],air], swallow:[birds,air], toucan:[birds,air],
+  crane:[['flutter','pop','freeze'],air], swallow:[birds,air],
   luna:[wings,air], angelfish:[fins,water], hatchling:[['pop','freeze','dive'],water],
   squid:[['ripple','shake','dive'],water], fox:[['shake','pop','freeze'],['leap','skip']],
   manta:[fins,['glide','ribbon']], goldfish:[fins,water],
@@ -98,7 +99,9 @@ export function react(f, k, floor, euler, rotation) {
   }
   f.pos.copy(f.impactPos);
   if(f.walker) {
+    // Let a mid-bound impact settle from the actual height of the hare.
     f.pos.y=floor+lift;
+    if(f.visitor?.hop) f.pos.y+=(f.impactPos.y-floor)*(1-smooth(k*2));
     pitch*=-.4;
   } else {
     f.pos.addScaledVector(f.knockVel,.16*push);
@@ -142,9 +145,7 @@ export function flourish(f,k) {
 
 export function celebrate(f) {
   const k = f.t/f.dragonShimmer, lift = Math.sin(PI*k)**2;
-  if(f.kind==='stoat') {
-    f.pos.y+=.26*lift*Math.cos(k*4*PI);
-  } else if(f.kind==='kiteRay') {
+  if(f.kind==='kiteRay') {
     f.pos.y+=.21*lift;
     f.pos.x+=.24*lift*f.retRollDir;
   } else if(f.kind==='whale') {

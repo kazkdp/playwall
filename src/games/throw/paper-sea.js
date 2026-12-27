@@ -1,6 +1,5 @@
 // Page-one folded forms. Coordinates in cm. The whale uses the hero's
 // +Z heading. Single-hit animals face -Z like the original paper flyers.
-const INK = -1;
 
 function whale({ loft, pair, eye, part }) {
   // Tucked cheeks and a broad folded crown taper into the tail stock.
@@ -90,21 +89,6 @@ function hatchling({ loft, part, eye, pair, panel }) {
   pair(1.16,hinge,wrist,[10,-1,-1]);
   pair(.63,elbow,tip,wrist);
   pair(1.33,wrist,tip,[10,-1,-1]);
-}
-
-function toucan({ fold, pair, eye, part, fan }) {
-  fold([[-10,2,0],[-6,4.1,3.1,1,-3.8],[0,3.1,3.6,0,-4.6],[12,-2,0]],1.26,.9);
-  fold([[-13,6,0],[-9,9.8,2.94,6,-.1],[-5,10,3.6,5.2,-1.4],[1,1,0]],1.26,.82);
-  // Long hooked bill, defined by one folded seam.
-  fold([[-24,2,0],[-22,7.8,1.2,5,3.6],[-16,9.6,2.2,5.7,3.21],
-    [-11,9.2,2.4,5.65,2.3],[-8,6,0]],.94,1.3);
-  eye(3.18,5.85,-7.45,.62,.16);
-  pair(INK,[2.47,5.65,-11],[2.29,5.5,-16],[1.3,5,-22],[2.29,5.81,-16]);
-  pair(1.32,[0,0,5],[3.6,0,8],[4.6,-3.6,21],[0,-2,24]);
-  pair(.65,[3.6,0,8],[6,-3.6,18],[4.6,-3.6,21]);
-  part(1);
-  fan([3,2.4,-2,.6],[[4,2,-5],[10,3.5,-6],[17,3,-3],[22,1,3],[19,2.6,5],
-    [18,1,8],[15,2.5,8],[12,1,11],[8,2,9],[3,1,6]], [1.12,.86,.74,1.2,1,1.32,.94,1.16,.8], .18);
 }
 
 function squid({ fold, pair, eye, panel, part }) {
@@ -206,17 +190,6 @@ export const seaVisitors = {
         fluorescent += mix(hue,paper,.63)*(finish*printLight+.72*glint*foil);
         fluorescent += mix(hue,paper,.39)*echo*(.18+.64*seam);
       }`,
-  },
-  toucan: {
-    build:toucan, flight:'crane', radius:.195, span:.48, frequency:7.4, washSeconds:.56,
-    detail:`
-      if (p.z < -.207) dye = 2.38;
-      if (p.z > .18) dye = .15;
-      if (vFold.z == 1.) {
-        float stripe = abs(length(p.xz-vec2(sign(p.x)*.03,-.02))-.123);
-        dye = mix(dye,.08,1.-smoothstep(.007,.012,stripe));
-      }
-      delay = .12*smoothstep(.04,.22,abs(p.x));`,
   },
   squid: {
     build:squid, flight:'jellyfish', radius:.166, span:.44, frequency:4.2, washSeconds:.62,

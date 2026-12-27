@@ -1509,7 +1509,9 @@ export function createFlyers({
       } else if (f.state === 'fly') {
         if (f.walker) {
           const pause = f.visitor?.listen?.(f.t) ?? 0;
-          updateFloorWalker(f, dt * (1 - pause));
+          const bound = f.visitor?.hop?.(f.t);
+          updateFloorWalker(f, dt * (bound ?? (1 - pause)));
+          if (bound !== undefined) f.pos.y += .078 * bound;
         } else if (isGlbHero) {
           const surge = f.hitSurgeT > 0 ? Math.sin((f.hitSurgeT / 0.42) * Math.PI) : 0;
           const kick = f.reaction==='dive' ? .55 : f.reaction==='shake' ? .24 : 1.15;
