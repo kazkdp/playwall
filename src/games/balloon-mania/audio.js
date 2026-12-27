@@ -1,7 +1,7 @@
 // Bake one mono rubber snap per game. Each hit uses one spatial voice, even
 // though the pressure thump, torn skin and resonant tail overlap.
-export function snap(rate) {
-  const samples = new Float32Array(Math.ceil(rate * 0.18));
+export function snap(rate, gold = false) {
+  const samples = new Float32Array(Math.ceil(rate * (gold ? 0.26 : 0.18)));
   let noise = 0,
     seed = 173;
   for (let i = 0; i < samples.length; i++) {
@@ -13,75 +13,110 @@ export function snap(rate) {
     const skin = 0.48 * noise * Math.exp(-t / 0.009);
     const ring = 0.18 * Math.sin(phase * 2.62) * Math.exp(-t / 0.048);
     const fade = Math.min(1, t / 0.0018, (samples.length - 1 - i) / (rate * 0.012));
-    samples[i] = fade * (body + skin + ring);
+    // The golden balloon has its own low pressure tail, keeping the initial
+    // crack as quick as an ordinary pop.
+    const tail = gold
+      ? 0.27 * Math.sin(2 * Math.PI * (107 * t + 1.4 * (1 - Math.exp(-t / 0.019)))) * Math.exp(-t / 0.067)
+      : 0;
+    samples[i] = fade * (body + skin + ring + tail);
   }
   return samples;
 }
-// Soft air and rubber squeaks for rescue, distinct from a burst.
+// Each sound is a single reusable mono buffer. Keep the pressure snap up
+// front and let the softer rubber sounds leave space for the next contact.
+const durations = {
+  suction: 0.66,
+  grab: 0.104,
+  home: 0.29,
+  flood: 0.84,
+  bounce: 0.14,
+  rub: 0.116,
+  stretch: 0.205,
+};
+const warmup = [
+  ['pop', 'bounce', 'rub'],
+  ['grab', 'home', 'stretch', 'suction'],
+  ['flood', 'gold'],
+];
 function cueSamples(rate, kind) {
-  const duration = {
-    suction: 0.69,
-    grab: 0.115,
-    home: 0.31,
-    flood: 0.88,
-    bounce: 0.14,
-    rub: 0.135,
-    stretch: 0.24,
-  }[kind];
-  const out = new Float32Array(Math.round(rate * duration));
+  const out = new Float32Array(Math.round(rate * durations[kind]));
   let phase = 0,
-    noise = 0;
+    air = 0,
+    low = 0,
+    seed = 157;
   for (let i = 0; i < out.length; i++) {
-    const u = i / out.length;
-    const window = Math.sin(Math.PI * u) ** 2;
-    noise += 0.12 * (Math.random() * 2 - 1 - noise);
-    let hz = 260 + 200 * u;
-    if (kind === 'suction') {
-      // A short accelerating rush of air that falls away past the glass.
-      out[i] = noise * window * (0.65 + u * 1.75);
+    const u = i / (out.length - 1);
+    const envelope = Math.sin(Math.PI * u) ** 2;
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const noise = seed / 2147483648 - 1;
+    if (kind === 'suction' || kind === 'flood') {
+      const pull = kind === 'suction';
+      // A soft band of rushing air. Narrow it again as the string clears the glass.
+      const rise = pull ? Math.min(1, u * 1.33) : 1 - u;
+      air += (0.09 + 0.39 * rise * rise) * (noise - air);
+      low += 0.055 * (air - low);
+      out[i] = envelope * (air - low) * (pull ? 0.73 : 0.61) * (pull ? 1 : 1 + 0.16 * Math.sin(34 * u));
       continue;
     }
-    if (kind === 'flood') {
-      out[i] = window * noise * 1.42;
-      continue;
+    const t = i / rate;
+    const attack = Math.min(1, t / 0.004);
+    let hz, gain;
+    if (kind === 'grab') {
+      hz = 300 + 330 * Math.exp(-t / 0.012);
+      gain = 0.38 * attack * Math.exp(-t / 0.024);
+    } else if (kind === 'home') {
+      hz = 518 + 179 * (1 - Math.exp(-t / 0.024));
+      gain = 0.36 * attack * Math.exp(-t / 0.083);
+    } else if (kind === 'bounce') {
+      hz = 125 + 140 * Math.exp(-t / 0.018);
+      gain = 0.17 * attack * Math.exp(-t / 0.036);
+    } else {
+      hz =
+        kind === 'stretch' ? 231 + 224 * u + 11 * Math.sin(21 * u) : 334 + 72 * Math.sin(7 * u) + noise * 66;
+      gain = envelope * (kind === 'stretch' ? 0.105 : 0.06);
     }
-    if (kind === 'bounce') hz = 108 + 123 * Math.exp(-6 * u);
-    if (kind === 'rub') hz = 365 + 110 * Math.sin(7 * u) + noise * 80;
-    if (kind === 'stretch') hz = 236 + 284 * u + 22 * Math.sin(23 * u);
-    if (kind === 'home') hz = 410 + 450 * u - 240 * u * u;
     phase += (2 * Math.PI * hz) / rate;
-    const volume = kind === 'rub' ? 0.085 : kind === 'bounce' ? 0.19 : kind === 'stretch' ? 0.135 : 0.31;
-    out[i] =
-      window * volume * (Math.sin(phase + 0.26 * Math.sin(3 * phase)) + (kind === 'home' ? noise * 1.6 : 0));
+    const body = Math.sin(phase) + 0.21 * Math.sin(phase * 2.03) * Math.exp(-t / 0.047);
+    out[i] = gain * body * Math.min(1, (out.length - 1 - i) / (0.012 * rate));
   }
   return out;
 }
+
 export function createAudioEngine(listener) {
   const active = new Set();
+  const prepared = [0, 0, 0];
   let master,
     buffers = {},
     last = -Infinity,
     index = 0,
     disposed = false;
+  function buffer(ctx, kind) {
+    if (buffers[kind]) return buffers[kind];
+    const pop = kind === 'pop' || kind === 'gold';
+    const rate = pop ? ctx.sampleRate : Math.min(ctx.sampleRate, 24000);
+    const samples = pop ? snap(rate, kind === 'gold') : cueSamples(rate, kind);
+    const result = ctx.createBuffer(1, samples.length, rate);
+    result.copyToChannel(samples, 0);
+    buffers[kind] = result;
+    return result;
+  }
+
   function play(p, r, kind = 'pop', finale = false) {
     const ear = listener?.(),
       ctx = ear?.context;
     if (disposed || !ctx) return;
     // Leave capacity for immediate touches when a room is crowded.
-    if (kind !== 'pop' && active.size >= (kind === 'home' || kind === 'suction' ? 4 : 2)) return;
+    const ambient = kind === 'rub' || kind === 'bounce' || kind === 'stretch';
+    if (ambient && active.size >= 2) return;
+    if (kind !== 'pop' && kind !== 'home' && active.size >= 4) return;
     if (active.size >= 6) {
-      if (finale) active.values().next().value.stop();
+      if (finale || kind === 'home') active.values().next().value.stop();
       else return;
     }
     if (!master) {
       master = ctx.createGain();
       master.gain.value = 0.12;
       master.connect(ear.getInput());
-    }
-    if (!buffers[kind]) {
-      const samples = kind === 'pop' ? snap(ctx.sampleRate) : cueSamples(ctx.sampleRate, kind);
-      buffers[kind] = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-      buffers[kind].copyToChannel(samples, 0);
     }
     const t = ctx.currentTime;
     if (kind === 'pop') {
@@ -90,13 +125,19 @@ export function createAudioEngine(listener) {
     }
     const source = ctx.createBufferSource(),
       pan = ctx.createPanner();
-    source.buffer = buffers[kind];
+    source.buffer = buffer(ctx, finale ? 'gold' : kind);
+    // A short rise on successive pops, capped well below an octave. Ease
+    // down the mix during a flurry without delaying the first transient.
+    master.gain.setTargetAtTime?.(0.12 / (1 + 0.09 * active.size), t, 0.006);
     if (kind === 'pop')
       source.playbackRate.value = finale
-        ? 0.74
-        : (0.985 + Math.random() * 0.03) * (0.11625 / r) ** 1.6 * 2 ** ([0, 2, 4, 7, 9, 12][index] / 12);
+        ? 0.93
+        : (0.98 + Math.random() * 0.04) * (0.11625 / r) ** 1.25 * (1 + 0.057 * index);
+    else if (kind !== 'suction' && kind !== 'flood')
+      source.playbackRate.value = 0.959 + Math.random() * 0.082;
     pan.panningModel = 'HRTF';
     pan.refDistance = 1;
+    pan.rolloffFactor = ambient ? 1 : 0.55;
     pan.positionX.value = p.x;
     pan.positionY.value = p.y;
     pan.positionZ.value = p.z;
@@ -123,6 +164,17 @@ export function createAudioEngine(listener) {
       };
   }
   return {
+    // Spread preparation over the intro instead of synthesising on contact.
+    // If the listener is not ready yet, playback still primes on demand.
+    warm(level) {
+      const kind = warmup[level][prepared[level]];
+      if (!kind || disposed) return;
+      const ctx = listener?.()?.context;
+      if (ctx) {
+        buffer(ctx, kind);
+        prepared[level]++;
+      }
+    },
     pop: (p, r, finale) => play(p, r, 'pop', finale),
     cue: (p, kind) => play(p, 0, kind),
     dispose() {

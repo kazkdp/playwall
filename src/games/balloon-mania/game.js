@@ -99,6 +99,7 @@ export default {
         else a.follow = null;
       }
       const state = rounds.state;
+      if (state.phase === 'intro') audio.warm(state.level);
       display.update(dt, rounds.balls, bounds.floorY, state, eye, room.furniture);
       animals.update(rounds.animals, t, eye, state.phase === 'result' ? state.age : 0);
       profile?.sample(state, start, performance.now(), session?.frameRate);

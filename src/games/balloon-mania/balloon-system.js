@@ -65,8 +65,9 @@ varying vec3 wall;
 varying float emerging;
 uniform vec2 pane;
 void clipPane(){
- vec2 q=abs(wall.xy)-pane+.055;
- if(emerging>.5 && wall.z<0. && length(max(q,0.))+min(max(q.x,q.y),0.)>.055)discard;
+ // Inset the packed balloons beneath the cream rim of the board.
+ vec2 q=abs(wall.xy)-pane+.15*pane.x;
+ if(wall.z<0. && length(max(q,0.))>.12*pane.x)discard;
 }`;
 // A batch includes both knot and string. The final strip uses uv.y < 0,
 // so both distances together cost the same two draws as the old body + string.

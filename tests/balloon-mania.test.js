@@ -104,8 +104,9 @@ test('controller buzzes once, final dent ends the flight without an early refill
   f.clear();
   assert.equal(f.balls.length, 0);
 });
-test('spatial audio caps voices at six and releases all on exit', () => {
-  let voices = 0;
+test('intro sound buffers are reused, playback stays capped and exit releases every voice', () => {
+  let voices = 0,
+    buffers = 0;
   const param = () => ({
     setValueAtTime() {},
     linearRampToValueAtTime() {},
@@ -132,12 +133,31 @@ test('spatial audio caps voices at six and releases all on exit', () => {
     currentTime: 1,
     createGain: node,
     sampleRate: 48000,
-    createBuffer: () => ({ copyToChannel() {} }),
+    createBuffer: () => {
+      buffers++;
+      return {
+        copyToChannel(samples) {
+          assert.ok(samples.length > 0 && samples.every(Number.isFinite));
+          assert.ok(samples[0] === 0 && Math.abs(samples.at(-1)) < 1e-6);
+        },
+      };
+    },
     createBufferSource: node,
     createPanner: node,
   };
   const audio = createAudioEngine(() => ({ context, getInput: node }));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 6; j++) audio.warm(i);
+  assert.equal(voices, 0);
+  const prepared = buffers;
+  assert.ok(prepared > 0);
+  audio.cue(head, 'bounce');
+  audio.cue(head, 'grab');
+  audio.cue(head, 'stretch');
+  assert.equal(voices, 2);
   for (let i = 0; i < 10; i++) audio.pop(head, 0.15);
+  assert.equal(voices, 6);
+  audio.pop(head, 0.135, true);
+  assert.equal(buffers, prepared);
   assert.equal(voices, 6);
   audio.dispose();
   audio.pop(head, 0.15);
@@ -193,12 +213,13 @@ test('fallback walls and furniture rebound without reversing outgoing motion', (
   assert.ok(b.vx > 0 && b.x >= 0.62);
 });
 test('snap envelope starts and ends silent and six voices have peak headroom', () => {
-  for (const rate of [44100, 48000]) {
-    const samples = snap(rate);
-    assert.ok(samples[0] === 0 && samples.at(-1) === 0);
-    const peak = Math.max(...samples.map(Math.abs));
-    assert.ok(peak > 0.25 && peak * 0.12 * 6 < 1);
-  }
+  for (const rate of [44100, 48000])
+    for (const gold of [false, true]) {
+      const samples = snap(rate, gold);
+      assert.ok(samples[0] === 0 && samples.at(-1) === 0);
+      const peak = Math.max(...samples.map(Math.abs));
+      assert.ok(peak > 0.25 && peak * 0.12 * 6 < 1);
+    }
 });
 
 import { createRescue } from '../src/games/balloon-mania/rescue.js';

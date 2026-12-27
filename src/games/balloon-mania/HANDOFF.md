@@ -15,17 +15,19 @@ After the final time summary the opener runs again automatically.
   from the SDK. space() supplies the safe limits in wall coordinates.
 - rescue.js alternates free flight with staggered reach passes. Scans feed
   the same collision logic as popping. tether.js shares cord points between
-  drawing and both hand grips. A rigid
-  one-hand entity handle cannot attach at variable points on a bending cord.
+  drawing and both hand grips. Rigid handles cannot attach at arbitrary
+  points on a bending cord.
   Brief tracking loss holds the animal, longer loss drops it without scoring.
   Release after 7.5 cm forward travel or bring it to the glass.
 - animals.js batches bodies, cord loops and distant models. home.js sends
   animals through the opening into meadow.js (sky writes only bit 0x80).
   The room copy and stencilled copy share one pose as the centre crosses.
-  panel.js paints prompts and results only when they change.
+  panel.js paints one canvas per layout. panel-geometry.js selects cached
+  digits and prompts without repainting the board for each interaction.
 - balloon-system.js draws the satin rubber, strings, shadows and confetti.
   Keep instanced shaders off generic prewarm meshes. hand-cutout.js handles
-  passthrough fingers. audio.js uses the SDK listener and caps spatial voices.
+  passthrough fingers. audio.js uses the SDK listener and caps spatial voices
+  at six. The intro prepares one reusable sound buffer per frame.
 - tests/balloon-mania.test.js covers the full loop and interaction rules.
 
 Quest checks pending: seated string reach, release comfort, visual alignment,
