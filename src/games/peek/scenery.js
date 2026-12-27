@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { stashSide } from './hunt.js';
 import { windowed } from './fracture.js';
 
 // Rim, zenith, horizon, ground, shade, distant hills, sun.
@@ -20,11 +21,12 @@ const tau=2*Math.PI;
 // Build small, immutable sheets of vertex-colour geometry. No loaders or
 // per-prop uniforms. Only the selected sheet is attached to the draw mesh.
 export function scenery(id) {
-  const xyz=[],rgb=[],color=new T.Color(), palette=paints[id];
+  let cover=0;
+  const parts=[],xyz=[],rgb=[],color=new T.Color(), palette=paints[id];
   let seed=711+id*173;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
   function vertex(p,c,light){
-    xyz.push(...p);color.setHex(c);rgb.push(color.r*light,color.g*light,color.b*light);
+    parts.push(cover);xyz.push(...p);color.setHex(c);rgb.push(color.r*light,color.g*light,color.b*light);
   }
   function lathe(c,x,y,z,w,h,d,angle=0,profile=[[-1,0],[-.64,.77],[0,1],[.64,.77],[1,0]],n=9){
     const co=Math.cos(angle),sn=Math.sin(angle);
@@ -109,6 +111,7 @@ export function scenery(id) {
   }
   // All covers share a small reachable hiding pocket. Their silhouettes
   // differ above it. Keep the flanks free for the left and right reveals.
+  cover=1;
   const z=-.324;
   spot(.01,z,.24,.126);
   if(id===0){
@@ -125,6 +128,7 @@ export function scenery(id) {
       }
     }
     for(let i=0;i<3;i++)ball(0x894222,.125+i*.065,.425-Math.sin(i*3)*.03,z+.085,.049);
+    cover=0;
     // A conch, two tiny starfish and a pair of distant sailboats.
     for(const s of [-1,1]){
       for(let i=0;i<5;i++){
@@ -179,6 +183,7 @@ export function scenery(id) {
     lathe(0x6157ac,0,Y+.082,z,.152,.147,.079);
     for(let j=-2;j<=2;j++)lathe(j%2?0xff6556:0xff8b5f,j*.052,Y+.2,z,.036,
       .169+Math.sin(j*4)*.059,.04,-j*.14);
+    cover=0;
     for(let j=0;j<10;j++){
       const x=Math.cos(j*3)*1.35,y=.12+.33*Math.sin(j*7);
       lathe(j%2?0xffb13d:0xff5488,x,y,-1.5-j*.17,.126,.069,.046);
@@ -186,7 +191,31 @@ export function scenery(id) {
       ball(0x112651,x+.067,y+.012,-1.46-j*.17,.012);
     }
   } else tower(0,Y,z,.91);
+  // A second, smaller hiding place on the far side of the tracks.
+  // It is always part of the scenery, even in an empty world.
+  const sx=stashSide(id)*.404,sz=-.47;
+  cover=0;spot(sx,sz,.165,.122);
+  cover=2;
+  if(id===0 || id===8){
+    // Scallop shell with fluted ribs and a pearl.
+    for(let i=-4;i<=4;i++){
+      const a=i*.234;
+      lathe(i%2?0xf67963:0xffb081,sx+.113*Math.sin(a),Y+.045+.113*Math.cos(a),sz,
+        .046,.153,.05,-a);
+    }
+    ball(0xfff6de,sx,Y+.057,sz+.049,.047);
+  }else if(id===1 || id===6)cap(sx,Y,sz,.64);
+  else if(id===4)cloud(sx,Y+.12,sz,.103);
+  else if(id===5 || id===9)pine(sx,Y,sz,.36);
+  else if(id===3){
+    post(0x376738,sx,Y,sz,.04,.2);
+    blossom(sx,Y+.173,sz,.8);
+  }else{
+    for(const j of [-1,0,1])lathe(j?palette[4]:palette[5],sx+.058*j,Y+.088,sz,
+      .072,j ? .146 : .217,.08,-j*.23);
+  }
   const g=new T.BufferGeometry();
+  g.setAttribute('coverId',new T.Float32BufferAttribute(parts,1));
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   g.computeBoundingSphere();
@@ -262,15 +291,21 @@ export function landscape(parent) {
     if(!cache.has(i))cache.set(i,scenery(i));
     return cache.get(i);
   }
-  const surround={value:false};
+  const surround={value:false},rustle={value:new T.Vector2()};
   const props=new T.Mesh(get(0),windowed(new T.ShaderMaterial({
-    vertexColors:true,side:T.DoubleSide,uniforms:{surround,time:u.time,theme:u.theme},
+    vertexColors:true,side:T.DoubleSide,uniforms:{surround,rustle,time:u.time,theme:u.theme},
     vertexShader:`
       varying vec3 ink;
       varying float z;
       uniform float theme,time;
+      uniform vec2 rustle;
+      attribute float coverId;
       void main(){
         vec3 p=position;
+        float motion=coverId==1.?rustle.x:(coverId==2.?rustle.y:0.);
+        float height=clamp((p.y+.345)*2.,0.,1.);
+        p.x+=motion*height*.043;
+        p.y+=abs(motion)*height*.018;
         ink=color;
         if(theme==0. && p.y>.28 && p.y<.76 && color.g>color.r){
           p.x+=.021*sin(time*1.6+p.z*5.)*smoothstep(.28,.58,p.y);
@@ -299,7 +334,7 @@ export function landscape(parent) {
   parent.add(dome,props);
   let current=-1;
   function show(i,t,inside){
-    u.time.value=t;surround.value=inside;
+    u.time.value=t;surround.value=inside;rustle.value.set(0,0);
     if(i!==current){
       current=i;props.geometry=get(i);u.theme.value=i;
       ['topSky','horizon','sand','shade','hill','sun'].forEach((k,j)=>u[k].value.setHex(paints[i][j+1]));
@@ -307,7 +342,7 @@ export function landscape(parent) {
     windowed(dome.material,inside);windowed(props.material,inside);
   }
   show(0,0,false);
-  return {show,prepare:get,dispose(){
+  return {show,rustle:rustle.value,prepare:get,dispose(){
     for(const g of cache.values())if(g!==props.geometry)g.dispose();
     cache.clear();
   }};

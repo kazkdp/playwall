@@ -1,7 +1,7 @@
 # PEEK! · hide-and-seek across worlds
 
 Game folder only. Keep the hub, other games and Little Railway unchanged.
-Run node --test src/games/peek/peek.test.js and npm run build. Use IWER for XR changes.
+Run node --test src/games/peek/*.test.js and npm run build. Use IWER for XR changes.
 IWER stereo entry, both side turns, withdrawal and hand contact passed locally. Physical Quest retest pending.
 
 ## Build plan and implemented pieces
@@ -22,7 +22,12 @@ IWER stereo entry, both side turns, withdrawal and hand contact passed locally. 
 15. Direct contact, short reach and pinch or controller aim all use PlayWall samples. The moving target needs a per-frame distance test.
 16. A successful tag releases the mask and starts a victory hop. A new round avoids the most recent opening.
 
+17. clues.js batches themed flecks for the room and paw prints in the occupied world. The second trail follows the dash.
+18. hunt.js stores the original side, reaction and timers across visits. Every other ordinary hunt allows one dodge. Never move the final tag away.
+19. The first three tricks are ear pulling, sticking out his tongue, and sneezing. scenery.js uses coverId to shake only the occupied prop.
+20. escape.js sends Peek into a hat in passthrough on hunt 4 and then every 5–6 hunts. Use a remote tag on surfaces, otherwise reuse another gate. Skip if neither fits.
+
 ## Next checks
 1. On headset try a room with a diagonal wall and a tight space. Check the path to every gate and the compact hand cue.
 2. On Quest verify both eyes at the threshold, rim clipping, hand depth, sound direction and play space. Scanned boxes cannot guarantee clearance.
-3. Check long-session frame time, draw calls, repeat launches, ring exit during surround and compact play.
+3. Check the fourth hunt with and without furniture, directed reach, tracking gaps, ring exit and sustained frame time.

@@ -77,6 +77,8 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
+export const stashSide=theme=>theme%2?1:-1;
+
 export function round(n,previous,random=Math.random) {
   const count=THEMES.length;
   // Palm Cay is the first, wordless demonstration. After that, shuffle
@@ -84,8 +86,16 @@ export function round(n,previous,random=Math.random) {
   const target=previous && n>1 ? (previous.target+1+Math.floor(random()*(n-1)))%n : 0;
   // A smaller room still sees the whole set over successive rounds.
   const start=previous ? (previous.start+n)%count : 0;
-  return {target,start,themes:Array.from({length:n},(_,i)=>(start+i)%count),
-    side:random()<.5?-1:1, revealed:false, seen:new Set()};
+  const number=(previous?.number??0)+1;
+  const themes=Array.from({length:n},(_,i)=>(start+i)%count);
+  // One room visit in each group of five or six hunts, never two in a row.
+  const escape=number===previous?.escapeAt;
+  const escapeAt=escape ? number+5+Math.floor(random()*2) : (previous?.escapeAt??4);
+  const dash=!escape && number%2===0;
+  const side=dash ? -stashSide(themes[target]) : (random()<.5?-1:1);
+  return {target,start,themes,number,side,dash,escape,escapeAt,
+    trick:['ears','tongue','sneeze'][(number-1)%3],
+    age:0,noticed:false,since:0,sneezed:false,revealed:false,seen:new Set()};
 }
 
 // PlayWall supplies tracking-gated palm, fingertip and aim in stage space.
