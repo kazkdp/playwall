@@ -14,6 +14,7 @@ export function windowed(material,inside=false) {
 }
 
 const deform=`
+  uniform vec2 extent;
   uniform float spread, clock, seed, birth, hint;
   varying vec2 v;
   void main(){
@@ -22,13 +23,13 @@ const deform=`
     float zig=sin(t*16.+seed)*.021+sin(t*42.+seed)*.008+sin(t*75.)*.006;
     float dx=zig*(1.-.58*spread);
     float width=(.018+.004*sin(4.*clock+seed+t*8.))*pow(h,.64)
-       +spread*.325*pow(h,.37);
+       +spread*(extent.x-.02)*pow(h,.37);
     width+=abs(zig)*.44*h;
     width+=hint*.056*h*(.7+.3*cos(t*16.-clock*6.));
     float side=position.x;
     float lip=position.z;
     float x=dx+side*(width+lip*pow(h,.29));
-    vec3 p=vec3(x,t*.79*birth,.001);
+    vec3 p=vec3(x,t*extent.y*birth,.001);
     #ifdef OPENING
       // Same projected contour when the viewer is distant. The throat
       // expands to cover the peripheral field only when the face is close.
@@ -73,7 +74,7 @@ export function fractures(parent,gates) {
   const list=gates.map((gate,i)=>{
     const root=new T.Group();parent.add(root);
     root.position.copy(gate);root.rotation.y=gate.yaw;
-    const uniforms={clock,hint:{value:0},seed:{value:i*7.2},birth:{value:0},spread:{value:0},
+    const uniforms={extent:{value:new T.Vector2(gate.halfWidth,gate.halfHeight)},clock,hint:{value:0},seed:{value:i*7.2},birth:{value:0},spread:{value:0},
       ink:{value:new T.Color()},checked:{value:0}};
     const mask=add(root,sheet,{uniforms,defines:{OPENING:1},colorWrite:false,
       depthTest:false,stencilWrite:true,stencilRef:BIT,stencilWriteMask:BIT,

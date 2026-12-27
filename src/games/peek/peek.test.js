@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import { headingOf, choose, crossing, layout, round, tag } from './hunt.js';
+import { roomEdges } from './placement.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
 
@@ -24,23 +25,47 @@ test('ten spaced openings when clear, and no entrance through furniture',()=>{
   }
 });
 
-test('the first hunt teaches the game in front even when the open area is behind',()=>{
-  const forward={x:-1,y:0,z:0};
-  const gates=layout(eye,{...space,x0:-.2},[],headingOf(forward));
-  assert.ok(gates.length<=10);
-  assert.ok(gates[0].windowOnly);
-  assert.equal(choose(gates,eye,forward,-1),0);
+test('openings face safe approaches, with clearance even at a blocked starting heading',()=>{
+  const gates=layout(eye,{...space,x0:-.2},[],headingOf({x:-1,y:0,z:0}));
+  assert.ok(gates.length>=2 && gates.length<=10);
+  assert.ok(gates.every(g=>g.x>=.56 && !g.windowOnly));
   const first=round(gates.length,null,()=>.92);
   assert.equal(first.target,0);
   assert.equal(first.themes[first.target],0);
 });
 
-test('turning most of the way to a neighbour transfers attention, compact windows close near the face',()=>{
+test('varied openings spread across the room and respect a diagonal scan edge',()=>{
   const gates=layout(eye,space);
-  assert.equal(choose(gates,eye,{x:-Math.sin(.49),y:0,z:-Math.cos(.49)},0),1);
+  assert.ok(new Set(gates.map(g=>g.halfWidth)).size>=3);
+  assert.ok(new Set(gates.map(g=>g.halfHeight)).size>=3);
+  assert.ok(gates.some(g=>Math.hypot(g.x,g.z-eye.z)>1.6));
+  for(const g of gates)for(const h of gates)
+    if(g!==h)assert.ok(Math.hypot(g.x-h.x,g.z-h.z)>.94);
+  const wall=new Group(),stage=new Group();
+  stage.position.set(3,2,-1);stage.rotation.y=.84;
+  stage.add(wall);
+  wall.rotation.y=-Math.PI/4;
+  const polygon=[-5,5,5,-5].map((x,i)=>({x,y:i<2?0:2,z:0}));
+  const entity={object3D:wall,getValue:()=>({orientation:'vertical',polygon})};
+  const world={getSystem:()=>({queries:{planeEntities:{entities:[entity]}}})};
+  const edges=roomEdges(world,stage);
+  assert.ok(edges.length);
+  const safe=layout(eye,space,[],0,edges);
+  assert.ok(safe.length>=2);
+  for(const g of safe)assert.ok((g.z-g.x)/Math.SQRT2>=.9999);
+});
+
+test('gaze alone cannot open any gate, including compact windows',()=>{
+  for(const scan of [space,null]){
+    const gates=layout(eye,scan);
+    for(const gate of gates){
+      const look={x:-Math.sin(gate.yaw),y:0,z:-Math.cos(gate.yaw)};
+      assert.equal(choose(gates,eye,look,-1),-1);
+    }
+  }
   const windows=layout(eye,null);
-  assert.equal(choose(windows,eye,forward,-1),0);
-  assert.notEqual(choose(windows,{...eye,z:windows[0].z+.28},forward,0),0);
+  assert.equal(choose(windows,eye,forward,-1,[{x:0,y:0,z:1.33}]),0);
+  assert.equal(choose(windows,{...eye,z:windows[0].z+.28},forward,0),-1);
 });
 
 test('front approach stays selected across the near plane, back approach cannot enter',()=>{
@@ -52,16 +77,27 @@ test('front approach stays selected across the near plane, back approach cannot 
     assert.equal(cross({x:.02,y:.035,z},true),false);
   }
   for(const z of [-.02,.014,-.08,.045])assert.equal(cross({x:.02,y:.035,z},true),true);
-  assert.equal(cross({x:0,y:0,z:.055},true),false);
+  assert.equal(cross({x:0,y:0,z:.075},true),false);
 });
 
 test('invalid pose, lost readiness, deep or sideways travel disarm the opening',()=>{
-  for(const p of [null,{x:NaN,y:0,z:0},{x:.21,y:0,z:-.02},{x:0,y:.45,z:0},{x:0,y:0,z:-.17},false]){
+  for(const p of [null,{x:NaN,y:0,z:0},{x:.4,y:0,z:-.02},{x:0,y:.5,z:0},{x:0,y:0,z:-.25},false]){
     const cross=crossing(),inside={x:0,y:0,z:-.025};
     cross({...inside,z:.2},true);
     assert.equal(cross(inside,true),true);
     assert.equal(cross(p===false?inside:p,p!==false),false);
     assert.equal(cross(inside,true),false);
+  }
+});
+
+test('a shallow visit tolerates eye movement during a head turn, but not walking out',()=>{
+  for(const side of [-1,1]){
+    const cross=crossing();
+    cross({x:0,y:0,z:.2},true);
+    assert.ok(cross({x:0,y:0,z:-.024},true));
+    const turn={x:side,z:0};
+    assert.ok(cross({x:side*.24,y:.04,z:.1},true,turn));
+    assert.equal(cross({x:side*.24,y:.04,z:.2},true,turn),false);
   }
 });
 
@@ -94,16 +130,26 @@ function fixture(scan=space){
   const inst=game.create({group,head,room:{setPortal:b=>events.push(b)},space:()=>scan,fx:{burst(){}}});
   function ticks(n,hands=[]){for(let i=0;i<n;i++)inst.update(.02,0,[],hands);}
   function close(){inst.dispose();disposeGame(group);assert.deepEqual(events,[false,true]);}
-  return {head,group,ticks,state:inst.state,close};
+  function approach(i,front=.18){
+    const g=inst.state.gates[i];
+    head.rotation.y=g.yaw;
+    const to=new Vector3(g.x+Math.sin(g.yaw)*front,eye.y,g.z+Math.cos(g.yaw)*front);
+    const steps=Math.ceil(head.position.distanceTo(to)/.12);
+    for(let j=steps;j>0;j--){head.position.lerp(to,1/j);ticks(4);}
+  }
+  return {head,group,ticks,state:inst.state,close,approach};
 }
 
 test('game opens once, records an empty visit, reveals Peek, tags once and re-hides',()=>{
-  const {head,group,state,ticks,close}=fixture();
+  const {group,state,ticks,close,approach}=fixture();
   ticks(180);state.search.target=1;ticks(90);
+  assert.equal(state.active,-1);
+  assert.equal(state.search.seen.size,0);
+  approach(0);ticks(90);
   assert.equal(state.active,0);
   assert.equal(state.found,0);
   assert.ok(state.search.seen.has(0));
-  head.rotation.y=state.gates[1].yaw;ticks(170);
+  approach(1);ticks(170);
   assert.equal(state.active,1);
   let toy;
   group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
@@ -135,6 +181,9 @@ test('stationary mode supports a complete hunt without moving the head',()=>{
   ticks(182);
   const target=state.search.target;
   head.rotation.y=state.gates[target].yaw;
+  ticks(40);
+  assert.equal(state.active,-1);
+  ticks(1,[{x:0,y:0,z:eye.z-.32}]);
   ticks(140);
   let toy;
   group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
@@ -149,12 +198,12 @@ test('stationary mode supports a complete hunt without moving the head',()=>{
 });
 
 test('a discovered toy is still taggable after looking away and back',()=>{
-  const {head,state,ticks,close,group}=fixture();
-  ticks(340);
+  const {state,ticks,close,group,approach}=fixture();
+  ticks(210);approach(0);ticks(135);
   assert.equal(state.search.revealed,true);
-  head.rotation.y=state.gates[1].yaw;ticks(40);
+  approach(1);ticks(40);
   assert.equal(state.active,1);
-  head.rotation.y=0;ticks(14);
+  approach(0);ticks(14);
   let hand;
   group.traverse(o=>{if(o.isInstancedMesh)hand=o.position.clone();});
   ticks(1,[hand]);
