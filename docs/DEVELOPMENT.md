@@ -688,3 +688,6 @@ Save point `claude/backup-before-slingshot-polish` (main 1e929d6).
 - Kas asked to retire Meteor Shower. Moved to `graveyard/meteors/game/` per the graveyard rule (not built, not on the wall, not tested). Last live: main 2fff7ca.
 - Same day: Fruit Slice retired too (Kas). Moved to `graveyard/slice/` (game + its test).
 - Same day: Splat Attack retired too (Kas). Moved to `graveyard/splat/`.
+
+## 2026-12-27 — IWSDK 1.3.0
+- Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.

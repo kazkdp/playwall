@@ -1,9 +1,11 @@
 # IWSDK reference and working agreement
 
-Last checked 2026-12-04. A map to the official SDK and the few places PlayWall does its own thing. Check the installed types and docs before relying on it.
+Last checked 2026-12-27. A map to the official SDK and the few places PlayWall does its own thing. Check the installed types and docs before relying on it.
 
 ## Version
-@iwsdk/core 1.2.0 (pinned, with super-three 0.185.0), plus @iwsdk/cli and @iwsdk/vite-plugin-dev 1.2.0. package-lock.json is committed and CI uses `npm ci`. Upgrade deliberately: read the release notes, bump the matching packages together, run tests, build and an emulator check, then ask Kas to test on Quest. Check the current release with `npm view @iwsdk/core dist-tags --json`.
+@iwsdk/core 1.3.0 (pinned, with super-three 0.185.0), plus @iwsdk/cli and @iwsdk/vite-plugin-dev 1.3.0 (upgraded from 1.2.0 on 2026-12-27; notes below that name 1.2.0 were checked on that version). package-lock.json is committed and CI uses `npm ci`. Upgrade deliberately: read the release notes, bump the matching packages together, run tests, build and an emulator check, then ask Kas to test on Quest. Check the current release with `npm view @iwsdk/core dist-tags --json`.
+
+Trimmed from the build: `iwsdkDev({ bundle: { exclude: ['spatialUI'] } })` in vite.config.js leaves out the SDK's floating panels (PanelUI/UIKitML, 172 KB gzipped at startup), which nothing uses. To use panels, remove it from `exclude`. Never exclude `audio`, even though nothing uses its `AudioSource` component: the SDK audio system creates the `AudioListener` on `player.head` that games play positional sound through.
 
 ## Official references
 - Docs, guides, API and examples: https://iwsdk.dev/ and https://developers.meta.com/vr/documentation/iwsdk/guides/overview/
@@ -15,7 +17,7 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 ## What PlayWall uses from the SDK
 | Need | SDK piece |
 |---|---|
-| Project, world, XR session | `iwsdk.config.json`, `virtual:iwsdk-project`, `World.create`, `defineComponents`, `createSystem` (same layout as `npx @iwsdk/create@1.2.0 --target ar`) |
+| Project, world, XR session | `iwsdk.config.json`, `virtual:iwsdk-project`, `World.create`, `defineComponents`, `createSystem` (same layout as `npx @iwsdk/create@1.3.0 --target ar`) |
 | Lighting | Native scene `public/scenes/wall.iwsdk.scene.json`: root `IBLTexture` (`room`, built in, no network) + HemisphereLight + one DirectionalLight without shadow maps (without lights MeshStandardMaterial renders black). `ContactShadow` exists for props later |
 | Wall frame and corner dragging | OneHandGrabbable + RayInteractable, `Grabbed`/`Hovered` tags |
 | Buttons and game hexes | PokeInteractable + RayInteractable, `Pressed`/`Hovered` tags |

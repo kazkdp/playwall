@@ -10,10 +10,13 @@ const versionFile = {
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID }) }); },
 };
 
-// Official IWSDK setup (npx @iwsdk/create, 1.2.0). iwsdk.config.json is the
+// Official IWSDK setup (npx @iwsdk/create, now on 1.3.0). iwsdk.config.json is the
 // project authority; the dev plugin adds the IWER emulator in development only.
+// `spatialUI` (the SDK's floating panels, 172 KB gzipped at startup) is left out
+// because nothing uses it; remove it from `exclude` to use panels. Keep `audio`,
+// whatever the build hint says: it makes the AudioListener games play through.
 export default defineConfig({
-  plugins: [iwsdkDev(), versionFile],
+  plugins: [iwsdkDev({ bundle: { exclude: ['spatialUI'] } }), versionFile],
   base: './',
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   build: { target: 'esnext', sourcemap: true },
