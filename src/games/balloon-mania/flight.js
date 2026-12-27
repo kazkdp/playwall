@@ -52,15 +52,78 @@ export function contact(b, p, q) {
   const dx = q ? q.x - b.ox - x : 0,
     dy = q ? q.y - b.oy - y : 0,
     dz = q ? q.z - b.oz - z : 0;
-  const t = clamp(-(x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+  // First entry into the skin, so a through-swipe dents the near side.
+  const len2 = dx * dx + dy * dy + dz * dz;
+  const radius = b.r + 0.025;
+  const dot = x * dx + y * dy + z * dz;
+  const disc = dot * dot - len2 * (x * x + y * y + z * z - radius * radius);
+  if (disc < 0) return;
+  const t = len2 ? clamp((-dot + Math.sqrt(disc)) / len2, 0, 1) : 0;
   const nx = x + t * dx,
     ny = y + t * dy,
     nz = z + t * dz;
   const d = Math.sqrt(nx * nx + ny * ny + nz * nz);
-  if (d <= b.r + 0.025) return d > 1e-5 ? [nx / d, ny / d, nz / d] : [0, 0, 1];
+  if (d <= radius + 1e-8) return d > 1e-5 ? [nx / d, ny / d, nz / d] : [0, 0, 1];
 }
 
-function contain(b, s, head, boxes) {
+// A vertical scan is finite. Project its corners onto the wall tangent so
+// a short partition does not become an invisible barrier across the room.
+export function scannedWalls(planes) {
+  const walls = [];
+  for (const { vertical, label, n, pts } of planes) {
+    if (
+      !vertical ||
+      !pts?.length ||
+      !['', 'unknown', 'wall', 'wall_face'].includes((label || '').toLowerCase())
+    )
+      continue;
+    const len = Math.hypot(n.x, n.z);
+    if (!(len > 0.95)) continue;
+    const nx = n.x / len,
+      nz = n.z / len;
+    let lo = Infinity,
+      hi = -Infinity,
+      bottom = Infinity,
+      top = -Infinity,
+      offset = 0;
+    for (const { x, y, z } of pts) {
+      const u = x * nz - z * nx;
+      lo = Math.min(lo, u);
+      hi = Math.max(hi, u);
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
+      offset += x * nx + z * nz;
+    }
+    if (hi - lo > 0.25 && top - bottom > 0.4 && Number.isFinite(offset))
+      walls.push({ nx, nz, lo, hi, bottom, top, offset: offset / pts.length });
+  }
+  return walls;
+}
+
+function bounce(b, nx, ny, nz) {
+  const incoming = -(b.vx * nx + b.vy * ny + b.vz * nz);
+  if (incoming <= 0) return;
+  const impulse = incoming + clamp(incoming * 0.85, 0.54, 2.6);
+  b.vx += nx * impulse;
+  b.vy += ny * impulse;
+  b.vz += nz * impulse;
+  b.bump = Math.min(0.24, 0.14 + incoming * 0.07);
+  b.coast = 0.32;
+}
+function reflectPlane(b, w) {
+  if (b.y + b.r < w.bottom || b.y - b.r > w.top) return;
+  const u = b.x * w.nz - b.z * w.nx;
+  if (u < w.lo - b.r || u > w.hi + b.r) return;
+  const side = b.ox * w.nx + b.oz * w.nz < w.offset ? -1 : 1;
+  const depth = b.r - side * (b.x * w.nx + b.z * w.nz - w.offset);
+  if (depth <= 0) return;
+  b.x += depth * side * w.nx;
+  b.z += depth * side * w.nz;
+  bounce(b, side * w.nx, 0, side * w.nz);
+}
+
+export function contain(b, s, head, boxes) {
+  for (const w of s.walls ?? []) reflectPlane(b, w);
   const r = b.r;
   for (const f of boxes) {
     let depth = Infinity,
@@ -78,20 +141,18 @@ function contain(b, s, head, boxes) {
     }
     if (depth > 0) {
       b[axis] += sign * depth;
-      b['v' + axis] = sign * 0.45;
-      b.bump = 0.12;
+      bounce(b, axis === 'x' ? sign : 0, axis === 'y' ? sign : 0, axis === 'z' ? sign : 0);
     }
   }
   // Project out of the head zone, then clamp. Near a corner choose an inward escape.
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 3; i++) {
-      const a = axes[i],
-        v = 'v' + a;
+      const a = axes[i];
       const val = clamp(b[a], s[low[i]] + r, s[high[i]] - r);
       if (val !== b[a]) {
-        b[v] = (val > b[a] ? 1 : -1) * Math.abs(b[v]) * 0.68;
+        const sign = val > b[a] ? 1 : -1;
+        bounce(b, i === 0 ? sign : 0, i === 1 ? sign : 0, i === 2 ? sign : 0);
         b[a] = val;
-        b.bump = 0.1;
       }
     }
     const x = b.x - head.x,
@@ -158,6 +219,19 @@ export function createFlight(random = Math.random) {
         )
       )
         continue;
+      // Skip destinations that require crossing a scanned wall.
+      if (
+        s.walls?.some((w) => {
+          const a = b.x * w.nx + b.z * w.nz - w.offset,
+            d = b.tx * w.nx + b.tz * w.nz - w.offset;
+          if (a * d >= 0) return false;
+          const t = a / (a - d),
+            u = (b.x + t * (b.tx - b.x)) * w.nz - (b.z + t * (b.tz - b.z)) * w.nx,
+            y = b.y + t * (b.ty - b.y);
+          return u >= w.lo && u <= w.hi && y >= w.bottom && y <= w.top;
+        })
+      )
+        continue;
       b.cell = cell;
       if (cell >= 0) load[cell]++;
       return;
@@ -189,7 +263,8 @@ export function createFlight(random = Math.random) {
         ox: x,
         oy: y,
         oz: z,
-        r: 0.14 + 0.03 * random(),
+        r: 0.75 * (0.14 + 0.03 * random()),
+        coast: 0,
         vx: a * k,
         vy: u * k,
         vz: k,
@@ -216,7 +291,8 @@ export function createFlight(random = Math.random) {
       dz = b.tz - b.z,
       d = Math.hypot(dx, dy, dz);
     if (d < 0.18 || b.age > 9) target(b, s, h, boxes);
-    if (time - b.delay > 0.85) {
+    b.coast = Math.max(0, b.coast - dt);
+    if (!b.coast && time - b.delay > 0.85) {
       const gain = 1 - Math.exp(-3 * dt),
         k = b.speed / Math.max(0.1, d);
       b.vx += (dx * k - b.vx) * gain;
@@ -255,7 +331,7 @@ export function createFlight(random = Math.random) {
     });
     hash.insert(i, b.x, b.y, b.z);
   }
-  function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count) {
+  function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count, touch) {
     eye = eye === undefined ? h.y : eye + (h.y - eye) * (1 - Math.exp(-dt * 4));
     if (!balls.length && (refill -= dt) <= 0) fill(s, h, boxes, count);
     time += dt;
@@ -308,8 +384,9 @@ export function createFlight(random = Math.random) {
         const normal = contact(b, p, p.old);
         if (normal) {
           b.normal = normal;
-          b.dent = 0.02;
-          if (!p.hand.hand) p.hand.buzz?.(0.25, 22);
+          b.dent = 0.014;
+          touch?.(b);
+          if (!p.hand.hand) p.hand.buzz?.(0.38, 27);
           break;
         }
       }

@@ -1,3 +1,4 @@
+import { scannedWalls } from './flight.js';
 import {
   Group,
   Mesh,
@@ -8,6 +9,7 @@ import {
   Matrix4,
   SceneUnderstandingSystem,
   XRMesh,
+  XRPlane,
 } from '@iwsdk/core';
 
 const SCAN_INTERVAL = 1.0; // seconds between room scan refreshes
@@ -46,11 +48,32 @@ export function createSpatialRoom({ parent, world }) {
   const _center = new Vector3();
   const _toLocal = new Matrix4();
 
-  let furniture = [];
+  let furniture = [],
+    walls = [];
   let scanTimer = 0;
 
   function scan(toWall) {
     const sys = world?.getSystem?.(SceneUnderstandingSystem);
+    // space() provides the safe extent. Read individual vertical surfaces
+    // from the same SDK scan to resolve angled walls inside that extent.
+    const planes = [];
+    for (const e of sys?.queries?.planeEntities?.entities ?? []) {
+      try {
+        const plane = e.getValue(XRPlane, '_plane');
+        if (plane?.orientation !== 'vertical' || !plane.polygon?.length || !e.object3D) continue;
+        e.object3D.updateWorldMatrix(true, false);
+        _toLocal.multiplyMatrices(toWall, e.object3D.matrixWorld);
+        planes.push({
+          vertical: true,
+          label: plane.semanticLabel,
+          n: new Vector3(0, 1, 0).transformDirection(_toLocal),
+          pts: Array.from(plane.polygon, (p) => new Vector3(p.x, p.y ?? 0, p.z).applyMatrix4(_toLocal)),
+        });
+      } catch {
+        // A detected plane can disappear between the query and the pose read.
+      }
+    }
+    walls = scannedWalls(planes);
     const nextFurn = [];
 
     if (sys) {
@@ -112,6 +135,9 @@ export function createSpatialRoom({ parent, world }) {
 
   return {
     warmMaterials: [occluderMat],
+    get walls() {
+      return walls;
+    },
     get furniture() {
       return furniture;
     },

@@ -11,14 +11,14 @@ triggers confetti, then the same size flood starts again after 0.85 seconds.
   and refill. Swept tests against moving balloons catch between-frame contact
   without individual ECS targets or a velocity threshold.
 - space() supplies bounds including negative z behind a freestanding wall.
-  spatial-room.js handles only furniture boxes and depth occluders.
+  spatial-room.js reads finite vertical XR walls, furniture and depth occluders.
 - balloon-system.js draws the rounded count window, instanced latex, strings,
   shreds, confetti and shadows. Keep instanced shaders off stand-in warm meshes.
 - hand-cutout.js keeps passthrough hands visible. audio.js uses the SDK
   listener with Web Audio envelopes for the six-voice positional pop limit.
 - index.js supplies the icon and portal. Tests live in tests/balloon-mania.test.js.
 
-Hardware check pending with Kas on Quest 3. Check room coverage behind and low,
+Kas accepted the original flood. Retest 21–25.5 cm balloons, wall rebound,
 gentle fingertip contact, seated reach, controller buzz, sound direction,
 last few visits, refill and smoothness. Exit mid-flood and reopen.
 After feedback, add Whizzers and golden finale, then Giants, opening squash,

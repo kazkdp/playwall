@@ -14,11 +14,12 @@ import {
   CanvasTexture,
   SRGBColorSpace,
 } from '@iwsdk/core';
+const glint = new Color(0xfff8ce);
 const palette = [0xff325c, 0x00caff, 0xffbd19, 0x8955ff, 0x07db95, 0xff6632].map((c) => new Color(c));
 function createStringGeometry() {
   const segs = 6;
   const w = 0.0032;
-  const len = 0.42;
+  const len = 0.315;
   const pos = [];
   const uv = [];
   const idx = [];
@@ -108,9 +109,9 @@ function latex(pane) {
  vec3 p=position;
  float speed=length(motion.xyz);
  vec3 axis=motion.xyz/max(.001,speed);
- float stretch=min(.13,speed*.04)-abs(motion.w);
+ float stretch=min(.13,speed*.04)-abs(motion.w)*cos(6.0*(.20-abs(motion.w)));
  p+=stretch*(1.5*axis*dot(p,axis)-.5*p);
- p-=dent.xyz*max(dot(normal,dent.xyz),0.)*dent.w*.28;
+ p-=dent.xyz*pow(max(dot(normal,dent.xyz),0.),4.)*dent.w*.42;
  wall=(instanceMatrix*vec4(p,1.)).xyz;
  vec4 mv=modelViewMatrix*vec4(wall,1.);
  V=-mv.xyz;N=normalMatrix*normal;c=instanceColor;
@@ -237,18 +238,18 @@ export function createDisplay(parent, w, h) {
     t = 0;
   function burst(b, last) {
     const [nx, ny, nz] = b.normal;
-    for (let i = 0; i < (last ? 90 : 11); i++) {
+    for (let i = 0; i < (last ? 90 : 16); i++) {
       const f = flakes[cursor++ % 420],
         rand = () => Math.random() * 2 - 1;
       Object.assign(f, {
-        x: b.x,
-        y: b.y,
-        z: b.z,
-        vx: rand() * 1.8 - nx,
+        x: b.x + nx * b.r * 0.72,
+        y: b.y + ny * b.r * 0.72,
+        z: b.z + nz * b.r * 0.72,
+        vx: rand() * 1.65 - 1.3 * nx,
         vy: rand() + (last ? 3 : 1) - ny,
-        vz: rand() * 1.8 - nz,
-        life: last ? 1.3 : 0.5,
-        color: palette[last ? i % 6 : b.color],
+        vz: rand() * 1.65 - 1.3 * nz,
+        life: last ? 1.3 : 0.24 + Math.random() * 0.15,
+        color: last ? palette[i % 6] : i % 5 === 0 ? glint : palette[b.color],
       });
     }
   }
@@ -267,7 +268,7 @@ export function createDisplay(parent, w, h) {
       dent.setXYZW(i, b.normal?.[0] || 0, b.normal?.[1] || 0, b.normal?.[2] || 0, b.dent ? 1 : 0);
       thread.setMatrixAt(i, matrix.makeTranslation(b.x, b.y - b.r * 1.15, b.z));
       thread.geometry.attributes.start.setX(i, b.entered ? 0 : 1);
-      const size = 0.38 + 0.13 * (b.y - floor);
+      const size = 2.45 * b.r + 0.1 * (b.y - floor);
       shade.setMatrixAt(i, matrix.makeRotationX(-Math.PI / 2).setPosition(b.x, floor + 0.008, b.z));
       const e = shade.instanceMatrix.array;
       e[16 * i] = size;

@@ -24,7 +24,10 @@ export default {
     function burst(b, last) {
       pops++;
       display.burst(b, last);
-      audio.pop(point.set(b.x, b.y, b.z).applyMatrix4(stage.matrixWorld), b.r);
+    }
+    function touch(b) {
+      const [x, y, z] = b.normal;
+      audio.pop(point.set(b.x + x * b.r, b.y + y * b.r, b.z + z * b.r).applyMatrix4(stage.matrixWorld), b.r);
     }
     function update(delta, t, touches = [], hands = []) {
       if (disposed) return;
@@ -36,13 +39,13 @@ export default {
       if (head) head.getWorldPosition(eye).applyMatrix4(inverse);
       room.update(dt, inverse);
       mask.update();
-      const bounds = space();
+      const bounds = { ...space(), walls: room.walls };
       const tracked = hands.map((hand) => {
         const tip = touches.find((p) => p.id === hand.id);
         if (!tip || !hand.hand) return hand;
         return { ...hand, shape: { palm: hand.shape?.palm, tip: { x: tip.x, y: tip.y, z: tip.d } } };
       });
-      flight.step(dt, bounds, eye, room.furniture, tracked, burst);
+      flight.step(dt, bounds, eye, room.furniture, tracked, burst, undefined, touch);
       display.update(dt, flight.balls, bounds.floorY);
     }
     function dispose() {

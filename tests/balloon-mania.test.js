@@ -12,8 +12,8 @@ test('balloon-mania obeys Quest 3 single-pass rules (no transmission or banned A
     assert.doesNotMatch(src, banned, `${file} uses a banned Quest 3 API`);
   }
 });
-import { contact, createFlight } from '../src/games/balloon-mania/flight.js';
-import { createAudioEngine } from '../src/games/balloon-mania/audio.js';
+import { contact, createFlight, contain, scannedWalls } from '../src/games/balloon-mania/flight.js';
+import { createAudioEngine, snap } from '../src/games/balloon-mania/audio.js';
 const room = { x0: -2.5, x1: 2.5, z0: 0, z1: 5, floorY: -1.5, ceilY: 1, width: 1.1, height: 0.7 };
 const head = { x: 0, y: 0, z: 2.5 };
 function seeded(seed = 3) {
@@ -116,7 +116,7 @@ test('spatial audio caps voices at six and releases all on exit', () => {
     },
     disconnect() {},
     gain: param(),
-    frequency: param(),
+    playbackRate: {},
     positionX: {},
     positionY: {},
     positionZ: {},
@@ -127,11 +127,75 @@ test('spatial audio caps voices at six and releases all on exit', () => {
       if (t === undefined) voices--;
     },
   });
-  const context = { currentTime: 1, createGain: node, createOscillator: node, createPanner: node };
+  const context = {
+    currentTime: 1,
+    createGain: node,
+    sampleRate: 48000,
+    createBuffer: () => ({ copyToChannel() {} }),
+    createBufferSource: node,
+    createPanner: node,
+  };
   const audio = createAudioEngine(() => ({ context, getInput: node }));
   for (let i = 0; i < 10; i++) audio.pop(head, 0.15);
   assert.equal(voices, 6);
   audio.dispose();
   audio.pop(head, 0.15);
   assert.equal(voices, 0);
+});
+
+test('scaled skin, first contact direction and one immediate snap per hit', () => {
+  const f = seeded();
+  for (let i = 0; i < 300; i++) f.step(0.01, room, head);
+  for (const b of f.balls) assert.ok(b.r >= 0.105 && b.r <= 0.1275);
+  const b = f.balls[0];
+  const swept = contact(
+    { ...b, ox: b.x, oy: b.y, oz: b.z },
+    { ...b, x: b.x + 0.16 },
+    { ...b, x: b.x - 0.16 },
+  );
+  assert.ok(swept[0] < -0.99);
+  let snaps = 0;
+  const hands = [{ id: 'left', hand: true, shape: { palm: b, tip: b } }];
+  f.step(0.01, room, head, [], hands, undefined, undefined, () => snaps++);
+  assert.equal(snaps, 1);
+  assert.ok(b.dent > 0);
+});
+test('finite angled XR wall reflects normal speed, preserves glide, and leaves the opening clear', () => {
+  const n = Math.SQRT1_2;
+  const plane = {
+    vertical: true,
+    label: 'WALL_FACE',
+    n: { x: n, z: n },
+    pts: [
+      { x: -1, y: -1, z: 2 },
+      { x: 1, y: 1, z: 0 },
+    ],
+  };
+  const walls = scannedWalls([plane, { ...plane, label: 'table' }, { ...plane, vertical: false }]);
+  assert.equal(walls.length, 1);
+  const b = { x: 0.5, z: 0.49, ox: 0.55, oz: 0.6, y: 0, vx: -1, vy: 0, vz: -2, r: 0.12 };
+  contain(b, { ...room, walls }, head, []);
+  assert.ok(b.vx + b.vz > 0 && b.coast > 0);
+  assert.ok(Math.abs(b.vx - b.vz - 1) < 1e-6);
+  assert.ok(Math.abs((b.x + b.z - 1) * n - b.r) < 1e-6);
+  const outside = { ...b, x: -1.4, z: 2.4, vx: -1, vz: -2 };
+  contain(outside, { ...room, walls }, head, []);
+  assert.equal(outside.vx, -1);
+});
+test('fallback walls and furniture rebound without reversing outgoing motion', () => {
+  const b = { x: 2.42, y: 0, z: 1, vx: 1, vy: 0, vz: 0, r: 0.12 };
+  contain(b, room, head, []);
+  assert.ok(b.vx < 0 && b.x === 2.38 && b.coast > 0);
+  b.x = 0.59;
+  b.vx = -0.7;
+  contain(b, room, head, [{ min: [0, -1, 0], max: [0.5, 0.5, 2] }]);
+  assert.ok(b.vx > 0 && b.x >= 0.62);
+});
+test('snap envelope starts and ends silent and six voices have peak headroom', () => {
+  for (const rate of [44100, 48000]) {
+    const samples = snap(rate);
+    assert.ok(samples[0] === 0 && samples.at(-1) === 0);
+    const peak = Math.max(...samples.map(Math.abs));
+    assert.ok(peak > 0.25 && peak * 0.12 * 6 < 1);
+  }
 });
