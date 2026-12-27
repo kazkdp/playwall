@@ -493,6 +493,7 @@ function createVisitor(kind, paper, geometry) {
     uPigment: { value: new Color() }, uHit: { value: new Vector3() },
     uRainbow: { value: 0 }, uFlash: { value: 0 }, uSpan: { value: design.span },
   };
+  if (design.shellLight) uniforms.uShell = { value: [0,0] };
   if (design.listen) uniforms.uListen = { value: 0 };
   if (design.zones) Object.assign(uniforms, {
     uReveal: { value: [0,0,0,0] },
@@ -516,6 +517,7 @@ function createVisitor(kind, paper, geometry) {
       uniform vec3 uPigment, uHit;
       uniform float uWash, uSpan, uRainbow, uFlash;
       uniform sampler2D uPaper;
+      ${design.shellLight ? 'uniform vec2 uShell;' : ''}
       ${design.zones ? 'uniform vec3 uTint[4], uOrigin[4]; uniform float uReveal[4], uPrism[4];' : ''}
     ` + sh.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -549,6 +551,7 @@ function createVisitor(kind, paper, geometry) {
         fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
                      * (.68+.32*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
+        ${design.shellLight ?? ''}
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
     `).replace('#include <emissivemap_fragment>', `
@@ -625,10 +628,12 @@ export function createVisitorRenderer(parent) {
     if (f.slot.colors) {
       if (f.washTime === undefined) {
         anchorWash(mesh.geometry, f.hitLocal, u.uHit.value);
+        if (u.uShell) u.uShell.value[1] = design.shellPlate(u.uHit.value);
         f.washTime = 0;
       }
       f.washTime += dt;
     }
+    if (u.uShell) u.uShell.value[0] = f.washTime ?? 0;
     u.uWash.value = Math.min(1,(f.washTime ?? 0)/design.washSeconds);
     u.uPigment.value.set(f.paintColor);
     u.uRainbow.value = Number(f.rainbow);

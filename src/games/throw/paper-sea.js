@@ -39,16 +39,27 @@ function whale({ loft, pair, eye, part }) {
   pair(.87,hinge,trailing,[35,-15,-12]);
 }
 
+const SHELL_ASPECT = 1.18;
+
+// Map the contact back onto the ten sectors of the unstretched ring.
+function shellPlate({ x, z }) {
+  const angle = Math.atan2(z/SHELL_ASPECT,x);
+  return (Math.floor(angle*5/Math.PI)+10)%10;
+}
+
 function hatchling({ loft, part, eye, pair, panel }) {
   // Individual folded shell plates meet along recessed seams. The
   // overhanging rim leaves a narrow shadow above the folded belly.
   const ring = (r,y) => Array.from({length:10},(_,i) => {
     const a = Math.PI*i/5;
-    return [Math.cos(a)*r, y, Math.sin(a)*r*1.18];
+    return [Math.cos(a)*r, y, Math.sin(a)*r*SHELL_ASPECT];
   });
   const inner=ring(5.6,6.3), rim=ring(10.6,1.2), edge=ring(11.6,.25);
   const base=ring(9.3,-1.5), belly=[0,-3.4,0];
   for (let i=0;i<10;i++) {
+    // IDs 0–2 belong to the body, flippers and head. Give each plate
+    // the same ID on the crown, rim and belly so it stays lit in the roll.
+    part(3+i);
     const j=(i+1)%10;
     const a=inner[i], b=inner[j], c=rim[j], d=rim[i];
     const ridge=[(a[0]+c[0])*.54,5.4,(a[2]+c[2])*.54];
@@ -163,6 +174,38 @@ export const seaVisitors = {
       transformed.x += .024*peek*sin(uPhase*.68);
     }`,
     detail:`delay = .18*smoothstep(.045,.22,abs(p.x));`,
+    shellPlate,
+    shellLight: `
+      if (vFold.z > 2.5) {
+        // Two fronts travel around the folded ring from the struck plate.
+        float gap = abs(vFold.z - 3. - uShell.y);
+        float age = uShell.x - .09 - .118*min(gap,10.-gap);
+        vec2 shell = p.xz / vec2(.106,.125);
+        float radius = length(shell);
+        float lit = smoothstep(0.,.085,age);
+        float pulse = lit*(1.-smoothstep(.09,.32,age));
+        float seam = step(1.6,vFold.x);
+        // A light tint precedes the wave. Leave darker ink in the recesses.
+        float tint = mix(.18*wet,1.,lit);
+        stock = mix(paper,stain,tint);
+        fluorescent = hue*depth*tint*(.37+.09*light);
+        fluorescent += mix(hue,paper,.24)*pulse*(.51+.32*light);
+        fluorescent += mix(hue,paper,.55)*seam*pulse;
+
+        // Echo the book's four-point star in the folded centre. It catches
+        // the light once, then settles into a small, pale print in the dye.
+        float finish = smoothstep(.72,.91,uShell.x);
+        float glint = finish*(1.-smoothstep(.92,1.23,uShell.x));
+        vec2 q = abs(shell);
+        float star = max(q.x,q.y) + 2.3*min(q.x,q.y);
+        float foil = 1.-smoothstep(.27,.32,star-.09*glint);
+        float facet = 1.-smoothstep(.86,1.14,vFold.x);
+        float printLight = foil*(.51+.31*facet)+.13*facet;
+        // The last glint travels back out over the seams to the rim.
+        float echo = 1.-smoothstep(0.,.22,abs(radius-3.8*(uShell.x-.91)));
+        fluorescent += mix(hue,paper,.63)*(finish*printLight+.72*glint*foil);
+        fluorescent += mix(hue,paper,.39)*echo*(.18+.64*seam);
+      }`,
   },
   toucan: {
     build:toucan, flight:'crane', radius:.195, span:.48, frequency:7.4, washSeconds:.56,
