@@ -14,7 +14,8 @@ import {
 } from '@iwsdk/core';
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
 import { OUTLINES, accentColorFor, isHero } from './paper-roster.js';
-import { visitorArt, drawVisitorInk } from './paper-trial.js';
+import { createLivingPage } from './living-page.js';
+import { firstPageVisitors, visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
@@ -456,6 +457,7 @@ export function createSketchbook({ PW, PH, group, free }) {
   const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
 
   let slots = [];
+  let livingPage = null;
   let hud = { page: 1, got: 0, total: 0, timeLeft: 180, started: false, over: false, complete: false };
   let lastHudKey = '';
   let dirty = true;
@@ -606,6 +608,10 @@ export function createSketchbook({ PW, PH, group, free }) {
     const k = PX / PW;
     for (const s of slots) {
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
+      if (s.state === 'colored' && hud.page === 1 && firstPageVisitors.length) {
+        livingPage ??= createLivingPage(group);
+        if (livingPage.add(s)) continue;
+      }
       const [px, py] = toPx(s.x, s.y);
       drawCreatureArt(wg, s.kind, px, py, s.r * k, s.rot, {
         mode: s.state === 'colored' ? 'colored' : s.state === 'on_page' ? 'on_page' : 'out',
@@ -702,6 +708,8 @@ export function createSketchbook({ PW, PH, group, free }) {
   }
 
   function setPage(newSlots, pageNum) {
+    livingPage?.dispose();
+    livingPage = null;
     slots = newSlots;
     sg.clearRect(0, 0, PX, PY);
     hud.page = pageNum;
@@ -779,6 +787,7 @@ export function createSketchbook({ PW, PH, group, free }) {
       }
     }
     if (dirty) redraw();
+    if (hud.complete) livingPage?.update(dt, !!flip);
 
     // Update gentle rising golden motes over painted slots
     const coloredSlots = slots.filter(s => s.state === 'colored');
@@ -810,6 +819,7 @@ export function createSketchbook({ PW, PH, group, free }) {
 
   function dispose() {
     clearEffects();
+    livingPage?.dispose();
     for (const m of cards.slice()) dropCard(m);
     peelGroup.removeFromParent();
     flipHinge.removeFromParent();

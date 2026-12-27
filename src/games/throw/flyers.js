@@ -1180,6 +1180,7 @@ export function createFlyers({
       f.t = 0;
       f.dragonShimmer = 1.65;
       f.slot.colors = f.slot.sectionColors.slice();
+      if (f.paperBounds || f.trialWash) f.slot.sectionRainbow = f.zoneRainbow.slice();
       f.slot.rainbow = rainbow;
     }
     return { newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: HERO_SECTIONS };
