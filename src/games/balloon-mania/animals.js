@@ -1,3 +1,4 @@
+import { rings } from './home.js';
 import {
   Color,
   InstancedMesh,
@@ -245,7 +246,7 @@ export function createAnimals(parent) {
  }`,
   });
   const parts = models.flat().length;
-  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 12);
+  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 16);
   const cords = new InstancedMesh(new CylinderGeometry(0.0035, 0.0035, 1, 6), new MeshBasicMaterial(), 220);
   body.setColorAt(0, new Color());
   for (const m of [body, cords]) {
@@ -260,7 +261,7 @@ export function createAnimals(parent) {
     scale = new Vector3(),
     pos = new Vector3();
   const thread = new Color(0xffedb3);
-  const handles = [0xff6296, 0xffb923, 0x35ebda, 0xa075ff, 0x56c3ff].map((c) => new Color(c));
+  const handles = rings.map((ring) => new Color(ring.colour));
   const loop = Array.from(
     { length: 11 },
     (_, i) => new Vector3(0.024 * Math.sin((i * Math.PI) / 5), 0.032 * (Math.cos((i * Math.PI) / 5) - 1), 0),
@@ -280,13 +281,13 @@ export function createAnimals(parent) {
       piece.compose(pos, q, scale.set(thickness, length + 0.001 * thickness, thickness)),
     );
   }
-  const focus = new Color(0xfff37c),
+  const focus = new Color(0xfff9db),
     string = new Color(0x39276d);
-  function button(tip, r, color) {
+  function button(tip, r, color, dz = 0) {
     body.setColorAt(body.count, color);
     body.setMatrixAt(
       body.count++,
-      piece.makeScale(r, r, Math.min(r, 0.006)).setPosition(tip.x, tip.y, tip.z),
+      piece.makeScale(r, r, Math.min(r, 0.006)).setPosition(tip.x, tip.y, tip.z + dz),
     );
   }
   function update(animals, t, eye, celebration = 0) {
@@ -369,8 +370,15 @@ export function createAnimals(parent) {
         body.setColorAt(body.count, b.c);
         body.setMatrixAt(body.count++, piece);
       }
-      const handle = handles[a.id % handles.length];
-      if (a.aim && !a.aim.used) button(a.aim, a.aim.lift * (0.16 + 0.025 * Math.sin(10 * t)), focus);
+      const handle = handles[a.id];
+      if (a.aim) {
+        // Only held animals raise a target. The pulsing rim also works
+        // without distinguishing colours. Reuse the existing body batch.
+        const r = a.aim.radius;
+        button(a.aim, r * (1 + 0.08 * Math.sin(7 * t)), focus, -0.014);
+        button(a.aim, r * 0.82, handle);
+        button(a.aim, r * 0.45, string, 0.014);
+      }
       if (home) {
         p0.set(a.x + drift, a.y + rise, a.z);
         link(p0, a.socket, string, 0.57);

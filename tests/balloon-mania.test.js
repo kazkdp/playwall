@@ -222,6 +222,7 @@ test('snap envelope starts and ends silent and six voices have peak headroom', (
     }
 });
 
+import { createSockets } from '../src/games/balloon-mania/home.js';
 import { createRescue } from '../src/games/balloon-mania/rescue.js';
 import { createRounds } from '../src/games/balloon-mania/rounds.js';
 
@@ -250,7 +251,8 @@ test('a seated player can pinch a high string, pull it down, recover tracking, t
   assert.ok(a.y < start - 0.1);
   for (let i = 0; i < 24; i++) tick();
   assert.equal(a.mode, 'held');
-  Object.assign(h.shape.tip, { x: 0, y: -0.06, z: 0.31 });
+  tick(h);
+  Object.assign(h.shape.tip, createSockets(room)[a.id].target);
   tick(h);
   assert.equal(a.mode, 'return');
   assert.equal(rescue.saved, 0);
@@ -312,7 +314,7 @@ test('12 pops, ten rescues, 100 pops, local records and automatic replay with no
         if (!a) return tick();
         const ring = createSockets(room)[a.id];
         tick([handAt(a.line.at(-1), true)]);
-        tick([handAt({ ...ring, z: 0.3 }, true)]);
+        tick([handAt(ring.target, true)]);
         tick([handAt(ring)]);
       });
       assert.equal(home, 10);
@@ -481,7 +483,7 @@ test('both hands can hold one cord, transfer control and release it just once', 
   assert.equal(a.grips.length, 1);
   assert.equal(a.owner, 'left');
   assert.equal(sent, 0);
-  Object.assign(body.shape.palm, { x: 0, y: -0.06, z: 0.34 });
+  Object.assign(body.shape.palm, createSockets(room)[a.id].target);
   tick(body);
   assert.equal(a.mode, 'return');
   assert.equal(sent, 1);
@@ -495,17 +497,29 @@ test('both hands can hold one cord, transfer control and release it just once', 
   assert.equal(arrived, 1);
   assert.equal(r.saved, 1);
 });
-test('closed grip can send near the opening without touching a physical wall', () => {
+test('only a held hand at the matching target can plug in, even with the string end inside', () => {
   const r = createRescue();
   const tick = (...hands) => r.step(0.01, room, head, [], hands);
   for (let i = 0; i < 400; i++) tick();
   const a = r.animals.find((a) => a.z > 1);
-  const h = handAt(a, true);
+  const h = handAt(a.line[7], true);
   tick(h);
-  Object.assign(h.shape.palm, { x: room.width, y: 0, z: 0.34 });
-  tick(h);
-  assert.equal(a.mode, 'held');
-  h.shape.palm.x = 0;
+  const rings = createSockets(room);
+  const target = rings[a.id].target;
+  assert.deepEqual(a.aim, target);
+  for (const p of [
+    { ...target, z: 0.34 },
+    { ...target, z: 0.19 },
+    { ...target, x: target.x + target.radius + 0.01 },
+    rings[(a.id + 1) % 10].target,
+  ]) {
+    Object.assign(h.shape.palm, p);
+    Object.assign(a.line[12], target);
+    tick(h);
+    assert.equal(a.mode, 'held');
+    assert.equal(r.saved, 0);
+  }
+  Object.assign(h.shape.palm, target);
   tick(h);
   assert.equal(a.mode, 'return');
   for (let i = 0; i < 100; i++) tick();
@@ -542,8 +556,6 @@ test('older tracking-dependent times stay archived under their original keys', (
   assert.equal(entries.get('playwall.balloon-mania.best.v2'), '[3,4,5]');
   assert.equal(entries.get('playwall.balloon-mania.best.v1'), '[15,24,68]');
 });
-
-import { createSockets } from '../src/games/balloon-mania/home.js';
 
 test('brief gaps still count and sustained loss pauses clock and flight together', () => {
   const game = createRounds();
@@ -596,11 +608,13 @@ test('two simultaneous strings reserve distinct pins and keep the loops attached
     tick(handAt(a.line[12], true), handAt(b.line[12], true, 'right'));
     assert.equal(a.mode, 'held');
     assert.equal(b.mode, 'held');
-    const p = { x: (rings[0].x + rings[1].x) / 2, y: rings[0].y, z: 0.3 };
-    tick(
-      handAt(size > 1 ? { ...rings[0], z: 0.3 } : p, true),
-      handAt(size > 1 ? { ...rings[1], z: 0.3 } : p, true, 'right'),
-    );
+    const left = rings[a.id].target,
+      right = rings[b.id].target;
+    assert.ok(Math.hypot(left.x - right.x, left.y - right.y) > left.radius + right.radius);
+    tick(handAt(right, true), handAt(left, true, 'right'));
+    assert.equal(a.mode, 'held');
+    assert.equal(b.mode, 'held');
+    tick(handAt(left, true), handAt(right, true, 'right'));
     for (let i = 0; i < 150; i++) tick();
     assert.equal(r.saved, 2);
     assert.notEqual(a.socket, b.socket);
@@ -612,21 +626,43 @@ test('two simultaneous strings reserve distinct pins and keep the loops attached
   }
 });
 
-test('a deliberate seated push can plug a string into a distant ring without letting go', () => {
+test('a distant push or reappearing hand inside a ring cannot attach a balloon', () => {
   const r = createRescue();
   const tick = (...hands) => r.step(0.01, room, head, [], hands);
   for (let i = 0; i < 400; i++) tick();
   const a = r.animals.find((a) => a.z > 1.5);
   const h = handAt(a.line[12], true);
   tick(h);
-  const ring = createSockets(room)[7];
+  const ring = createSockets(room)[a.id];
   Object.assign(h.shape.palm, { x: ring.x, y: ring.y, z: 1.3 });
+  tick(h);
+  assert.equal(a.mode, 'held');
+  tick();
+  Object.assign(h.shape.palm, ring.target);
+  for (let i = 0; i < 10; i++) tick(h);
+  assert.equal(a.mode, 'held');
+  h.shape.palm.z += 0.1;
+  tick(h);
+  Object.assign(h.shape.palm, ring.target);
   tick(h);
   assert.equal(a.mode, 'return');
   assert.ok(a.socket.used);
   for (let i = 0; i < 80; i++) tick(h);
   assert.equal(r.saved, 1);
   assert.ok(!r.animals.some((a) => a.grips.length));
+});
+
+test('opening the hand on arrival drops the string without attaching it', () => {
+  const r = createRescue();
+  const tick = (...hands) => r.step(0.01, room, head, [], hands);
+  for (let i = 0; i < 400; i++) tick();
+  const a = r.animals.find((a) => a.z > 1);
+  tick(handAt(a.line[12], true));
+  assert.equal(a.mode, 'held');
+  tick(handAt(createSockets(room)[a.id].target));
+  assert.equal(a.mode, 'free');
+  assert.equal(a.aim, null);
+  assert.equal(r.saved, 0);
 });
 
 test('simultaneous palms leave a visible gold finish, with bounded surprises and no double hits', () => {

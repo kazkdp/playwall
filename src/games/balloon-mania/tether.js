@@ -1,4 +1,4 @@
-import { aim, send } from './home.js';
+import { send, touchingRing } from './home.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const segments = 12;
@@ -107,7 +107,7 @@ export function grab(animals, hands, events, latched) {
       p,
       slot,
       startY: p.y,
-      startZ: p.z,
+      armed: false,
       lost: 0,
       lift: slot ? Math.max(0.17, 0.07 + (a.length * slot) / segments) : 0.035,
     });
@@ -126,8 +126,8 @@ function drop(a) {
   a.vy = clamp(a.vy * 0.22 + 0.29 + a.pull * 0.8, 0.12, 0.62);
   a.release = 0.32;
 }
-export function carry(a, dt, hands, sockets, head, events, latched) {
-  a.aim = null;
+export function carry(a, dt, hands, socket, events, latched) {
+  a.aim = socket.target;
   for (let j = a.grips.length - 1; j >= 0; j--) {
     const g = a.grips[j];
     const p = gripOf(
@@ -136,27 +136,23 @@ export function carry(a, dt, hands, sockets, head, events, latched) {
       g.p.tip,
     );
     if (!p) {
+      g.armed = false;
       g.lost += dt;
       if (g.lost > 0.38) a.grips.splice(j, 1);
       continue;
     }
     g.lost = 0;
-    // Require a prior grip sample so catching a passing string never scores.
-    if (g.carried) {
-      let socket = aim(a, g, p, sockets, head);
-      // A middle grip can place the dangling end before the hand itself arrives.
-      const end = a.line.at(-1);
-      if (!socket && g.slot && end.z <= 0.42) socket = aim(a, g, end, sockets, head);
-      if (socket) {
-        for (const held of a.grips) latched.add(held.id);
-        send(a, socket, events);
-        return;
-      }
-    }
-    g.carried = true;
     if (!p.closed) {
       a.grips.splice(j, 1);
       continue;
+    }
+    // Each hand must enter from outside with a continuous grip. Neither
+    // a loose end nor a newly acquired hand inside the ring can score.
+    if (!touchingRing(p, socket.target)) g.armed = true;
+    else if (g.armed && !socket.used) {
+      for (const held of a.grips) latched.add(held.id);
+      send(a, socket, events);
+      return;
     }
     g.p = p;
     if (g.slot && !g.squeaked && g.startY - p.y > 0.055) {
@@ -175,7 +171,6 @@ export function carry(a, dt, hands, sockets, head, events, latched) {
   a.owner = g.id;
   a.grip = p;
   a.lift = g.lift;
-  a.startZ = g.startZ;
   if (g.lost) return;
   const hanging = g.slot > 0;
   // Limit the extra tension from the lower grip so crossing hands cannot
