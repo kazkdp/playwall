@@ -1,3 +1,4 @@
+import { windowPanel } from './panel.js';
 import {
   InstancedMesh,
   InstancedBufferAttribute,
@@ -12,8 +13,8 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   CanvasTexture,
-  SRGBColorSpace,
 } from '@iwsdk/core';
+const gold = new Color(0xffbc12);
 const glint = new Color(0xfff8ce);
 const palette = [0xff325c, 0x00caff, 0xffbd19, 0x8955ff, 0x07db95, 0xff6632].map((c) => new Color(c));
 function createStringGeometry() {
@@ -133,9 +134,8 @@ vec3 deep = max(vec3(0.0), mix(vec3(lum), c, 1.18));
 vec3 col = mix(deep * 0.42, c * 1.12, smoothstep(0.0, 0.8, d));
 col += c * pow(1.0 - nv, 2.0) * 0.5 + vec3(0.05) * pow(1.0 - nv, 4.0);
 vec3 h = normalize(normalize(vec3(-0.55, 0.8, 0.55)) + v);
-float shine = smoothstep(0.975, 0.988, dot(n, h));
-float halo = pow(max(dot(n, h), 0.0), 14.0) * 0.22;
-col = mix(col, vec3(1.0), clamp(shine * 0.85 + halo, 0.0, 1.0));
+float satin = pow(max(dot(n,h),0.), 7.);
+col += satin*(c*.12+vec3(.045));
 gl_FragColor = vec4(col+flash*.12, 1.0);
 #include <colorspace_fragment>
  }`,
@@ -166,53 +166,6 @@ function strings(pane) {
     90,
   );
 }
-function windowPanel(w, h) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = Math.round((768 * h) / w);
-  const ctx = canvas.getContext('2d'),
-    map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const panel = new InstancedMesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, alphaTest: 0.5 }), 1);
-  panel.position.z = -0.38;
-  let last = -1;
-  function paint(n) {
-    if (n === last) return;
-    last = n;
-    const W = canvas.width,
-      H = canvas.height;
-    ctx.clearRect(0, 0, W, H);
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#342391');
-    sky.addColorStop(1, '#08cde0');
-    for (const [pad, fill] of [
-      [0, '#30227a'],
-      [8, '#fff6dd'],
-      [21, sky],
-    ]) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.roundRect(pad, pad, W - 2 * pad, H - 2 * pad, 55 - pad);
-      ctx.fill();
-    }
-    for (let i = 0; i < 32; i++) {
-      ctx.fillStyle = ['#ffffff77', '#ffdb59', '#ff729c'][i % 3];
-      ctx.beginPath();
-      ctx.arc(50 + ((i * 151) % (W - 100)), 50 + ((i * 79) % (H - 100)), 3 + (i % 6), 0, 7);
-      ctx.fill();
-    }
-    ctx.font = '900 ' + Math.floor(H * 0.63) + 'px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 15;
-    ctx.strokeStyle = '#40268e';
-    ctx.strokeText(String(n), W / 2, H * 0.54);
-    ctx.fillStyle = '#fff9e5';
-    ctx.fillText(String(n), W / 2, H * 0.54);
-    map.needsUpdate = true;
-  }
-  return { panel, paint };
-}
 export function createDisplay(parent, w, h) {
   const pane = new Vector2(w * 0.5, h * 0.5),
     body = latex(pane),
@@ -229,7 +182,8 @@ export function createDisplay(parent, w, h) {
   const meshes = [body, thread, shade, bits, panel];
   for (const m of meshes) {
     m.frustumCulled = false;
-    m.count = 0;
+    if (m.isInstancedMesh) m.count = 0;
+    else m.visible = false;
     parent.add(m);
   }
   const matrix = new Matrix4(),
@@ -238,7 +192,7 @@ export function createDisplay(parent, w, h) {
     t = 0;
   function burst(b, last) {
     const [nx, ny, nz] = b.normal;
-    for (let i = 0; i < (last ? 90 : 16); i++) {
+    for (let i = 0; i < (last ? (b.gold ? 190 : 64) : 16); i++) {
       const f = flakes[cursor++ % 420],
         rand = () => Math.random() * 2 - 1;
       Object.assign(f, {
@@ -253,16 +207,16 @@ export function createDisplay(parent, w, h) {
       });
     }
   }
-  function update(dt, balls, floor) {
+  function update(dt, balls, floor, state) {
     t += dt;
-    paint(balls.length);
-    panel.count = 1;
+    paint(state);
+    panel.visible = true;
     thread.material.uniforms.t.value = t;
     const { motion, dent } = body.geometry.attributes;
     let i = 0;
     for (const b of balls) {
       if (!b.live) continue;
-      body.setColorAt(i, palette[b.color]);
+      body.setColorAt(i, b.gold ? gold : palette[b.color]);
       body.setMatrixAt(i, matrix.makeScale(b.r, b.r, b.r).setPosition(b.x, b.y, b.z));
       motion.setXYZW(i, b.vx, b.vy, b.vz, b.entered ? b.bump : -0.001);
       dent.setXYZW(i, b.normal?.[0] || 0, b.normal?.[1] || 0, b.normal?.[2] || 0, b.dent ? 1 : 0);
@@ -296,7 +250,7 @@ export function createDisplay(parent, w, h) {
       bits.setMatrixAt(bits.count++, matrix);
     }
     for (const m of meshes) {
-      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceMatrix) m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
@@ -309,7 +263,7 @@ export function createDisplay(parent, w, h) {
         m.material.map?.dispose();
         m.material.dispose();
         m.geometry.dispose();
-        m.dispose();
+        m.dispose?.();
       }
     },
   };

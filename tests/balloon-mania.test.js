@@ -46,7 +46,7 @@ test('free-standing wall supports negative z, visits follow a seated head and av
   const sofa = { min: [-0.8, -1.5, 0.3], max: [0, -0.4, 1.7] };
   let visits = 0;
   for (let i = 0; i < 2400; i++) {
-    f.step(1 / 60, s, i < 120 ? head : seat, [sofa]);
+    f.step(1 / 60, s, i < 120 ? head : seat, [sofa], [], undefined, 40);
     for (const b of f.balls)
       if (i > 500 && b.cell === -1 && b.age === 0) {
         visits++;
@@ -65,7 +65,7 @@ test('slow finger and slap contact the skin, including between frames, with no a
   assert.ok(contact(b, p(0.2), p(-0.2)));
   assert.equal(contact(b, p(0.25), p(0.3)), undefined);
 });
-test('controller buzzes once, final dent precedes refill, leaving clears flight', () => {
+test('controller buzzes once, final dent ends the flight without an early refill', () => {
   const f = seeded();
   let hits = 0,
     buzz = 0,
@@ -76,7 +76,7 @@ test('controller buzzes once, final dent precedes refill, leaving clears flight'
       if (last) finals++;
     });
   for (let i = 0; i < 350; i++) run();
-  assert.equal(f.balls.length, 40);
+  assert.equal(f.balls.length, 12);
   for (let i = 0; i < 200 && f.balls.length; i++) {
     const b = f.balls[0];
     if (!b.dent)
@@ -92,14 +92,15 @@ test('controller buzzes once, final dent precedes refill, leaving clears flight'
         },
       ]);
     else run();
-    if (hits < 40) assert.equal(f.round, 1);
+    if (hits < 12) assert.equal(f.round, 1);
   }
-  assert.equal(hits, 40);
+  assert.equal(hits, 12);
   assert.equal(finals, 1);
-  assert.equal(buzz, 40);
+  assert.equal(buzz, 12);
   assert.equal(f.balls.length, 0);
   for (let i = 0; i < 90; i++) run();
-  assert.equal(f.round, 2);
+  assert.equal(f.round, 1);
+  assert.equal(f.balls.length, 0);
   f.clear();
   assert.equal(f.balls.length, 0);
 });
@@ -197,5 +198,135 @@ test('snap envelope starts and ends silent and six voices have peak headroom', (
     assert.ok(samples[0] === 0 && samples.at(-1) === 0);
     const peak = Math.max(...samples.map(Math.abs));
     assert.ok(peak > 0.25 && peak * 0.12 * 6 < 1);
+  }
+});
+
+import { createRescue } from '../src/games/balloon-mania/rescue.js';
+import { createRounds } from '../src/games/balloon-mania/rounds.js';
+
+function handAt(p, closed = false, id = 'left') {
+  const palm = { x: p.x, y: p.y, z: p.z };
+  return { id, hand: true, ...palm, shape: { palm, tip: palm, curl: closed ? 0.8 : 0.1, pinch: 0 } };
+}
+test('a seated player can pinch a high string, pull it down, recover tracking, then release forward', () => {
+  const rescue = createRescue(),
+    seat = { x: 0, y: -0.45, z: 1.65 };
+  const tick = (...hands) => rescue.step(0.01, room, seat, [], hands);
+  for (let i = 0; i < 400; i++) tick();
+  const a = rescue.animals.find((a) => a.y > seat.y + 0.32);
+  assert.ok(a);
+  assert.ok(a.line.at(-1).y < seat.y - 0.2);
+  const p = { ...a.line[9] },
+    start = a.y;
+  const h = handAt(p);
+  h.shape.pinch = 0.87;
+  tick(h);
+  assert.equal(a.mode, 'held');
+  assert.ok(a.lift > 0.2);
+  h.shape.palm = { ...h.shape.palm, z: h.shape.palm.z + 0.1 };
+  h.shape.tip.y -= 0.21;
+  for (let i = 0; i < 65; i++) tick(h);
+  assert.ok(a.y < start - 0.1);
+  for (let i = 0; i < 24; i++) tick();
+  assert.equal(a.mode, 'held');
+  h.shape.pinch = 0;
+  h.shape.tip.z -= 0.12;
+  tick(h);
+  assert.equal(a.mode, 'return');
+  assert.equal(rescue.saved, 0);
+  for (let i = 0; i < 85; i++) tick();
+  assert.equal(rescue.saved, 1);
+  assert.equal(a.mode, 'home');
+});
+test('open touches do nothing, two hands can hold separate animals, dropped and lost animals stay playable', () => {
+  const rescue = createRescue();
+  const tick = (...hands) => rescue.step(0.01, room, head, [], hands);
+  for (let i = 0; i < 500; i++) tick();
+  const [a, b] = rescue.animals;
+  tick(handAt(a));
+  assert.equal(a.mode, 'free');
+  tick(handAt(a, true), handAt(b, true, 'right'));
+  assert.equal(a.owner, 'left');
+  assert.equal(b.owner, 'right');
+  tick(handAt(a));
+  assert.equal(a.mode, 'free');
+  for (let i = 0; i < 50; i++) tick();
+  assert.equal(b.mode, 'free');
+  assert.equal(rescue.saved, 0);
+  assert.equal(rescue.animals.length, 10);
+  rescue.clear();
+  assert.equal(rescue.animals.length, 0);
+});
+test('12 pops, ten rescues, 70 pops, local records and automatic replay with no menu', () => {
+  let saved,
+    burst = 0,
+    home = 0,
+    flood = 0;
+  const storage = () => ({
+    getItem: () => saved,
+    setItem: (_, v) => {
+      saved = v;
+    },
+  });
+  const game = createRounds(storage);
+  const events = { burst: () => burst++, home: () => home++, flood: () => flood++ };
+  const tick = (hands = [], visible = true) => game.update(0.02, room, head, [], hands, events, visible);
+  function until(done, play = () => tick()) {
+    for (let i = 0; i < 2000 && !done(); i++) play();
+    assert.ok(done(), JSON.stringify(game.state));
+  }
+  const result = () => game.state.phase === 'result';
+  for (const [level, count] of [12, 10, 70].entries()) {
+    until(() => game.state.phase === 'play');
+    assert.equal(game.state.level, level);
+    assert.equal(game.state.remaining, count);
+    for (let i = 0; i < 180; i++) tick([handAt({ x: 4, y: 0, z: 2 })]);
+    const time = game.state.elapsed;
+    tick();
+    tick([handAt(head)], false);
+    assert.equal(game.state.elapsed, time);
+    if (level === 1) {
+      assert.equal(game.balls.length, 0);
+      until(result, () => {
+        const a = game.animals.find((a) => a.mode === 'free' && a.cool <= 0);
+        if (!a) return tick();
+        const h = handAt(a, true);
+        tick([h]);
+        h.shape.palm.z -= 0.14;
+        h.shape.curl = 0;
+        tick([h]);
+      });
+      assert.equal(home, 10);
+      assert.equal(burst, 12);
+    } else {
+      assert.equal(game.animals.length, 0);
+      until(result, () => {
+        const b = game.balls[0];
+        tick(b.dent ? [] : [handAt(b)]);
+      });
+      assert.equal(burst, level === 0 ? 12 : 82);
+    }
+    assert.equal(game.state.remaining, 0);
+    assert.ok(game.state.times[level] > 0);
+  }
+  assert.equal(flood, 1);
+  assert.deepEqual(game.state.times, game.state.best);
+  assert.deepEqual(createRounds(storage).state.best, game.state.best);
+  until(() => game.state.level === 0);
+  assert.equal(game.state.remaining, 12);
+  assert.deepEqual(game.state.times, []);
+  game.dispose();
+});
+test('invalid or blocked local storage cannot prevent a round', () => {
+  for (const storage of [
+    () => {
+      throw Error('blocked');
+    },
+    () => ({ getItem: () => '{bad json' }),
+  ]) {
+    const game = createRounds(storage);
+    assert.deepEqual(game.state.best, [null, null, null]);
+    for (let i = 0; i < 90; i++) game.update(0.02, room, head, [], []);
+    assert.equal(game.balls.length, 12);
   }
 });

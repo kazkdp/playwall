@@ -17,32 +17,52 @@ export function snap(rate) {
   }
   return samples;
 }
+// Soft air and rubber squeaks for rescue, distinct from a burst.
+function cueSamples(rate, kind) {
+  const air = kind === 'flood';
+  const out = new Float32Array(Math.round(rate * (air ? 0.86 : kind === 'grab' ? 0.115 : 0.29)));
+  let phase = 0,
+    noise = 0;
+  for (let i = 0; i < out.length; i++) {
+    const u = i / out.length;
+    noise += 0.12 * (Math.random() * 2 - 1 - noise);
+    phase += (2 * Math.PI * (kind === 'grab' ? 260 + 200 * u : 410 + 450 * u - 240 * u * u)) / rate;
+    out[i] =
+      Math.sin(Math.PI * u) ** 2 * (air ? noise * 1.55 : 0.34 * Math.sin(phase + 0.26 * Math.sin(3 * phase)));
+  }
+  return out;
+}
 export function createAudioEngine(listener) {
   const active = new Set();
   let master,
-    buffer,
+    buffers = {},
     last = -Infinity,
     index = 0,
     disposed = false;
-  function pop(p, r) {
+  function play(p, r, kind = 'pop') {
     const ear = listener?.(),
       ctx = ear?.context;
     if (disposed || !ctx || active.size >= 6) return;
     if (!master) {
-      const samples = snap(ctx.sampleRate);
-      buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-      buffer.copyToChannel(samples, 0);
       master = ctx.createGain();
       master.gain.value = 0.12;
       master.connect(ear.getInput());
     }
+    if (!buffers[kind]) {
+      const samples = kind === 'pop' ? snap(ctx.sampleRate) : cueSamples(ctx.sampleRate, kind);
+      buffers[kind] = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+      buffers[kind].copyToChannel(samples, 0);
+    }
     const t = ctx.currentTime;
-    index = t - last < 0.32 ? Math.min(index + 1, 5) : 0;
-    last = t;
+    if (kind === 'pop') {
+      index = t - last < 0.32 ? Math.min(index + 1, 5) : 0;
+      last = t;
+    }
     const source = ctx.createBufferSource(),
       pan = ctx.createPanner();
-    source.buffer = buffer;
-    source.playbackRate.value = (0.11625 / r) ** 1.6 * 2 ** ([0, 2, 4, 7, 9, 12][index] / 12);
+    source.buffer = buffers[kind];
+    if (kind === 'pop')
+      source.playbackRate.value = (0.11625 / r) ** 1.6 * 2 ** ([0, 2, 4, 7, 9, 12][index] / 12);
     pan.panningModel = 'HRTF';
     pan.refDistance = 1;
     pan.positionX.value = p.x;
@@ -64,12 +84,13 @@ export function createAudioEngine(listener) {
     source.start(t);
   }
   return {
-    pop,
+    pop: play,
+    cue: (p, kind) => play(p, 0, kind),
     dispose() {
       disposed = true;
       for (const release of active) release.stop();
       master?.disconnect();
-      buffer = null;
+      buffers = {};
     },
   };
 }

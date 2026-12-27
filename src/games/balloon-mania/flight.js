@@ -178,7 +178,6 @@ export function createFlight(random = Math.random) {
   let serial = 0,
     time = 0,
     eye,
-    refill = 0,
     round = 0,
     previous = new Map();
   function target(b, s, h, boxes) {
@@ -186,7 +185,7 @@ export function createFlight(random = Math.random) {
     b.cell = -1;
     b.age = 0;
     b.trip++;
-    const visit = b.trip % (balls.length <= 12 ? 2 : 5) === 0;
+    const visit = balls.length <= 3 || b.trip % (balls.length <= 12 ? 2 : 5) === 0;
     for (let attempt = 0; attempt < 16; attempt++) {
       let cell = -1;
       if (visit && attempt < 12) {
@@ -244,10 +243,9 @@ export function createFlight(random = Math.random) {
   }
   function fill(s, h, boxes, count) {
     round++;
-    refill = 0;
     time = 0;
     load.fill(0);
-    const n = clamp(count ?? Math.round(40 * Math.min(1, ((s.x1 - s.x0) * (s.z1 - s.z0)) / 12)), 12, 90);
+    const n = clamp(count ?? 12, 1, 90);
     for (let i = 0; i < n; i++) {
       const a = random() * 2 - 1,
         u = random() - 0.4,
@@ -290,7 +288,7 @@ export function createFlight(random = Math.random) {
       dy = b.ty - b.y,
       dz = b.tz - b.z,
       d = Math.hypot(dx, dy, dz);
-    if (d < 0.18 || b.age > 9) target(b, s, h, boxes);
+    if (d < 0.18 || b.age > (balls.length <= 3 ? 2.5 : 9)) target(b, s, h, boxes);
     b.coast = Math.max(0, b.coast - dt);
     if (!b.coast && time - b.delay > 0.85) {
       const gain = 1 - Math.exp(-3 * dt),
@@ -333,7 +331,7 @@ export function createFlight(random = Math.random) {
   }
   function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count, touch) {
     eye = eye === undefined ? h.y : eye + (h.y - eye) * (1 - Math.exp(-dt * 4));
-    if (!balls.length && (refill -= dt) <= 0) fill(s, h, boxes, count);
+    if (!round) fill(s, h, boxes, count);
     time += dt;
     hash.clear();
     const samples = new Map();
@@ -374,7 +372,12 @@ export function createFlight(random = Math.random) {
           const d = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z);
           if (d > 0 && d < 0.8) for (const a of axes) c['v' + a] += ((c[a] - b[a]) * (0.8 - d) * 2) / d;
         }
-        if (!balls.length) refill = 0.85;
+        if (balls.length === 1) {
+          const last = balls[0];
+          last.gold = count === 70;
+          last.trip = 1;
+          target(last, s, h, boxes);
+        }
         continue;
       }
       move(b, dt, s, h, boxes);

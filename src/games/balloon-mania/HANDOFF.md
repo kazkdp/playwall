@@ -1,25 +1,27 @@
-# Balloon Mania · Stage 1
+# Balloon Mania · Three levels
 
-Ordinary balloons only. Keep id balloon-mania and order 15.
-The room starts with 40 balloons, scaled down in small spaces.
-Every touch counts once. No timeout or automatic finish. The last pop
-triggers confetti, then the same size flood starts again after 0.85 seconds.
+id balloon-mania, order 15. Touch only in Pop 'em (12) and Balloon Mania
+(70). Rescue (10) is catch only. No batting, menus, or forced retries.
+After the final time summary the opener runs again automatically.
 
-- game.js aligns the unclipped SDK entity with the wall, converts the head
-  to wall space, and pairs SDK index tips with palms by side.
-- flight.js owns the 27 destinations, hash, face clearance, visits, collisions
-  and refill. Swept tests against moving balloons catch between-frame contact
-  without individual ECS targets or a velocity threshold.
-- space() supplies bounds including negative z behind a freestanding wall.
-  spatial-room.js reads finite vertical XR walls, furniture and depth occluders.
-- balloon-system.js draws the rounded count window, instanced latex, strings,
-  shreds, confetti and shadows. Keep instanced shaders off stand-in warm meshes.
-- hand-cutout.js keeps passthrough hands visible. audio.js uses the SDK
-  listener with Web Audio envelopes for the six-voice positional pop limit.
-- index.js supplies the icon and portal. Tests live in tests/balloon-mania.test.js.
+- rounds.js owns the sequence, clock and three device-local best times.
+  Timers exclude intros, results and frames with no tracked hands.
+- game.js aligns the unclipped SDK entity to the wall and converts the eye
+  to wall coordinates. The original fingertip signal is for popping.
+  Rescue needs the SDK pinch midpoint, curl and palm from hand.shape.
+- flight.js owns the 27 destinations, hash, collisions, visits and final gold.
+  spatial-room.js reads finite vertical XR walls and depth-only furniture
+  from the SDK. space() supplies the safe limits in wall coordinates.
+- rescue.js shares a moving polyline between drawing and gripping. A rigid
+  one-hand entity handle cannot attach at variable points on a bending cord.
+  Brief tracking loss holds the animal, longer loss drops it without scoring.
+  Release after 7.5 cm forward travel or bring it to the glass.
+- animals.js draws the ten multi-part characters and cords in two batches.
+  panel.js paints prompts, meadow and results only when they change.
+- balloon-system.js draws the satin rubber, strings, shadows and confetti.
+  Keep instanced shaders off generic prewarm meshes. hand-cutout.js handles
+  passthrough fingers. audio.js uses the SDK listener and caps spatial voices.
+- tests/balloon-mania.test.js covers the full loop and interaction rules.
 
-Kas accepted the original flood. Retest 21–25.5 cm balloons, wall rebound,
-gentle fingertip contact, seated reach, controller buzz, sound direction,
-last few visits, refill and smoothness. Exit mid-flood and reopen.
-After feedback, add Whizzers and golden finale, then Giants, opening squash,
-growing rooms and changing palettes. No specials in this checkpoint.
+Quest checks pending: seated string reach, release comfort, visual alignment,
+scan quality and frame time in the 70-balloon rush. Target 10% headroom.

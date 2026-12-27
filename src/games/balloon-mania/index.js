@@ -25,15 +25,15 @@ export default {
       g.moveTo(0, 0.2);
       g.quadraticCurveTo(-0.08, 0.36, 0.04, 0.53);
       g.stroke();
-      g.fillStyle = colors[i];
+      const rubber = g.createRadialGradient(-0.07, -0.08, 0.01, 0, 0, 0.245);
+      rubber.addColorStop(0, colors[i]);
+      rubber.addColorStop(0.65, colors[i]);
+      rubber.addColorStop(1, colors[i] + 'aa');
+      g.fillStyle = rubber;
       g.beginPath();
       g.ellipse(0, 0, 0.2, 0.235, 0, 0, Math.PI * 2);
       g.fill();
       g.fillRect(-0.018, 0.22, 0.036, 0.04);
-      g.fillStyle = 'white';
-      g.beginPath();
-      g.ellipse(-0.09, -0.11, 0.027, 0.055, 0.6, 0, Math.PI * 2);
-      g.fill();
       g.restore();
     }
   },
