@@ -182,3 +182,25 @@ test('The hare bounds along the floor, stops between pairs of hops and stays hit
   }
   renderer.dispose();
 });
+
+test('Every opening-page animal has an animation and a separate reachable book slot', async () => {
+  const { firstPageVisitors } = await import('../src/games/throw/paper-trial.js');
+  const { layoutPage } = await import('../src/games/throw/flyers.js');
+  const { storyPartCount } = await import('../src/games/throw/living-page.js');
+  for (const animal of firstPageVisitors) {
+    assert.ok(storyPartCount([animal]) > 0, 'missing story drawing for '+animal.kind);
+  }
+  for (const [width,height] of [[2.4,1.4],[2,1.5],[3,1.4]]) {
+    const slots = layoutPage(firstPageVisitors,width,height);
+    assert.deepEqual(slots.map(s=>s.kind),firstPageVisitors.map(s=>s.kind));
+    for (const s of slots) {
+      assert.ok(s.storyDelay > 0 && s.storyDelay < 1, s.kind+' must enter the finale');
+      assert.ok(Math.abs(s.x) > s.r && Math.abs(s.x)+s.r < width*.47);
+      assert.ok(Math.abs(s.y)+s.r < height*.44);
+      assert.ok(s.x+s.r < width*.275 || s.y+s.r < height*.26, s.kind+' overlaps score');
+      for (const other of slots.slice(0,s.id)) {
+        assert.ok(Math.hypot(s.x-other.x,s.y-other.y) > s.r+other.r, s.kind+' overlaps '+other.kind);
+      }
+    }
+  }
+});

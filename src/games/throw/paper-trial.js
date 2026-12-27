@@ -12,7 +12,6 @@ import {
 
 // Only the first spread uses these designs.
 export const PAPER_SHOWCASE = true;
-export const LIVING_FINALE = false;
 
 // Cut paper in cm. Each point carries its own crease shade. Pigment strength
 // belongs to the panel, so the same seam can have a dark and a light side.

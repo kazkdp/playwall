@@ -15,7 +15,7 @@ import {
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
 import { OUTLINES, accentColorFor, isPaperAnimal } from './paper-roster.js';
 import { createLivingPage } from './living-page.js';
-import { LIVING_FINALE, visitorArt, drawVisitorInk } from './paper-trial.js';
+import { visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
@@ -659,13 +659,11 @@ export function createSketchbook({ PW, PH, group, free }) {
     const k = PX / PW;
     for (const s of slots) {
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
-      if (s.state === 'colored' && hud.page === 1 && LIVING_FINALE) {
-        livingPage ??= createLivingPage(group);
-        if (livingPage.add(s)) continue;
-      }
       const [px, py] = toPx(s.x, s.y);
+      const mode = s.state==='colored' ? 'colored' : s.state==='on_page' ? 'on_page' : 'out';
+      if (livingPage?.draw(wg,s,px,py,s.r*k,mode,hud.complete)) continue;
       drawCreatureArt(wg, s.kind, px, py, s.r * k, s.rot, {
-        mode: s.state === 'colored' ? 'colored' : s.state === 'on_page' ? 'on_page' : 'out',
+        mode,
         colors: s.colors,
         rainbow: s.rainbow,
         sectionColors: s.sectionColors,
@@ -681,11 +679,18 @@ export function createSketchbook({ PW, PH, group, free }) {
   const peelGroup = new Group();
   free.add(peelGroup);
   const peels = [];
+  function drawCard(canvas,slot) {
+    const ctx=canvas.getContext('2d'), mid=canvas.width/2, r=canvas.width*.42;
+    if (!livingPage?.draw(ctx,slot,mid,mid,r,'on_page')) {
+      drawCreatureArt(ctx,slot.kind,mid,mid,r,slot.rot,{mode:'on_page'});
+    }
+  }
+
   function peel(slot) {
     const CPX = 192;
     const c = document.createElement('canvas');
     c.width = c.height = CPX;
-    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+    drawCard(c,slot);
     const tex = new CanvasTexture(c);
     tex.colorSpace = SRGBColorSpace;
     const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
@@ -714,7 +719,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     const meshes = list.map(slot => {
       const CPX = 128, c = document.createElement('canvas');
       c.width = c.height = CPX;
-      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+      drawCard(c,slot);
       const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
       const size = slot.r * 2.35;
       const m = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false }));
@@ -761,7 +766,7 @@ export function createSketchbook({ PW, PH, group, free }) {
 
   function setPage(newSlots, pageNum) {
     livingPage?.dispose();
-    livingPage = null;
+    livingPage = pageNum===1 ? createLivingPage(group,newSlots) : null;
     slots = newSlots;
     sg.clearRect(0, 0, PX, PY);
     hud.page = pageNum;

@@ -219,8 +219,36 @@ const ANIM_CFG = {
   phoenixSeg: { freq: 3.8, amp: 0.55 },
 };
 
+// Keep the release order independent of the printed arrangement. Flyers
+// and swimmers sit together, with the two ground animals at the foot.
+const storyLayout = new Map();
+for (const [side, rows] of [
+  [-1, [
+    ['pterodactyl','rhamphorhynchus'],
+    ['bat','dragon','crane'],
+    ['peregrine','swallow','comet'],
+    ['dragonfly','orchid','hummingbird'],
+    ['butterfly','luna','hare'],
+  ]],
+  [1, [
+    ['kiteRay','manta'],
+    ['betta','oarfish','angelfish'],
+    ['thresher','whale','sailfish'],
+    ['jellyfish','goldfish','squid'],
+    ['fox','hatchling'],
+  ]],
+]) {
+  rows.forEach((row,j)=>row.forEach((kind,i)=>{
+    const xs = j===0 ? (side<0 ? [.269,.112] : [.1,.213])
+      : row.length===2 ? [.155,.333] : [.108,.245,.382];
+    const x = xs[side<0 ? row.length-1-i : i];
+    const rot = kind==='hare' || kind==='fox' ? 0 : Math.sin(j*4+i*2+side)*.14;
+    storyLayout.set(kind,{x:side*x,y:.33-j*.165,rot,delay:x*1.35+j*.055});
+  }));
+}
+
 // Lay out varied-size creature outlines cleanly across both sketchbook pages (schoolmates near each other!)
-function layoutPage(items, PW, PH) {
+export function layoutPage(items, PW, PH) {
   const slots = [];
   const density = items.length > 9 ? 0.86 : 0.96;
   const baseUnit = Math.min(PW * 0.068, PH * 0.112) * density;
@@ -233,19 +261,13 @@ function layoutPage(items, PW, PH) {
 
   for (const it of sorted) {
     const featured = isHero(it.kind) && !it.miniature && !it.showcase;
-    const r = it.showcase ? (isHero(it.kind) ? Math.min(PW*.051,PH*.077) : Math.min(PW*.049,PH*.069)) : featured
+    const r = it.showcase ? (isHero(it.kind) ? Math.min(PW*.056,PH*.081) : Math.min(PW*.052,PH*.074)) : featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
-    if (it.showcase) {
-      // Two stamps at the top clear the timer and folio, then four rows
-      // of three per side.
-      const col = Math.floor(it.idx/2);
-      const x = col < 2 ? .098 + .112*col : .123 + .127*((col-2)%3);
-      const y = col < 2 ? .326 : .163 - .163*Math.floor((col-2)/3);
-      best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
-    }
+    const layout = it.showcase && storyLayout.get(it.kind);
+    if (layout) best = { x:PW*layout.x, y:PH*layout.y };
     for (let tries = 0; !it.showcase && tries < 180; tries++) {
       const pageSide = featured ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
       const xMin = pageSide < 0 ? -maxX + r : gutterHalf + r * 0.88;
@@ -289,7 +311,8 @@ function layoutPage(items, PW, PH) {
       x: pos.x,
       y: pos.y,
       r,
-      rot: isHero(it.kind) ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
+      rot: layout ? layout.rot : isHero(it.kind) ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
+      storyDelay: layout ? layout.delay : 0,
       state: 'on_page',
       colors: null,
       rainbow: false,
