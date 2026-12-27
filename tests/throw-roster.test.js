@@ -138,6 +138,31 @@ test('Throw! opens with the featured five, then admits one waiting paper animal 
   assert.equal(releaseVisitor([{state:'done',queued:true}]),false);
 });
 
+test('Later animals return to their slot only after their final hit', async () => {
+  const { Vector3 } = await import('@iwsdk/core');
+  const { createMotionPicker, flourish } = await import('../src/games/throw/paper-motion.js');
+  const pickMotion = createMotionPicker();
+  const stamp = new Vector3(.43, -.21, .014);
+  const small = SPECIES.filter(kind => kind !== 'plane' && kind !== 'shuriken');
+  for (const kind of [...small, 'wolfPup', ...HERO_SEQUENCE]) {
+    const hits = isHero(kind) ? 4 : 1;
+    const f = { kind, heroCfg: HERO_ROSTER[kind], retRollDir: -1, pos: stamp.clone() };
+    for (let i=1; i<=hits; i++) {
+      const last = f.reaction;
+      f.sectionsHit = i;
+      pickMotion(f);
+      assert.ok(f.reaction && last !== f.reaction, kind);
+      assert.equal(Boolean(f.route), i === hits, kind);
+    }
+    // A return offset must not kick the animal away from either endpoint.
+    for (const k of [0, 1]) {
+      f.pos.copy(stamp);
+      flourish(f,k);
+      assert.ok(f.pos.distanceTo(stamp) < 1e-6, kind);
+    }
+  }
+});
+
 test('Three independent moving paper rigs retain reachable zones through turns and leave together', async () => {
   const { Group, Quaternion, Vector3 } = await import('@iwsdk/core');
   const { createRibbon } = await import('../src/games/throw/ribbon-dragon.js');
