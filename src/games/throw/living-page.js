@@ -1,4 +1,4 @@
-// The first spread's illustrations are paper cutouts pinned to the book.
+// Each spread's illustrations are paper cutouts pinned to the book.
 // Paint each part once as it lands. During the finale only the corners of
 // the cutouts move, without uploading a new full-page texture each frame.
 import {
@@ -6,8 +6,10 @@ import {
   Mesh, MeshBasicMaterial, SRGBColorSpace,
 } from '@iwsdk/core';
 import { RAINBOW } from '../kit.js';
+import { storyAnimals } from './story-animals.js';
+import { storyCuts } from './story-cuts.js';
 
-const GRID = 8, CELL = 128;
+const CELL = 128;
 const ink = '#32213b', milk = '#fff9d7';
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 function smooth(x) {
@@ -18,12 +20,15 @@ function smooth(x) {
 // Illustration coordinates are in hundredths of the slot radius, Y down.
 // Keep the original paint at the centre of each wash, with translucent
 // shadows, scored paper edges and highlights laid over the same pigment.
-function paints(g, slot) {
+function paints(g, slot, mode='colored') {
+  const blank = mode==='on_page', traceOnly = mode==='out';
   function fill(path, color) {
+    if (traceOnly) return;
     g.fillStyle = color;
     g.fill(new Path2D(path));
   }
   function dot(x, y, r, color = ink) {
+    if (traceOnly) return;
     g.fillStyle = color;
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI*2);
@@ -31,25 +36,39 @@ function paints(g, slot) {
   }
   function cut(zone, outline, light, dark, marks) {
     const path = new Path2D(outline);
-    const prismatic = slot.sectionColors ? slot.sectionRainbow?.[zone] : slot.rainbow;
-    const color = slot.sectionColors?.[zone] ?? slot.colors[0];
     g.lineJoin = 'round';
+    if (traceOnly) {
+      g.setLineDash([7,6]);
+      g.strokeStyle = 'rgba(80,48,27,.48)';
+      g.lineWidth = 2.8;
+      g.stroke(path);
+      return;
+    }
+    const prismatic = slot.sectionColors ? slot.sectionRainbow?.[zone] : slot.rainbow;
+    const color = slot.sectionColors?.[zone] ?? slot.colors?.[0];
     g.lineWidth = 5;
-    g.strokeStyle = '#ffdf89';
+    g.strokeStyle = blank ? '#fff4d7' : '#ffdf89';
     g.stroke(path);
-    if (prismatic) {
-      const grad = g.createLinearGradient(-57,-47,57,47);
-      RAINBOW.forEach((c,i) => grad.addColorStop(i/(RAINBOW.length-1), hex(c)));
+    if (blank) g.fillStyle = '#f6e9ce';
+    else if (prismatic) {
+      // Use a tighter spectrum for a single, independently hit fold.
+      const grad = slot.sectionColors
+        ? g.createLinearGradient(-96,-72,96,72)
+        : g.createLinearGradient(-57,-47,57,47);
+      const bands = slot.sectionColors ? 4 : 1;
+      for(let j=0;j<bands;j++) {
+        RAINBOW.forEach((c,i)=>grad.addColorStop((j+i/(RAINBOW.length-1))/bands,hex(c)));
+      }
       g.fillStyle = grad;
     } else g.fillStyle = hex(color);
     g.fill(path);
     g.save();
     g.clip(path);
     if (light) fill(light,'rgba(255,255,244,.46)');
-    if (dark) fill(dark,'rgba(36,11,62,.36)');
+    if (dark) fill(dark,blank ? '#9c755653' : 'rgba(36,11,62,.36)');
     if (marks) fill(marks,'rgba(255,249,218,.85)');
     g.restore();
-    g.strokeStyle = ink;
+    g.strokeStyle = blank ? '#705036' : ink;
     g.lineWidth = 2.8;
     g.stroke(path);
   }
@@ -63,7 +82,7 @@ function turtle(part, { cut, fill, dot }) {
   for (const side of [-1,1]) {
     part([side*57,-4,91], [side*32,-21], (t,e) => [side*.54*e*Math.sin(6*t)], g => {
       g.scale(side,1);
-      cut(0,'M24 -26 L68 -44 86 -29 94 13 67 -4 33 8Z',
+      cut(side<0 ? 1 : 2,'M24 -26 L68 -44 86 -29 94 13 67 -4 33 8Z',
         'M24 -26 L68 -44 84 -31 61 -24Z','M33 8 L61 -24 94 13 67 -4Z',
         'M68 -35 L76 -30 72 -23 65 -27Z M79 -22 L85 -12 78 -15Z');
     });
@@ -74,8 +93,8 @@ function turtle(part, { cut, fill, dot }) {
     dot(-11,-66,3.3); dot(11,-66,3.3);
   });
   part([0,12,156],[0,0],null, () => {
-    cut(0,'M-28 32 L-54 63 -25 57 0 77 25 57 54 63 28 32Z',null,'M-54 63 L0 37 54 63 0 77Z');
-    cut(0,'M-30 -45 L0 -56 30 -45 49 -12 42 28 19 56 -19 56 -42 28 -49 -12Z',
+    cut(3,'M-28 32 L-54 63 -25 57 0 77 25 57 54 63 28 32Z',null,'M-54 63 L0 37 54 63 0 77Z');
+    cut(3,'M-30 -45 L0 -56 30 -45 49 -12 42 28 19 56 -19 56 -42 28 -49 -12Z',
       'M-49 -12 L0 -56 49 -12 0 0Z','M-49 -12 L0 0 49 -12 19 56 -19 56Z');
     // Scutes surround a central jewel. The seams follow the shell.
     for (let i=0;i<6;i++) {
@@ -85,7 +104,7 @@ function turtle(part, { cut, fill, dot }) {
       fill('M'+corners.join('L')+'Z', i%2 ? '#2813487d' : '#ffffe99c');
       fill('M'+corners[0]+'L'+corners[2]+'L'+corners[4]+'Z','#321a5359');
     }
-    cut(0,'M0 -25 L20 -12 20 12 0 25 -20 12 -20 -12Z',
+    cut(3,'M0 -25 L20 -12 20 12 0 25 -20 12 -20 -12Z',
       'M-20 -12 L0 -25 20 -12 0 0Z','M0 0 L20 -12 20 12 0 25Z');
   });
   part([0,0,42],[0,0], (t,e) => {
@@ -97,7 +116,7 @@ function turtle(part, { cut, fill, dot }) {
 }
 
 function fish(part, { cut, dot }) {
-  part([-65,3,91],[-39,0], (t,e) => [.32*e*Math.sin(t*10),0,0,1-.25*e*(1-Math.cos(t*10))], () => {
+  part([-65,3,104],[-39,0], (t,e) => [.32*e*Math.sin(t*10),0,0,1-.25*e*(1-Math.cos(t*10))], () => {
     cut(0,'M-32 0 L-91 -42 -79 0 -91 42Z','M-32 0 L-91 -42 -79 0Z','M-32 0 L-79 0 -91 42Z');
   });
   part([0,0,198],[0,0],null, () => {
@@ -208,26 +227,62 @@ function whale(part, { cut, dot, fill }) {
   });
 }
 
-const illustrations = { whale, crane, angelfish: fish, hatchling: turtle, fox, trex: rex };
+export const illustrations = { ...storyCuts, ...storyAnimals, turtle, whale, crane, angelfish: fish, hatchling: turtle, fox, trex: rex };
 const rest = [0];
 const corners = [[-1,-1],[-1,1],[1,1],[1,-1]];
 
-export function createLivingPage(group) {
-  // The nine animals share one texture, including their independently painted parts.
+// Use exactly the same drawing and resting hinges for the opening, the peel,
+// the empty pencil trace and the final painted cutout.
+function facingOf(slot) {
+  // Keep the ray's left and right wing pigments on their original sides.
+  return slot.x > 0 && !['kiteRay','phoenix','owl','turtle','trex'].includes(slot.kind) ? -1 : 1;
+}
+
+function stamp(slot, mode) {
+  const card = document.createElement('canvas');
+  card.width = card.height = 240;
+  const ctx = card.getContext('2d');
+  ctx.translate(120,120);
+  ctx.scale(facingOf(slot),1);
+  illustrations[slot.kind]((box,[x,y],motion,paint)=>{
+    const [a,dx=0,dy=0,sx=1,sy=1] = motion ? motion(0,0) : rest;
+    ctx.save();
+    ctx.translate(x+dx,y+dy);
+    ctx.rotate(a);
+    ctx.scale(sx,sy);
+    ctx.translate(-x,-y);
+    paint(ctx);
+    ctx.restore();
+  }, paints(ctx,slot,mode));
+  return card;
+}
+
+// Allocate one square per moving part. Count them from the actual spread so
+// the last illustrations never fall off the bottom of the shared texture.
+export function storyPartCount(slots) {
+  let count = 0;
+  for (const {kind} of slots) illustrations[kind](()=>count++,{});
+  return count;
+}
+
+export function createLivingPage(group,slots) {
+  const capacity = storyPartCount(slots);
+  const grid = Math.ceil(Math.sqrt(capacity));
+  const cards = new Map();
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = GRID*CELL;
+  canvas.width = canvas.height = grid*CELL;
   const g = canvas.getContext('2d');
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   const geometry = new BufferGeometry();
-  const position = new BufferAttribute(new Float32Array(GRID*GRID*12),3).setUsage(DynamicDrawUsage);
-  const uv = new BufferAttribute(new Float32Array(GRID*GRID*8),2);
+  const position = new BufferAttribute(new Float32Array(capacity*12),3).setUsage(DynamicDrawUsage);
+  const uv = new BufferAttribute(new Float32Array(capacity*8),2);
   const indices = [];
-  for (let i=0; i<GRID*GRID; i++) {
+  for (let i=0; i<capacity; i++) {
     const v = i*4;
     indices.push(v,v+1,v+2,v,v+2,v+3);
     for (const [k,[x,y]] of corners.entries()) {
-      uv.setXY(v+k, (i%GRID+.5+x*.49)/GRID, 1-(Math.floor(i/GRID)+.5+y*.49)/GRID);
+      uv.setXY(v+k, (i%grid+.5+x*.49)/grid, 1-(Math.floor(i/grid)+.5+y*.49)/grid);
     }
   }
   geometry.setIndex(indices);
@@ -241,19 +296,18 @@ export function createLivingPage(group) {
   const sheet = new Mesh(geometry,material);
   sheet.name = 'Living storybook';
   sheet.position.z = .0015;
+  sheet.visible = false;
   sheet.frustumCulled = false;
   group.add(sheet);
   const actors = new Map();
   let count = 0, elapsed = 0;
 
   function add(slot) {
-    if (actors.has(slot)) return true;
-    const draw = illustrations[slot.kind];
-    if (!draw) return false;
+    if (actors.has(slot)) return;
     const pieces = [];
     function part([x,y,width], [hx,hy], motion, paint) {
       const i = count++;
-      const px = i%GRID*CELL, py = Math.floor(i/GRID)*CELL;
+      const px = i%grid*CELL, py = Math.floor(i/grid)*CELL;
       g.save();
       g.beginPath();
       g.rect(px+4,py+4,CELL-8,CELL-8);
@@ -265,13 +319,33 @@ export function createLivingPage(group) {
       g.restore();
       pieces.push({ i,x,y,hx,hy,half:width*CELL*.49/(CELL-12),motion });
     }
-    draw(part,paints(g,slot));
+    illustrations[slot.kind](part,paints(g,slot));
     actors.set(slot,pieces);
-    pose(slot,pieces,0,0);
     geometry.setDrawRange(0,count*6);
-    position.needsUpdate = true;
-    texture.needsUpdate = true;
-    return true;
+  }
+
+  // Bake new parts on landing, but only upload the texture once, at the
+  // start of the finale. The regular page redraw uses cached flat stamps.
+  function draw(ctx,slot,x,y,r,mode,complete=false) {
+    if (mode==='colored') {
+      add(slot);
+      if (complete) return;
+    }
+    let card = cards.get(slot);
+    if (card?.mode!==mode) {
+      card = {mode, canvas:stamp(slot,mode)};
+      cards.set(slot,card);
+    }
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(slot.rot);
+    if (mode==='on_page') {
+      ctx.shadowColor='rgba(46,22,13,.42)';
+      ctx.shadowBlur=r*.095;
+      ctx.shadowOffsetY=r*.055;
+    }
+    ctx.drawImage(card.canvas,-1.2*r,-1.2*r,2.4*r,2.4*r);
+    ctx.restore();
   }
 
   function pose(slot,pieces,t,e) {
@@ -279,14 +353,22 @@ export function createLivingPage(group) {
     let roll = 0, lift = 0, glide = 0;
     switch (slot.kind) {
       case 'whale': roll = .13*swim; lift = -9*e*Math.sin(3.7*t-1); break;
-      case 'hatchling': roll = .23*swim; lift = -12*e; break;
-      case 'angelfish': roll = .18*swim; glide = 17*e*Math.sin(3.5*t); break;
+      case 'turtle': case 'hatchling': roll = .23*swim; lift = -12*e; break;
+      case 'hammerhead': roll = .15*swim; glide = 8*swim; lift = -10*e; break;
+      case 'koi': case 'angelfish': case 'sailfish': case 'goldfish': case 'betta': case 'thresher':
+        roll = .13*swim; glide = 13*e*Math.sin(3.5*t); lift=6*swim; break;
+      case 'dragon': case 'oarfish': lift = 7*swim; break;
+      case 'jellyfish': case 'squid': lift = -15*e*Math.sin(6*t); roll=.08*swim; break;
+      case 'hare': lift = -26*e*Math.max(0,Math.sin(10*t)); glide=11*e*Math.sin(5*t); break;
+      case 'hummingbird': case 'dragonfly': lift = 7*swim; glide = 12*e*Math.sin(7*t); break;
+      case 'manta': case 'kiteRay': lift = 9*swim; roll = .17*e*Math.sin(4*t); break;
       case 'crane': lift = -13*e*Math.cos(7*t); glide = 11*e*Math.sin(3*t); break;
-      case 'fox': lift = -20*e*Math.max(0,Math.sin(5*t)); roll = -.11*swim; break;
+      case 'wolf': case 'wolfPup': case 'fox': lift = -20*e*Math.max(0,Math.sin(5*t)); roll = -.11*swim; break;
       case 'trex': lift = -8*e*Math.abs(Math.cos(8*t)); roll = .09*swim; break;
+      default: lift = 8*swim; roll = .16*e*Math.sin(3.5*t);
     }
     // Let the two halves of the illustration face each other.
-    const facing = slot.x > 0 ? -1 : 1;
+    const facing = facingOf(slot);
     const angle = slot.rot+roll*facing;
     const c = Math.cos(angle)*slot.r/100, s = Math.sin(angle)*slot.r/100;
     for (const p of pieces) {
@@ -304,9 +386,14 @@ export function createLivingPage(group) {
   function update(dt,turning) {
     // Stagger the drawings, then settle before the existing 2.6s turn.
     if (elapsed >= 2.55) return;
+    if (!sheet.visible) {
+      cards.clear();
+      sheet.visible = true;
+    }
     elapsed = turning ? 2.55 : elapsed+dt;
     for (const [slot,pieces] of actors) {
-      const t = elapsed - slot.id*.045;
+      // A wave starts at the gutter and moves out across both pages.
+      const t = elapsed - (slot.storyDelay ?? 0);
       pose(slot,pieces,t,smooth(t/.28)*smooth((2.5-elapsed)/.35));
     }
     position.needsUpdate = true;
@@ -318,6 +405,7 @@ export function createLivingPage(group) {
     geometry.dispose();
     texture.dispose();
     actors.clear();
+    cards.clear();
   }
-  return { add, update, dispose };
+  return { draw, update, dispose };
 }

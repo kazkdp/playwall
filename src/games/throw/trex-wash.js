@@ -87,7 +87,7 @@ export const REX_WASH = `
         vec3 hue = uZoneTint[i];
         if (uZoneRainbow[i] > .5) {
           float band = p.z + .62*p.y + .2*p.x;
-          hue = .52+.46*cos(6.2831853*(band+vec3(0.,.667,.333)));
+          hue = paperSpectrum(band);
         }
         ink += hue*coverage;
         _mask += coverage;
@@ -104,8 +104,9 @@ export const REX_WASH = `
       smoothstep(.48,.565,p.z)*(1.-smoothstep(.65,.71,p.z))*smoothstep(.27,.43,p.y);
     dye = mix(dye,max(dye,1.04),thigh);
     float strength = dye + speck.x*.13 + grain.y*.1 + _wetEdge*.44;
-    vec3 colour = mix(vec3(.99,.94,.84),ink,clamp(.73+.27*strength,0.,1.));
-    colour *= exp2(-2.05*max(0.,strength-1.));
+    vec3 colour = mix(vec3(.99,.94,.84),ink,clamp(.85+.15*strength,0.,1.));
+    float depth = exp2(-1.88*max(0.,strength-1.));
+    colour *= depth;
     colour *= mix(vec3(.54,.57,.67),vec3(1.08,1.04,.99),smoothstep(.05,.95,_key));
     colour *= (1.-.36*_inkEdge)*(1.+.08*speck.y);
     float eye = (1.-smoothstep(.012,.024,length((p.zy-vec2(.887,.925))*vec2(2.,1.))))
@@ -116,7 +117,7 @@ export const REX_WASH = `
     float crest = smoothstep(1.33,1.71,dye);
     float notch = 1.-smoothstep(.11,.21,dye);
     float trim = (.55*crest+.38*notch)*(1.-.5*_inkEdge);
-    paperLight = (1.-eye)*(_mask*ink*(.25+.16*_key)
+    paperLight = (1.-eye)*(pigmentLight(ink,_mask,depth,_key,_wetEdge)
              + mix(ink,vec3(1.,.92,.76),.42)*(pulse*(.36+trim)+.42*trim*_mask));
     diffuseColor.rgb = mix(_cardstock,colour,clamp(_mask,0.,1.));
   }`;

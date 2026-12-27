@@ -1,8 +1,8 @@
 // One program for all the flying, swimming and walking GLBs except the
-// hand-illustrated T-Rex. The instanced pups use the wolf branch as a constant.
+// hand-illustrated T-Rex. The instanced pups use their own fixed lighting pattern.
 export const LIGHT_IDS = {
   dragon: 1, phoenix: 2, owl: 3, koi: 4, hammerhead: 5,
-  whale: 6, wolf: 7, turtle: 8,
+  whale: 6, wolf: 7, turtle: 8, wolfPup: 9,
 };
 
 // Normalised coordinates of the original sheet keep the designs attached
@@ -71,6 +71,13 @@ export const HERO_WASH = `
       float back = 1.-smoothstep(.009,.023,abs(wing-.065+.023*sin(12.*p.z)));
       mark = max(max(stars,.68*wake),.76*back*smoothstep(.79,.87,p.y));
       shade = smoothstep(.08,.23,y);
+    } else if (uLightId == ${LIGHT_IDS.wolfPup}) {
+      // A little neckerchief opens at the chest, then the brush tip lights.
+      float collar = abs(p.z-.74+.16*wing-.12*side);
+      float scarf = (1.-smoothstep(.015,.061,collar))*smoothstep(.36,.5,p.y);
+      mark = max(scarf,1.-smoothstep(.105,.15,p.z));
+      shade = .68*smoothstep(.72,.94,p.y);
+      path = abs(p.z-.72)+.22*wing;
     } else if (uLightId == ${LIGHT_IDS.wolf}) {
       // Twin collar folds, bright socks and a dipped brush.
       float ruff = abs(p.z-.705-.20*(p.y-.58));
@@ -89,25 +96,24 @@ export const HERO_WASH = `
       float shell = 1.-smoothstep(.35,.43,length((p.xz-vec2(.5,.46))*vec2(1.37,1.)));
       mark = mix(1.-smoothstep(.027,.06,abs(wing-.8)),smoothstep(.407,.493,rim),shell);
       shade = shell*(1.-smoothstep(.14,.42,rim));
-      path = length(p.xz-vec2(.5,.46))*1.85;
+      // Each scute lights as a single plate in order of distance from contact.
+      vec2 plate = grid - (dot(a,a)<dot(b,b) ? a : b);
+      vec2 centre = plate/vec2(8.,6.)+vec2(.5,.46);
+      path = mix(wing,length(centre-hit.xz),shell);
     }
 
-    vec3 ink = _tint;
-    if (_isRb > .5) {
-      float band = dot(vLocalPos,vec3(1.5,.9,1.3)) + uTime*.45;
-      ink = clamp(abs(mod(band*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);
-    }
-    float sweep = 1.-smoothstep(.04,.20,abs(path-(_rev*1.55-.22)));
-    sweep *= 1.-smoothstep(.84,1.,_rev);
-    float light = mark*(.50+.72*sweep) + .25*_wetEdge;
-    // Keep the printed creases and eyes. Only the thrown hue supplies
-    // pigment, even on dark areas of the original baked colour map.
+    // Use the undeformed sheet so a rainbow stays attached through the turn.
+    vec3 ink = _isRb > .5 ? paperSpectrum(dot(p,vec3(.73,.52,.88))) : _tint;
+    float sweep = foldPulse(_rev,.65*path+.35*length(p-hit));
+    float light = mark*(.36+.74*sweep) + .18*_wetEdge;
+    // The baked map supplies crease contrast only. Even a dark print
+    // underneath receives the same pigment as the upper folds.
     float fold = (.66+.46*_key)*(1.-.38*_inkEdge)*(1.+_grain);
-    float depth = mix(.69,1.,_inkMask)*(1.-.43*shade);
-    vec3 dye = mix(ink*depth,vec3(1.,.97,.9),mark*.24)*fold;
+    float depth = mix(.82,1.,_inkMask)*(1.-.39*shade);
+    vec3 dye = mix(ink*depth,vec3(1.,.97,.9),mark*.19)*fold;
     diffuseColor.rgb = mix(_cardstock,dye,_mask);
-    paperLight = _mask*(ink*depth*(.23+.14*_key+.25*sweep)
-                 + mix(ink,vec3(1.,.97,.88),.46)*light)*(1.-.4*_inkEdge);
+    paperLight = pigmentLight(ink,_mask,depth,_key,_wetEdge)
+               + _mask*(ink*.24*sweep + mix(ink,vec3(1.,.97,.88),.38)*light)*(1.-.38*_inkEdge);
   }`;
 
 // Eye centre on the right cheek in normalised, unposed model coordinates,

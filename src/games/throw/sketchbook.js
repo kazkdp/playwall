@@ -12,312 +12,13 @@ import {
   Group, Mesh, InstancedMesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, SRGBColorSpace, DoubleSide, DynamicDrawUsage, Object3D, Color,
 } from '@iwsdk/core';
-import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
-import { OUTLINES, accentColorFor, isPaperAnimal } from './paper-roster.js';
+import { rand, clamp01, easeOutBack, sfx, animateSpillIn } from '../kit.js';
 import { createLivingPage } from './living-page.js';
-import { LIVING_FINALE, visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
 
 const css = c => '#' + new Color(c).getHexString();
-
-// In the same coordinates as each four-part sketch. Clip a single drawing
-// against each painted section so small folds keep the player's own hue.
-const heroMarks = {
-  dragon: 'M-.52 -.54L-.34 -.2 -.13 .07 .36 .16 .65 .44 M-.56 -.58L0 -.62 .42 -.46 .86 -.58',
-  phoenix: 'M-.96 -.36L-.58 -.22 -.77 -.1 -.3 -.25 -.4 -.04 .06 .02 .1 .27 .28 .16 .38 .43 .55 .23 .78 .35',
-  owl: 'M-.78 .78Q-.56 .17 -.94 -.35 M-.63 .7Q-.4 .2 -.78 -.32 M.78 .78Q.56 .17 .94 -.35 M.63 .7Q.4 .2 .78 -.32 M-.27 .54L0 .29 .27 .54',
-  hammerhead: 'M-1 -.38L-.34 -.18 .34 .18 1 .22 M.18 .05L.29 .43 M.29 .05L.4 .43 M.4 .05L.51 .43',
-  wolf: 'M.28 .5L.46 -.12 M.4 .5L.58 -.12 M-.78 .4L-.68 -.2 M-.5 -.58H.4',
-  trex: 'M-.85 .18L-.69 -.04 -.61 .16 -.43 -.1 -.36 .16 -.14 .04 .01 .43 .12 .26 .24 .61 .42 .46 .58 .79 M.52 .53L1 .6 M-.48 -.64H.2',
-  turtle: 'M0 .43L.2 .3V.07L0 -.06 -.2 .07V.3Z M0 -.06V-.3L.21 -.44 .42 -.32 M0 -.3L-.21 -.44 -.42 -.32 M-.2 .07L-.42 -.05 M.2 .07L.42 -.05 M-.63 .72L-.48 -.02 M.63 .72L.48 -.02',
-};
-
-function drawHeroMarks(g, kind, r) {
-  g.scale(r,-r);
-  g.lineWidth = .048;
-  g.lineJoin = 'round';
-  g.strokeStyle = g.fillStyle = 'rgba(255,252,232,.68)';
-  if (kind === 'whale') {
-    for (const [x,y] of [[-.68,-.27],[-.32,-.05],[0,.1],[.32,.15],[.68,.19]]) {
-      g.save();
-      g.translate(x,y);
-      g.fill(new Path2D('M0 .13L.028 .028 .12 0 .028 -.028 0 -.13 -.028 -.028 -.12 0 -.028 .028Z'));
-      g.restore();
-    }
-  } else if (kind === 'koi') {
-    for (let i=-3; i<=4; i++) {
-      const x = i*.15;
-      for (const y of [-.12,.08,.28]) {
-        g.beginPath(); g.arc(x, .44*x+y, .105, .55*Math.PI, 1.45*Math.PI); g.stroke();
-      }
-    }
-  } else if (heroMarks[kind]) {
-    g.stroke(new Path2D(heroMarks[kind]));
-  }
-}
-
-// Species-specific 2D markings clipped inside the painted silhouette (px coords, +y down, r radius)
-function drawSpeciesMarkings(g, kind, r, accCss) {
-  if (visitorArt[kind]) return drawVisitorInk(g, visitorArt[kind], r);
-  g.fillStyle = accCss;
-  g.strokeStyle = accCss;
-  g.globalAlpha = 0.86;
-  if (kind === 'plane') {
-    // Nose dart + wingtip racing stripes
-    g.beginPath(); g.arc(r * 0.82, 0, r * 0.28, 0, Math.PI * 2); g.fill();
-    g.lineWidth = Math.max(2, r * 0.09);
-    g.beginPath();
-    g.moveTo(-r * 0.85, -r * 0.45); g.lineTo(-r * 0.15, -r * 0.18);
-    g.moveTo(-r * 0.78, r * 0.42); g.lineTo(-r * 0.15, r * 0.16);
-    g.stroke();
-  } else if (kind === 'butterfly') {
-    // Wingtip margins + twin Monarch eyespots + hindwing crescents
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.82, -r * 0.42, r * 0.26, 0, Math.PI * 2); g.fill();
-      g.lineWidth = Math.max(1.8, r * 0.065);
-      g.beginPath(); g.arc(sx * r * 0.48, -r * 0.34, r * 0.16, 0, Math.PI * 2); g.stroke();
-      g.beginPath();
-      g.arc(sx*r*.34,r*.42,r*.1,0,Math.PI);
-      g.lineWidth = .056*r; g.stroke();
-    }
-  } else if (kind === 'crane') {
-    // Chiyogami diagonal wing stripes + bright crown/beak
-    g.beginPath(); g.arc(r * 0.06, -r * 0.78, r * 0.26, 0, Math.PI * 2); g.fill();
-    g.lineWidth = Math.max(1.8, r * 0.065);
-    for (let k = -2; k <= 2; k++) {
-      g.beginPath();
-      g.moveTo(-r * 0.9, -r * 0.25 + k * r * 0.16);
-      g.lineTo(r * 0.95, -r * 0.65 + k * r * 0.16);
-      g.stroke();
-    }
-  } else if (kind === 'manta') {
-    // Paired crests follow the same swept folds as the moving ray.
-    for (const sx of [-1,1]) {
-      for (const offset of [0,.14]) {
-        g.lineWidth = r*(offset ? .038 : .075);
-        g.beginPath();
-        g.moveTo(0,(-.25+offset)*r);
-        g.lineTo(sx*.84*r,(.018+offset)*r);
-        g.stroke();
-      }
-      g.beginPath();
-      g.moveTo(sx*.74*r,-.28*r);
-      g.lineTo(sx*1.04*r,0);
-      g.lineTo(sx*.74*r,.28*r);
-      g.fill();
-    }
-  } else if (kind === 'bat') {
-    // Ear tips + scalloped wing-rib crescents
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.18, -r * 0.46, r * 0.14, 0, Math.PI * 2); g.fill();
-      g.lineWidth = Math.max(1.8, r * 0.06);
-      g.beginPath(); g.arc(sx * r * 0.56, 0, r * 0.28, -Math.PI * 0.7, Math.PI * 0.5); g.stroke();
-    }
-  } else if (kind === 'dragonfly') {
-    // Ringed needle abdomen + stained-glass wingtip bars
-    g.lineWidth = Math.max(2, r * 0.07);
-    for (let y = 0.10; y <= 0.85; y += 0.18) {
-      g.beginPath(); g.moveTo(-r * 0.14, y * r); g.lineTo(r * 0.14, y * r); g.stroke();
-    }
-    for (const sx of [-1, 1]) {
-      g.fillRect(sx > 0 ? r * 0.68 : -r * 0.96, -r * 0.55, r * 0.28, r * 0.78);
-    }
-  } else if (kind === 'jellyfish') {
-    // Alternating pleated lampshade wedges
-    for (const ux of [-0.48, -0.14, 0.18, 0.50]) {
-      g.beginPath();
-      g.moveTo(0, -r * 0.88);
-      g.lineTo((ux - 0.13) * r, -r * 0.10);
-      g.lineTo((ux + 0.13) * r, -r * 0.10);
-      g.closePath();
-      g.fill();
-    }
-  } else if (kind === 'pterodactyl') {
-    // Prehistoric crest blaze + double wingtip warpaint
-    g.beginPath(); g.arc(0, -r * 0.56, r * 0.22, 0, Math.PI * 2); g.fill();
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.88, r * 0.02, r * 0.24, 0, Math.PI * 2); g.fill();
-    }
-  } else if (kind === 'shuriken') {
-    // Opposing two-tone pinwheel quadrants + center star
-    g.fillRect(0, -r, r, r);
-    g.fillRect(-r, 0, r, r);
-    g.fillStyle = '#fffdf6';
-    g.beginPath(); g.arc(0, 0, r * 0.18, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'hummingbird') {
-    // Shining throat patch + wingtip
-    g.beginPath(); g.arc(r * 0.30, r * 0.02, r * 0.16, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(-r * 0.30, -r * 0.80, r * 0.14, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'goldfish') {
-    // Overlapping scales and striped fan tail
-    for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
-      g.lineWidth = r*.04;
-      g.beginPath(); g.arc(ux*r,uy*r,r*.11,.54*Math.PI,1.46*Math.PI); g.stroke();
-    }
-    g.lineWidth = Math.max(1.8, r * 0.06);
-    for (const uy of [-0.40, 0, 0.40]) { g.beginPath(); g.moveTo(-r * 0.50, 0); g.lineTo(-r * 0.86, uy * r); g.stroke(); }
-  } else if (kind === 'wolfPup') {
-    // Wolf ear/neck ruff + fluffy tail-tip blaze
-    g.beginPath(); g.arc(r * 0.56, -r * 0.42, r * 0.22, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(-r * 0.84, -r * 0.14, r * 0.20, 0, Math.PI * 2); g.fill();
-  }
-  g.globalAlpha = 1;
-}
-
-const faceDots = {
-  oarfish:[[.74,.12]], kiteRay:[[.065,.69],[-.065,.69]],
-  goldfish: [[.59,.1]],
-  hummingbird: [[.31,.15]], wolfPup: [[.67,.41]],
-  trex: [[.65,.64]], wolf: [[.65,.39]], turtle: [[.085,.64],[-.085,.64]],
-  dragon: [[.699,.412]], phoenix: [[.8,.27]], owl: [[.108,.39],[-.108,.39]],
-  hammerhead: [[.85,.32]], whale: [[.71,.11]], koi: [[.78,.16]],
-};
-
-// Draw one creature outline/fill onto any 2D context centered at (cx, cy) with radius `r` (px) and `rot` (rad)
-export function drawCreatureArt(g, kind, cx, cy, r, rot, {
-  mode = 'on_page', colors = null, rainbow = false, sectionColors = null, sectionRainbow = null,
-} = {}) {
-  const art = OUTLINES[kind] ?? visitorArt[kind] ?? OUTLINES.plane;
-  // Keep the full touch target even for a miniature drawing.
-  r *= art.scale ?? 1;
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(rot);
-  const trace = pts => {
-    g.beginPath();
-    pts.forEach(([x, y], i) => {
-      const px = x * r, py = -y * r;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    });
-  };
-  const polys = art.sections ?? [...(art.fill ?? []), ...(art.extra ?? [])];
-
-  if (mode === 'on_page') {
-    // Folded cream paper cutout sitting on aged parchment with dark sepia ink outline
-    g.save();
-    g.shadowColor = 'rgba(36, 22, 10, 0.36)';
-    g.shadowBlur = Math.max(4, r * 0.18);
-    g.shadowOffsetX = r * 0.05;
-    g.shadowOffsetY = r * 0.065;
-    g.fillStyle = '#efe3cb';
-    for (const p of polys) { trace(p); g.closePath(); g.fill(); }
-    g.restore();
-    g.strokeStyle = 'rgba(50, 34, 20, 0.88)';
-    g.lineWidth = Math.max(1.8, r * 0.032);
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.strokeStyle = 'rgba(68, 46, 26, 0.44)';
-    g.lineWidth = Math.max(1.1, r * 0.019);
-    for (const c of art.creases ?? []) { trace(c); g.stroke(); }
-  } else if (mode === 'out') {
-    // Creature has peeled off: leave a faint vintage sepia dotted outline on the parchment
-    g.strokeStyle = 'rgba(54, 36, 20, 0.48)';
-    g.lineWidth = Math.max(1.5, r * 0.026);
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    g.setLineDash([Math.max(4, r * 0.09), Math.max(3, r * 0.06)]);
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.setLineDash([]);
-    g.strokeStyle = 'rgba(58, 40, 24, 0.22)';
-    g.lineWidth = Math.max(1.0, r * 0.015);
-    for (const c of art.creases ?? []) { trace(c); g.stroke(); }
-  } else if (mode === 'colored') {
-    // Returned in full patterned duo-tone watercolour!
-    const mainCol = colors?.[0] ?? 0xff4081;
-    const animal = isPaperAnimal(kind) || !!visitorArt[kind] || kind === 'wolfPup';
-    const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.52).getHex() : accentColorFor(mainCol);
-    // Soft watercolour paper bloom underneath
-    g.save();
-    g.shadowColor = css(mainCol);
-    g.shadowBlur = Math.max(6, r * 0.22);
-    g.globalAlpha = 0.28;
-    g.fillStyle = css(mainCol);
-    for (const p of polys) { trace(p); g.closePath(); g.fill(); }
-    g.restore();
-
-    if (art.sections && sectionColors) {
-      art.sections.forEach((p, idx) => {
-        const col = sectionColors[idx] ?? mainCol;
-        g.save();
-        trace(p); g.closePath(); g.clip();
-        if (sectionRainbow?.[idx]) {
-          const grad = g.createLinearGradient(-r,-r*.6,r,r*.6);
-          RAINBOW.forEach((c,i) => grad.addColorStop(i/(RAINBOW.length-1),css(c)));
-          g.fillStyle = grad;
-        } else {
-          g.fillStyle = css(col);
-        }
-        g.globalAlpha = .95;
-        g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
-        drawHeroMarks(g,kind,r);
-        g.restore();
-      });
-    } else if (rainbow) {
-      const grad = g.createLinearGradient(-r, -r * 0.6, r, r * 0.6);
-      RAINBOW.forEach((c, i) => grad.addColorStop(i / (RAINBOW.length - 1), css(c)));
-      g.save();
-      g.beginPath();
-      for (const p of polys) {
-        p.forEach(([x, y], i) => { if (i === 0) g.moveTo(x * r, -y * r); else g.lineTo(x * r, -y * r); });
-        g.closePath();
-      }
-      g.clip();
-      g.fillStyle = grad;
-      g.globalAlpha = 0.90;
-      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
-      drawSpeciesMarkings(g, kind, r, '#ffffff');
-      g.restore();
-    } else {
-      g.save();
-      g.beginPath();
-      for (const p of polys) {
-        p.forEach(([x, y], i) => { if (i === 0) g.moveTo(x * r, -y * r); else g.lineTo(x * r, -y * r); });
-        g.closePath();
-      }
-      g.clip();
-      const grad = g.createLinearGradient(-r * 0.8, -r * 0.8, r * 0.8, r * 0.8);
-      grad.addColorStop(0, css(mainCol));
-      if (animal) grad.addColorStop(.52, css(mainCol));
-      grad.addColorStop(1, animal ? css(new Color(mainCol).multiplyScalar(.42)) : css(mainCol));
-      g.fillStyle = grad;
-      g.globalAlpha = 0.90;
-      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
-      drawSpeciesMarkings(g, kind, r, css(accCol));
-      // Paper crease highlight wash
-      g.fillStyle = animal ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.16)';
-      if (polys[0]) { trace(polys[0]); g.closePath(); g.fill(); }
-      g.restore();
-    }
-    // Jellyfish coloured trailing ribbons
-    if (kind === 'jellyfish') {
-      g.strokeStyle = css(rainbow ? 0xffd43b : accCol);
-      g.lineWidth = Math.max(2.2, r * 0.05);
-      g.lineCap = 'round';
-      for (const c of (art.creases ?? []).slice(5)) { trace(c); g.stroke(); }
-    }
-    // Delicate illuminated gold-leaf rim + crisp dark ink outline & fold lines
-    g.strokeStyle = 'rgba(246, 206, 98, 0.88)';
-    g.lineWidth = Math.max(3.6, r * 0.064);
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.strokeStyle = 'rgba(34, 30, 46, 0.92)';
-    g.lineWidth = Math.max(2.0, r * 0.036);
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.strokeStyle = 'rgba(34, 30, 46, 0.38)';
-    g.lineWidth = Math.max(1.2, r * 0.022);
-    for (const c of art.creases ?? []) { trace(c); g.stroke(); }
-  }
-  if (mode !== 'out' && faceDots[kind]) {
-    g.lineWidth = Math.max(.7,r*.018);
-    g.strokeStyle = '#fff2cf';
-    g.fillStyle = '#191528';
-    for (const [x,y] of faceDots[kind]) {
-      g.beginPath(); g.arc(x*r,-y*r,Math.max(1.2,.038*r),0,Math.PI*2); g.fill(); g.stroke();
-    }
-  }
-  g.restore();
-}
 
 export function createSketchbook({ PW, PH, group, free }) {
   const PX = 1024, PY = Math.round(PX * PH / PW);
@@ -510,6 +211,7 @@ export function createSketchbook({ PW, PH, group, free }) {
   const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
 
   let slots = [];
+  const coloredSlots = [];
   let livingPage = null;
   let hud = { page: 1, got: 0, total: 0, timeLeft: 180, started: false, over: false, complete: false };
   let lastHudKey = '';
@@ -659,20 +361,13 @@ export function createSketchbook({ PW, PH, group, free }) {
       wg.restore();
     }
     const k = PX / PW;
+    coloredSlots.length = 0;
     for (const s of slots) {
+      if (s.state === 'colored') coloredSlots.push(s);
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
-      if (s.state === 'colored' && hud.page === 1 && LIVING_FINALE) {
-        livingPage ??= createLivingPage(group);
-        if (livingPage.add(s)) continue;
-      }
       const [px, py] = toPx(s.x, s.y);
-      drawCreatureArt(wg, s.kind, px, py, s.r * k, s.rot, {
-        mode: s.state === 'colored' ? 'colored' : s.state === 'on_page' ? 'on_page' : 'out',
-        colors: s.colors,
-        rainbow: s.rainbow,
-        sectionColors: s.sectionColors,
-        sectionRainbow: s.sectionRainbow,
-      });
+      const mode = s.state==='colored' ? 'colored' : s.state==='on_page' ? 'on_page' : 'out';
+      livingPage.draw(wg,s,px,py,s.r*k,mode,hud.complete);
     }
     drawHandwrittenHud();
     wallTex.needsUpdate = true;
@@ -683,11 +378,16 @@ export function createSketchbook({ PW, PH, group, free }) {
   const peelGroup = new Group();
   free.add(peelGroup);
   const peels = [];
+  function drawCard(canvas,slot) {
+    const ctx=canvas.getContext('2d'), mid=canvas.width/2, r=canvas.width*.42;
+    livingPage.draw(ctx,slot,mid,mid,r,'on_page');
+  }
+
   function peel(slot) {
     const CPX = 192;
     const c = document.createElement('canvas');
     c.width = c.height = CPX;
-    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+    drawCard(c,slot);
     const tex = new CanvasTexture(c);
     tex.colorSpace = SRGBColorSpace;
     const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
@@ -716,7 +416,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     const meshes = list.map(slot => {
       const CPX = 128, c = document.createElement('canvas');
       c.width = c.height = CPX;
-      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+      drawCard(c,slot);
       const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
       const size = slot.r * 2.35;
       const m = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false }));
@@ -763,7 +463,7 @@ export function createSketchbook({ PW, PH, group, free }) {
 
   function setPage(newSlots, pageNum) {
     livingPage?.dispose();
-    livingPage = null;
+    livingPage = createLivingPage(group,newSlots);
     slots = newSlots;
     sg.clearRect(0, 0, PX, PY);
     hud.page = pageNum;
@@ -802,6 +502,7 @@ export function createSketchbook({ PW, PH, group, free }) {
   moteMesh.frustumCulled = false;
   moteMesh.renderOrder = 6;
   moteMesh.count = 0;
+  moteMesh.visible = false;
   free.add(moteMesh);
   const moteDummy = new Object3D();
   let moteTime = 0;
@@ -844,7 +545,6 @@ export function createSketchbook({ PW, PH, group, free }) {
     if (hud.complete) livingPage?.update(dt, !!flip);
 
     // Update gentle rising golden motes over painted slots
-    const coloredSlots = slots.filter(s => s.state === 'colored');
     let mc = 0;
     if (coloredSlots.length && !flip) {
       const perSlot = Math.max(1, Math.min(3, Math.floor(MOTE_CAP / coloredSlots.length)));
@@ -867,6 +567,7 @@ export function createSketchbook({ PW, PH, group, free }) {
         }
       }
     }
+    moteMesh.visible = mc > 0;
     moteMesh.count = mc;
     if (mc > 0) moteMesh.instanceMatrix.needsUpdate = true;
   }
