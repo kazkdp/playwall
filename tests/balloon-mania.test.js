@@ -222,7 +222,7 @@ test('snap envelope starts and ends silent and six voices have peak headroom', (
     }
 });
 
-import { createSockets } from '../src/games/balloon-mania/home.js';
+import { approach, createSockets } from '../src/games/balloon-mania/home.js';
 import { createRescue } from '../src/games/balloon-mania/rescue.js';
 import { createRounds } from '../src/games/balloon-mania/rounds.js';
 
@@ -509,8 +509,8 @@ test('only a held hand at the matching target can plug in, even with the string 
   assert.deepEqual(a.aim, target);
   for (const p of [
     { ...target, z: 0.34 },
-    { ...target, z: 0.19 },
-    { ...target, x: target.x + target.radius + 0.01 },
+    { ...target, z: 0.25 },
+    { ...target, x: target.x + 0.15 },
     rings[(a.id + 1) % 10].target,
   ]) {
     Object.assign(h.shape.palm, p);
@@ -731,4 +731,52 @@ test('a stationary 60 cm reach clears the last eight without a long wait or auto
   }
   assert.equal(taps, 100);
   assert.equal(f.balls.length, 0);
+});
+
+test('resting near the wall with jitter cannot attach, and retreat never counts', () => {
+  const { target } = createSockets(room)[0];
+  for (const hz of [72, 90, 120]) {
+    const grip = {};
+    for (let i = 0; i < 3 * hz; i++) {
+      const p = { ...target, x: target.x + 0.009 * Math.sin(i), z: 0.19 + 0.01 * Math.cos(i) };
+      assert.ok(approach(p, grip, target, 1 / hz) < 1);
+    }
+    assert.ok(approach({ ...target, z: 0.23 }, grip, target, 1 / hz) < 1);
+    assert.equal(approach({ ...target, z: 0.16 }, grip, target, 1 / hz), 1);
+  }
+});
+
+test('magnetic reach stops at neighbouring pins on small and large boards', () => {
+  for (const size of [0.65, 1, 2]) {
+    const pins = createSockets({ ...room, width: room.width * size, height: room.height * size });
+    for (const { target } of pins)
+      for (const other of pins) {
+        const grip = {};
+        approach({ ...target, z: 0.48 }, grip, target, 0.01);
+        assert.equal(approach(other.target, grip, target, 0.01) === 1, target === other.target);
+      }
+  }
+});
+
+test('a soft grip pulls the loose end and snaps once from 13 cm off centre and 23 cm from the wall', () => {
+  const r = createRescue();
+  let clicks = 0;
+  const tick = (...hands) => r.step(0.01, room, head, [], hands, { home: () => clicks++ });
+  for (let i = 0; i < 400; i++) tick();
+  const a = r.animals[0],
+    target = createSockets(room)[0].target;
+  const h = handAt(a.line[7], true);
+  tick(h);
+  assert.equal(a.mode, 'held');
+  h.shape.curl = 0.23;
+  Object.assign(h.shape.palm, { x: target.x - 0.13, y: target.y, z: 0.28 });
+  tick(h);
+  assert.equal(a.mode, 'held');
+  assert.ok(a.magnet > 0 && a.line.at(-1).z < 0.28);
+  h.shape.palm.z = 0.23;
+  tick(h);
+  assert.equal(a.mode, 'return');
+  for (let i = 0; i < 100; i++) tick(h);
+  assert.equal(clicks, 1);
+  assert.equal(r.saved, 1);
 });

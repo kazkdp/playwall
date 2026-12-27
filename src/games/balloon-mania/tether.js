@@ -1,4 +1,4 @@
-import { send, touchingRing } from './home.js';
+import { send, approach } from './home.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const segments = 12;
@@ -48,6 +48,13 @@ export function cord(a, t, eye, floor, boxes) {
     r.x = p.x + sway * (0.038 * Math.sin(Math.PI * u) * Math.sin(t * 2 + a.id + u) - a.vx * 0.075 * u * u);
     r.z = p.z + sway * (0.026 * Math.sin(Math.PI * u) * Math.cos(t * 1.7 + a.id) - a.vz * 0.075 * u * u);
     r.y = p.y - rest * u;
+    // Bend only the slack below the last hand. Both grip points stay fixed.
+    if (a.aim && a.magnet) {
+      const k = a.magnet * u * u;
+      r.x += (a.aim.x - r.x) * k;
+      r.y += (a.aim.y - r.y) * k;
+      r.z += (a.aim.z - r.z) * k;
+    }
   }
 }
 function gripOf(h, held, useTip) {
@@ -107,7 +114,6 @@ export function grab(animals, hands, events, latched) {
       p,
       slot,
       startY: p.y,
-      armed: false,
       lost: 0,
       lift: slot ? Math.max(0.17, 0.07 + (a.length * slot) / segments) : 0.035,
     });
@@ -128,28 +134,27 @@ function drop(a) {
 }
 export function carry(a, dt, hands, socket, events, latched) {
   a.aim = socket.target;
+  a.magnet = 0;
   for (let j = a.grips.length - 1; j >= 0; j--) {
     const g = a.grips[j];
-    const p = gripOf(
-      hands.find((h) => h.id === g.id),
-      true,
-      g.p.tip,
-    );
+    const hand = hands.find((h) => h.id === g.id);
+    const p = gripOf(hand, true, g.p.tip);
     if (!p) {
-      g.armed = false;
+      g.distance = g.farthest = undefined;
       g.lost += dt;
       if (g.lost > 0.38) a.grips.splice(j, 1);
       continue;
     }
     g.lost = 0;
-    if (!p.closed) {
+    const pull = approach(p, g, socket.target, dt);
+    const shape = hand.shape;
+    // Allow a soft pinch on approach, never a fully open hand.
+    if (!p.closed && !(pull > 0 && (shape?.pinch > 0.2 || shape?.curl > 0.2))) {
       a.grips.splice(j, 1);
       continue;
     }
-    // Each hand must enter from outside with a continuous grip. Neither
-    // a loose end nor a newly acquired hand inside the ring can score.
-    if (!touchingRing(p, socket.target)) g.armed = true;
-    else if (g.armed && !socket.used) {
+    a.magnet = Math.max(a.magnet, pull);
+    if (pull === 1 && !socket.used) {
       for (const held of a.grips) latched.add(held.id);
       send(a, socket, events);
       return;

@@ -374,10 +374,10 @@ export function createAnimals(parent) {
       if (a.aim) {
         // Only held animals raise a target. The pulsing rim also works
         // without distinguishing colours. Reuse the existing body batch.
-        const r = a.aim.radius;
+        const r = a.aim.radius * (1 + 0.24 * a.magnet);
         button(a.aim, r * (1 + 0.08 * Math.sin(7 * t)), focus, -0.014);
         button(a.aim, r * 0.82, handle);
-        button(a.aim, r * 0.45, string, 0.014);
+        button(a.aim, r * 0.45, a.magnet > 0.45 ? focus : string, 0.014);
       }
       if (home) {
         p0.set(a.x + drift, a.y + rise, a.z);
@@ -400,6 +400,10 @@ export function createAnimals(parent) {
       for (let i = 1; i < loop.length; i++) {
         const l = loop[i];
         p1.set(tip.x + l.x * k * co, tip.y + l.y * k, tip.z - l.x * k * si);
+        // When held at the very end, let the loop itself reach for the ring.
+        if (a.aim && a.magnet && a.grips.at(-1)?.slot === a.line.length - 1) {
+          p1.lerp(a.aim, -l.y * 10 * a.magnet);
+        }
         link(p0, p1, handle, 1.85 * k);
         p0.copy(p1);
       }

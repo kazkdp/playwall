@@ -1,7 +1,15 @@
 // Board fractions shared by the painted rings and the grip test.
 const colours = [
-  '#ff4b92', '#9b60ff', '#ef762a', '#17c7f2', '#5bcc36',
-  '#3778ff', '#ffbf12', '#ee4ac7', '#00cba1', '#ff5040',
+  '#ff4b92',
+  '#9b60ff',
+  '#ef762a',
+  '#17c7f2',
+  '#5bcc36',
+  '#3778ff',
+  '#ffbf12',
+  '#ee4ac7',
+  '#00cba1',
+  '#ff5040',
 ];
 export const rings = colours.map((colour, i) => ({
   colour,
@@ -15,22 +23,50 @@ export function createSockets(s) {
   // Keep adjacent targets separate even on a small board. The lit ring
   // sits in front of the meadow so a hand never has to touch a real wall.
   const radius = Math.min(0.055, w * 0.07, h * 0.11);
-  return rings.map(({ x, y }) => ({
+  return rings.map(({ x, y }, id) => ({
     x: x * w,
     y: y * h,
     z: 0.012,
-    target: { x: x * w, y: y * h, z: 0.12, radius },
+    target: {
+      x: x * w,
+      y: y * h,
+      z: 0.12,
+      radius,
+      // Split overlapping magnetic areas halfway between adjacent pins.
+      left: id % 5 === 0 ? -Infinity : -w * 0.085,
+      right: id % 5 === 4 ? Infinity : w * 0.085,
+      bottom: id >= 5 ? -Infinity : -h * 0.134,
+      top: id < 5 ? Infinity : h * 0.134,
+    },
     lift: h * 0.136,
     scale: Math.min(w * 0.32, h * 0.37, 0.52),
     used: false,
   }));
 }
 
-export function touchingRing(p, target) {
-  return (
-    Math.abs(p.z - target.z) <= 0.04 &&
-    (p.x - target.x) ** 2 + (p.y - target.y) ** 2 <= target.radius ** 2
-  );
+// The visible ring stays small. Only the gripping hand can pull it in.
+export function approach(p, grip, target, dt) {
+  const x = p.x - target.x,
+    y = p.y - target.y,
+    z = p.z - target.z;
+  const distance = Math.hypot(x, y, z);
+  // Require real progress after pickup or tracking recovery. Forget old
+  // movement so resting beside the wall cannot arm a later jitter.
+  const previous = grip.distance ?? distance;
+  grip.distance = distance;
+  grip.farthest = Math.min(distance + 0.09, Math.max(distance, (grip.farthest ?? distance) - dt * 0.04));
+  if (
+    p.z < 0 ||
+    x <= target.left ||
+    x >= target.right ||
+    y <= target.bottom ||
+    y >= target.top ||
+    x * x + y * y > 0.14 ** 2
+  )
+    return 0;
+  const progress = grip.farthest - distance;
+  if (Math.abs(z) <= 0.12 && progress >= 0.04 && distance < previous) return 1;
+  return Math.min(0.9, progress / 0.04, Math.max(0, (0.34 - z) / 0.22));
 }
 
 export function send(a, socket, events) {

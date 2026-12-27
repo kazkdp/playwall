@@ -145,7 +145,7 @@ export function windowPanel(w, h) {
     g.save();
     g.translate(0, H + 12 + (held ? promptH : 0));
     heading(held ? 'Plug it in!' : 'Grab the string!', W * 0.5, H * 0.095, 0.115 * H, W * 0.78);
-    const instruction = held ? 'Touch the glowing ring' : 'Find its matching ring';
+    const instruction = held ? 'Bring it near the glowing ring' : 'Find its matching ring';
     type(H * 0.063);
     const width = Math.min(W * 0.76, g.measureText(instruction).width) + H * 0.098;
     pill((W - width) / 2, H * 0.172, width, H * 0.099, H * 0.048, '#292263');
