@@ -9,7 +9,7 @@ import {
 } from '@iwsdk/core';
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, BASE_RADIUS, accentColorFor } from './paper-roster.js';
-import { createHeroPool, getAvailableHeroIds, getHeroConfig, PACK_WOLF_SCALE } from './hero-roster.js';
+import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
 import { visitors, firstPageVisitors, createVisitorRenderer } from './paper-trial.js';
 import { PEEL_T } from './sketchbook.js';
 
@@ -160,15 +160,11 @@ const SPREADS = [
 ];
 
 function makeSpread(pageNum) {
+  if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
   const heroIds = getAvailableHeroIds();
   const heroKind = heroIds[(pageNum - 1) % heroIds.length];
   if (pageNum <= SPREADS.length) {
     const spread = SPREADS[pageNum - 1].map(x => ({ ...x }));
-    // The entire comparison page is opt-in via paper-trial.js. Keep the
-    // original spread intact for rollback and if the dinosaur is unavailable.
-    if (pageNum === 1 && firstPageVisitors.length && heroIds.includes('trex')) {
-      return [{ kind: 'trex', scale: 1, flock: 0, wave: 0 }, ...firstPageVisitors];
-    }
     if (spread[0] && isHero(spread[0].kind) && !heroIds.includes(spread[0].kind)) {
       // Fallback if any .glb is absent from assets/
       const filtered = spread.filter(x => x.kind !== 'wolfPup');
@@ -935,7 +931,8 @@ export function createFlyers({
     for (const [flockId, members] of flockMembers) {
       const lead = members[0];
       const startFrom = new Vector3(lead.x, lead.y, 0.35);
-      const visitor = visitors[lead.kind];
+      // The original whale on later pages must still use its GLB.
+      const visitor = pageNum === 1 ? visitors[lead.kind] : null;
       if (!isHero(lead.kind) && !visitor?.walkSpeed) {
         flocks.set(flockId, makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom));
       }
@@ -948,7 +945,15 @@ export function createFlyers({
         const isPackPup = slot.kind === 'wolfPup';
         const heroCfg = isGlbHero ? getHeroConfig(slot.kind) : null;
         const isWalkerHero = Boolean(heroCfg?.isWalker);
-        if (isGlbHero) heroPool.ensureLoaded(slot.kind);
+        let paperBounds = null;
+        if (visitor?.zones) {
+          const { min, max } = visitorRenderer.bounds(slot.kind);
+          paperBounds = {
+            bboxMin: min, bboxMax: max, rotQ: new Quaternion(),
+            hitSpheres: deriveHitSpheres(min, max, heroCfg.zoneMode),
+            zoneOrigins: deriveZoneOrigins(min, max, heroCfg.zoneMode),
+          };
+        } else if (isGlbHero) heroPool.ensureLoaded(slot.kind);
         if (isPackPup) heroPool.ensureLoaded('wolf');
         const from = new Vector3(slot.x, slot.y, 0.014);
         const peelAt = flockBaseDelay + rank * 0.18;
@@ -964,7 +969,7 @@ export function createFlyers({
           rank,
           formOffset: new Vector3(off[0], off[1], off[2]).multiplyScalar(0.85 + 0.25 * lead.scale),
           orbit: isGlbHero && !isWalkerHero ? makeHeroOrbit(heroCfg) : null,
-          visitor,
+          visitor, paperBounds,
           walker: isWalkerHero || visitor?.walkSpeed
             ? makeWalkerState(heroCfg ?? visitor, otherWalker ? -otherWalker.walker.dir : undefined)
             : null,
@@ -1095,7 +1100,7 @@ export function createFlyers({
 
   function paintGlbHero(f, hitZone, color, rainbow, contactPos) {
     const cfg = f.heroCfg ?? getHeroConfig(f.kind);
-    const { zoneOrigins, rotQ } = heroPool.getBounds(f.kind);
+    const { zoneOrigins, rotQ } = f.paperBounds ?? heroPool.getBounds(f.kind);
     let zone = Math.max(0, Math.min(3, hitZone));
     _scl.setScalar(f.scale * cfg.scale);
     _q.copy(f.quat).multiply(rotQ);
@@ -1173,7 +1178,7 @@ export function createFlyers({
       if (f.state === 'out' && f.t < 0.22) continue;
       if (isHero(f.kind)) {
         const cfg = f.heroCfg ?? getHeroConfig(f.kind);
-        const { hitSpheres, rotQ } = heroPool.getBounds(f.kind);
+        const { hitSpheres, rotQ } = f.paperBounds ?? heroPool.getBounds(f.kind);
         const s = f.scale * cfg.scale;
         _scl.setScalar(s);
         _q.copy(f.quat).multiply(rotQ);
@@ -1235,7 +1240,7 @@ export function createFlyers({
       if (f.state !== 'fly' && f.state !== 'out') continue;
       if (isHero(f.kind)) {
         const cfg = f.heroCfg ?? getHeroConfig(f.kind);
-        const { hitSpheres, rotQ } = heroPool.getBounds(f.kind);
+        const { hitSpheres, rotQ } = f.paperBounds ?? heroPool.getBounds(f.kind);
         const s = f.scale * cfg.scale;
         _scl.setScalar(s);
         _q.copy(f.quat).multiply(rotQ);
@@ -1786,7 +1791,8 @@ export function createFlyers({
         const beatHz = (baseHz + 0.22 * f.wakeAmount + (f.state === 'hit' ? 0.45 : 0)) * (1 + f.hitPulse * 1.2);
         f.animPhase += dt * Math.PI * 2 * beatHz;
 
-        heroPool.sync(f.kind, {
+        if (f.paperBounds) visitorRenderer.show(f, renderScale, dt);
+        else heroPool.sync(f.kind, {
           visible: renderScale > 0.01,
           pos: f.pos,
           quat: f.quat,
@@ -1803,7 +1809,7 @@ export function createFlyers({
           zoneTint: f.zoneTint,
           zoneRainbow: f.zoneRainbow,
         });
-        activeHeroId = renderScale > 0.01 ? f.kind : activeHeroId;
+        if (!f.paperBounds && renderScale > 0.01) activeHeroId = f.kind;
         if (renderScale > 0.01) {
           renderer.pushShadow(f.pos.x, fy, f.pos.z, heroCfg.shadowR * (renderScale / heroCfg.scale), Math.max(0, f.pos.y - fy));
         }
@@ -1814,7 +1820,7 @@ export function createFlyers({
           f.wingWakeT += dt;
           if (f.wingWakeT >= interval) {
             f.wingWakeT = 0;
-            const { bboxMin, bboxMax } = heroPool.getBounds(f.kind);
+            const { bboxMin, bboxMax } = f.paperBounds ?? heroPool.getBounds(f.kind);
             const wingColor = f.zoneTint[1] !== 0xffffff ? f.zoneTint[1] : f.paintColor;
             const tailColor = f.zoneTint[3] !== 0xffffff ? f.zoneTint[3] : f.paintColor;
             const wingRb = !!(f.zoneRainbow[1] || f.rainbow);

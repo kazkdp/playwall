@@ -1,5 +1,6 @@
 // Optional page-one visitors. Set ENABLED to false to restore the original spread.
-// Each visitor occurs once, owns one mesh, and uses the ordinary one-hit rules.
+// Each visitor occurs once and owns one mesh. The whale uses four hits.
+import { seaVisitors } from './paper-sea.js';
 import {
   BufferGeometry, BufferAttribute, Color, DoubleSide, Mesh, MeshStandardMaterial,
   Triangle, Vector3, DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipMapLinearFilter,
@@ -222,6 +223,7 @@ const FOX_POSE = `
   }`;
 
 export const visitors = ENABLED ? {
+  ...seaVisitors,
   fox: {
     build: fox, walkSpeed: 0.76, radius: 0.23, span: 0.96, washSeconds: 0.76, pose: FOX_POSE,
     // Local spheres for muzzle & ears, chest, haunches and brush.
@@ -232,13 +234,13 @@ export const visitors = ENABLED ? {
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
 } : {};
 
-export const firstPageVisitors = Object.keys(visitors).map((kind, i) => ({
-  kind, scale: 1, flock: 1 + i, wave: 0,
-}));
+// Keep previous prototypes available for comparison without loading them.
+const trialKinds = ['whale', 'luna', 'swallow', 'angelfish', 'hatchling', 'toucan', 'squid'];
+export const firstPageVisitors = ENABLED ? trialKinds.map((kind, i) => ({
+  kind, scale: 1, flock: i, wave: 0,
+})) : [];
 
-// Only the four trial materials use this wash. Paper reserves, ink and
-// pigment weights are folded into the geometry. These last details are
-// drawn in rest coordinates, so the two wings match exactly.
+// Paper reserves, ink and pigment weights stay in rest coordinates.
 const details = {
   luna: `
     vec2 wing = vec2(abs(p.x),p.z);
@@ -282,6 +284,36 @@ function fibreTexture() {
   return tex;
 }
 
+// Four independent colours follow the whale's spine. The feathered join
+// shares pigment only where both advancing washes reach the same fold.
+const spineWash = `
+  float along = p.z/uSpan + .5 + .023*pulp;
+  vec3 boundary = smoothstep(vec3(.21,.46,.71), vec3(.29,.54,.79), vec3(along));
+  vec4 weight = vec4(boundary.z, boundary.y-boundary.z, boundary.x-boundary.y, 1.-boundary.x);
+  wet = 0.;
+  hue = vec3(0.);
+  rim = 0.;
+  for (int i=0; i<4; i++) {
+    float reveal = uReveal[i];
+    if (weight[i] > 0. && reveal > 0.) {
+      float front = reveal - .82*length(p-uOrigin[i])/uSpan - .055*pulp - .022*grain;
+      float cover = weight[i]*max(smoothstep(-.015,.045,front),smoothstep(.87,1.,reveal));
+      hue += cover*mix(uTint[i],spectrum,uPrism[i]);
+      wet += cover;
+      rim += cover*(1.-smoothstep(.014,.063,abs(front-.035)))*(1.-smoothstep(.8,1.,reveal));
+    }
+  }
+  hue /= max(wet,.0001);`;
+
+const singleWash = `
+  float dist = length(p-uHit)/uSpan;
+  float arrival = dist*.86 + delay*smoothstep(0.,.24,dist) + pulp*.068 + grain*.024
+                - (1.-vFold.y)*.15;
+  float front = uWash*1.16 - arrival;
+  wet = max(smoothstep(-.026,.07,front),smoothstep(.87,1.,uWash));
+  rim = (1.-smoothstep(.018,.078,abs(front-.045)))*(1.-smoothstep(.83,1.,uWash));
+  hue = mix(uPigment,spectrum,uRainbow);`;
+
 function createVisitor(kind, paper) {
   const design = visitors[kind];
   const geometry = sheetGeometry(design.build);
@@ -291,6 +323,12 @@ function createVisitor(kind, paper) {
     uPigment: { value: new Color() }, uHit: { value: new Vector3() },
     uRainbow: { value: 0 }, uFlash: { value: 0 }, uSpan: { value: design.span },
   };
+  if (design.zones) Object.assign(uniforms, {
+    uReveal: { value: [0,0,0,0] },
+    uTint: { value: Array.from({length:4}, () => new Color()) },
+    uOrigin: { value: Array.from({length:4}, () => new Vector3()) },
+    uPrism: { value: [0,0,0,0] },
+  });
   material.customProgramCacheKey = () => 'throw-trial-' + kind;
   material.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
@@ -301,12 +339,13 @@ function createVisitor(kind, paper) {
         vSheet = position;
         vFold = aFold;
         float joint = aFold.z;
-        ${design.pose}
+        ${design.pose ?? WING_POSE}
       `);
     sh.fragmentShader = vary + `
       uniform vec3 uPigment, uHit;
       uniform float uWash, uSpan, uRainbow, uFlash;
       uniform sampler2D uPaper;
+      ${design.zones ? 'uniform vec3 uTint[4], uOrigin[4]; uniform float uReveal[4], uPrism[4];' : ''}
     ` + sh.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 p = vSheet;
@@ -318,32 +357,30 @@ function createVisitor(kind, paper) {
       vec3 shade = mix(vec3(.54,.58,.69),vec3(1.07,1.04,1.),light) * vFold.y;
       vec3 paper = vec3(.98,.935,.84);
       vec3 stock = mix(vec3(.017,.012,.024),paper,step(-.5,vFold.x));
+      vec3 fluorescent = vec3(0.);
       if (uWash > 0. && vFold.x > .001) {
         float dye = vFold.x;
         float delay = 0.;
-        ${details[kind]}
-        // Pigment wicks ahead down valley folds. A deeper tide line is
-        // left just inside the feathered edge as the wash dries.
-        float dist = length(p-uHit)/uSpan;
-        float arrival = dist*.86 + delay*smoothstep(0.,.24,dist) + pulp*.068 + grain*.024
-                      - (1.-vFold.y)*.15;
-        float front = uWash*1.16 - arrival;
-        float wet = smoothstep(-.026,.07,front);
-        wet = max(wet,smoothstep(.87,1.,uWash));
-        float rim = (1.-smoothstep(.018,.078,abs(front-.045)))*(1.-smoothstep(.83,1.,uWash));
-        vec3 hue = uPigment;
-        if (uRainbow > .5) {
-          float band = dot(p/uSpan,vec3(.86,.61,.89))+.5;
-          hue = .52+.46*cos(6.2831853*(band + vec3(0.,.667,.333)));
-        }
-        float strength = dye + .16*pulp + .36*rim + (1.-min(1.,vFold.y))*.34;
-        vec3 stain = mix(paper,hue,clamp(strength,0.,1.));
-        stain *= exp2(-2.4*max(0.,strength-1.));
+        ${design.detail ?? details[kind]}
+        float wet, rim;
+        vec3 hue;
+        float spectrumPhase = dot(p/uSpan,vec3(.86,.61,.89))+.5;
+        vec3 spectrum = .52+.46*cos(6.2831853*(spectrumPhase + vec3(0.,.667,.333)));
+        ${design.zones ? spineWash : singleWash}
+        float strength = dye + .12*pulp + .23*rim + (1.-min(1.,vFold.y))*.21;
+        float coverage = smoothstep(.03,.88,strength);
+        float depth = exp2(-1.88*max(0.,strength-1.));
+        vec3 stain = mix(paper,hue,coverage)*depth;
+        // Match the paint ball even on the shadowed side. The fold and
+        // paper grain modulate this lift. Ivory, blank paper and ink stay matte.
+        fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
+                     * (.68+.32*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
     `).replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
+      totalEmissiveRadiance += fluorescent;
       totalEmissiveRadiance += mix(uPigment,vec3(1.),.65) * uFlash * .95;
     `);
   };
@@ -375,18 +412,34 @@ export function createVisitorRenderer(parent) {
   function hide() {
     for (const { mesh } of actors.values()) mesh.visible = false;
   }
-  function show(f, scale, dt) {
-    const design = visitors[f.kind];
-    if (!actors.has(f.kind)) {
-      const actor = createVisitor(f.kind, paper ??= fibreTexture());
-      actors.set(f.kind, actor);
+  function getActor(kind) {
+    if (!actors.has(kind)) {
+      const actor = createVisitor(kind, paper ??= fibreTexture());
+      actor.mesh.visible = false;
+      actors.set(kind, actor);
       parent.add(actor.mesh);
     }
-    const { mesh, uniforms: u } = actors.get(f.kind);
+    return actors.get(kind);
+  }
+  function show(f, scale, dt) {
+    const design = visitors[f.kind];
+    const { mesh, uniforms: u } = getActor(f.kind);
     mesh.visible = true;
     mesh.position.copy(f.pos);
     mesh.quaternion.copy(f.quat);
     mesh.scale.setScalar(scale);
+    if (design.zones) {
+      // Flight already advances the hero phase and four reveal clocks.
+      u.uPhase.value = f.animPhase;
+      u.uWash.value = f.sectionsHit;
+      for (let i = 0; i < 4; i++) {
+        u.uReveal.value[i] = f.zoneReveal[i];
+        u.uOrigin.value[i].copy(f.zoneHitPos[i]);
+        u.uTint.value[i].set(f.zoneTint[i]);
+        u.uPrism.value[i] = f.zoneRainbow[i];
+      }
+      return;
+    }
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z))*Math.PI/.186;
     f.animPhase += dt * frequency;
@@ -417,7 +470,12 @@ export function createVisitorRenderer(parent) {
     paper?.dispose();
     paper = null;
   }
-  return { hide, show, dispose };
+  function bounds(kind) {
+    const geometry = getActor(kind).mesh.geometry;
+    geometry.computeBoundingBox();
+    return geometry.boundingBox;
+  }
+  return { hide, show, bounds, dispose };
 }
 
 // Matching folded silhouettes on the book. Coordinates are fractions of
@@ -426,6 +484,27 @@ function symmetric(points) {
   return [...points, ...points.slice(1,-1).reverse().map(([x,y]) => [-x,y])];
 }
 export const visitorArt = {
+  hatchling: {
+    fill: [symmetric([[0,.88],[.16,.79],[.15,.52],[.33,.42],[.73,.52],[.98,-.21],
+      [.54,.04],[.45,-.26],[.56,-.64],[.27,-.47],[0,-.67]])],
+    creases: [[[0,.57],[.4,.24],[.45,-.26],[0,-.54],[-.45,-.26],[-.4,.24],[0,.57]],
+      [[0,.32],[.23,0],[0,-.28],[-.23,0],[0,.32]], [[-.4,.24],[-.23,0],[-.45,-.26]],
+      [[.4,.24],[.23,0],[.45,-.26]]],
+    eyes: [[-.096,.746,.042],[.096,.746,.042]],
+  },
+  toucan: {
+    fill: [[[-.94,-.5],[-.46,-.14],[-.22,.28],[-.58,.76],[.02,.61],[.16,.37],[.3,.48],
+      [.7,.42],[.94,.22],[.97,.02],[.77,.11],[.48,.09],[.23,-.19],[-.2,-.27],[-.85,-.64]]],
+    creases: [[[-.46,-.14],[.16,.37],[-.17,.36],[-.58,.76]],[[.48,.09],[.47,.38],[.94,.22]]],
+    ivory: [[[.15,.32],[.46,.33],[.48,.09],[.23,-.19]]],
+    eyes: [[.35,.25,.066]],
+  },
+  squid: {
+    fill: [symmetric([[0,.94],[.42,.48],[.5,.17],[.22,.24],[.25,-.08],[.13,-.23],
+      [.46,-.85],[.29,-.73],[.11,-.39],[.13,-.68],[0,-.47]])],
+    creases: [[[0,.94],[.22,.24],[-.22,.24],[0,.94]],[[-.13,-.23],[.13,-.23]],[[0,.94],[0,.24]]],
+    eyes: [[-.14,.012,.088],[.14,.012,.088]],
+  },
   fox: {
     fill: [[[-1,.43],[-.82,-.15],[-.48,-.18],[-.39,-.53],[-.2,-.53],[-.23,-.18],
       [.21,-.2],[.28,-.54],[.47,-.54],[.41,-.12],[.65,.1],[.96,.19],[.7,.41],
