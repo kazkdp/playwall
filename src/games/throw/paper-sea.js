@@ -137,7 +137,7 @@ export const seaVisitors = {
     pose: `
       float tail = smoothstep(-.1,1.04,-position.z);
       float beat = uPhase - tail*1.48;
-      transformed.y += .26*tail*sin(beat);
+      transformed.y += (.26+.13*uReaction)*tail*sin(beat);
       transformed.z += tail*.048*sin(beat)*sin(beat);
       transformed.x += .044*tail*sin(beat*.5);
       transformed.y += .026*sin(uPhase-.6)*position.z;

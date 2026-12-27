@@ -10,7 +10,8 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
-import { PAPER_SHOWCASE, visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { PAPER_SHOWCASE, visitors, firstPageVisitors, releaseVisitor, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { createMotionPicker, react, flourish, celebrate } from './paper-motion.js';
 import { createRibbonDragon, ribbonConfig } from './ribbon-dragon.js';
 import { PEEL_T } from './sketchbook.js';
 
@@ -161,14 +162,7 @@ const SPREADS = [
 ];
 
 function makeSpread(pageNum) {
-  if (PAPER_SHOWCASE && pageNum === 1) {
-    // The two goldfish share a path, all other designs peel independently.
-    return ['dragon','tropicbird','goldfish','bat','dragonfly',
-      'hummingbird','jellyfish','butterfly','pterodactyl','goldfish','crane'].map((kind,i) => ({
-      kind, flock: i === 9 ? 2 : i, scale: i === 0 ? 1 : i === 9 ? .94 : 1.22, showcase: true,
-    }));
-  }
-  if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
+  if (PAPER_SHOWCASE && pageNum === 1) return firstPageVisitors;
   const heroIds = getAvailableHeroIds();
   // Start a fresh rotation after the authored pages, even with a retired hero.
   const index = pageNum > SPREADS.length ? pageNum - SPREADS.length - 1 : pageNum - 1;
@@ -226,28 +220,30 @@ const ANIM_CFG = {
 };
 
 // Lay out varied-size creature outlines cleanly across both sketchbook pages (schoolmates near each other!)
-function layoutPage(items, PW, PH, retry = 0) {
+function layoutPage(items, PW, PH) {
   const slots = [];
-  const density = items === firstPageVisitors ? 0.91 - retry * 0.05 : (items.length > 9 ? 0.86 : 0.96);
+  const density = items.length > 9 ? 0.86 : 0.96;
   const baseUnit = Math.min(PW * 0.068, PH * 0.112) * density;
   const gutterHalf = PW * 0.062;
   const maxX = PW * 0.445, maxY = PH * 0.415;
   const flockCenter = new Map();
 
-  const sorted = items.map((it, idx) => ({ ...it, idx }))
-    .sort((a, b) => (isHero(b.kind) ? 10 : b.scale) - (isHero(a.kind) ? 10 : a.scale));
+  const sorted = items.map((it, idx) => ({ ...it, idx }));
+  if (items !== firstPageVisitors) sorted.sort((a, b) => (isHero(b.kind) ? 10 : b.scale) - (isHero(a.kind) ? 10 : a.scale));
 
   for (const it of sorted) {
-    // Only the whale needs the large left-page space on the trial spread.
     const featured = isHero(it.kind) && !it.miniature && !it.showcase;
-    const r = it.showcase ? (it.kind === 'dragon' ? Math.min(PW*.109,PH*.137) : Math.min(PW*.073,PH*.09)) : featured
+    const r = it.showcase ? (isHero(it.kind) ? Math.min(PW*.061,PH*.097) : Math.min(PW*.056,PH*.084)) : featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     if (it.showcase) {
-      // Leave the upper left clear around the larger dragon stamp.
-      const [x,y] = [[.185,.26],[.352,.08],[.156,.006],[.35,-.133],[.15,-.224],[.32,-.326]][Math.floor(it.idx / 2)];
+      // Two stamps at the top clear the timer and folio, then three rows
+      // of three per side.
+      const col = Math.floor(it.idx/2);
+      const x = col < 2 ? .095 + .121*col : .123 + .127*((col-2)%3);
+      const y = col < 2 ? .304 : .106 - .205*Math.floor((col-2)/3);
       best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
     }
     for (let tries = 0; !it.showcase && tries < 180; tries++) {
@@ -281,8 +277,6 @@ function layoutPage(items, PW, PH, retry = 0) {
         }
       }
     }
-    // Retry a crowded trial spread before accepting intersecting outlines.
-    if (!best && items === firstPageVisitors && retry < 3) return layoutPage(items, PW, PH, retry + 1);
     const pos = best ?? bestAny ?? { x: (slots.length % 2 ? 1 : -1) * PW * 0.24, y: rand(-PH * 0.26, PH * 0.14) };
     if (!flockCenter.has(it.flock)) flockCenter.set(it.flock, { x: pos.x, y: pos.y });
     slots.push({
@@ -864,6 +858,13 @@ export function createFlyers({
   function updateFlockStates(dt, unpaintedTotal) {
     const hp = head();
     const arr = [...flocks.values()];
+    if (showcase) {
+      // Only moving animals steer and repel their neighbours.
+      for (let i=arr.length-1;i>=0;i--) {
+        const state=arr[i].actor.state;
+        if (state!=='peel' && state!=='out' && state!=='fly') arr.splice(i,1);
+      }
+    }
     for (let i = 0; i < arr.length; i++) {
       const fl = arr[i];
       fl.retargetT -= dt;
@@ -916,6 +917,14 @@ export function createFlyers({
   function peelSlot(slot) {
     const target = list.find(f => f.slot === slot && f.state === 'wait');
     if (!target) return false;
+    if (showcase && pageAge < 4.8) {
+      // A tap during the introduction can request the very next visitor.
+      if (slot.id<4) return false;
+      target.queued = false;
+      target.t = pageAge-4.8;
+      return true;
+    }
+    target.queued = false;
     target.t = 0; // peels on this frame!
     let delay = 0.16;
     for (const mate of list) {
@@ -927,6 +936,8 @@ export function createFlyers({
     return true;
   }
 
+  const pickMotion = createMotionPicker();
+  let showcase = false, nextVisitor = 0;
   let wave1Released = false;
   let pageAge = 0;
 
@@ -940,7 +951,8 @@ export function createFlyers({
     ribbon?.dispose();
     ribbon = null;
     visitorRenderer.dispose();
-    const showcase = PAPER_SHOWCASE && pageNum === 1;
+    showcase = PAPER_SHOWCASE && pageNum === 1;
+    nextVisitor = 8;
     const spec = makeSpread(pageNum);
     const slots = layoutPage(spec, PW, PH);
     sketchbook.setPage(slots, pageNum);
@@ -958,7 +970,7 @@ export function createFlyers({
       const lead = members[0];
       const startFrom = new Vector3(lead.x, lead.y, 0.35);
       // The original whale on later pages must still use its GLB.
-      const visitor = pageNum === 1 ? visitors[lead.kind] : null;
+      const visitor = showcase ? visitors[lead.kind] : null;
       if (!isHero(lead.kind) && !visitor?.walkSpeed) {
         flocks.set(flockId, makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom, visitor && lead.kind));
       }
@@ -987,7 +999,8 @@ export function createFlyers({
         } else if (isGlbHero) heroPool.ensureLoaded(slot.kind);
         if (isPackPup) heroPool.ensureLoaded('wolf');
         const from = new Vector3(slot.x, slot.y, 0.014);
-        const peelAt = showcase ? .55 + flockId * .54 + rank * .26 : flockBaseDelay + rank * 0.18;
+        const peelAt = showcase ? .55+flockId*1.05
+          : flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
         // Land on opposite sides of the book when both walkers enter.
         const otherWalker = (slot.miniature || visitor?.walkSpeed) && list.find(x => x.walker);
@@ -1008,6 +1021,7 @@ export function createFlyers({
           angle: rand(0, Math.PI * 2),
           phase: rand(0, Math.PI * 2),
           state: 'wait',
+          queued: showcase && flockId >= 4,
           t: -peelAt,
           from,
           pos: from.clone(),
@@ -1028,7 +1042,6 @@ export function createFlyers({
           dodgeT: 0,
           // Knockback & spiraling return state
           knockVel: new Vector3(),
-          knockSpin: new Vector3(),
           retFrom: new Vector3(),
           retMid: new Vector3(),
           retDur: 1.35,
@@ -1070,6 +1083,7 @@ export function createFlyers({
         // Big animals never come straight at the player as they leave the book
         // (Kas 2026-12-07): start the loop where the way out keeps clear of the head.
         if (f.orbit) f.angle = safeEntryAngle(f);
+        if (showcase && flocks.has(flockId)) flocks.get(flockId).actor = f;
         list.push(f);
       });
     }
@@ -1155,6 +1169,7 @@ export function createFlyers({
 
     const newlyPainted = !f.sectionPainted[zone];
     f.sectionPainted[zone] = true;
+    if (showcase) f.struckZone = zone;
     f.slot.sectionColors[zone] = color;
     f.zoneTint[zone] = color;
     f.zoneRainbow[zone] = rainbow ? 1 : 0;
@@ -1302,6 +1317,7 @@ export function createFlyers({
     const { f, segIdx } = hit;
     if (isHero(f.kind)) {
       const res = paintGlbHero(f, segIdx, color, rainbow, contactPos);
+      if (showcase) pickMotion(f);
       if (!wave1Released) {
         const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
         if (paintedCount >= 1) { wave1Released = true; releaseWave(1); }
@@ -1339,11 +1355,15 @@ export function createFlyers({
     // Big gratifying hit-stop -> tumbling/yip-hop -> spiraling return!
     f.state = 'hit';
     f.t = 0;
+    if (showcase) {
+      pickMotion(f);
+      f.impactQuat = f.quat.clone();
+      f.impactPos = f.pos.clone();
+    }
     f.knockVel.copy(f.vel).multiplyScalar(0.2);
     if (pushVel) f.knockVel.addScaledVector(pushVel, 0.40);
     f.knockVel.y += 0.30;
     f.knockVel.clampLength(0.55, 2.5);
-    f.knockSpin.set(rand(-6.5, 6.5), rand(-5, 5), (Math.random() < 0.5 ? -1 : 1) * rand(6.5, 9.5));
     return { pos: (hit.pos ?? f.pos).clone(), dragon: false, newlyPainted: true, allDone: true };
   }
 
@@ -1364,6 +1384,9 @@ export function createFlyers({
 
   function update(dt, time, hands = []) {
     pageAge += dt;
+    if (showcase && pageAge >= nextVisitor) {
+      if (releaseVisitor(list)) nextVisitor = pageAge + .85;
+    }
     if (!wave1Released && pageAge > 6.8) {
       wave1Released = true;
       releaseWave(1);
@@ -1391,6 +1414,7 @@ export function createFlyers({
 
     for (let idx = list.length - 1; idx >= 0; idx--) {
       const f = list[idx];
+      if (f.state === 'wait' && f.queued) continue;
       f.t += dt;
       if (f.state === 'done') { list.splice(idx, 1); continue; }
 
@@ -1476,7 +1500,8 @@ export function createFlyers({
           updateFloorWalker(f, dt * (1 - pause));
         } else if (isGlbHero) {
           const surge = f.hitSurgeT > 0 ? Math.sin((f.hitSurgeT / 0.42) * Math.PI) : 0;
-          f.angle += f.orbit.w * dt * (1 + surge * 1.15);
+          const kick = f.reaction==='dive' ? .55 : f.reaction==='shake' ? .24 : 1.15;
+          f.angle += f.orbit.w * dt * (1 + surge * kick);
           sampleHeroOrbit(f, f.pos);
         } else if (isPackPup) {
           // Lope playfully around and slightly ahead/behind the Alpha Wolf across floorY
@@ -1583,7 +1608,24 @@ export function createFlyers({
           safe(f.pos);
         }
       } else if (f.state === 'hit') {
-        if (isWalkerHero) {
+        if (showcase && !isGlbHero) {
+          const k = clamp01(f.t / (smallWalker ? .52 : .74));
+          f.flash = Math.max(0,1-f.t/.14);
+          f.spread = Math.min(1,k*1.6);
+          react(f,k,fy,_eul,_q2);
+          if (!smallWalker) safe(f.pos,0,.21);
+          if ((f.trailTimer+=dt)>.038) {
+            f.trailTimer=0;
+            onReturnTrail(f.pos,f.knockVel,f.paintColor,f.rainbow);
+          }
+          if (k>=1) {
+            f.state='return';
+            f.t=0;
+            f.retFrom.copy(f.pos);
+            f.retMid.copy(f.pos).lerp(f.from,.48).add(_c.set(0,.28,.19));
+            f.retDur=f.route==='loop' ? 1.44 : smallWalker ? 1.1 : 1.26;
+          }
+        } else if (isWalkerHero) {
           // 1.65 s celebratory floor victory stomp/spin/rearing flourish showering paint petals!
           const hop = Math.abs(Math.sin(f.t * Math.PI * 3.0)) * 0.14;
           f.pos.y = fy + hop;
@@ -1604,6 +1646,10 @@ export function createFlyers({
           // 1.65 s celebratory victory swirl shedding colourful petals before shrinking back to the antique book!
           f.angle += f.orbit.w * dt * 1.40;
           sampleHeroOrbit(f, f.pos);
+          if (showcase) {
+            celebrate(f);
+            safe(f.pos,.14,1.05);
+          }
           if ((f.trailTimer += dt) > 0.040) {
             f.trailTimer = 0;
             const secCol = f.slot.sectionColors?.[Math.floor(rand(0, HERO_SECTIONS))] ?? f.paintColor;
@@ -1680,7 +1726,12 @@ export function createFlyers({
         f.reveal = f.uncoloredRecall ? f.reveal : 1.0;
         f.flash = Math.max(0, f.flash - dt * 4.0);
         const k = clamp01(f.t / f.retDur);
-        const e = k * k * (3 - 2 * k);
+        let e = k * k * (3 - 2 * k);
+        if (f.route==='loop') {
+          // Let the animal circle near its starting point before swooping home.
+          const go=clamp01((k-.52)/.48);
+          e=.16*e+.84*go*go*(3-2*go);
+        }
         const u = 1 - e;
         f.pos.set(
           u * u * f.retFrom.x + 2 * u * e * f.retMid.x + e * e * f.from.x,
@@ -1689,7 +1740,15 @@ export function createFlyers({
         );
         // Corkscrew flourish for flyers; energetic arcing leap trail for walkers & pack wolves
         if (!f.uncoloredRecall) {
-          if (!isWalkerHero && !smallWalker) {
+          if (showcase) {
+            flourish(f,k);
+            // Keep the flight out of the player bubble without clamping the
+            // last leg away from the page or forcing a rear approach forward.
+            const d=f.pos.distanceTo(hp);
+            if (d<NEAR_EYE && d>1e-5 && f.from.distanceTo(hp)>NEAR_EYE)
+              f.pos.sub(hp).multiplyScalar(NEAR_EYE/d).add(hp);
+            f.pos.y=Math.min(room.yCeil,f.pos.y);
+          } else if (!isWalkerHero && !smallWalker) {
             const spiralEnv = Math.sin(k * Math.PI) * (isGlbHero ? 0.095 : 0.085);
             const spA = k * Math.PI * (isGlbHero ? 3.0 : 4.0) * f.retRollDir;
             f.pos.x += Math.cos(spA) * spiralEnv;
@@ -1697,10 +1756,9 @@ export function createFlyers({
           }
           if ((f.trailTimer += dt) > (isGlbHero ? 0.035 : 0.028)) {
             f.trailTimer = 0;
-            const trCol = isGlbHero
-              ? (f.slot.sectionColors?.[Math.floor(rand(0, HERO_SECTIONS))] ?? f.paintColor)
-              : f.paintColor;
-            onReturnTrail(f.pos, f.vel, trCol, f.rainbow);
+            const zone = isGlbHero ? (showcase ? Math.min(3,Math.floor(k*4)) : Math.floor(rand(0,HERO_SECTIONS))) : 0;
+            const trCol = f.slot.sectionColors?.[zone] ?? f.paintColor;
+            onReturnTrail(f.pos, f.vel, trCol, showcase && isGlbHero ? !!f.zoneRainbow[zone] : f.rainbow);
           }
         }
 
@@ -1721,7 +1779,7 @@ export function createFlyers({
 
       // Velocity & facing orientation (+Z nose forward for GLB Heroes & Pack Wolves, -Z forward for swarm flyers)
       if (dt > 0) f.vel.subVectors(f.pos, f.prevPos).divideScalar(dt);
-      if (f.state !== 'knock' && !(smallWalker && f.state === 'hit')) {
+      if (f.state !== 'knock' && !((smallWalker || (showcase && !isGlbHero)) && f.state === 'hit')) {
         if (f.kind === 'jellyfish') {
           _eul.set(
             clamp01(Math.abs(f.vel.z)) * Math.sign(f.vel.z) * 0.16,
@@ -1798,7 +1856,9 @@ export function createFlyers({
             if (f.hitSurgeT > 0) {
               f.hitSurgeT = Math.max(0, f.hitSurgeT - dt);
               const sk = 1 - f.hitSurgeT / 0.42;
-              hitRoll += Math.sin(sk * Math.PI * 2) * 0.32 * f.retRollDir;
+              const turns = f.reaction==='shake' ? 5 : f.reaction==='bloom' ? 1 : 2;
+              hitRoll += Math.sin(sk * Math.PI * turns) * (showcase ? .2+.085*f.sectionsHit : .32) * f.retRollDir;
+              if (f.reaction==='dive') _q.multiply(_q2.setFromAxisAngle(_c.set(1,0,0),.48*Math.sin(sk*Math.PI*2)));
             }
             _q2.setFromAxisAngle(_c.set(0, 0, 1), f.rollBank + hitRoll);
             _q.multiply(_q2);
@@ -1897,8 +1957,9 @@ export function createFlyers({
         renderer.pushShadow(f.pos.x, fy, f.pos.z, f.visitor.radius * renderScale, Math.max(0, f.pos.y - fy));
       } else {
         const cfg = ANIM_CFG[f.kind] ?? ANIM_CFG.plane;
-        const freqBoost = f.state === 'return' ? 1.45 : f.dodgeT > 0 ? 1.55 : 1.0;
-        _scl.setScalar(renderScale);
+        if (showcase && f.beatSpeed !== undefined) f.phase += dt*cfg.freq*(f.beatSpeed-1);
+        const freqBoost = showcase ? 1 : f.state === 'return' ? 1.45 : f.dodgeT > 0 ? 1.55 : 1.0;
+        _scl.set(renderScale*(f.spanScale ?? 1),renderScale*(f.heightScale ?? 1),renderScale);
         _mat.compose(f.pos, f.quat, _scl);
         // Reuse the instance's wash channel for seconds since impact.
         if (f.slot.colors && isPaperAnimal(f.kind)) f.washTime = (f.washTime ?? 0) + dt;

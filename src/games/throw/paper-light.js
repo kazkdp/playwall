@@ -66,6 +66,9 @@ export const paperLight = {
       float reveal = dot(weight,vec4(uReveal[0],uReveal[1],uReveal[2],uReveal[3]));
       float ignite = smoothstep(.24,.65,reveal);
       float flare = ignite*(1.-smoothstep(.66,1.,reveal));
+      // A shared third-hit flash, then a shooting star from nose to flukes.
+      float shootingStar = 1.-smoothstep(.01,.18,abs(along+1.5*uCelebration.y-1.34));
+      fluorescent += wet*mix(hue,paper,.6)*(.29*uCelebration.x+shootingStar*(.26+star));
       fluorescent += wet*reach*mix(hue,paper,.68)*
         (ignite*(.23*thread+star*(.58+.35*sparkle)) + flare*(.14+.67*star));
     }`,

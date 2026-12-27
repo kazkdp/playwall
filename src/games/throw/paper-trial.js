@@ -1,22 +1,23 @@
-// Optional page-one visitors. Set ENABLED to false to restore the original spread.
+// Optional page-one visitors. Independent of the living storybook finale.
 // Flockmates share a folded sheet but keep independent poses and paint.
 import { paperLight } from './paper-light.js';
+import { stars } from './paper-stars.js';
 import { seaVisitors } from './paper-sea.js';
 import {
   BufferGeometry, BufferAttribute, Color, DoubleSide, Mesh, MeshStandardMaterial,
   Triangle, Vector3, DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipMapLinearFilter,
 } from '@iwsdk/core';
 
-// Switch off to restore the nine paper visitors and their living page.
+// Only the first spread uses these designs.
 export const PAPER_SHOWCASE = true;
-const ENABLED = !PAPER_SHOWCASE;
+export const LIVING_FINALE = false;
 
 // Cut paper in cm. Each point carries its own crease shade. Pigment strength
 // belongs to the panel, so the same seam can have a dark and a light side.
 const INK = -1, IVORY = 0;
 const mirror = ([x,y,z,a]) => [-x,y,z,a];
 
-function sheetGeometry(build) {
+function sheetGeometry(design) {
   const positions = [], folds = [];
   let joint = 0;
   function panel(dye, ...pts) {
@@ -83,10 +84,21 @@ function sheetGeometry(build) {
     const p = (a,b) => [x + tilt*a*r, y+b*r, z+a*r];
     pair(INK,p(-.78,.06),p(-.15,.48),p(.72,.05),p(.1,-.48));
   }
-  build({ pair, panel, loft, fold, fan, eye, part: id => { joint = id; } });
+  design.build({ pair, panel, loft, fold, fan, eye, part: id => { joint = id; } });
+  // A folded envelope shares the same draw call and pigment. Its eight
+  // facets are collapsed until the sides tuck together on the way home.
+  const sheetVertices = positions.length/3;
+  if (!design.zones && !design.walkSpeed) {
+    joint = 99;
+    for (const z of [-2,2]) {
+      pair(.5,[0,9,0],[6,0,0],[0,0,z]);
+      pair(1.36,[0,0,z],[6,0,0],[0,-9,0]);
+    }
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('aFold', new BufferAttribute(new Float32Array(folds), 3));
+  geometry.userData.sheetVertices=sheetVertices;
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -311,7 +323,8 @@ const FOX_POSE = `
     }
   }`;
 
-export const visitors = ENABLED ? {
+export const visitors = {
+  ...stars,
   ...seaVisitors,
   crane: { build: crane, flight: 'crane', radius: .2, span: .64, washSeconds: .56, pose: CRANE_POSE, frequency: 5.35 },
   toucan: { ...seaVisitors.toucan, pose: wings(.03,.68,true) },
@@ -323,16 +336,32 @@ export const visitors = ENABLED ? {
   luna: { build: luna, flight: 'butterfly', radius: 0.162, span: 0.37, washSeconds: 0.58, pose: wings(.01,.79,false), frequency: 9.8 },
   swallow: { build: swallow, flight: 'crane', radius: 0.17, span: 0.41, washSeconds: 0.56, pose: wings(.021,.56,true), frequency: 8.6 },
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
-} : {};
+};
 
-// One scale per animal. Heroes also use their existing roster scale.
-// The GLB T-Rex and folded fox stand about 40 and 27 cm high.
-const trialFlocks = [
-  ['whale', [.88]], ['crane', [1,.89]], ['angelfish', [1,.91,.84]],
-  ['hatchling', [1.09]], ['fox', [.46]], ['trex', [.39]],
-];
-export const firstPageVisitors = ENABLED ? trialFlocks.flatMap(([kind, scales], flock) =>
-  scales.map(scale => ({ kind, scale, flock, wave: 0, miniature: kind === 'trex' }))) : [];
+// One of each design. The first four peel in order, then fill openings
+// in the room from the remaining illustrations, one at a time.
+export const firstPageVisitors = [
+  ['betta',1.08], ['comet',1], ['orchid',1.04], ['dragon',1],
+  ['hatchling',1.09], ['crane',1], ['angelfish',1], ['fox',.46],
+  ['whale',.88], ['luna',1.05], ['toucan',1], ['squid',1], ['swallow',1],
+  ['manta',1.32], ['tropicbird',1.22], ['goldfish',1.22], ['bat',1.22],
+  ['dragonfly',1.22], ['hummingbird',1.22], ['jellyfish',1.22],
+  ['butterfly',1.22], ['pterodactyl',1.22],
+].map(([kind, scale], flock) => ({kind, scale, flock, showcase:true}));
+
+// Release one queued design per opening. A deliberate touch can still
+// peel a specific drawing. Recalled or already returning sheets never re-enter.
+export function releaseVisitor(list) {
+  let next, active=0;
+  for (const f of list) {
+    if (f.state==='wait' && f.queued) next ??= f;
+    else if (f.state==='peel' || f.state==='out' || f.state==='fly') active++;
+  }
+  if (!next || active>=5) return false;
+  next.queued=false;
+  next.t=0;
+  return true;
+}
 
 // Leave room to turn before a wall. Keep the formation level during climbs
 // and limit its yaw rate so a waypoint reversal cannot swap the wing tips.
@@ -365,6 +394,21 @@ export function sampleVisitor(fl, f, out) {
   f.animPhase = t*f.visitor.frequency - rank*.64;
   f.flightBank = -.23*fl.turn;
   switch (f.kind) {
+    case 'betta':
+      lateral=.145*Math.sin(t*1.8);
+      rise=.08*Math.sin(t*2.3);
+      f.flightBank=.12*Math.cos(t*1.8)-.11*fl.turn;
+      break;
+    case 'comet':
+      rise=.23*Math.sin(t*1.94);
+      lateral=.15*Math.cos(t*1.94);
+      f.flightBank+=.23*Math.cos(t*1.94);
+      break;
+    case 'orchid':
+      rise=.12*Math.sin(t*3.1);
+      lateral=.1*Math.cos(t*1.6);
+      f.flightBank+=.21*Math.cos(t*1.6);
+      break;
     case 'crane': {
       // The second bird rides just behind the first, a beat late.
       lateral = rank*(.69 + .055*Math.cos(t*1.06));
@@ -496,10 +540,13 @@ function createVisitor(kind, paper, geometry) {
     uPigment: { value: new Color() }, uHit: { value: new Vector3() },
     uRainbow: { value: 0 }, uFlash: { value: 0 }, uSpan: { value: design.span },
   };
-  if (paperLight[kind] && !design.zones) uniforms.uPaintAge = { value: 0 };
+  uniforms.uReaction = { value: 0 };
+  uniforms.uFold = { value: 0 };
+  if ((paperLight[kind] || design.shine) && !design.zones) uniforms.uPaintAge = { value: 0 };
   if (design.shellLight) uniforms.uShell = { value: [0,0] };
   if (design.listen) uniforms.uListen = { value: 0 };
   if (design.zones) Object.assign(uniforms, {
+    uCelebration: { value: [0,0] },
     uReveal: { value: [0,0,0,0] },
     uTint: { value: Array.from({length:4}, () => new Color()) },
     uOrigin: { value: Array.from({length:4}, () => new Vector3()) },
@@ -509,20 +556,30 @@ function createVisitor(kind, paper, geometry) {
   material.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     const vary = 'varying vec3 vSheet, vFold;\n';
-    sh.vertexShader = vary + 'attribute vec3 aFold; uniform float uPhase, uListen;\n' +
+    sh.vertexShader = vary + 'attribute vec3 aFold; uniform float uPhase, uListen, uReaction, uFold;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vSheet = position;
         vFold = aFold;
         float joint = aFold.z;
-        ${design.pose}
+        if (joint==99.) {
+          transformed *= smoothstep(.32,.91,uFold);
+        } else {
+          ${design.pose}
+          if (uFold>0.) {
+            float angle = uFold*1.43;
+            transformed.y += abs(transformed.x)*sin(angle);
+            transformed.x *= cos(angle);
+            transformed *= 1.-smoothstep(.23,.89,uFold);
+          }
+        }
       `);
     sh.fragmentShader = vary + `
       uniform vec3 uPigment, uHit;
       uniform float uWash, uSpan, uRainbow, uFlash;
       uniform sampler2D uPaper;
       ${uniforms.uPaintAge ? 'uniform float uPaintAge;' : ''}
-      ${design.zones ? 'uniform float uPhase;' : ''}
+      ${design.zones ? 'uniform float uPhase; uniform vec2 uCelebration;' : ''}
       ${design.shellLight ? 'uniform vec2 uShell;' : ''}
       ${design.zones ? 'uniform vec3 uTint[4], uOrigin[4]; uniform float uReveal[4], uPrism[4];' : ''}
     ` + sh.fragmentShader.replace('#include <color_fragment>', `
@@ -557,13 +614,18 @@ function createVisitor(kind, paper, geometry) {
         fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
                      * (.68+.32*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
-        ${design.shellLight ?? paperLight[kind] ?? ''}
+        ${design.shellLight ?? design.shine ?? paperLight[kind] ?? ''}
+        if(vFold.z==99.) {
+          stock=hue*vFold.x;
+          fluorescent=.31*hue;
+        }
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
+      ${design.ink ?? ''}
     `).replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
       totalEmissiveRadiance += fluorescent;
-      totalEmissiveRadiance += mix(uPigment,vec3(1.),.65) * uFlash * .95;
+      if (vFold.x >= 0.) totalEmissiveRadiance += mix(uPigment,vec3(1.),.5) * uFlash * .52;
     `);
   };
   const mesh = new Mesh(geometry, material);
@@ -578,7 +640,7 @@ function anchorWash(geometry, contact, out) {
   const p = geometry.attributes.position;
   const tri = new Triangle(), point = new Vector3();
   let nearest = Infinity;
-  for (let i=0; i<p.count; i+=3) {
+  for (let i=0; i<geometry.userData.sheetVertices; i+=3) {
     tri.a.fromBufferAttribute(p,i);
     tri.b.fromBufferAttribute(p,i+1);
     tri.c.fromBufferAttribute(p,i+2);
@@ -598,7 +660,7 @@ export function createVisitorRenderer(parent) {
   function getActor(kind, rank = 0) {
     const key = kind + rank;
     if (!actors.has(key)) {
-      if (!sheets.has(kind)) sheets.set(kind, sheetGeometry(visitors[kind].build));
+      if (!sheets.has(kind)) sheets.set(kind, sheetGeometry(visitors[kind]));
       const actor = createVisitor(kind, paper ??= fibreTexture(), sheets.get(kind));
       actor.mesh.visible = false;
       actors.set(key, actor);
@@ -612,8 +674,13 @@ export function createVisitorRenderer(parent) {
     mesh.visible = true;
     mesh.position.copy(f.pos);
     mesh.quaternion.copy(f.quat);
-    mesh.scale.setScalar(scale);
+    mesh.scale.set(scale*(f.spanScale ?? 1),scale*(f.heightScale ?? 1),scale);
+    u.uFold.value = f.fold ?? 0;
+    u.uReaction.value = f.reactionStrength ?? 0;
     if (design.zones) {
+      u.uReaction.value = f.state==='hit' ? Math.sin(Math.PI*f.t/f.dragonShimmer) : f.hitPulse;
+      u.uCelebration.value[0] = f.sectionsHit===3 ? f.hitPulse : 0;
+      u.uCelebration.value[1] = f.state==='hit' ? f.t/f.dragonShimmer : -1;
       // Flight already advances the hero phase and four reveal clocks.
       u.uPhase.value = f.animPhase;
       u.uWash.value = f.sectionsHit;
@@ -629,7 +696,7 @@ export function createVisitorRenderer(parent) {
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z)/f.scale)*Math.PI/.186;
     // During flight the group clock already drives the wing beats.
-    if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency;
+    if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
     u.uPhase.value = f.animPhase;
     if (f.slot.colors) {
       if (f.washTime === undefined) {
@@ -675,6 +742,25 @@ function symmetric(points) {
   return [...points, ...points.slice(1,-1).reverse().map(([x,y]) => [-x,y])];
 }
 export const visitorArt = {
+  betta: {
+    fill: [[[-.97,.61],[-.65,.68],[-.33,.34],[-.44,.7],[-.18,.78],[.19,.42],[.68,.34],[.96,.06],
+      [.71,-.14],[.82,-.61],[.47,-.25],[.17,-.46],[-.04,-.82],[-.39,-.79],[-.72,-.62],[-1,-.23],[-.92,.02]]],
+    creases: [[[-.95,.31],[-.04,.1],[-.69,.65]],[[-.72,-.59],[-.04,.1],[-.26,-.76]],
+      [[-.95,-.17],[-.04,.1],[.61,.32],[.47,-.18],[-.04,.1]]],
+    eyes: [[.7,.1,.071]],
+  },
+  comet: {
+    fill: [symmetric([[0,.78],[.12,.55],[.42,.59],[.92,-.21],[.4,.1],[.1,.08],[.29,-.96],[0,-.26]])],
+    creases: [-1,1].flatMap(s=>[[[0,.53],[s*.42,.59],[s*.4,.1]],[[s*.1,.08],[s*.42,.59]],[[0,-.26],[s*.1,.08]]]),
+    eyes: [[-.065,.56,.032],[.065,.56,.032]],
+  },
+  orchid: {
+    fill: [symmetric([[0,.44],[.09,.21],[.41,.57],[.96,.52],[.81,.08],[.55,-.1],
+      [.68,-.31],[.51,-.78],[.18,-.55],[.065,-.25],[0,-.51]])],
+    creases: [-1,1].flatMap(s=>[[[0,.12],[s*.96,.52]],[[0,.12],[s*.55,-.1]],
+      [[0,.12],[s*.51,-.78]],[[0,.38],[s*.24,.7]],[[s*.21,.13],[s*.61,.27],[s*.48,.09],[s*.21,.13]]]),
+    eyes: [[-.04,.33,.034],[.04,.33,.034]],
+  },
   hatchling: {
     fill: [symmetric([[0,.88],[.16,.79],[.15,.52],[.33,.42],[.73,.52],[.98,-.21],
       [.54,.04],[.45,-.26],[.56,-.64],[.27,-.47],[0,-.67]])],

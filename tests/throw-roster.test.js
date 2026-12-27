@@ -90,3 +90,41 @@ test('Ribbon dragon keeps four target zones on its curved spine and cleans up on
   ribbon.dispose();
   assert.equal(parent.children.length,0);
 });
+
+test('Throw! opens with the featured four, then admits one waiting paper animal per vacancy', async () => {
+  const { firstPageVisitors, releaseVisitor, visitors, visitorArt } = await import('../src/games/throw/paper-trial.js');
+  const { createMotionPicker } = await import('../src/games/throw/paper-motion.js');
+  const pickMotion = createMotionPicker();
+  const kinds = firstPageVisitors.map(s => s.kind);
+  assert.deepEqual(kinds.slice(0,4), ['betta','comet','orchid','dragon']);
+  assert.equal(new Set(kinds).size, kinds.length);
+  for (const kind of Object.keys(visitors)) assert.ok(kinds.includes(kind), kind);
+  const list = kinds.map((kind,i) => ({
+    kind, visitor: visitors[kind], heroCfg: isHero(kind), walker: !!visitors[kind]?.walkSpeed,
+    queued: i >= 4, state: i < 4 ? 'fly' : 'wait', t: -1,
+  }));
+  let hits = 0;
+  for (const f of list) {
+    assert.ok(OUTLINES[f.kind] || visitorArt[f.kind], 'missing stamp for '+f.kind);
+    const opened = releaseVisitor(list);
+    if (opened) {
+      const next = list.find(x => x.state === 'wait' && !x.queued);
+      assert.equal(next.t, 0);
+      next.state = 'peel';
+      assert.equal(releaseVisitor(list), false, 'peeling animals occupy a place');
+      next.state = 'fly';
+    }
+    assert.equal(f.state,'fly');
+    const count = f.heroCfg ? 4 : 1;
+    for (let i=1; i<=count; i++) {
+      f.sectionsHit = i;
+      pickMotion(f);
+      assert.equal(!!f.route, i===count, 'only a complete animal can start home');
+      hits++;
+    }
+    f.state='return';
+  }
+  assert.equal(hits,28);
+  assert.equal(releaseVisitor(list),false);
+  assert.equal(releaseVisitor([{state:'done',queued:true}]),false);
+});

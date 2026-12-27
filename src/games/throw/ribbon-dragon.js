@@ -218,6 +218,7 @@ export function createRibbonDragon(parent) {
       world[k].copy(centres[i]).addScaledVector(across[i],x*scale)
         .addScaledVector(vertical[i],y*scale).addScaledVector(forward[i],z*scale);
     }
+    const finale=f.reaction && f.state==='hit';
     // Carry the four independent washes from neck to tail.
     for(let i=0;i<=COUNT;i++){
       const zone=zoneAt(i), reveal=f.zoneReveal[zone];
@@ -226,6 +227,11 @@ export function createRibbonDragon(parent) {
       if(f.zoneRainbow[zone]) dye.setHSL((i*.045+time*.15)%1,.98,.55);
       else dye.setHex(f.zoneTint[zone]);
       ink[i].copy(paper).lerp(dye,wet).multiplyScalar(1+.6*wet*Math.max(0,1-Math.abs(edge-.24)*5));
+      if (wet && f.reaction) {
+        const pulse = finale ? Math.max(0,1-Math.abs(i/COUNT-(f.t-.22)*.97)*6)
+          : (zone===f.struckZone || f.sectionsHit===3 ? f.hitPulse*.45 : 0);
+        ink[i].lerp(paper,.36*pulse).multiplyScalar(1+.45*pulse);
+      }
     }
     let n=0;
     for(const panel of panels){

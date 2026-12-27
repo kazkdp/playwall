@@ -205,6 +205,7 @@ export default {
       splash.airSplash(contactPos ?? res.pos, vLocal, col, {
         rainbow: ball.rainbow,
         big: baseBig * comboBoost,
+        reaction: hit.f.reaction,
       });
       fx.burst(contactPos ?? res.pos, { n: res.dragon ? 22 : Math.round(14 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.68, size: 0.020, spin: 7 });
 

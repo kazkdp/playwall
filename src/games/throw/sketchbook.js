@@ -15,7 +15,7 @@ import {
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
 import { OUTLINES, accentColorFor, isPaperAnimal } from './paper-roster.js';
 import { createLivingPage } from './living-page.js';
-import { firstPageVisitors, visitorArt, drawVisitorInk } from './paper-trial.js';
+import { LIVING_FINALE, visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
@@ -230,7 +230,7 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   } else if (mode === 'colored') {
     // Returned in full patterned duo-tone watercolour!
     const mainCol = colors?.[0] ?? 0xff4081;
-    const animal = isPaperAnimal(kind) || kind === 'wolfPup';
+    const animal = isPaperAnimal(kind) || !!visitorArt[kind] || kind === 'wolfPup';
     const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.52).getHex() : accentColorFor(mainCol);
     // Soft watercolour paper bloom underneath
     g.save();
@@ -666,7 +666,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     const k = PX / PW;
     for (const s of slots) {
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
-      if (s.state === 'colored' && hud.page === 1 && firstPageVisitors.length) {
+      if (s.state === 'colored' && hud.page === 1 && LIVING_FINALE) {
         livingPage ??= createLivingPage(group);
         if (livingPage.add(s)) continue;
       }

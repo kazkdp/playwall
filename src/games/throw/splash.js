@@ -113,13 +113,13 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
 
   // Crisp, unobstructed mid-air paint contact burst: frames the origami creature so you
   // clearly see the paint wash across its folds instead of hiding it behind giant billboards!
-  function airSplash(pos, vel, color, { rainbow = false, big = 1 } = {}) {
+  function airSplash(pos, vel, color, { rainbow = false, big = 1, reaction } = {}) {
     const acc = accentColorFor(color);
     _dir.set(0, 0, -1);
     if (vel && vel.lengthSq() > 0.04) _dir.copy(vel).normalize();
 
     const rings = [];
-    const ringCount = rainbow ? 2 : 1;
+    const ringCount = rainbow || reaction==='ripple' ? 2 : 1;
     const rbStart = Math.floor(rand(0, RAINBOW.length));
     for (let k = 0; k < ringCount; k++) {
       const rCol = rainbow ? RAINBOW[(rbStart + k * 2) % RAINBOW.length] : (k === 0 ? color : acc);
@@ -160,7 +160,12 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     for (let i = 0; i < count && parts.length < MAX_DROPS; i++) {
       const a = (i / count) * Math.PI * 2 + rand(-0.20, 0.20);
       const ca = Math.cos(a), sa = Math.sin(a);
-      const radial = rand(1.15, 2.35) * big;
+      // Shape the existing spray, keeping the same particle budget.
+      let radial = rand(1.15, 2.35) * big;
+      if (reaction==='bloom') radial *= .82+.46*Math.cos(6*a);
+      if (reaction==='flutter') radial *= .55+.76*Math.abs(ca);
+      if (reaction==='freeze') radial *= .63;
+      if (reaction==='shake') radial *= i%2 ? 1.18 : .54;
       const forward = rand(0.15, 1.05) * carry;
       const ringOff = rand(0.055, 0.095);
       const vx = (_u.x * ca + _v.x * sa) * radial + _dir.x * forward;
