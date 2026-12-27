@@ -1,17 +1,19 @@
-// Balloon Mania — Quest 3 SceneUnderstandingSystem spatial containment,
-// invisible depth-only XRMesh furniture occluders, gentle furniture AABB
-// deflection, and smart subterranean floor-pit placement.
 import {
-  Group, Mesh, BoxGeometry, MeshBasicMaterial,
-  Box3, Vector3, Matrix4,
-  SceneUnderstandingSystem, XRPlane, XRMesh,
+  Group,
+  Mesh,
+  BoxGeometry,
+  MeshBasicMaterial,
+  Box3,
+  Vector3,
+  Matrix4,
+  SceneUnderstandingSystem,
+  XRMesh,
 } from '@iwsdk/core';
-import { computeRoomBounds, findPitPosition } from './logic.js';
 
 const SCAN_INTERVAL = 1.0; // seconds between room scan refreshes
 const MAX_FURNITURE_BOXES = 16;
 
-export function createSpatialRoom({ parent, world, PW, getFloorY, pitRadius = 0.44 }) {
+export function createSpatialRoom({ parent, world }) {
   const occluderGroup = new Group();
   occluderGroup.name = 'balloon-mania-furniture-occluders';
   parent.add(occluderGroup);
@@ -37,8 +39,6 @@ export function createSpatialRoom({ parent, world, PW, getFloorY, pitRadius = 0.
   }
 
   // Scratch math
-  const _n = new Vector3();
-  const _v = new Vector3();
   const _box = new Box3();
   const _min = new Vector3();
   const _max = new Vector3();
@@ -46,44 +46,15 @@ export function createSpatialRoom({ parent, world, PW, getFloorY, pitRadius = 0.
   const _center = new Vector3();
   const _toLocal = new Matrix4();
 
-  let bounds = computeRoomBounds([], { PW, floorY: getFloorY() });
   let furniture = [];
-  let pitPos = findPitPosition(bounds, furniture, getFloorY(), pitRadius);
   let scanTimer = 0;
 
-  function scan(toWall, playerZ = 1.40) {
-    const floorY = getFloorY();
+  function scan(toWall) {
     const sys = world?.getSystem?.(SceneUnderstandingSystem);
-    const planes = [];
     const nextFurn = [];
 
     if (sys) {
-      // 1. Read detected XRPlane surfaces into wall-local coordinates
-      for (const e of sys.queries?.planeEntities?.entities ?? []) {
-        try {
-          const plane = e.getValue(XRPlane, '_plane');
-          const obj = e.object3D;
-          if (!plane || !obj || !plane.polygon?.length) continue;
-          obj.updateWorldMatrix(true, false);
-          _n.set(0, 1, 0).transformDirection(obj.matrixWorld).transformDirection(toWall).normalize();
-          const pts = [];
-          for (let i = 0; i < plane.polygon.length; i++) {
-            const q = plane.polygon[i];
-            _v.set(q.x, q.y ?? 0, q.z).applyMatrix4(obj.matrixWorld).applyMatrix4(toWall);
-            pts.push({ x: _v.x, y: _v.y, z: _v.z });
-          }
-          planes.push({
-            vertical: plane.orientation === 'vertical',
-            label: plane.semanticLabel ?? '',
-            n: { x: _n.x, y: _n.y, z: _n.z },
-            pts,
-          });
-        } catch {
-          // Plane entity removed mid-frame
-        }
-      }
-
-      // 2. Read detected XRMesh furniture volumes (sofas, tables, beds, desks)
+      // Read detected XRMesh furniture volumes (sofas, tables, beds, desks)
       for (const e of sys.queries?.meshEntities?.entities ?? []) {
         if (nextFurn.length >= MAX_FURNITURE_BOXES) break;
         try {
@@ -114,9 +85,7 @@ export function createSpatialRoom({ parent, world, PW, getFloorY, pitRadius = 0.
       }
     }
 
-    bounds = computeRoomBounds(planes, { PW, floorY });
     furniture = nextFurn;
-    pitPos = findPitPosition(bounds, furniture, floorY, pitRadius, playerZ);
 
     // Update invisible depth-only furniture occluders
     for (let i = 0; i < MAX_FURNITURE_BOXES; i++) {
@@ -143,18 +112,14 @@ export function createSpatialRoom({ parent, world, PW, getFloorY, pitRadius = 0.
 
   return {
     warmMaterials: [occluderMat],
-    get bounds() { return bounds; },
-    get furniture() { return furniture; },
-    get pitPos() { return pitPos; },
-    forceScan(toWall, playerZ = 1.40) {
-      scanTimer = SCAN_INTERVAL;
-      scan(toWall, playerZ);
+    get furniture() {
+      return furniture;
     },
-    update(dt, toWall, playerZ = 1.40) {
+    update(dt, toWall) {
       scanTimer -= dt;
       if (scanTimer <= 0) {
         scanTimer = SCAN_INTERVAL;
-        scan(toWall, playerZ);
+        scan(toWall);
       }
     },
     dispose() {

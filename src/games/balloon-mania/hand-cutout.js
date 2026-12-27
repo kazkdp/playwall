@@ -2,7 +2,7 @@
 // Potion Pour hand-punch pattern; zero cross-game imports).
 // Clones the SDK's tracked AnimatedHand SkinnedMesh onto the same skeleton and
 // clears framebuffer alpha with NoBlending at renderOrder 998 so real Quest 3
-// passthrough hands slice cleanly through balloons, ribbons, and the wall vault.
+// passthrough hands slice cleanly through balloons and the window.
 import { ShaderMaterial, NoBlending } from '@iwsdk/core';
 
 const HAND_CUTOUT_VERT = `
