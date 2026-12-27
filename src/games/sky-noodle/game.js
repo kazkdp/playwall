@@ -1,5 +1,5 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
-import { drive } from './drive.js';
+import { fly } from './fly.js';
 import { makePip } from './pip.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
@@ -20,7 +20,7 @@ export default {
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
       tunnel:{value:0},uScrollZ:{value:0},surge:{value:0},burst:{value:0},
     };
-    const flight=drive(PW,PH,glass);
+    const flight=fly(PW,PH,glass);
     uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
@@ -36,8 +36,9 @@ export default {
         toStage.copy(group.matrixWorld).invert();
         if(head) head.getWorldPosition(eye).applyMatrix4(toStage);
         root.visible = eye.z > glass;
-        const state = flight.step(dt,hands,eye,flight.state.mode==='idle'?scan(t,toStage):undefined);
+        const state = flight.step(dt,hands,eye,flight.state.hand?undefined:scan(t,toStage));
         uniforms.clock.value=state.time; uniforms.flash.value=state.flash*.60;
+        uniforms.burst.value=state.burst;
         uniforms.limit.value=state.ceiling+.054;
         sky(state,dt);
         const spine = pip(state,dt,eye);

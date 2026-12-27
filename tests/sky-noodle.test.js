@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
-import {drive} from '../src/games/sky-noodle/drive.js';
+import { fly as flight } from '../src/games/sky-noodle/fly.js';
+import { lapRings } from '../src/games/sky-noodle/loop.js';
 import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
@@ -1833,170 +1834,179 @@ test('closing the only usable shoulder never mirrors the sky target during appro
   }
 });
 
-test('one road through both worlds: delayed visual pilot and still-hand control',()=>{
-  for(const id of ['left','right',null]){
-    const f=drive(1.1,.66),s=f.state,palm=new Vector3(0,0,.8),eye=new Vector3(0,.22,1.2);
-    const hands=[{id:id??'left',hand:true,shape:{palm}}];
-    const history=[],aim=new Vector3();
-    let seed=47,breakouts=0;
-    // Uniform noise with a 1 cm standard deviation per axis.
-    const shake=()=>((seed=seed*16807%2147483647)/2147483647-.5)*.034641;
-    for(let i=0;i<4200 && s.lap<3;i++){
-      const q=s.hoop;
-      // The pilot sees Pip and the visible opening only. React 21 frames later.
-      history.push(q.center.clone().sub(s.pos).multiplyScalar(.22/q.radius));
-      if(id && history.length>21){
-        const error=history.shift();
-        error.z=0;
-        aim.addScaledVector(error,1/60).clampLength(0,.2);
-        palm.x=aim.x+shake(); palm.y=aim.y+shake();
-      }
-      f.step(1/60,hands,eye);
-      if(s.events.includes('breakout'))breakouts++;
-      if(s.events.includes('ring')){
-        assert.ok(s.boost>=.25 && s.boost<=.8);
-        assert.ok(s.struck.contact.distanceTo(s.struck.center)<=s.struck.radius);
-      }else if(i && s.hoop!==q)assert.equal(s.streak,0);
+const openRoom={x0:-2,x1:2,z0:0,z1:3,floorY:-1.4,ceilY:1.1,obstacles:[]};
+function flyer({z=1.2,height=.42,hz=72,area=openRoom}={}){
+  const f=flight(1.1,.66,-.018),s=f.state,eye=new Vector3(0,.22,z);
+  const palm=new Vector3(.05,eye.y-height,z-.4);
+  const hand={id:'left',hand:true,shape:{palm}};
+  const tick=(sources=[hand])=>f.step(1/hz,sources,eye,area);
+  const hold=(time,sources)=>{for(let i=0;i<time*hz;i++)tick(sources);};
+  const move=(x,y,z,time=.4)=>{
+    const from=palm.clone(),n=Math.round(time*hz);
+    for(let i=1;i<=n;i++){
+      palm.set(from.x+x*i/n,from.y+y*i/n,from.z+z*i/n);
+      tick();
     }
-    assert.equal(s.lap,3);
-    assert.equal(breakouts,3);
-    assert.ok(s.time>26 && s.time<42);
-    if(id)assert.ok(s.count>=19,id+' hit '+s.count);
-    else assert.ok(s.count<6);
+  };
+  return {s,eye,palm,hand,tick,hold,move,hz};
+}
+
+// A player who sees Pip and the gold ring late, and whose hand shakes.
+function fliesFor(seconds,{lag,shake,seed,z=1.2}){
+  const {s,palm,tick,hold,hz}=flyer({z}),centre=palm.clone();
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  const aim=new Vector3(),tremor=new Vector3(),goal=new Vector3(),seen=[];
+  hold(.4);
+  for(let i=0;i<seconds*hz;i++){
+    const q=s.hoop,zoom=Math.max(1,1-q.center.z/z);
+    const along=goal.subVectors(q.center,s.pos).dot(q.normal);
+    goal.addScaledVector(q.normal,(along>-.02?.12:-.35)*zoom);
+    seen.push([goal.x/zoom,goal.y/zoom,goal.z]);
+    const [x,y,depth]=seen[Math.max(0,seen.length-1-Math.round(lag*hz))];
+    const limit=(v,m)=>Math.max(-m,Math.min(m,v));
+    aim.x=limit(aim.x+limit(x*1.5,.4)/hz,.35);
+    aim.y=limit(aim.y+limit(y*1.5,.4)/hz,.28);
+    aim.z+=limit((limit(depth*.45,.09)-aim.z)*8,.5)/hz;
+    for(const k of ['x','y','z'])
+      tremor[k]+=-tremor[k]*9.4/hz+(random()-.5)*shake*3.46*Math.sqrt(18.8/hz);
+    palm.copy(centre).add(aim).add(tremor);
+    tick();
+  }
+  return s;
+}
+
+test('Pip only flies when the hand flies him: resting or parked hands never play the game',()=>{
+  const {s,tick,hold,palm}=flyer();
+  hold(.4);
+  const start=s.pos.clone();
+  for(let i=0;i<72*30;i++){palm.x+=.004*Math.sin(i*.9);palm.z+=.004*Math.cos(i*.7);tick();}
+  assert.ok(s.pos.distanceTo(start)<.08);
+  assert.equal(s.count,0);
+  // Park the hand anywhere within reach. He goes there and stays there.
+  for(const x of [-.12,0,.12])for(const y of [-.12,0,.12])for(const z of [-.13,0,.13]){
+    const p=flyer();
+    p.hold(.4); p.move(x,y,z);
+    p.hold(3);
+    const hits=p.s.count;
+    p.hold(20);
+    assert.equal(p.s.count,hits);
+    assert.ok(hits<=2,`${x},${y},${z} hit ${hits}`);
+    assert.ok(p.s.vel.length()<.02);
   }
 });
 
-function roadPilot(height=.4,z=1.2){
-  const f=drive(1.1,.66),s=f.state,eye=new Vector3(0,.22,z);
-  const palm=new Vector3(0,eye.y-height,z-.38);
-  const hand={id:'left',hand:true,shape:{palm}};
-  const tick=(sources=[hand])=>f.step(.01,sources,eye);
-  const hold=(frames,sources)=>{for(let i=0;i<frames;i++)tick(sources);};
-  const offset=()=>s.pos.clone().sub(s.road.sample(s.u,new Vector3())).divideScalar(s.road.size(s.u));
-  return {s,eye,palm,hand,tick,hold,offset};
-}
+test('an adult and a shaky, slow child both fly laps through the two worlds',()=>{
+  for(const z of [.8,1.2,1.6]){
+    const adult=fliesFor(60,{lag:.25,shake:.003,seed:11,z});
+    const child=fliesFor(60,{lag:.35,shake:.01,seed:99,z});
+    assert.ok(adult.lap>=4,`adult ${z} m: ${adult.lap} laps`);
+    assert.ok(child.lap>=2,`child ${z} m: ${child.lap} laps`);
+    assert.ok(child.count>=lapRings*2 && child.seedCount>=lapRings*2);
+  }
+});
 
-test('lifting sets a settled centre at each height and keeps a 30 cm downward sweep',()=>{
-  for(const height of [.30,.40,.50,.55]){
-    const {s,eye,palm,tick,hold,offset}=roadPilot();
-    for(let i=0;i<=100;i++){
-      palm.y=eye.y-.9+(.9-height)*i/100;
-      tick();
-      assert.equal(s.hand,null);
-    }
-    hold(11);
+test('the hand steers at once, in its own direction, and stopping stops him',()=>{
+  const {s,move,hold}=flyer();
+  hold(.4);
+  const x=s.pos.x;
+  move(.05,0,0,.2); hold(.15);
+  assert.ok(s.pos.x-x>.08);
+  move(0,0,-.12,.2); hold(.5);
+  assert.ok(s.pos.z<-.05 && s.vel.z<-.6);
+  move(0,0,.12,.2); hold(.4);
+  assert.ok(s.vel.length()<.05);
+  const depth=s.pos.z;
+  move(0,0,.12,.2); hold(.6);
+  assert.ok(s.pos.z>depth+.3);
+});
+
+test('lifting settles a centre at any height and keeps a 30 cm downward sweep',()=>{
+  for(const height of [.30,.42,.55]){
+    const {s,eye,palm,hold,move}=flyer({height});
+    palm.y=eye.y-.9;
+    move(0,.9-height,0,1);
     assert.equal(s.hand,null);
-    tick();
+    hold(.2);
     assert.equal(s.hand,'left');
-    assert.ok(offset().length()<1e-8);
-    for(let i=0;i<60;i++){
-      palm.y-=.005;
-      tick();
-      assert.equal(s.mode,'flight');
-    }
-    assert.ok(offset().y<-.42);
-    palm.y-=.065;
-    tick();
+    const y=s.pos.y;
+    move(0,-.30,0,.6);
+    assert.equal(s.mode,'flight');
+    assert.ok(s.pos.y<y-.15);
+    move(0,-.08,0,.2);
     assert.equal(s.mode,'hover');
   }
 });
 
-test('short gaps preserve steering and ownership, long loss hovers until grip settles',()=>{
-  const a=roadPilot(),b=roadPilot(),grip={id:'right',x:.34,y:0,z:.7};
-  for(const pilot of [a,b]){
-    pilot.hold(15);
-    pilot.palm.x=.125;
-    pilot.hold(25);
-  }
-  for(const frames of [1,10,25]){
-    a.hold(frames,[grip]); b.hold(frames);
-    assert.equal(a.s.hand,'left');
-    a.tick(); b.tick();
-    assert.ok(a.s.pos.equals(b.s.pos));
-  }
-  a.hold(26,[]);
-  const p=a.s.pos.clone();
-  a.hold(40,[]);
-  assert.equal(a.s.mode,'hover');
-  assert.ok(a.s.pos.equals(p));
-  a.hold(14,[grip]);
-  assert.equal(a.s.hand,'right');
-  assert.ok(a.s.controller);
+test('a short tracking gap keeps hold, a long one hovers until another hand settles',()=>{
+  const {s,hold,move}=flyer(),grip={id:'right',x:.34,y:0,z:.7};
+  hold(.4); move(.06,0,0,.2);
+  hold(.22,[grip]);
+  assert.equal(s.hand,'left');
+  hold(.1); hold(.3,[]);
+  assert.equal(s.mode,'hover');
+  const p=s.pos.clone();
+  hold(1,[]);
+  assert.ok(s.pos.equals(p));
+  hold(.3,[grip]);
+  assert.equal(s.hand,'right');
+  assert.ok(s.controller && s.pos.distanceTo(p)<.03);
 });
 
-test('full steering slides the centre so the first returning movement takes effect',()=>{
-  const {palm,hold,tick,offset}=roadPilot();
-  hold(15);
-  palm.x=.36;
-  hold(52);
-  const full=offset().x;
-  assert.ok(full>.448);
-  palm.x-=.02;
-  tick();
-  assert.ok(offset().x<full-.003);
+test('with both hands up, the hand that moves takes over from a parked one but never from a flying one',()=>{
+  const {s,palm,hold}=flyer(),other={id:'right',hand:true,shape:{palm:new Vector3(.3,-.2,.8)}};
+  const hands=[{id:'left',hand:true,shape:{palm}},other];
+  hold(.4); hold(1,hands);
+  assert.equal(s.hand,'left');
+  const pushing=(p,time)=>{for(let i=0;i<time*72;i++){p.z-=.3/72;hold(1/72,hands);}};
+  const was=s.pos.clone();
+  pushing(other.shape.palm,.4);
+  assert.equal(s.hand,'right');
+  assert.ok(s.pos.distanceTo(was)<.2);
+  hold(.6,hands);
+  assert.ok(s.pos.z<was.z-.1);
+  const short=flyer(),wing={id:'right',hand:true,shape:{palm:new Vector3(.3,-.2,.8)}};
+  const both=[{id:'left',hand:true,shape:{palm:short.palm}},wing];
+  short.hold(.4); short.hold(1,both);
+  for(let i=0;i<14;i++){wing.shape.palm.z-=.09/14;short.hold(1/72,both);}
+  short.hold(1,both);
+  assert.ok(short.s.pos.z<-.1);
+  // The new pilot keeps it while flying, whatever the other hand does.
+  for(let i=0;i<72;i++){other.shape.palm.x+=.08*Math.sin(i*.2)/3;palm.y+=.003;hold(1/72,hands);}
+  assert.equal(s.hand,'right');
 });
 
-test('push shortens the dive, pull shortens the return, and opposing motion never stalls',()=>{
-  function travel(depth,z=1.2){
-    const {s,palm,tick,hold}=roadPilot(.4,z);
-    hold(13);
-    palm.z+=depth;
-    let dive=0,home=0;
-    for(let i=0;i<2000 && !s.lap;i++){
-      const before=s.u;
-      tick();
-      assert.ok(s.u>before || s.lap);
-      if(!dive && s.u>=.371)dive=s.time;
-      if(s.events.includes('breakout'))home=s.time-dive;
-    }
-    assert.equal(s.lap,1);
-    assert.ok(dive && home);
-    return {dive,home,lap:s.time};
-  }
-  const cruise=travel(0),push=travel(-.12),pull=travel(.12);
-  assert.ok(push.dive<cruise.dive*.8 && pull.dive>cruise.dive);
-  assert.ok(pull.home<cruise.home*.85 && push.home>cruise.home);
-  assert.ok(Math.abs(travel(0,.8).lap-cruise.lap)<.02);
+test('stepping aside while Pip waits refits the lap without sending him home',()=>{
+  const {s,eye,hold,move}=flyer();
+  hold(.4); move(0,0,-.13,.2); hold(1.2);
+  hold(1,[]);
+  const z=s.pos.z,index=s.hoop.index;
+  assert.ok(z<-.5);
+  eye.x+=.4;
+  hold(.2,[]);
+  assert.ok(s.launch.equals(eye));
+  assert.equal(s.hoop.index,index);
+  assert.ok(Math.abs(s.pos.z-z)<.1);
 });
 
-test('held steering gets ring assistance while motion inside the quiet zone does not',()=>{
-  function firstRing(x){
-    const {s,palm,hold,tick}=roadPilot();
-    hold(15);
-    palm.x=x;
-    for(let i=0;i<200 && s.hoop.index===0;i++)tick();
-    assert.equal(s.hoop.index,1);
-    return s.count;
-  }
-  assert.equal(firstRing(.014),0);
-  assert.equal(firstRing(.04),1);
-});
-
-test('road fit keeps targets ahead, inside the glass or clear of a scanned obstruction',()=>{
+test('every ring of all four laps is ahead, inside the glass or clear of the furniture',()=>{
   for(const [width,height,x,z] of [[1.5,1,0,1.6],[.9,.62,.1,1.2],[1.2,.8,-.08,.85]]){
-    const eye=new Vector3(x,.22,z),f=drive(width,height);
+    const eye=new Vector3(x,.22,z),f=flight(width,height),s=f.state;
     const area={x0:-1,x1:1,ceilY:1,floorY:-1,z1:2,
       obstacles:[{min:new Vector3(-1,-1,.56),max:new Vector3(1,.6,.9)}]};
-    const hands=[{id:'right',x:0,y:0,z:.5}];
-    const s=f.state;
-    for(let i=0;i<15;i++)f.step(.01,hands,eye,area);
-    assert.equal(s.all.length,8);
-    assert.equal(s.all.filter(q=>q.room).length,3);
-    for(const q of s.all){
+    f.step(.01,[],eye,area);
+    const q=s.road.make();
+    for(let i=0;i<4*lapRings;i++){
+      s.road.place(q,i);
       const to=q.center.clone().sub(eye);
       assert.ok(to.length()>=clearance);
-      assert.ok(Math.atan2(Math.abs(to.x),-to.z)<35*Math.PI/180);
+      assert.ok(Math.atan2(Math.abs(to.x),-to.z)<65*Math.PI/180);
       if(q.room)assert.ok(q.center.z>0 && q.center.z<.56);
       else for(const side of [-.034,.034]){
         const view=eye.clone();view.x+=side;
-        const t=z/(z-q.center.z);
-        const hit=view.lerp(q.center,t);
+        const t=z/(z-q.center.z),hit=view.lerp(q.center,t);
         assert.ok(Math.abs(hit.x)+t*q.radius<width/2);
         assert.ok(Math.abs(hit.y)+t*q.radius<height/2);
       }
     }
-    const frozen=s.all.map(q=>q.center.clone());
-    f.step(.01,hands,eye.set(.12,.28,1.2));
-    s.all.forEach((q,i)=>assert.ok(q.center.equals(frozen[i])));
   }
 });

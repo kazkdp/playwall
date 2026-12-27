@@ -130,6 +130,13 @@ export function song(parent,listener) {
         else if(s.sky===3)tone(music,t,157,2.8,.069,.39,298,'bow');
         else puff(t,.78,650,2180,.093,.11);
         break;
+      case 'seed': {
+        // Each seed climbs one step, so a full trail plays a little run.
+        const f=freq(key+12+ascent[(s.seedCount-1)%9]);
+        tone(voice,t,f,.34,.075,.004,f,'glass');
+        tone(voice,t,f*2.01,.16,.024);
+        break;
+      }
       case 'chain': bell(t,19,.048);bell(t+.076,24,.043);break;
       case 'tick': tone(master,t,568,.105,.097,.008,369,'bamboo');break;
       case 'checkpoint':
