@@ -25,6 +25,7 @@ export function plush(parent) {
   });
   const mesh=new T.InstancedMesh(new T.SphereGeometry(1,16,12),material,64);
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.name='Peek';
   parent.add(mesh);
   const local=new T.Object3D(),pivot=new T.Object3D(),m=new T.Matrix4(),col=new T.Color();
   const paw=new T.Vector3();
@@ -37,11 +38,13 @@ export function plush(parent) {
     mesh.setMatrixAt(count,base?m.multiplyMatrices(base,local.matrix):local.matrix);
     mesh.setColorAt(count++,col.setHex(c));
   }
-  function pose(t,lookX,lookY,cover,wave,joy,fold,night=false,side=1,invite=0) {
+  function pose(t,lookX,lookY,cover,wave,joy,fold,night=false,side=1,invite=0,mood=null) {
     count=0;
+    const tug=mood?.tug??0,tongue=mood?.tongue??0;
+    const inhale=mood?.inhale??0,achoo=mood?.achoo??0;
     const breath=Math.sin(t*4), laugh=Math.sin(t*17)*joy;
     const blink=1-.955*ease((Math.sin(t*2.38)-.97)/.03);
-    const eyes=Math.max(.045,blink*(1-joy*.75));
+    const eyes=Math.max(.045,blink*(1-joy*.75)*(1-achoo)*(.99-.44*inhale));
     const lamp=night?0xffe984:milk;
     const coat=night?0x381f52:fur;
     part(0xffdc70,.073+.012*Math.sin(t*6),-.027,-.038,.032,.031,.029);
@@ -53,11 +56,11 @@ export function plush(parent) {
       part(rose,s*.042,-.083+s*joy*.012,.05,.015,.009,.006);
     }
     pivot.position.set(0,.048+breath*.003+laugh*.006,0);
-    pivot.rotation.set(-lookY*.16,lookX*.34,Math.sin(t*2.2)*.064+wave*.13-joy*.17);
+    pivot.rotation.set(-lookY*.16-.39*inhale+.61*achoo,lookX*.34,Math.sin(t*2.2)*.064+wave*.13-joy*.17);
     pivot.updateMatrix();
     const head=pivot.matrix;
     for(const s of [-1,1]){
-      const a=.32+fold*1.56+.13*Math.sin(4*t+s)+s*.13+.25*joy;
+      const a=.32+Math.max(fold,tug)*1.56+.13*Math.sin(4*t+s)+s*.13+.25*joy-.32*achoo;
       const px=s*.039, dx=s*Math.sin(a), dy=Math.cos(a);
       part(coat,px+dx*.048,.05+dy*.048,-.009,.024,.068,.02,-s*a,head);
       part(night?plum:rose,px+dx*.049,.05+dy*.049,.003,.013,.049,.011,-s*a,head);
@@ -73,12 +76,16 @@ export function plush(parent) {
       part(ink,x+lookX*.006,y+lookY*.006*eyes,.069,.019,.025*eyes,.011,0,head);
       part(0xffffff,x-.006+lookX*.006,y+.01*eyes,.078,.006*eyes,.007*eyes,.003,0,head);
       part(0xffdcab,x+.008+lookX*.006,y-.008*eyes,.079,.0026*eyes,.0026*eyes,.002,0,head);
-      part(plum,x,.044+.006*joy,.045,.012,.003,.005,s*(.18+.26*cover),head);
+      part(plum,x,.044+.006*joy,.045,.012,.003,.005,s*(.18+.26*cover-.71*inhale+.41*achoo),head);
       part(rose,s*.055,-.021,.064,.011,.005,.004,-s*.14,head);
     }
-    part(ink,0,-.018,.076,.009,.006,.005,0,head);
-    part(plum,0,-.034,.074,.013+.006*joy,.006+.009*joy,.003,0,head);
+    part(ink,.004*inhale*Math.sin(t*38),-.018,.076,.009+.003*inhale,.006,.005,0,head);
+    part(plum,0,-.034,.074,.013+.006*joy,.006+.009*joy+.01*inhale+.007*achoo,.003,0,head);
     part(rose,0,-.038-.003*joy,.076,.008,.003+.002*joy,.002,0,head);
+    if(tongue>.01){
+      part(rose,.006*side,-.036-.008*tongue,.08,.009,.014*tongue,.005,-.29*side,head);
+      part(0xffb6bc,.004*side,-.043-.007*tongue,.084,.002,.003*tongue,.001,0,head);
+    }
     part(0xffffff,.003,-.031,.077,.0035,.004,.002,0,head);
     // Teal kerchief and a tiny brass star button.
     part(0x087982,0,-.01,.001,.069,.016,.057);
@@ -88,9 +95,11 @@ export function plush(parent) {
       const hello=s===side?wave:0;
       const shy=s===side?cover*(1-invite):cover;
       const highFive=invite*hello;
-      const x=s*(.079-.045*shy+.029*hello+.018*joy+.013*hello*Math.sin(t*16)-.027*highFive);
-      const y=-.028+.084*shy+.104*hello+.072*joy+breath*.005;
-      const z=.033+.058*shy+.015*hello+.048*highFive;
+      let x=s*(.079-.045*shy+.029*hello+.018*joy+.013*hello*Math.sin(t*16)-.027*highFive);
+      let y=-.028+.084*shy+.104*hello+.072*joy+breath*.005;
+      let z=.033+.058*shy+.015*hello+.048*highFive;
+      // Pull his floppy ears down with both mitts, then let go.
+      x+=(s*.119-x)*tug;y+=(.071-y)*tug;z+=(.008-z)*tug;
       if(s===side)paw.set(x,y,z+.016);
       part(coat,(s*.05+x)*.5,(y-.02)*.5,z*.55,.018,.022+Math.abs(y+.02)*.37,.022,-s*.34);
       part(night?0xb36377:apricot,x,y,z,.026,.027,.022);

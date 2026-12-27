@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three';
 import { headingOf, choose, crossing, layout, round, tag } from './hunt.js';
 import { roomEdges } from './placement.js';
+import { hidingSpot } from './escape.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
 
@@ -149,6 +150,7 @@ test('game opens once, records an empty visit, reveals Peek, tags once and re-hi
   assert.equal(state.active,0);
   assert.equal(state.found,0);
   assert.ok(state.search.seen.has(0));
+  assert.equal(group.getObjectByName('Peek paw trail').visible,false);
   approach(1);ticks(170);
   assert.equal(state.active,1);
   let toy;
@@ -210,5 +212,80 @@ test('a discovered toy is still taggable after looking away and back',()=>{
   assert.equal(state.found,1);
   ticks(110);
   assert.equal(state.search.revealed,false);
+  close();
+});
+
+test('each trick leads to a tag, including the room escape and return to hunt five',()=>{
+  const {group,state,ticks,close,approach,head}=fixture();
+  const toy=group.getObjectByName('Peek'),hat=group.getObjectByName('Runaway hat');
+  const trail=group.getObjectByName('Peek paw trail');
+  ticks(194);
+  for(let n=1;n<=4;n++){
+    const hunt=state.search;
+    assert.equal(state.round,n);
+    assert.equal(hunt.escape,n===4);
+    approach(hunt.target);
+    ticks(16);
+    assert.ok(trail.visible);
+    // A fingertip on a concealed toy must not skip the hiding sequence.
+    ticks(1,[toy.position.clone()]);
+    assert.equal(state.found,n-1);
+    ticks(152);
+    if(n===2){
+      const gate=state.gates[hunt.target];
+      const x=toy.position.clone().sub(gate).applyAxisAngle(new Vector3(0,1,0),-gate.yaw).x;
+      assert.equal(Math.sign(x),-hunt.side);
+      assert.equal(trail.geometry.drawRange.count,13*6);
+    }
+    if(n===3)assert.ok(hunt.sneezed);
+    if(n===4){
+      assert.equal(state.phase,'room');
+      assert.ok(hat.visible && !state.inside && state.active===-1);
+      ticks(1,[toy.position.clone()]);
+      assert.equal(state.found,3);
+      ticks(140);
+      head.rotation.y=Math.atan2(head.position.x-toy.position.x,head.position.z-toy.position.z);
+      const reach=head.position.clone().lerp(toy.position,.52);
+      ticks(1,[reach]);
+    }else{
+      assert.equal(hunt.revealed,true);
+      ticks(1,[toy.position.clone()]);
+    }
+    assert.equal(state.phase,'caught');
+    assert.equal(state.found,n);
+    assert.equal(hat.visible,false);
+    ticks(110);
+  }
+  assert.equal(state.round,5);
+  assert.equal(state.phase,'search');
+  assert.ok([9,10].includes(state.search.escapeAt));
+  close();
+});
+
+test('room escapes prefer a clear surface, fall back to another gate or skip the trick',()=>{
+  const table={label:'TABLE',min:{x:-.4,y:-1.45,z:-.4},max:{x:.4,y:-.8,z:.4}};
+  const blocked={label:'SCREEN',min:{x:-.08,y:-.8,z:-.1},max:{x:.08,y:-.32,z:.1}};
+  const gates=[{x:0,z:1.6},{x:1,z:1.3}];
+  const spot=hidingSpot(eye,[table],gates,0);
+  assert.ok(spot.surface && spot.y>table.max.y);
+  assert.deepEqual(hidingSpot(eye,[table,blocked],gates,0),{x:1,y:-.49,z:1.3,surface:false});
+  const wall=[[{x:-2,z:.8},{x:2,z:.8}]];
+  assert.equal(hidingSpot(eye,[table],gates,0,wall).surface,false);
+  assert.equal(hidingSpot(eye,[],[gates[0]],0),null);
+});
+
+test('compact room escape accepts a directed pinch without leaving the starting position',()=>{
+  const {head,group,state,ticks,close}=fixture(null);
+  ticks(192);
+  state.search.escape=true;
+  ticks(1,[{x:0,y:0,z:eye.z-.33}]);
+  ticks(245);
+  assert.equal(state.phase,'room');
+  const toy=group.getObjectByName('Peek');
+  const dir=toy.position.clone().sub(head.position).normalize();
+  head.rotation.y=headingOf(dir);
+  ticks(1,[{...eye,dir,start:true}]);
+  assert.equal(state.found,1);
+  assert.equal(state.phase,'caught');
   close();
 });
