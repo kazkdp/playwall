@@ -791,7 +791,7 @@ ${HERO_WASH}`
   return { mat, uniforms };
 }
 
-// Lazy per-session GLB Hero pool ensuring strictly 1 active Hero draw call + 1 Pack InstancedMesh draw call
+// Lazy per-session GLB pool. One mesh per species, plus one instanced pack.
 export function createHeroPool(parent) {
   const entries = new Map();
   const loader = new GLTFLoader();
@@ -921,9 +921,9 @@ export function createHeroPool(parent) {
     return entries.get(id) ?? loadHero(id);
   }
 
-  function hideAllExcept(activeId = null) {
-    for (const [id, entry] of entries) {
-      if (entry.mesh && id !== activeId) entry.mesh.visible = false;
+  function hideHeroes() {
+    for (const entry of entries.values()) {
+      if (entry.mesh) entry.mesh.visible = false;
     }
   }
 
@@ -932,7 +932,6 @@ export function createHeroPool(parent) {
     wakeAmount = 0, hitPulse = 0, turnRate = 0, pitchRate = 0,
     zoneReveal, zoneHitPos, zoneTint, zoneRainbow,
   } = {}) {
-    hideAllExcept(visible ? id : null);
     if (!id || !visible) return;
     const entry = ensureLoaded(id);
     if (!entry?.ready || !entry.mesh || !entry.matObj) return;
@@ -1047,7 +1046,7 @@ export function createHeroPool(parent) {
     ensureLoaded,
     sync,
     syncPack,
-    hideAll: () => { hideAllExcept(null); if (packObj) { packObj.mesh.visible = false; packObj.mesh.count = 0; } },
+    hideAll: () => { hideHeroes(); if (packObj) { packObj.mesh.visible = false; packObj.mesh.count = 0; } },
     getBounds,
     get entries() { return entries; },
     dispose,

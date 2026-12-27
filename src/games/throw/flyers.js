@@ -10,7 +10,7 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
-import { visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { GLB_SHOWCASE, visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head (flyers)
@@ -160,6 +160,9 @@ const SPREADS = [
 ];
 
 function makeSpread(pageNum) {
+  if (GLB_SHOWCASE && pageNum === 1) {
+    return getAvailableHeroIds().map((kind, flock) => ({ kind, flock, scale: 1, showcase: true }));
+  }
   if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
   const heroIds = getAvailableHeroIds();
   // Start a fresh rotation after the authored pages, even with a retired hero.
@@ -231,13 +234,18 @@ function layoutPage(items, PW, PH, retry = 0) {
 
   for (const it of sorted) {
     // Only the whale needs the large left-page space on the trial spread.
-    const featured = isHero(it.kind) && !it.miniature;
+    const featured = isHero(it.kind) && !it.miniature && !it.showcase;
     const r = featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
-    for (let tries = 0; tries < 180; tries++) {
+    if (it.showcase) {
+      // Five per leaf, clear of the binding and the two HUD corners.
+      const [x,y] = [[.15,.30],[.35,.085],[.15,.035],[.35,-.215],[.15,-.25]][Math.floor(it.idx / 2)];
+      best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
+    }
+    for (let tries = 0; !it.showcase && tries < 180; tries++) {
       const pageSide = featured ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
       const xMin = pageSide < 0 ? -maxX + r : gutterHalf + r * 0.88;
       const xMax = pageSide < 0 ? -gutterHalf - r * 0.88 : maxX - r;
@@ -926,6 +934,7 @@ export function createFlyers({
     pageAge = 0;
 
     visitorRenderer.dispose();
+    const showcase = GLB_SHOWCASE && pageNum === 1;
     const spec = makeSpread(pageNum);
     const slots = layoutPage(spec, PW, PH);
     sketchbook.setPage(slots, pageNum);
@@ -969,10 +978,10 @@ export function createFlyers({
         } else if (isGlbHero) heroPool.ensureLoaded(slot.kind);
         if (isPackPup) heroPool.ensureLoaded('wolf');
         const from = new Vector3(slot.x, slot.y, 0.014);
-        const peelAt = flockBaseDelay + rank * 0.18;
+        const peelAt = showcase ? .55 + flockId * .72 : flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
         // Land on opposite sides of the book when both walkers enter.
-        const otherWalker = (slot.miniature || visitor?.walkSpeed) && list.find(x => x.walker);
+        const otherWalker = (showcase || slot.miniature || visitor?.walkSpeed) && list.findLast(x => x.walker);
         const f = {
           slot,
           kind: slot.kind,
@@ -983,6 +992,7 @@ export function createFlyers({
           formOffset: new Vector3(off[0], off[1], off[2]).multiplyScalar(0.85 + 0.25 * lead.scale),
           orbit: isGlbHero && !isWalkerHero ? makeHeroOrbit(heroCfg) : null,
           visitor, paperBounds,
+          showcase,
           walker: isWalkerHero || visitor?.walkSpeed
             ? makeWalkerState(heroCfg ?? visitor, otherWalker ? -otherWalker.walker.dir : undefined)
             : null,
@@ -1368,7 +1378,8 @@ export function createFlyers({
     const alphaWolf = list.find(x => x.kind === 'wolf' && x.state !== 'wait' && x.state !== 'done');
     const packPups = list.filter(x => x.kind === 'wolfPup' && x.state !== 'wait' && x.state !== 'peel' && x.state !== 'done');
     const packRenderList = [];
-    let activeHeroId = null;
+    // Clear last frame once, then show every model still in the room.
+    heroPool.hideAll();
 
     for (let idx = list.length - 1; idx >= 0; idx--) {
       const f = list[idx];
@@ -1376,6 +1387,7 @@ export function createFlyers({
       if (f.state === 'done') { list.splice(idx, 1); continue; }
 
       if (f.state === 'wait') {
+        if (f.showcase && !heroPool.entries.get(f.kind)?.ready) continue;
         if (f.t >= 0) {
           f.state = 'peel';
           f.t = 0;
@@ -1829,7 +1841,6 @@ export function createFlyers({
           zoneTint: f.zoneTint,
           zoneRainbow: f.zoneRainbow,
         });
-        if (!f.paperBounds && renderScale > 0.01) activeHeroId = f.kind;
         if (renderScale > 0.01) {
           renderer.pushShadow(f.pos.x, fy, f.pos.z, heroCfg.shadowR * (renderScale / heroCfg.scale), Math.max(0, f.pos.y - fy));
         }
@@ -1887,7 +1898,6 @@ export function createFlyers({
       }
     }
 
-    if (!activeHeroId) heroPool.hideAll();
     heroPool.syncPack(packRenderList, time);
     renderer.endFrame();
     spatial.update(list, hp);

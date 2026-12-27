@@ -7,7 +7,9 @@ import {
   Triangle, Vector3, DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipMapLinearFilter,
 } from '@iwsdk/core';
 
-const ENABLED = true;
+// Switch off to restore the nine paper visitors and their living page.
+export const GLB_SHOWCASE = true;
+const ENABLED = !GLB_SHOWCASE;
 
 // Cut paper in cm. Each point carries its own crease shade. Pigment strength
 // belongs to the panel, so the same seam can have a dark and a light side.
