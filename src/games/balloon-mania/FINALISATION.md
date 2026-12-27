@@ -1,10 +1,10 @@
 # Balloon Mania
 
 - **Game and folder** — Balloon Mania, `src/games/balloon-mania`
-- **Status and stage** — In progress · Stage 7 verification
-- **Last updated and revision** — 2026-12-27, matching rings based on c8eb43f
+- **Status and stage** — Quest check · Stage 7 verification
+- **Last updated and revision** — 2026-12-27, matching rings 1230182 integrated with 7f95cae at c247f92
 - **Last working Quest build** — Kas tested the earlier three-round game. Exact headset revision unconfirmed.
-- **Next actions** — Run the Node tests, build and IWER with matching rings, then check reach and comfort on Quest 3.
+- **Next actions** — Check ring reach, comfort and frame budget on Quest 3. Record the build and verdict.
 
 ## 1. Current experience
 
@@ -72,7 +72,9 @@ Kas reported early attachment near the wall. The previous game accepted an aimed
 The target is centred 12 cm in front of the board with 4 cm depth tolerance and a radius of at most 5.5 cm. The radius reduces on small boards. These are initial values to test with children seated and standing. A distant or oversized board may need repositioning by an adult.
 
 - **Pass in simulation** — 30 game test cases run through an in-memory V8 harness with adapted module imports and assertions, including the full loop. A separate check compared all 100 animal and ring combinations at three sizes.
-- **Pending** — Native Node suite, production build, XR emulator, render cost and physical checks on this revision. The cloud workspace failed at startup. Prior results below belong to game code 729934c.
+- **Pass on c247f92** — On 2026-12-27 the workspace recovered. `node --test tests/balloon-mania.test.js` passed 30 tests. `npm test` passed all 594 tests with none skipped. `npm run build` succeeded with annotation, source map and chunk size warnings. `git diff --check origin/main` passed.
+- **Pass in IWER** — With `npm run dev:runtime` and system Chromium, scripted XR hands held one string at points 5 and 11. All ten animals stayed held at 32 cm from the board and at a wrong ring before attaching at the matching target. The three stages finished with 112 pops and ten rescues, then returned to the menu. Optional CDN hand and controller models failed certificate checks. Tracked input worked.
+- **Pending** — Physical comfort, headset visuals, render cost and the Quest 3 frame budget on this revision.
 
 ### Previous verification on 729934c
 
@@ -110,8 +112,8 @@ The target is centred 12 cm in front of the board with 4 cm depth tolerance and 
 ## 8. Sign-off
 
 - [x] Agreed gameplay and progression implemented.
-- [ ] Repeat the release checks for matching rings. Handoff updated. No separate tracker found.
+- [x] Repeat the release checks for matching rings. Handoff updated. No separate tracker found.
 - [ ] Verify physical reach, comfort, switching and frame budget.
 - [ ] Record Kas’s approval of the tested Quest build.
 
-**Verdict** — Matching rings await runtime verification and physical approval.
+**Verdict** — Matching rings passed the automated and emulated checks. Physical Quest 3 verification and approval remain open.
