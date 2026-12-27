@@ -41,7 +41,9 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
       t.diagnostic(JSON.stringify(result));
       assert.deepEqual(errors,[]);
       assert.ok(result.stereo && result.hand);
+      assert.ok(result.closed);
       assert.deepEqual(result.window,[true,true]);
+      assert.ok(result.turns.every(Boolean) && result.turns.length===8);
       assert.deepEqual(result.inside,[true,true]);
       assert.ok(result.entered && result.withdrew);
       assert.ok(result.distance<.04 && result.revealed);
@@ -100,15 +102,29 @@ async function exercise(T,XRDevice,metaQuest3,game){
   }
   tick(178);render(false); // compile burst material
   tick(160);
-  const aperture=render(false);
+  const closed=state.active===-1 && !state.search.revealed && !state.search.seen.size;
   const gate=state.gates[0];
-  for(const dz of [.84,.48,.16,.065,.008,-.035]){
-    device.position.z=gate.z+dz;
-    await sample();tick(15);
+  async function move(z,x=0,yaw=0) {
+    device.position.set(gate.x+x,1.55,gate.z+z);
+    device.quaternion.set(0,Math.sin(yaw/2),0,Math.cos(yaw/2));
+    await sample();tick(12);
   }
+  for(const dz of [1,.68,.44,.33])await move(dz);
+  const aperture=render(false);
+  for(const dz of [.19,.09,.014,-.035])await move(dz);
   const entered=state.inside,inside=render(true);
-  device.position.z=gate.z+.23;
-  await sample();tick(18);
+  const turns=[];
+  for(const side of [-1,1]){
+    // A shallow turn moves the eyes back across the original plane.
+    // Also look across the scene at the new maximum usable lean.
+    await move(.09,.22*side,-side*Math.PI/2);
+    turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
+    await move(-.12);
+    await move(-.218,.14*side,-side*Math.PI/2);
+    turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
+    await move(-.035);
+  }
+  await move(.18);
   const withdrew=!state.inside;
   let toy;
   group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
@@ -122,5 +138,5 @@ async function exercise(T,XRDevice,metaQuest3,game){
   tick(12,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
   const glError=gl.getError();
   inst.dispose();renderer.dispose();await session.end();
-  return {stereo:views.length===2,hand:!!tip,window:aperture,inside,entered,withdrew,distance,revealed,active:state.active,found:state.found,glError};
+  return {stereo:views.length===2,hand:!!tip,closed,turns,window:aperture,inside,entered,withdrew,distance,revealed,active:state.active,found:state.found,glError};
 }

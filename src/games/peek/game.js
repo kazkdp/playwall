@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, round, tag } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, round, tag } from './hunt.js';
+import { roomEdges } from './placement.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
 import { plush } from './peek.js';
@@ -14,18 +15,23 @@ function furniture(group, room) {
     new T.Vector3().fromArray(b.min),new T.Vector3().fromArray(b.max)
   ).applyMatrix4(inv));
 }
+// Reserve head-turn space in front of the palm, rock and other covers.
+const RECESS=.21;
 const limit=v=>Math.max(-1,Math.min(1,v));
 
 export default {
-  create({group,room,head,listener,space,origin}) {
+  create({group,room,head,listener,space,origin,world}) {
     room.setPortal(false);
+    const localDir=new T.Vector3();
     const eye=new T.Vector3(),forward=new T.Vector3(),q=new T.Quaternion();
     const point=new T.Vector3(),local=new T.Vector3(),lastEye=new T.Vector3();
     const paw=new T.Vector3();
     const aim=new T.Vector3(),from=new T.Vector3(),home=new T.Vector3();
     const stage=new T.Group(),hall=new T.Group(),seams=new T.Group();
     group.add(stage);stage.add(hall,seams);
-    const toy=plush(stage),bunny=toy.mesh,land=landscape(hall);
+    const backdrop=new T.Group();
+    hall.add(backdrop);
+    const toy=plush(stage),bunny=toy.mesh,land=landscape(backdrop);
     function sample(){
       if(!head)return false;
       group.worldToLocal(head.getWorldPosition(eye));
@@ -39,7 +45,7 @@ export default {
     const valid=sample();
     if(!valid)eye.set(0,.18,.8);
     const heading=headingOf(forward);
-    const gates=layout(eye,valid?space?.():null,furniture(group,room),heading);
+    const gates=layout(eye,valid?space?.():null,furniture(group,room),heading,roomEdges(world,group));
     const {list,clock}=fractures(seams,gates);
     const cross=crossing();
     const state={phase:'hello',round:1,active:-1,inside:false,
@@ -70,6 +76,7 @@ export default {
       }
       if(index>=0){
         hall.position.copy(gates[index]);hall.rotation.y=gates[index].yaw;
+        backdrop.position.z=gates[index].windowOnly?0:-RECESS;
       }
     }
     function unmask(){
@@ -119,11 +126,12 @@ export default {
         local.copy(eye).sub(hall.position).applyAxisAngle(T.Object3D.DEFAULT_UP,-hall.rotation.y);
         const ready=!gates[old].windowOnly && list[old].uniforms.spread.value>.79;
         const before=state.inside;
-        state.inside=cross(local,ready);
+        localDir.copy(forward).applyAxisAngle(T.Object3D.DEFAULT_UP,-hall.rotation.y);
+        state.inside=cross(local,ready,localDir,gates[old]);
         if(!state.inside && local.z<-.012)change(-1);
         if(before!==state.inside)sfx.noise({type:'lowpass',f:1400,f2:360,d:.22,peak:.025});
       }
-      if(!state.inside)change(choose(gates,eye,forward,state.active));
+      if(!state.inside)change(choose(gates,eye,forward,state.active,hands));
       const active=state.active;
       seams.visible=!state.inside;
       hall.visible=bunny.visible=false;
@@ -140,8 +148,10 @@ export default {
         const since=time-hintTime;
         u.hint.value=i===search.target && since<2.5
           ? Math.sin(Math.PI*since/2.5)**2 : 0;
-        const target=i===active?Math.max(.875,ease((1.42-dist)/.88)):0;
-        u.spread.value+=(target-u.spread.value)*(1-Math.exp(-dt*8));
+        const target=i===active?opening(gates[i],eye):0;
+        // A quick lean must still arm before the eye reaches the plane.
+        if(i===active && !gates[i].windowOnly)u.spread.value=target;
+        else u.spread.value+=(target-u.spread.value)*(1-Math.exp(-dt*14));
         const showing=i===active && born>.9 && u.spread.value>.13;
         l.mask.visible=showing&&!state.inside;
         l.film.visible=!showing;
@@ -169,7 +179,7 @@ export default {
       const side=search.side;
       // Glance around cover, duck on discovery, then offer a stationary
       // tag. No timer takes the opportunity away from a slower player.
-      const look=aim.set(side*.16,-.139,-.46).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw)
+      const look=aim.set(side*.16,-.139,-.46+backdrop.position.z).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw)
         .add(hall.position).sub(eye).normalize().dot(forward);
       if(!locked && visit>.77 && (look>.9 || state.inside || visit>2.8)){
         locked=true;exposed=0;voiceBox.call(gate);
@@ -184,7 +194,7 @@ export default {
       const x=side*(.036+.12*peek+offset*emerge);
       const y=-.217+.052*peek+.097*emerge+.009*Math.sin(4*time)
         +.056*Math.sin(Math.PI*emerge);
-      const z=-.498+.21*emerge;
+      const z=-.498+.21*emerge+backdrop.position.z;
       point.set(x,y,z).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw).add(hall.position);
       bunny.visible=true;
       bunny.position.copy(point);
@@ -203,8 +213,8 @@ export default {
       const f=local.z/Math.max(.001,local.z-z);
       const px=local.x+(x-local.x)*f, py=local.y+(y-local.y)*f;
       const aperture=list[active].uniforms.spread.value;
-      const seen=state.inside || (local.z>0 && Math.abs(py)<.61 &&
-        Math.abs(px)<.31*aperture*Math.pow(1-Math.abs(py)/.79,.37)+.011);
+      const seen=state.inside || (local.z>0 && Math.abs(py)<gate.halfHeight*.8 &&
+        Math.abs(px)<gate.halfWidth*aperture*Math.pow(1-Math.abs(py)/gate.halfHeight,.37));
       if(emerge>.93 && seen && look>.58){
         paw.copy(toy.paw).multiply(bunny.scale).applyQuaternion(bunny.quaternion).add(point);
         const hit=tag(point,eye,hands,tips,gate.windowOnly) ||
