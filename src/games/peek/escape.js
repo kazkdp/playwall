@@ -47,6 +47,14 @@ export function hidingSpot(eye,boxes,gates,active,edges=[]) {
       score=value;spot={x:gate.x,y:eye.y-.49,z:gate.z,surface:false};
     }
   }
+  // In a wide room the other openings can all be too far away. Reuse
+  // the clear approach the player just took, stopping before its start.
+  const gate=gates[active];
+  if(!spot && gate && !gate.windowOnly && gate.approachLength>=1.2){
+    const d=Math.min(1.5,gate.approachLength-.24);
+    const x=gate.x+d*Math.sin(gate.yaw),z=gate.z+d*Math.cos(gate.yaw),y=eye.y-.49;
+    if(Math.hypot(x-eye.x,z-eye.z)>.51 && !blocked(x,y,z))return {x,y,z,surface:false};
+  }
   return spot;
 }
 

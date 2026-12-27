@@ -18,7 +18,14 @@ test('ten spaced openings when clear, and no entrance through furniture',()=>{
   const box={min:{x:-.23,y:-1,z:.12},max:{x:.23,y:.1,z:.44}};
   const safe=layout(eye,space,[box]);
   assert.ok(!safe.some(g=>g.yaw===0));
-  assert.ok(safe.length<10);
+  // A big room can still fit ten around a blocked route.
+  for(const g of safe){
+    const r=Math.hypot(g.x-eye.x,g.z-eye.z);
+    for(let t=.5;t<=r+.55;t+=.05){
+      const x=eye.x-t*Math.sin(g.yaw),z=eye.z-t*Math.cos(g.yaw);
+      assert.ok(Math.abs(x)>=.68 || z>=.89 || z<=-.33);
+    }
+  }
   for(const bad of [null,{...space,tooClose:true},{...space,scanned:false}]){
     const small=layout(eye,bad);
     assert.equal(small.length,3);
@@ -56,6 +63,34 @@ test('varied openings spread across the room and respect a diagonal scan edge',(
   for(const g of safe)assert.ok((g.z-g.x)/Math.SQRT2>=.9999);
 });
 
+test('large and off-centre scans use the far side while keeping the first hunt close',()=>{
+  const centre={x:0,y:0,z:0};
+  const big=layout(centre,{scanned:true,x0:-4,x1:4,z0:-4,z1:4});
+  assert.equal(big.length,10);
+  assert.ok(Math.abs(big[0].x)<.01 && Math.abs(big[0].z+1.32)<.06);
+  for(const sign of [-1,1]){
+    assert.ok(big.some(g=>sign*g.x>2.8));
+    assert.ok(big.some(g=>sign*g.z>2.8));
+  }
+  const front={scanned:true,x0:-2,x1:2,z0:.15,z1:6};
+  const start={x:0,y:0,z:1.4};
+  const long=layout(start,front);
+  assert.ok(long.some(g=>g.z>4.9));
+  assert.ok(long.every(g=>g.z>=.91 && g.z<=5.24 && Math.abs(g.x)<=1.24));
+  const wall=[[{x:-2,z:3.8},{x:2,z:3.8}]];
+  const cut=layout(start,front,[],0,wall);
+  assert.ok(cut.length>=2 && cut.every(g=>!g.windowOnly && g.z<=2.8));
+});
+
+test('the extended lean allows a turn at 30 cm and disarms just beyond it',()=>{
+  const cross=crossing();
+  cross({x:0,y:0,z:.13},true);
+  for(const z of [-.032,-.24,-.27,-.30])assert.ok(cross({x:0,y:0,z},true));
+  assert.ok(cross({x:.13,y:0,z:-.30},true,{x:1,z:0}));
+  assert.equal(cross({x:.13,y:0,z:-.301},true,{x:1,z:0}),false);
+  assert.equal(cross({x:0,y:0,z:-.1},true),false);
+});
+
 test('gaze alone cannot open any gate, including compact windows',()=>{
   for(const scan of [space,null]){
     const gates=layout(eye,scan);
@@ -82,7 +117,7 @@ test('front approach stays selected across the near plane, back approach cannot 
 });
 
 test('invalid pose, lost readiness, deep or sideways travel disarm the opening',()=>{
-  for(const p of [null,{x:NaN,y:0,z:0},{x:.4,y:0,z:-.02},{x:0,y:.5,z:0},{x:0,y:0,z:-.25},false]){
+  for(const p of [null,{x:NaN,y:0,z:0},{x:.4,y:0,z:-.02},{x:0,y:.5,z:0},{x:0,y:0,z:-.301},false]){
     const cross=crossing(),inside={x:0,y:0,z:-.025};
     cross({...inside,z:.2},true);
     assert.equal(cross(inside,true),true);
@@ -272,6 +307,16 @@ test('room escapes prefer a clear surface, fall back to another gate or skip the
   const wall=[[{x:-2,z:.8},{x:2,z:.8}]];
   assert.equal(hidingSpot(eye,[table],gates,0,wall).surface,false);
   assert.equal(hidingSpot(eye,[],[gates[0]],0),null);
+});
+
+test('widely separated gates keep a visible hat on the checked approach',()=>{
+  const gates=layout(eye,space);
+  const far=gates.find(g=>Math.hypot(g.x-eye.x,g.z-eye.z)>3.5);
+  const here={x:far.x,y:eye.y,z:far.z};
+  const spot=hidingSpot(here,[],[far,gates[0]],0);
+  assert.ok(!spot.surface);
+  assert.ok(Math.abs(Math.hypot(spot.x-here.x,spot.z-here.z)-1.5)<.001);
+  assert.ok(Math.hypot(spot.x-eye.x,spot.z-eye.z)<far.approachLength);
 });
 
 test('compact room escape accepts a directed pinch without leaving the starting position',()=>{

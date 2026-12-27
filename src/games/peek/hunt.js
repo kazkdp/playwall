@@ -1,3 +1,5 @@
+import { MAX_LEAN } from './placement.js';
+
 // Wall-local metres. The adult's wall faces +z. Keep the openings stationary
 // for the entire visit, even when the player turns to look behind them.
 export const clamp = v => Math.min(1, Math.max(0, v));
@@ -6,9 +8,8 @@ export const finite = p => p && Number.isFinite(p.x+p.y+p.z);
 export const THEMES = ['Palm Cay','Firefly Hollow','Moonrise','Buttercup Hill',
   'Cloud Sea','First Snow','Toadstool Wood','Painted Mesa','Coral Garden','Crown Keep'];
 
-export { layout } from './placement.js';
+export { layout, MAX_LEAN } from './placement.js';
 
-export const MAX_LEAN=.24;
 const OPEN_AT=.43;
 
 // Use the centre of both eyes for entry. Once inside, allow the natural

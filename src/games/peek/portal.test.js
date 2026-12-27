@@ -120,7 +120,7 @@ async function exercise(T,XRDevice,metaQuest3,game){
     await move(.09,.22*side,-side*Math.PI/2);
     turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
     await move(-.12);
-    await move(-.218,.14*side,-side*Math.PI/2);
+    await move(-.294,.14*side,-side*Math.PI/2);
     turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
     await move(-.035);
   }

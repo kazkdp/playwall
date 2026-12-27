@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
 import { choose, crossing, ease, finite, headingOf, layout, opening, round, tag } from './hunt.js';
-import { roomEdges } from './placement.js';
+import { roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
 import { plush } from './peek.js';
@@ -17,8 +17,6 @@ function furniture(group, room) {
     new T.Vector3().fromArray(b.min),new T.Vector3().fromArray(b.max)
   ).applyMatrix4(inv),{label:b.label}));
 }
-// Reserve head-turn space in front of the palm, rock and other covers.
-const RECESS=.21;
 const limit=v=>Math.max(-1,Math.min(1,v));
 
 export default {
@@ -228,7 +226,7 @@ export default {
       const x=hidden*(1-emerge)+side*(.036+offset)*emerge;
       const y=-.226+.064*peek+.106*emerge+.009*Math.sin(4*time)
         +.056*Math.sin(Math.PI*emerge)+.132*Math.sin(Math.PI*run)+.035*achoo;
-      const z=backdrop.position.z-(.54+.14*run)*(1-emerge)-.288*emerge;
+      const z=backdrop.position.z-(.54+.14*run)*(1-emerge)-TAG_DEPTH*emerge;
       point.set(x,y,z).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw).add(hall.position);
       bunny.visible=true;
       bunny.position.copy(point);

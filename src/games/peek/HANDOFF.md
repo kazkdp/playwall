@@ -8,11 +8,11 @@ IWER stereo entry, both side turns, withdrawal and hand contact passed locally. 
 1. index.js registers a lazy room game with a custom wall portrait, order 224.
 2. game.js closes the launch hex, hides the wall outline and leaves the home ring in PlayWall's care.
 3. Peek pops out, waves, covers his eyes, vanishes in sparks and starts a search.
-4. placement.js fits up to ten staggered openings of different widths and heights. Keep their positions fixed for the visit.
+4. placement.js fits up to ten staggered openings of different widths and heights. Keep the first close, then spread them over clear routes to the scan limits. Positions stay fixed.
 5. Check the scan box, individual wall and floor edges (1 m centre clearance) and furniture. In compact mode reach or point and pinch to open a stationary window.
 6. fracture.js shares the reserved stencil bit 0x80. One selected opening writes it. Other seams use a cheap moving film.
 7. The mask expands behind the near plane. Both eyes share a centred approach latch adapted from the Sunstone Mine at 447256f.
-8. Only a centred approach within 43 cm starts opening. A 24 cm lean limit and a neck offset for turns govern the exit. Covers are recessed another 21 cm.
+8. Only a centred approach within 43 cm starts opening. A 30 cm lean limit and a neck offset for turns govern the exit. Covers are recessed another 27 cm. Check the route through the 55.8 cm tag depth.
 9. scenery.js uses one mesh of vertex-coloured props and an analytical painted sky and floor. Only the chosen scene draws.
 10. The ten themes are Palm Cay, Firefly Hollow, Moonrise, Buttercup Hill, Cloud Sea, First Snow, Toadstool Wood, Painted Mesa, Coral Garden and Crown Keep.
 11. The intro prepares compact geometries over several frames. The game frees cached sheets and PlayWall frees the active tree.
@@ -25,7 +25,7 @@ IWER stereo entry, both side turns, withdrawal and hand contact passed locally. 
 17. clues.js batches themed flecks for the room and paw prints in the occupied world. The second trail follows the dash.
 18. hunt.js stores the original side, reaction and timers across visits. Every other ordinary hunt allows one dodge. Never move the final tag away.
 19. The first three tricks are ear pulling, sticking out his tongue, and sneezing. scenery.js uses coverId to shake only the occupied prop.
-20. escape.js sends Peek into a hat in passthrough on hunt 4 and then every 5–6 hunts. Use a remote tag on surfaces, otherwise reuse another gate. Skip if neither fits.
+20. escape.js sends Peek into a hat in passthrough on hunt 4 and then every 5–6 hunts. Use a remote tag on surfaces, otherwise reuse another gate or the checked approach for widely spaced openings. Skip if none fit.
 
 ## Next checks
 1. On headset try a room with a diagonal wall and a tight space. Check the path to every gate and the compact hand cue.
