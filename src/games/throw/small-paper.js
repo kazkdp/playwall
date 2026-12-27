@@ -27,9 +27,10 @@ function hare({fold,pair,part}) {
 }
 
 // Two bounds, then sit. The same arc drives travel, foot tuck and the hit targets.
-function hop(time) {
-  const cycle=time%1.52;
-  const t=(cycle<.48 ? cycle : cycle-.48)/.36;
+function hop(time,count=2) {
+  const cycle=time%(.48*count+.56);
+  if(cycle>=count*.48) return 0;
+  const t=(cycle%.48)/.36;
   return t<1 ? 4*t*(1-t) : 0;
 }
 

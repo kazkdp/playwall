@@ -266,7 +266,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     for (const s of slots) {
       if (s.state !== 'on_page') continue;
       const d = Math.hypot(x - s.x, y - s.y);
-      if (d <= s.r * 1.15 + pad && d < bd) { bd = d; best = s; }
+      if (d <= s.touchRadius * 1.15 + pad && d < bd) { bd = d; best = s; }
     }
     return best;
   }

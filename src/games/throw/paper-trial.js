@@ -346,7 +346,7 @@ function inward(x, lo, hi, margin) {
 
 export function steerVisitors(fl, room, dt) {
   const { pos, vel } = fl;
-  const margin = fl.visitorKind === 'crane' || fl.visitorKind === 'angelfish' ? .82 : .4;
+  const margin = fl.members.length>1 || fl.visitorKind==='crane' || fl.visitorKind==='angelfish' ? .82 : .4;
   vel.x += inward(pos.x, room.x0, room.x1, margin) * dt * 4;
   vel.z += inward(pos.z, room.z0, room.zMax, margin) * dt * 4;
   const delta = Math.atan2(vel.x, vel.z) - fl.heading;
@@ -363,8 +363,8 @@ export function steerVisitors(fl, room, dt) {
 
 export function sampleVisitor(fl, f, out) {
   const t = fl.clock, rank = f.rank;
-  const side = rank === 0 ? 0 : rank === 1 ? -1 : 1;
-  let lateral = 0, back = 0, rise = 0;
+  const side = f.formOffset.x;
+  let lateral = side, back = f.formOffset.z, rise = f.formOffset.y;
   // Phase delay travels down the group. Each sheet leaves independently on hit.
   f.animPhase = t*f.visitor.frequency - rank*.64;
   f.flightBank = -.23*fl.turn;
@@ -404,31 +404,28 @@ export function sampleVisitor(fl, f, out) {
       break;
     case 'crane': {
       // The second bird rides just behind the first, a beat late.
-      lateral = rank*(.69 + .055*Math.cos(t*1.06));
-      back = rank*.38;
-      rise = .12*Math.sin(f.animPhase*.27) - .17*rank;
+      lateral *= 1+.08*Math.cos(t*1.06);
+      rise += .12*Math.sin(f.animPhase*.27);
       f.flightBank += .08*Math.cos(f.animPhase*.27);
       break;
     }
     case 'swallow': {
       const swoop = t*1.73 - rank*.29;
-      lateral = side*(.43 + .043*Math.sin(t*1.2));
-      back = rank ? .34 + rank*.05 : 0;
-      rise = .145*Math.sin(swoop) + side*.079;
+      lateral *= 1+.1*Math.sin(t*1.2);
+      rise += .145*Math.sin(swoop);
       f.flightBank += .09*Math.cos(swoop);
       break;
     }
     case 'angelfish': {
       const ripple = t*2.1 - rank*.64;
-      lateral = .097*Math.sin(ripple) + side*.18;
-      back = rank*.295;
-      rise = side*.135 + .078*Math.cos(ripple);
+      lateral += .078*Math.sin(ripple);
+      rise += .078*Math.cos(ripple);
       f.flightBank = -.12*fl.turn + .087*Math.sin(ripple);
       break;
     }
     case 'hatchling':
-      rise = .045*Math.sin(f.animPhase-.75);
-      lateral = .066*Math.sin(t*1.1);
+      rise += .045*Math.sin(f.animPhase-.75);
+      lateral += .066*Math.sin(t*1.1);
       break;
     case 'squid':
       rise = .092*Math.sin(f.animPhase*.5) + .026*Math.sin(f.animPhase);
@@ -439,7 +436,7 @@ export function sampleVisitor(fl, f, out) {
       f.flightBank += .23*Math.sin(t*2.8);
       break;
   }
-  const x = Math.sin(fl.heading), z = Math.cos(fl.heading);
+  const x = Math.sin(f.followHeading), z = Math.cos(f.followHeading);
   out.set(fl.pos.x + lateral*z - back*x, fl.pos.y + rise, fl.pos.z - lateral*x - back*z);
 }
 
@@ -670,7 +667,7 @@ export function createVisitorRenderer(parent) {
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z)/f.scale)*Math.PI/.186;
     // During flight the group clock already drives the wing beats.
-    if (design.hop) f.animPhase = f.state === 'fly' ? design.hop(f.t) : 0;
+    if (design.hop) f.animPhase = f.state === 'fly' ? design.hop(f.hopClock,f.hopCount) : 0;
     else if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency * (f.beatSpeed ?? 1);
     u.uPhase.value = f.animPhase;
     if (f.slot.colors) {

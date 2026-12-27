@@ -97,7 +97,8 @@ test('Ribbon dragon keeps four target zones on its curved spine and cleans up on
 
 test('Spreads introduce one-hit targets first and include every playable design', () => {
   const pages = Array.from({length:12},(_,i)=>makeSpread(i+1));
-  assert.deepEqual(pages[0].map(s=>s.kind), ['manta','crane','hatchling','butterfly','hare']);
+  assert.equal(pages[0].length,5);
+  assert.equal(pages[0].filter(s=>s.kind==='hare').length,3);
   assert.ok(pages.slice(0,2).flat().every(s=>!isHero(s.kind)));
   assert.equal(pages[2].filter(s=>isHero(s.kind)).length,1);
   assert.deepEqual(pages[10].filter(s=>isHero(s.kind)).map(s=>s.kind),['dragon','turtle']);
@@ -113,7 +114,7 @@ test('Spreads introduce one-hit targets first and include every playable design'
 });
 
 test('Automatic arrivals reserve a place until painted, including during peel and launch', () => {
-  const list=makeSpread(1).map(slot=>({slot,state:'wait',queued:true}));
+  const list=Array.from({length:5},(_,flock)=>({slot:{flock},state:'wait',queued:true}));
   for(const state of ['peel','out','fly']){
     const f=nextPeel(list,3);
     assert.ok(f);
