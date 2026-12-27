@@ -1,5 +1,5 @@
 // Optional page-one visitors. Set ENABLED to false to restore the original spread.
-// Each visitor occurs once and owns one mesh. The whale uses four hits.
+// Flockmates share a folded sheet but keep independent poses and paint.
 import { seaVisitors } from './paper-sea.js';
 import {
   BufferGeometry, BufferAttribute, Color, DoubleSide, Mesh, MeshStandardMaterial,
@@ -55,14 +55,32 @@ function sheetGeometry(build) {
       pair(dye * 1.47, inset[i-1], edge[i-1], edge[i], inset[i]);
     }
   }
-  // A small folded diamond of sumi ink with a paper catchlight.
+  // One sharp ridge, two broad folds and a tucked lower seam. Each row
+  // is [z, ridge height, half width, edge height, keel height]. A single
+  // point at either end closes the sheet without a rounded cap.
+  function fold(rows, top = 1, bottom = .85) {
+    let prev;
+    for (const [z,high,w,edge=high,low=high] of rows) {
+      const ridge = [0,high,z], side = [w,edge,z,.83], keel = [0,low,z,.68];
+      if (prev) {
+        if (prev.width) {
+          pair(top, prev.ridge, prev.side, ridge);
+          pair(bottom, prev.side, prev.keel, keel);
+        }
+        if (w) {
+          pair(top, prev.side, side, ridge);
+          pair(bottom, prev.side, keel, side);
+        }
+      }
+      prev = { width:w, side, ridge, keel };
+    }
+  }
+  // A tiny printed ink dash, flush with the face, without a raised eye.
   function eye(x,y,z,r,tilt = 0) {
     const p = (a,b) => [x + tilt*a*r, y+b*r, z+a*r];
-    pair(INK,p(-1.12,0.27),p(-.44,.92),p(.6,.86),p(1,0),p(.4,-.9),p(-.58,-.67));
-    const shine = (a,b) => { const v = p(a,b); v[0] += .08; return v; };
-    pair(IVORY, shine(0,.4),shine(.3,.68),shine(.52,.36),shine(.26,.06));
+    pair(INK,p(-.78,.06),p(-.15,.48),p(.72,.05),p(.1,-.48));
   }
-  build({ pair, panel, loft, fan, eye, part: id => { joint = id; } });
+  build({ pair, panel, loft, fold, fan, eye, part: id => { joint = id; } });
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('aFold', new BufferAttribute(new Float32Array(folds), 3));
@@ -126,13 +144,14 @@ function fox({ pair, panel, loft, eye, part }) {
   }
 }
 
-function swallow({ pair, loft, eye, part, fan }) {
-  loft([[-13,1,0,0],[-10,1,2.1,2.3],[-6,.6,3.2,3.3],[-1,0,3.1,3],[6,0,1.9,2],[10,0,0,0]], [1.42,1.2,.3,IVORY]);
-  loft([[-15,1,0,0],[-11,1.2,1.25,.72],[-10,.8,0,0]], [INK]);
-  eye(2.44,1.51,-9.6,.63,.35);
-  pair(1.65, [0,.2,4], [3,.65,9], [7.4,1.8,21], [1,.6,14]);
-  pair(.84, [0,0,5], [1,.6,14], [0,0,11]);
-  pair(IVORY, [1.4,.72,9.5], [2.8,.96,10.7], [4,1.29,15]);
+function swallow({ pair, fold, eye, part, fan }) {
+  fold([[-13,1,0],[-10,2.6,1.75,1,-.4],[-6,2.4,2.5,.8,-1.6],
+    [1,1.4,2.3,.1,-1.3],[9,.22,0]],1.22,.86);
+  fold([[-15.6,1,0],[-11,1.65,.93,1,.65],[-9,1,0]],INK,INK);
+  eye(1.95,1,-9.4,.48,.17);
+  // Forked streamers fold down the middle, leaving a deep V between them.
+  pair(1.46, [0,.2,4], [3,.65,9], [7.4,1.8,21]);
+  pair(.86, [0,.2,4], [7.4,1.8,21], [0,.5,11]);
   part(1);
   const root = [2,.9,-3,.64], elbow = [10,3,-6], tip = [21,2.6,7];
   const wrist = [11.25,1.9,-7.5];
@@ -142,9 +161,9 @@ function swallow({ pair, loft, eye, part, fan }) {
     [14,1.3,5.6],[17,2.5,7.1],tip], [.67,.88,1.25,.98,1.34,1,1.29], .15);
 }
 
-function luna({ pair, loft, fan, part, eye }) {
-  loft([[-7,0,0,0],[-5,0,1.7,1.5],[-1,0,1.35,1.35],[5,0,.88,1],[8,0,0,0]], [1.45,1.15,.9,.45]);
-  eye(1.48,.4,-5.3,.52,.36);
+function luna({ pair, fold, fan, part, eye }) {
+  fold([[-7,0,0],[-5,1.2,1.35,0,-.76],[0,.96,1,0,-.85],[8,0,0]],1.36,1.1);
+  eye(1.31,.08,-5.16,.32,.48);
   pair(1.35,[.58,1,-5],[3,3,-10],[4.6,3.8,-10.6],[1,1,-4.9]);
   part(1);
   const root = [1,0,-2,.64];
@@ -158,9 +177,11 @@ function luna({ pair, loft, fan, part, eye }) {
   pair(.54,[7,1,11],[10,.2,9.6],[5.2,.6,16]);
 }
 
-function angelfish({ loft, panel, pair, eye, part }) {
-  loft([[-13,0,0,0],[-9,.4,2.8,4.4],[-4,.5,4,7.4],[1,.1,3.55,7],[6,0,1.75,3],[8,0,1,1.4],[9,0,0,0]], [.98,1,.7,.14]);
-  eye(3.37,1.4,-8,1,.23);
+function angelfish({ fold, panel, pair, eye, part }) {
+  // Tall paper diamond, almost edge-on from the front.
+  fold([[-13,0,0],[-8,4.7,1.23,.53,-3.7],[-3,7.7,1.87,1,-6.8],
+    [2,6.2,1.34,-.45,-5.35],[8,0,0]],1.04,.91);
+  eye(1.31,.58,-8,.63,.12);
   // Folded sails and the two long filament fins.
   for (const s of [-1,1]) {
     const root = [0,4*s,-6,.68], peak = [0,16*s,9], mid = [1.15,9*s,2];
@@ -168,10 +189,10 @@ function angelfish({ loft, panel, pair, eye, part }) {
     pair(.59, mid, [0,6*s,6], peak);
     pair(.94, mid, [0,6*s,6],[0,0,7],root);
   }
-  pair(.55, [1.6,-5,-5],[2.5,-4,-3],[3,-13,3],[3.6,-17,9]);
+  pair(.55, [.54,-4,-5],[1,-3,-3],[1.4,-13,3],[1.6,-17,9]);
   part(1);
-  pair(.52, [3.9,1,-4],[8,-2,3],[7,-4,1],[3.2,-2,-4]);
-  pair(1.28, [3.9,1,-4],[8,-2,3],[7,0,2]);
+  pair(.52, [1.63,1,-4],[5.7,-2,3],[5,-4,1],[1,-2,-4]);
+  pair(1.28, [1.63,1,-4],[5.7,-2,3],[5,0,2]);
   part(2);
   for (const s of [-1,1]) {
     const base = [0,0,6,.7], rim = [0,s*7,16], pleat = [.85,s*2.4,14];
@@ -183,18 +204,25 @@ function angelfish({ loft, panel, pair, eye, part }) {
 
 // Deform only the rendered vertices. All ink coordinates stay on the
 // original sheet, even while wing tips turn over or the tail sways.
-const WING_POSE = `
-  if (joint > 0.5) {
-    float lag = joint > 1.5 ? .55 : .12;
-    float angle = .14 + sin(uPhase - lag - abs(position.x)*1.4) * .64;
-    float x = abs(position.x) - .01;
-    transformed.x = sign(position.x) * (.01 + x*cos(angle) - position.y*sin(angle));
-    transformed.y = x*sin(angle) + position.y*cos(angle);
-  }`;
+// Pin the inner edge of each panel. The outer folds lag the downstroke.
+// Swallows have short flapping runs between long, nearly level glides.
+function wings(hinge, amplitude, glide) {
+  return `
+    if (joint > .5) {
+      float x = max(abs(position.x) - ${hinge.toFixed(3)}, 0.);
+      float stroke = uPhase - x*2.4 - (joint > 1.5 ? .55 : 0.);
+      float effort = ${glide ? '.09+.91*smoothstep(-.42,.33,sin(.21*uPhase))' : '1.'};
+      float angle = .13 + effort * ${amplitude} * (sin(stroke) + .12*sin(2.*stroke));
+      transformed.x += sign(position.x)*x*(cos(angle)-1.);
+      transformed.y += x*sin(angle);
+    } else {
+      transformed.y += .012*smoothstep(.05,.22,position.z)*sin(uPhase*.52);
+    }`;
+}
 const FISH_POSE = `
-  float wave = sin(uPhase - position.z*14.);
-  transformed.x += wave * (.004 + .038*smoothstep(-.025,.165,position.z));
-  if (joint == 1.) transformed.z += .025*sin(uPhase*1.8)*smoothstep(.04,.08,abs(position.x));`;
+  float wave = sin(uPhase - position.z*13.);
+  transformed.x += wave * (.002 + .046*smoothstep(-.02,.165,position.z));
+  if (joint == 1.) transformed.z += .018*sin(uPhase*1.8)*smoothstep(.018,.055,abs(position.x));`;
 const FOX_POSE = `
   float bob = .009 * (.5 - .5*cos(2.*uPhase));
   if (joint >= 3.) {
@@ -224,31 +252,98 @@ const FOX_POSE = `
 
 export const visitors = ENABLED ? {
   ...seaVisitors,
+  toucan: { ...seaVisitors.toucan, pose: wings(.03,.68,true) },
   fox: {
     build: fox, walkSpeed: 0.76, radius: 0.23, span: 0.96, washSeconds: 0.76, pose: FOX_POSE,
     // Local spheres for muzzle & ears, chest, haunches and brush.
     targets: [[0.385, 0.25, 0.166], [0.246, 0.09, 0.17], [0.218, -0.12, 0.16], [0.29, -0.355, 0.125]],
   },
-  luna: { build: luna, flight: 'butterfly', radius: 0.162, span: 0.37, washSeconds: 0.58, pose: WING_POSE, frequency: 8.4 },
-  swallow: { build: swallow, flight: 'crane', radius: 0.17, span: 0.41, washSeconds: 0.56, pose: WING_POSE, frequency: 6.2 },
+  luna: { build: luna, flight: 'butterfly', radius: 0.162, span: 0.37, washSeconds: 0.58, pose: wings(.01,.79,false), frequency: 9.8 },
+  swallow: { build: swallow, flight: 'crane', radius: 0.17, span: 0.41, washSeconds: 0.56, pose: wings(.021,.56,true), frequency: 8.6 },
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
 } : {};
 
 // Keep previous prototypes available for comparison without loading them.
 const trialKinds = ['whale', 'luna', 'swallow', 'angelfish', 'hatchling', 'toucan', 'squid'];
-export const firstPageVisitors = ENABLED ? trialKinds.map((kind, i) => ({
-  kind, scale: 1, flock: i, wave: 0,
-})) : [];
+const flocks = { swallow: [1,.86,.81], angelfish: [1,.88,.82] };
+export const firstPageVisitors = ENABLED ? trialKinds.flatMap((kind, flock) =>
+  (flocks[kind] ?? [1]).map(scale => ({ kind, scale, flock, wave: 0 }))) : [];
+
+// Leave room to turn before a wall. Keep the formation level during climbs
+// and limit its yaw rate so a waypoint reversal cannot swap the wing tips.
+function inward(x, lo, hi, margin) {
+  return Math.max(0,lo+margin-x) - Math.max(0,x-hi+margin);
+}
+
+export function steerVisitors(fl, room, dt) {
+  const { pos, vel } = fl;
+  const margin = flocks[fl.visitorKind] ? .72 : .4;
+  vel.x += inward(pos.x, room.x0, room.x1, margin) * dt * 4;
+  vel.z += inward(pos.z, room.z0, room.zMax, margin) * dt * 4;
+  const delta = Math.atan2(vel.x, vel.z) - fl.heading;
+  const turn = Math.hypot(vel.x,vel.z) < .08 ? 0
+    : Math.max(-1.55, Math.min(1.55, Math.atan2(Math.sin(delta),Math.cos(delta))*4));
+  fl.turn += (turn-fl.turn)*Math.min(1,dt*7);
+  fl.heading += fl.turn*dt;
+  fl.clock += dt;
+  // Coast between paddle strokes and jet pulses.
+  if (fl.visitorKind === 'squid') return .71 + .84*Math.pow(.5+.5*Math.cos(fl.clock*visitors.squid.frequency),3);
+  if (fl.visitorKind === 'hatchling') return .82 + .21*Math.cos(fl.clock*visitors.hatchling.frequency);
+  return 1;
+}
+
+export function sampleVisitor(fl, f, out) {
+  const t = fl.clock, rank = f.rank;
+  const side = rank === 0 ? 0 : rank === 1 ? -1 : 1;
+  let lateral = 0, back = 0, rise = 0;
+  // Phase delay travels down the group. Each sheet leaves independently on hit.
+  f.animPhase = t*f.visitor.frequency - rank*.64;
+  f.flightBank = -.23*fl.turn;
+  switch (f.kind) {
+    case 'swallow': {
+      const swoop = t*1.73 - rank*.29;
+      lateral = side*(.43 + .043*Math.sin(t*1.2));
+      back = rank ? .34 + rank*.05 : 0;
+      rise = .145*Math.sin(swoop) + side*.079;
+      f.flightBank += .09*Math.cos(swoop);
+      break;
+    }
+    case 'angelfish': {
+      const ripple = t*2.1 - rank*.64;
+      lateral = .097*Math.sin(ripple) + side*.18;
+      back = rank*.295;
+      rise = side*.135 + .078*Math.cos(ripple);
+      f.flightBank = -.12*fl.turn + .087*Math.sin(ripple);
+      break;
+    }
+    case 'hatchling':
+      rise = .045*Math.sin(f.animPhase-.75);
+      lateral = .066*Math.sin(t*1.1);
+      break;
+    case 'squid':
+      rise = .092*Math.sin(f.animPhase*.5) + .026*Math.sin(f.animPhase);
+      break;
+    case 'luna':
+      lateral = .104*Math.sin(t*2.8);
+      rise = .092*Math.sin(t*3.6);
+      f.flightBank += .23*Math.sin(t*2.8);
+      break;
+    case 'toucan':
+      rise = -.10*Math.cos(f.animPhase*.21);
+      break;
+  }
+  const x = Math.sin(fl.heading), z = Math.cos(fl.heading);
+  out.set(fl.pos.x + lateral*z - back*x, fl.pos.y + rise, fl.pos.z - lateral*x - back*z);
+}
 
 // Paper reserves, ink and pigment weights stay in rest coordinates.
 const details = {
   luna: `
     vec2 wing = vec2(abs(p.x),p.z);
-    float r = min(length((wing-vec2(.101,-.038))*vec2(.87,1.))/.024,
-                  length(wing-vec2(.071,.054))/.018);
-    dye = mix(dye,1.95,1.-smoothstep(.91,1.,r));
-    dye = mix(dye,.05,1.-smoothstep(.65,.75,r));
-    dye = mix(dye,1.62,1.-smoothstep(.33,.42,r));
+    vec2 moon = (wing - vec2(.102,-.039))*vec2(.81,1.);
+    float crescent = (1.-smoothstep(.014,.017,length(moon)))
+                   * smoothstep(.011,.014,length(moon+vec2(.007,.003)));
+    dye = mix(dye,1.74,crescent);
     delay = .13*smoothstep(.035,.16,abs(p.x)) + .12*smoothstep(.045,.16,p.z);`,
   swallow: `
     float chevron = abs(p.z - abs(abs(p.x)-.108)*.83 + .032);
@@ -314,9 +409,8 @@ const singleWash = `
   rim = (1.-smoothstep(.018,.078,abs(front-.045)))*(1.-smoothstep(.83,1.,uWash));
   hue = mix(uPigment,spectrum,uRainbow);`;
 
-function createVisitor(kind, paper) {
+function createVisitor(kind, paper, geometry) {
   const design = visitors[kind];
-  const geometry = sheetGeometry(design.build);
   const material = new MeshStandardMaterial({ side: DoubleSide, flatShading: true, roughness: .94 });
   const uniforms = {
     uPaper: { value: paper }, uPhase: { value: 0 }, uWash: { value: 0 },
@@ -339,7 +433,7 @@ function createVisitor(kind, paper) {
         vSheet = position;
         vFold = aFold;
         float joint = aFold.z;
-        ${design.pose ?? WING_POSE}
+        ${design.pose}
       `);
     sh.fragmentShader = vary + `
       uniform vec3 uPigment, uHit;
@@ -358,7 +452,7 @@ function createVisitor(kind, paper) {
       vec3 paper = vec3(.98,.935,.84);
       vec3 stock = mix(vec3(.017,.012,.024),paper,step(-.5,vFold.x));
       vec3 fluorescent = vec3(0.);
-      if (uWash > 0. && vFold.x > .001) {
+      if (uWash > 0. && vFold.x >= 0.) {
         float dye = vFold.x;
         float delay = 0.;
         ${design.detail ?? details[kind]}
@@ -368,11 +462,13 @@ function createVisitor(kind, paper) {
         vec3 spectrum = .52+.46*cos(6.2831853*(spectrumPhase + vec3(0.,.667,.333)));
         ${design.zones ? spineWash : singleWash}
         float strength = dye + .12*pulp + .23*rim + (1.-min(1.,vFold.y))*.21;
-        float coverage = smoothstep(.03,.88,strength);
+        // Pale folds take a lighter tint of the same paint. Only printed
+        // ink is exempt, including when the player sees the underside.
+        float coverage = .85 + .15*smoothstep(.03,.88,strength);
         float depth = exp2(-1.88*max(0.,strength-1.));
         vec3 stain = mix(paper,hue,coverage)*depth;
         // Match the paint ball even on the shadowed side. The fold and
-        // paper grain modulate this lift. Ivory, blank paper and ink stay matte.
+        // paper grain modulate this lift. Blank paper and ink stay matte.
         fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
                      * (.68+.32*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
@@ -408,22 +504,25 @@ function anchorWash(geometry, contact, out) {
 
 export function createVisitorRenderer(parent) {
   const actors = new Map();
+  const sheets = new Map();
   let paper;
   function hide() {
     for (const { mesh } of actors.values()) mesh.visible = false;
   }
-  function getActor(kind) {
-    if (!actors.has(kind)) {
-      const actor = createVisitor(kind, paper ??= fibreTexture());
+  function getActor(kind, rank = 0) {
+    const key = kind + rank;
+    if (!actors.has(key)) {
+      if (!sheets.has(kind)) sheets.set(kind, sheetGeometry(visitors[kind].build));
+      const actor = createVisitor(kind, paper ??= fibreTexture(), sheets.get(kind));
       actor.mesh.visible = false;
-      actors.set(kind, actor);
+      actors.set(key, actor);
       parent.add(actor.mesh);
     }
-    return actors.get(kind);
+    return actors.get(key);
   }
   function show(f, scale, dt) {
     const design = visitors[f.kind];
-    const { mesh, uniforms: u } = getActor(f.kind);
+    const { mesh, uniforms: u } = getActor(f.kind, f.rank);
     mesh.visible = true;
     mesh.position.copy(f.pos);
     mesh.quaternion.copy(f.quat);
@@ -442,7 +541,8 @@ export function createVisitorRenderer(parent) {
     }
     // A half stride covers 18.6 cm. Match the footfall period to floor speed.
     const frequency = design.frequency ?? Math.min(1.2,Math.hypot(f.vel.x,f.vel.z))*Math.PI/.186;
-    f.animPhase += dt * frequency;
+    // During flight the group clock already drives the wing beats.
+    if (design.walkSpeed || (f.state !== 'fly' && f.state !== 'out')) f.animPhase += dt * frequency;
     u.uPhase.value = f.animPhase;
     if (f.slot.colors) {
       if (f.washTime === undefined) {
@@ -463,10 +563,11 @@ export function createVisitorRenderer(parent) {
   function dispose() {
     for (const { mesh } of actors.values()) {
       mesh.removeFromParent();
-      mesh.geometry.dispose();
       mesh.material.dispose();
     }
     actors.clear();
+    for (const sheet of sheets.values()) sheet.dispose();
+    sheets.clear();
     paper?.dispose();
     paper = null;
   }
@@ -496,7 +597,6 @@ export const visitorArt = {
     fill: [[[-.94,-.5],[-.46,-.14],[-.22,.28],[-.58,.76],[.02,.61],[.16,.37],[.3,.48],
       [.7,.42],[.94,.22],[.97,.02],[.77,.11],[.48,.09],[.23,-.19],[-.2,-.27],[-.85,-.64]]],
     creases: [[[-.46,-.14],[.16,.37],[-.17,.36],[-.58,.76]],[[.48,.09],[.47,.38],[.94,.22]]],
-    ivory: [[[.15,.32],[.46,.33],[.48,.09],[.23,-.19]]],
     eyes: [[.35,.25,.066]],
   },
   squid: {
@@ -519,20 +619,19 @@ export const visitorArt = {
       [.52,-.38],[.29,-.52],[.4,-.9],[.2,-.54],[.08,-.23],[0,-.37]])],
     creases: [-1,1].flatMap(s => [[[0,.19],[s*.94,.73]], [[0,.05],[s*.62,.01]],
       [[0,.05],[s*.29,-.52]],[[0,.3],[s*.19,.64]]]),
-    eyes: [-1,1].flatMap(s => [[s*.54,.29,.128],[s*.36,-.18,.095]]),
+    eyes: [[-.035,.34,.021],[.035,.34,.021]],
   },
   swallow: {
     fill: [symmetric([[0,.81],[.12,.57],[.16,.29],[.51,.48],[1,-.17],[.64,-.02],
       [.51,-.12],[.13,.01],[.12,-.27],[.4,-.89],[0,-.54]])],
     creases: [-1,1].flatMap(s => [[[0,.06],[s*.51,.48],[s*.64,-.02]],[[0,-.54],[s*.12,-.27],[0,.06]]]),
-    ivory: [[[-.13,.46],[.13,.46],[0,-.34]]],
+    eyes: [[-.07,.54,.022],[.07,.54,.022]],
   },
   angelfish: {
     fill: [[[-.91,.41],[-.44,.1],[-.29,.41],[-.52,.94],[.22,.46],[.74,.01],[.3,-.33],
       [-.43,-.93],[-.26,-.35],[-.44,-.08],[-.91,-.43],[-.82,0]]],
     creases: [[[-.44,.1],[.22,.46],[.3,-.33],[-.44,-.08]],[[.22,.46],[-.26,-.35]],
       [[-.91,.41],[-.44,-.08]],[[.3,-.33],[-.12,-.8]]],
-    ivory: [[[-.23,.54],[-.05,.5],[.26,-.42],[.09,-.52]]],
     eyes: [[.44,.08,.06]],
   },
 };
@@ -548,10 +647,7 @@ export function drawVisitorInk(g, art, r) {
   }
   for (const [x,y,size] of art.eyes ?? []) {
     g.fillStyle = '#262036';
-    g.beginPath(); g.arc(x,y,size,0,2*Math.PI); g.fill();
-    g.strokeStyle = '#fff7db';
-    g.lineWidth = size*.3;
-    g.beginPath(); g.arc(x,y,size*.58,0,2*Math.PI); g.stroke();
+    g.beginPath(); g.ellipse(x,y,size*.62,size*.43,0,0,2*Math.PI); g.fill();
   }
   g.restore();
 }

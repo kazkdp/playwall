@@ -10,7 +10,7 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
-import { visitors, firstPageVisitors, createVisitorRenderer } from './paper-trial.js';
+import { visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head (flyers)
@@ -818,7 +818,7 @@ export function createFlyers({
     return safe(out.set(x, y, z), 0.14, L.minAlt ?? 1.15);
   }
 
-  function makeFlockState(id, kind, startPos) {
+  function makeFlockState(id, kind, startPos, visitorKind) {
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
       crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
@@ -829,6 +829,9 @@ export function createFlyers({
     return {
       id,
       kind,
+      visitorKind,
+      heading: Math.atan2(wp0.x - startPos.x, wp0.z - startPos.z),
+      turn: 0, clock: 0,
       pos: startPos.clone(),
       vel: wp0.clone().sub(startPos).normalize().multiplyScalar(speedMap[kind] ?? 1.05),
       speed: speedMap[kind] ?? 1.05,
@@ -872,9 +875,10 @@ export function createFlyers({
           fl.vel.addScaledVector(_b, ((1.65 - d) / d) * dt * 2.2);
         }
       }
+      const stride = fl.visitorKind ? steerVisitors(fl, room, dt) : 1;
       const sp = fl.vel.length();
       if (sp > 1e-3) fl.vel.multiplyScalar(fl.speed / sp);
-      fl.pos.addScaledVector(fl.vel, dt);
+      fl.pos.addScaledVector(fl.vel, dt * stride);
       safe(fl.pos, 0, fl.kind === 'manta' ? 0.08 : 0.14);
     }
   }
@@ -934,7 +938,7 @@ export function createFlyers({
       // The original whale on later pages must still use its GLB.
       const visitor = pageNum === 1 ? visitors[lead.kind] : null;
       if (!isHero(lead.kind) && !visitor?.walkSpeed) {
-        flocks.set(flockId, makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom));
+        flocks.set(flockId, makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom, visitor && lead.kind));
       }
       const flockBaseDelay = lead.wave === 0
         ? (isHero(lead.kind) ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
@@ -1051,6 +1055,11 @@ export function createFlyers({
     const fl = flocks.get(f.flockId);
     if (!fl) return safe(out.copy(f.pos));
 
+    if (fl.visitorKind) {
+      sampleVisitor(fl, f, out);
+      return safe(out);
+    }
+
     // Build school orientation frame from flock velocity
     _fwd.copy(fl.vel);
     if (_fwd.lengthSq() < 1e-4) _fwd.set(0, 0, 1); else _fwd.normalize();
@@ -1063,7 +1072,7 @@ export function createFlyers({
       .addScaledVector(_fwd, -f.formOffset.z);
 
     // Expressive species motion signature layered onto the school!
-    const motion = f.visitor?.flight ?? f.kind;
+    const motion = f.kind;
     const ph = f.phase - f.rank * 0.55;
     if (motion === 'jellyfish') {
       const cyc = (time * 0.46 + ph * 0.16 + 10) % 1;
@@ -1746,6 +1755,7 @@ export function createFlyers({
             _q.setFromRotationMatrix(_rotMat);
             const targetBank = f.state === 'return' && !f.uncoloredRecall
               ? Math.sin(clamp01(f.t / f.retDur) * Math.PI * 2) * 0.70 * f.retRollDir
+              : f.state === 'fly' && f.paperBounds ? -f.turnRate * 0.26
               : Math.max(-0.70, Math.min(0.70, -f.vel.x * 0.40 - f.turnRate * 0.34));
             f.rollBank += (targetBank - f.rollBank) * Math.min(1, dt * 5);
 
@@ -1769,6 +1779,7 @@ export function createFlyers({
             _q.setFromRotationMatrix(_rotMat);
             const bank = f.state === 'return' && !f.uncoloredRecall
               ? Math.sin(clamp01(f.t / f.retDur) * Math.PI * 2) * 0.75 * f.retRollDir
+              : f.state === 'fly' && f.visitor ? f.flightBank
               : Math.max(-0.58, Math.min(0.58, -f.vel.x * 0.35));
             _q2.setFromAxisAngle(_c.set(0, 0, 1), bank);
             _q.multiply(_q2);
