@@ -1,4 +1,4 @@
-// The first spread's illustrations are paper cutouts pinned to the book.
+// Each spread's illustrations are paper cutouts pinned to the book.
 // Paint each part once as it lands. During the finale only the corners of
 // the cutouts move, without uploading a new full-page texture each frame.
 import {
@@ -6,6 +6,7 @@ import {
   Mesh, MeshBasicMaterial, SRGBColorSpace,
 } from '@iwsdk/core';
 import { RAINBOW } from '../kit.js';
+import { storyAnimals } from './story-animals.js';
 import { storyCuts } from './story-cuts.js';
 
 const CELL = 128;
@@ -50,8 +51,14 @@ function paints(g, slot, mode='colored') {
     g.stroke(path);
     if (blank) g.fillStyle = '#f6e9ce';
     else if (prismatic) {
-      const grad = g.createLinearGradient(-57,-47,57,47);
-      RAINBOW.forEach((c,i) => grad.addColorStop(i/(RAINBOW.length-1), hex(c)));
+      // Use a tighter spectrum for a single, independently hit fold.
+      const grad = slot.sectionColors
+        ? g.createLinearGradient(-96,-72,96,72)
+        : g.createLinearGradient(-57,-47,57,47);
+      const bands = slot.sectionColors ? 4 : 1;
+      for(let j=0;j<bands;j++) {
+        RAINBOW.forEach((c,i)=>grad.addColorStop((j+i/(RAINBOW.length-1))/bands,hex(c)));
+      }
       g.fillStyle = grad;
     } else g.fillStyle = hex(color);
     g.fill(path);
@@ -75,7 +82,7 @@ function turtle(part, { cut, fill, dot }) {
   for (const side of [-1,1]) {
     part([side*57,-4,91], [side*32,-21], (t,e) => [side*.54*e*Math.sin(6*t)], g => {
       g.scale(side,1);
-      cut(0,'M24 -26 L68 -44 86 -29 94 13 67 -4 33 8Z',
+      cut(side<0 ? 1 : 2,'M24 -26 L68 -44 86 -29 94 13 67 -4 33 8Z',
         'M24 -26 L68 -44 84 -31 61 -24Z','M33 8 L61 -24 94 13 67 -4Z',
         'M68 -35 L76 -30 72 -23 65 -27Z M79 -22 L85 -12 78 -15Z');
     });
@@ -86,8 +93,8 @@ function turtle(part, { cut, fill, dot }) {
     dot(-11,-66,3.3); dot(11,-66,3.3);
   });
   part([0,12,156],[0,0],null, () => {
-    cut(0,'M-28 32 L-54 63 -25 57 0 77 25 57 54 63 28 32Z',null,'M-54 63 L0 37 54 63 0 77Z');
-    cut(0,'M-30 -45 L0 -56 30 -45 49 -12 42 28 19 56 -19 56 -42 28 -49 -12Z',
+    cut(3,'M-28 32 L-54 63 -25 57 0 77 25 57 54 63 28 32Z',null,'M-54 63 L0 37 54 63 0 77Z');
+    cut(3,'M-30 -45 L0 -56 30 -45 49 -12 42 28 19 56 -19 56 -42 28 -49 -12Z',
       'M-49 -12 L0 -56 49 -12 0 0Z','M-49 -12 L0 0 49 -12 19 56 -19 56Z');
     // Scutes surround a central jewel. The seams follow the shell.
     for (let i=0;i<6;i++) {
@@ -97,7 +104,7 @@ function turtle(part, { cut, fill, dot }) {
       fill('M'+corners.join('L')+'Z', i%2 ? '#2813487d' : '#ffffe99c');
       fill('M'+corners[0]+'L'+corners[2]+'L'+corners[4]+'Z','#321a5359');
     }
-    cut(0,'M0 -25 L20 -12 20 12 0 25 -20 12 -20 -12Z',
+    cut(3,'M0 -25 L20 -12 20 12 0 25 -20 12 -20 -12Z',
       'M-20 -12 L0 -25 20 -12 0 0Z','M0 0 L20 -12 20 12 0 25Z');
   });
   part([0,0,42],[0,0], (t,e) => {
@@ -220,7 +227,7 @@ function whale(part, { cut, dot, fill }) {
   });
 }
 
-const illustrations = { ...storyCuts, whale, crane, angelfish: fish, hatchling: turtle, fox, trex: rex };
+export const illustrations = { ...storyCuts, ...storyAnimals, turtle, whale, crane, angelfish: fish, hatchling: turtle, fox, trex: rex };
 const rest = [0];
 const corners = [[-1,-1],[-1,1],[1,1],[1,-1]];
 
@@ -228,7 +235,7 @@ const corners = [[-1,-1],[-1,1],[1,1],[1,-1]];
 // the empty pencil trace and the final painted cutout.
 function facingOf(slot) {
   // Keep the ray's left and right wing pigments on their original sides.
-  return slot.x > 0 && slot.kind !== 'kiteRay' ? -1 : 1;
+  return slot.x > 0 && !['kiteRay','phoenix','owl','turtle','trex'].includes(slot.kind) ? -1 : 1;
 }
 
 function stamp(slot, mode) {
@@ -254,7 +261,7 @@ function stamp(slot, mode) {
 // the last illustrations never fall off the bottom of the shared texture.
 export function storyPartCount(slots) {
   let count = 0;
-  for (const {kind} of slots) illustrations[kind]?.(()=>count++,{});
+  for (const {kind} of slots) illustrations[kind](()=>count++,{});
   return count;
 }
 
@@ -320,10 +327,9 @@ export function createLivingPage(group,slots) {
   // Bake new parts on landing, but only upload the texture once, at the
   // start of the finale. The regular page redraw uses cached flat stamps.
   function draw(ctx,slot,x,y,r,mode,complete=false) {
-    if (!illustrations[slot.kind]) return false;
     if (mode==='colored') {
       add(slot);
-      if (complete) return true;
+      if (complete) return;
     }
     let card = cards.get(slot);
     if (card?.mode!==mode) {
@@ -340,7 +346,6 @@ export function createLivingPage(group,slots) {
     }
     ctx.drawImage(card.canvas,-1.2*r,-1.2*r,2.4*r,2.4*r);
     ctx.restore();
-    return true;
   }
 
   function pose(slot,pieces,t,e) {
@@ -348,8 +353,9 @@ export function createLivingPage(group,slots) {
     let roll = 0, lift = 0, glide = 0;
     switch (slot.kind) {
       case 'whale': roll = .13*swim; lift = -9*e*Math.sin(3.7*t-1); break;
-      case 'hatchling': roll = .23*swim; lift = -12*e; break;
-      case 'angelfish': case 'sailfish': case 'goldfish': case 'betta': case 'thresher':
+      case 'turtle': case 'hatchling': roll = .23*swim; lift = -12*e; break;
+      case 'hammerhead': roll = .15*swim; glide = 8*swim; lift = -10*e; break;
+      case 'koi': case 'angelfish': case 'sailfish': case 'goldfish': case 'betta': case 'thresher':
         roll = .13*swim; glide = 13*e*Math.sin(3.5*t); lift=6*swim; break;
       case 'dragon': case 'oarfish': lift = 7*swim; break;
       case 'jellyfish': case 'squid': lift = -15*e*Math.sin(6*t); roll=.08*swim; break;
@@ -357,7 +363,7 @@ export function createLivingPage(group,slots) {
       case 'hummingbird': case 'dragonfly': lift = 7*swim; glide = 12*e*Math.sin(7*t); break;
       case 'manta': case 'kiteRay': lift = 9*swim; roll = .17*e*Math.sin(4*t); break;
       case 'crane': lift = -13*e*Math.cos(7*t); glide = 11*e*Math.sin(3*t); break;
-      case 'fox': lift = -20*e*Math.max(0,Math.sin(5*t)); roll = -.11*swim; break;
+      case 'wolf': case 'wolfPup': case 'fox': lift = -20*e*Math.max(0,Math.sin(5*t)); roll = -.11*swim; break;
       case 'trex': lift = -8*e*Math.abs(Math.cos(8*t)); roll = .09*swim; break;
       default: lift = 8*swim; roll = .16*e*Math.sin(3.5*t);
     }

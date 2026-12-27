@@ -1,4 +1,4 @@
-// Throw! — Antique Origami Storybook & Random-Colour Fingertip Throw (IWSDK 1.2.0).
+// Throw! — Antique Origami Storybook & Random-Colour Fingertip Throw.
 // - The open antique leather-bound storybook wall displays sepia-ink creature cutouts
 //   on aged tea-stained parchment so bright sculpted folded origami pops clearly.
 // - Creatures peel off into crisp flat-faceted folded paper and chase/swoop across the
@@ -6,8 +6,8 @@
 // - Simple, effortless throwing on EITHER hand (or controller): your hand stays empty
 //   when open; close/pinch your hand (or pull trigger) to pop a big random-colour paint
 //   ball right at your fingertips, then swing and release to throw!
-// - Any paint ball captures any creature with a grand 1m mid-air gouache explosion,
-//   duo-tone species pattern takeover, knockback tumble, and corkscrew return to the book.
+// - Single-hit animals and four-part heroes return in the player's colours.
+//   Completed spreads come to life before the page turns.
 import {
   Group, Mesh, SphereGeometry, MeshStandardMaterial,
   Vector3, Quaternion, Matrix4, Color,
@@ -66,7 +66,13 @@ export default {
       return true;
     }
 
-    const headWall = () => head ? head.getWorldPosition(new Vector3()).applyMatrix4(toWall) : new Vector3(0, 0, 1.25);
+    // All clearance checks, including the 32 joints of a ribbon, use the
+    // same tracked pose for this frame. Callers treat the point as read-only.
+    const headPoint = new Vector3(0, 0, 1.25);
+    function readHead() {
+      if (head) head.getWorldPosition(headPoint).applyMatrix4(toWall);
+    }
+    readHead();
 
     // ---- antique storybook wall + wall/air/floor splashes ----
     const sketchbook = createSketchbook({ PW, PH, group, free });
@@ -98,7 +104,7 @@ export default {
     };
 
     const flyers = createFlyers({
-      parent: free, PW, PH, floor: () => floorY, head: headWall, sketchbook,
+      parent: free, PW, PH, floor: () => floorY, head: () => headPoint, sketchbook,
       world, parentEntity: freeEntity, toWall, listener, space,
       onReturnTrail: (pos, vel, col, rainbow) => {
         const c = rainbow ? pick(RAINBOW) : col;
@@ -495,6 +501,7 @@ export default {
       const dt = Math.min(rawDt, 0.05);
       time += dt; lastHands = hands;
       syncFrame();
+      readHead();
 
       // Both hands can pop & throw random-colour paint balls independently!
       for (const h of hands) {

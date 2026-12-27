@@ -1,4 +1,4 @@
-// Paper patterns for the first spread. Each drawing uses a 200-unit square.
+// Paper patterns for the book. Each drawing uses a 200-unit square.
 // Parts overlap at their hinges, so a wing can close without exposing a gap.
 const pearl = '#fff7d8';
 function eyes(dot, x, y, size=4) {

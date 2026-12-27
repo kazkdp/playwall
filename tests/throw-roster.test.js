@@ -4,9 +4,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  SPECIES, HERO_SPECIES, GLB_HERO_SPECIES, isHero, ALL_MESH_KEYS, BASE_RADIUS, OUTLINES, SPECIES_PAT_ID, accentColorFor,
+  SPECIES, HERO_SPECIES, GLB_HERO_SPECIES, isHero, ALL_MESH_KEYS, BASE_RADIUS, SPECIES_PAT_ID, accentColorFor,
 } from '../src/games/throw/paper-roster.js';
 import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
+
+import { makeSpread, layoutPage, nextPeel } from '../src/games/throw/spreads.js';
+import { illustrations, storyPartCount } from '../src/games/throw/living-page.js';
+import { visitors } from '../src/games/throw/paper-trial.js';
 
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
@@ -24,7 +28,7 @@ test('Throw! has all 11 small species plus 3 procedural keys & all 9 GLB Heroes 
   assert.deepEqual(models.sort(), expected9.map(id => HERO_ROSTER[id].file).sort());
   for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'goldfish']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
-    assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
+    assert.ok(illustrations[kind], `missing sketchbook outline for ${kind}`);
     assert.ok(BASE_RADIUS[kind] > 0, `missing BASE_RADIUS for ${kind}`);
     assert.equal(typeof SPECIES_PAT_ID[kind], 'number', `missing pattern ID for ${kind}`);
   }
@@ -36,11 +40,11 @@ test('Throw! has all 11 small species plus 3 procedural keys & all 9 GLB Heroes 
     assert.ok(isHero(hero), `isHero(${hero}) must be true`);
     assert.ok(HERO_ROSTER[hero], `missing HERO_ROSTER[${hero}]`);
     assert.ok(existsSync(join(THROW_DIR, 'assets', HERO_ROSTER[hero].file)), `missing asset ${HERO_ROSTER[hero].file}`);
-    assert.equal(OUTLINES[hero].sections.length, 4, `${hero} outline has 4 colourable sections`);
+    assert.ok(illustrations[hero], 'missing story drawing for '+hero);
     assert.ok(BASE_RADIUS[hero] > 0, `missing BASE_RADIUS for ${hero}`);
     assert.equal(typeof SPECIES_PAT_ID[hero], 'number', `missing pattern ID for ${hero}`);
   }
-  assert.ok(OUTLINES.wolfPup?.fill?.length >= 1, 'wolfPup pack outline exists');
+  assert.ok(illustrations.wolfPup, 'wolfPup pack outline exists');
   assert.ok(BASE_RADIUS.wolfPup > 0, 'wolfPup has BASE_RADIUS');
   assert.notEqual(accentColorFor(0xff4081), 0xff4081, 'duo-tone accent colour differs from primary');
 });
@@ -91,51 +95,52 @@ test('Ribbon dragon keeps four target zones on its curved spine and cleans up on
   assert.equal(parent.children.length,0);
 });
 
-test('Throw! opens with the featured five, then admits one waiting paper animal per vacancy', async () => {
-  const { firstPageVisitors, releaseVisitor, visitors, visitorArt, OPENING_COUNT } = await import('../src/games/throw/paper-trial.js');
-  const { createMotionPicker } = await import('../src/games/throw/paper-motion.js');
-  const pickMotion = createMotionPicker();
-  const kinds = firstPageVisitors.map(s => s.kind);
-  assert.deepEqual(kinds.slice(0,OPENING_COUNT), ['rhamphorhynchus','sailfish','peregrine','thresher','hare']);
-  for (const retired of ['tropicbird','toucan','stoat','glider','seahorse']) {
-    assert.ok(!kinds.includes(retired) && !SPECIES.includes(retired));
+test('Spreads introduce one-hit targets first and include every playable design', () => {
+  const pages = Array.from({length:12},(_,i)=>makeSpread(i+1));
+  assert.deepEqual(pages[0].map(s=>s.kind), ['manta','crane','hatchling','butterfly','hare']);
+  assert.ok(pages.slice(0,2).flat().every(s=>!isHero(s.kind)));
+  assert.equal(pages[2].filter(s=>isHero(s.kind)).length,1);
+  assert.deepEqual(pages[10].filter(s=>isHero(s.kind)).map(s=>s.kind),['dragon','turtle']);
+  const kinds = new Set(pages.flat().map(s=>s.kind));
+  for(const kind of [...SPECIES,...HERO_SEQUENCE,...Object.keys(visitors),'oarfish','kiteRay','wolfPup']){
+    assert.ok(kinds.has(kind),kind+' is missing');
   }
-  assert.equal(kinds.length,27);
-  for (const kind of kinds.slice(0,OPENING_COUNT)) {
-    assert.ok(!SPECIES.includes(kind) && !HERO_SEQUENCE.includes(kind));
-    if(isHero(kind)) assert.equal(visitorArt[kind].sections.length,4);
+  assert.ok(pages.flat().some(s=>s.kind==='whale' && s.paperWhale));
+  assert.ok(pages.flat().some(s=>s.kind==='whale' && !s.paperWhale));
+  for(const retired of ['tropicbird','toucan','stoat','glider','seahorse','bee','flyingFish','octopus','mantis']){
+    assert.ok(!kinds.has(retired) && !SPECIES.includes(retired));
   }
-  assert.equal(new Set(kinds).size, kinds.length);
-  for (const kind of Object.keys(visitors)) assert.ok(kinds.includes(kind), kind);
-  const list = kinds.map((kind,i) => ({
-    kind, visitor: visitors[kind], heroCfg: isHero(kind), walker: !!visitors[kind]?.walkSpeed,
-    queued: i >= OPENING_COUNT, state: i < OPENING_COUNT ? 'fly' : 'wait', t: -1,
-  }));
-  assert.equal(releaseVisitor(list),false);
-  let hits = 0;
-  for (const f of list) {
-    assert.ok(OUTLINES[f.kind] || visitorArt[f.kind], 'missing stamp for '+f.kind);
-    const opened = releaseVisitor(list);
-    if (opened) {
-      const next = list.find(x => x.state === 'wait' && !x.queued);
-      assert.equal(next.t, 0);
-      next.state = 'peel';
-      assert.equal(releaseVisitor(list), false, 'peeling animals occupy a place');
-      next.state = 'fly';
-    }
-    assert.equal(f.state,'fly');
-    const count = f.heroCfg ? 4 : 1;
-    for (let i=1; i<=count; i++) {
-      f.sectionsHit = i;
-      pickMotion(f);
-      assert.equal(!!f.route, i===count, 'only a complete animal can start home');
-      hits++;
-    }
-    f.state='return';
+});
+
+test('Automatic arrivals reserve a place until painted, including during peel and launch', () => {
+  const list=makeSpread(1).map(slot=>({slot,state:'wait',queued:true}));
+  for(const state of ['peel','out','fly']){
+    const f=nextPeel(list,3);
+    assert.ok(f);
+    f.queued=false;
+    f.state=state;
   }
-  assert.equal(hits,39);
-  assert.equal(releaseVisitor(list),false);
-  assert.equal(releaseVisitor([{state:'done',queued:true}]),false);
+  assert.equal(nextPeel(list,3),undefined);
+  list[2].state='hit';
+  const fourth=nextPeel(list,3);
+  assert.equal(fourth,list[3]);
+  fourth.queued=false;
+  assert.equal(nextPeel(list,3),undefined);
+  list[0].state='done';
+  assert.equal(nextPeel(list,3),list[4]);
+  list.forEach(f=>f.state='done');
+  assert.equal(nextPeel(list,3),undefined);
+});
+
+test('Every four-hit illustration receives all four independently painted sections', () => {
+  const g={scale(){},translate(){},rotate(){}};
+  for(const kind of [...HERO_SEQUENCE,'oarfish','kiteRay']){
+    const zones = new Set();
+    illustrations[kind]((_box,_pivot,_motion,paint)=>paint(g),{
+      cut:zone=>zones.add(zone),dot(){},fill(){},
+    });
+    assert.deepEqual([...zones].sort(),[0,1,2,3],kind);
+  }
 });
 
 test('Later animals return to their slot only after their final hit', async () => {
@@ -208,23 +213,30 @@ test('The hare bounds along the floor, stops between pairs of hops and stays hit
   renderer.dispose();
 });
 
-test('Every opening-page animal has an animation and a separate reachable book slot', async () => {
-  const { firstPageVisitors } = await import('../src/games/throw/paper-trial.js');
-  const { layoutPage } = await import('../src/games/throw/flyers.js');
-  const { storyPartCount } = await import('../src/games/throw/living-page.js');
-  for (const animal of firstPageVisitors) {
-    assert.ok(storyPartCount([animal]) > 0, 'missing story drawing for '+animal.kind);
-  }
-  for (const [width,height] of [[2.4,1.4],[2,1.5],[3,1.4]]) {
-    const slots = layoutPage(firstPageVisitors,width,height);
-    assert.deepEqual(slots.map(s=>s.kind),firstPageVisitors.map(s=>s.kind));
-    for (const s of slots) {
-      assert.ok(s.storyDelay > 0 && s.storyDelay < 1, s.kind+' must enter the finale');
-      assert.ok(Math.abs(s.x) > s.r && Math.abs(s.x)+s.r < width*.47);
-      assert.ok(Math.abs(s.y)+s.r < height*.44);
-      assert.ok(s.x+s.r < width*.275 || s.y+s.r < height*.26, s.kind+' overlaps score');
-      for (const other of slots.slice(0,s.id)) {
-        assert.ok(Math.hypot(s.x-other.x,s.y-other.y) > s.r+other.r, s.kind+' overlaps '+other.kind);
+test('Authored and remixed spreads have distinct reachable slots, including with unavailable GLBs', () => {
+  for (const available of [HERO_SEQUENCE,['dragon']]) for (let n=1;n<=48;n++) {
+    const items=makeSpread(n,available);
+    assert.ok(items.length>=5 && items.length<=10);
+    const schools = new Map();
+    for(const item of items) {
+      assert.ok(storyPartCount([item])>0,item.kind);
+      if (HERO_SEQUENCE.includes(item.kind) && !item.paperWhale) assert.ok(available.includes(item.kind));
+      if (visitors[item.kind] || isHero(item.kind)) {
+        if(schools.has(item.kind)) assert.equal(schools.get(item.kind),item.flock);
+        schools.set(item.kind,item.flock);
+      }
+    }
+    for (const [width,height] of [[2.4,1.4],[2,1.5],[3,1.4]]) {
+      const slots = layoutPage(items,width,height);
+      assert.deepEqual(slots.map(s=>s.kind),items.map(s=>s.kind));
+      for (const s of slots) {
+        assert.ok(s.storyDelay>0 && s.storyDelay<1);
+        assert.ok(Math.abs(s.x)>s.r && Math.abs(s.x)+s.r < width*.47);
+        assert.ok(Math.abs(s.y)+s.r < height*.44);
+        assert.ok(s.x+s.r < width*.275 || s.y+s.r < height*.26, s.kind+' overlaps score');
+        for (const other of slots.slice(0,s.id)) {
+          assert.ok(Math.hypot(s.x-other.x,s.y-other.y)>s.r+other.r, s.kind+' overlaps '+other.kind);
+        }
       }
     }
   }
