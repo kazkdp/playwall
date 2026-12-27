@@ -19,13 +19,13 @@ const head = { x: 0, y: 0, z: 2.5 };
 function seeded(seed = 3) {
   return createFlight(() => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32);
 }
-test('80 balloons spread through the room and respect the head and walls', () => {
+test('100 balloons spread through the room and respect the head and walls', () => {
   for (const seed of [1, 6, 12]) {
     const f = seeded(seed);
     let sum = 0;
     for (let i = 1; i <= 1440; i++) {
-      f.step(1 / 72, room, head, [], [], undefined, 80);
-      if (i === 576) assert.ok(f.balls.filter((b) => b.z > 2.5).length > 80 / 3);
+      f.step(1 / 72, room, head, [], [], undefined, 100);
+      if (i === 576) assert.ok(f.balls.filter((b) => b.z > 2.5).length > 100 / 3);
       if (i <= 576) continue;
       const cells = new Set();
       for (const { x, y, z, r } of f.balls) {
@@ -36,7 +36,7 @@ test('80 balloons spread through the room and respect the head and walls', () =>
       sum += cells.size;
     }
     assert.ok(sum / 864 >= 20);
-    assert.equal(f.balls.length, 80);
+    assert.equal(f.balls.length, 100);
   }
 });
 test('free-standing wall supports negative z, visits follow a seated head and avoid furniture', () => {
@@ -257,7 +257,7 @@ test('open touches do nothing, two hands can hold separate animals, dropped and 
   rescue.clear();
   assert.equal(rescue.animals.length, 0);
 });
-test('12 pops, ten rescues, 70 pops, local records and automatic replay with no menu', () => {
+test('12 pops, ten rescues, 100 pops, local records and automatic replay with no menu', () => {
   let saved,
     burst = 0,
     home = 0,
@@ -276,7 +276,7 @@ test('12 pops, ten rescues, 70 pops, local records and automatic replay with no 
     assert.ok(done(), JSON.stringify(game.state));
   }
   const result = () => game.state.phase === 'result';
-  for (const [level, count] of [12, 10, 70].entries()) {
+  for (const [level, count] of [12, 10, 100].entries()) {
     until(() => game.state.phase === 'play');
     assert.equal(game.state.level, level);
     assert.equal(game.state.remaining, count);
@@ -304,7 +304,7 @@ test('12 pops, ten rescues, 70 pops, local records and automatic replay with no 
         const b = game.balls[0];
         tick(b.dent ? [] : [handAt(b)]);
       });
-      assert.equal(burst, level === 0 ? 12 : 82);
+      assert.equal(burst, level === 0 ? 12 : 112);
     }
     assert.equal(game.state.remaining, 0);
     assert.ok(game.state.times[level] > 0);
@@ -334,18 +334,18 @@ test('invalid or blocked local storage cannot prevent a round', () => {
 import { blocked, recover, reachableSpot } from '../src/games/balloon-mania/reach.js';
 import { createProfile } from '../src/games/balloon-mania/profile.js';
 
-test('opening reuses 70 bodies, ignores touches behind the pane and releases all at Quest frame rates', () => {
+test('opening reuses 100 bodies, ignores touches behind the pane and releases all at Quest frame rates', () => {
   for (const hz of [72, 90]) {
     const f = seeded(23);
-    f.prepare(room, head, [], 70, 0.45);
+    f.prepare(room, head, [], 100, 0.45);
     const first = f.balls.slice();
-    f.prepare(room, head, [], 70, 2);
-    assert.equal(f.balls.length, 70);
+    f.prepare(room, head, [], 100, 2);
+    assert.equal(f.balls.length, 100);
     assert.ok(first.every((b, i) => b === f.balls[i] && b.live && b.z < 0 && !b.entered));
-    const waiting = first[69];
+    const waiting = first[99];
     for (let frame = 0; frame < 3.5 * hz; frame++) {
       const hands = frame < 6 ? [handAt(waiting)] : [];
-      f.step(1 / hz, room, head, [], hands, () => assert.fail('unexpected pop'), 70);
+      f.step(1 / hz, room, head, [], hands, () => assert.fail('unexpected pop'), 100);
       for (const b of f.balls)
         if (b.entered) {
           assert.ok(b.y >= room.floorY + b.r && b.y <= room.ceilY - b.r);
@@ -374,9 +374,9 @@ test('a body hidden by a tall cabinet returns on a clear side without a scoring 
 });
 test('the last gold balloon comes to a stationary player and still waits for a real touch', () => {
   const f = seeded();
-  for (let i = 0; i < 250; i++) f.step(0.02, room, head, [], [], undefined, 70);
+  for (let i = 0; i < 250; i++) f.step(0.02, room, head, [], [], undefined, 100);
   let touches = 0;
-  const tick = (hands) => f.step(0.02, room, head, [], hands, undefined, 70, () => touches++);
+  const tick = (hands) => f.step(0.02, room, head, [], hands, undefined, 100, () => touches++);
   for (let i = 0; i < 300 && f.balls.length > 1; i++) {
     const b = f.balls[0];
     tick(b.dent ? [] : [handAt(b)]);
@@ -385,11 +385,11 @@ test('the last gold balloon comes to a stationary player and still waits for a r
   const last = f.balls[0];
   assert.ok(last.gold);
   for (let i = 0; i < 600; i++) tick([]);
-  assert.equal(touches, 69);
+  assert.equal(touches, 99);
   assert.ok(last.r > 0.12 && Math.hypot(last.x, last.y, last.z - head.z) < 0.7);
   tick([handAt(last)]);
   tick([]);
-  assert.equal(touches, 70);
+  assert.equal(touches, 100);
   assert.equal(f.balls.length, 0);
 });
 test('a held string follows the grip and stretching it plays once without popping', () => {
@@ -425,4 +425,98 @@ test('device diagnostics distinguish cadence from JS cost and keep phases separa
   assert.equal(intro.missed, 1);
   assert.equal(play.missed, 0);
   assert.equal(play.budget90Ms, 12.5);
+});
+
+test('both hands can hold one cord, transfer control and release it just once', () => {
+  const r = createRescue();
+  let sent = 0,
+    arrived = 0;
+  const tick = (...hands) =>
+    r.step(0.01, room, head, [], hands, { suction: () => sent++, home: () => arrived++ });
+  for (let i = 0; i < 400; i++) tick();
+  const a = r.animals.find((a) => a.y > 0.32 && a.z > 1);
+  const low = handAt(a.line[11], true, 'right');
+  tick(low);
+  const high = handAt(a.line[5], true);
+  tick(low, high);
+  assert.equal(a.grips.length, 2);
+  const before = a.y;
+  low.shape.palm.y -= 0.16;
+  high.shape.palm.y -= 0.16;
+  for (let i = 0; i < 55; i++) tick(high, low);
+  assert.ok(a.y < before - 0.07);
+  for (const h of [high, low])
+    assert.ok(a.line.some((p) => Math.hypot(p.x - h.x, p.y - h.shape.palm.y, p.z - h.z) < 0.001));
+  for (let i = 0; i < 24; i++) tick(low);
+  assert.equal(a.grips.length, 2);
+  high.shape.palm.z -= 0.12;
+  high.shape.curl = 0;
+  tick(high, low);
+  assert.equal(a.owner, 'right');
+  assert.equal(sent, 0);
+  const body = handAt(a, true);
+  tick(low, body);
+  assert.equal(a.grips.length, 2);
+  assert.equal(a.grips[0].slot, 0);
+  for (let i = 0; i < 42; i++) tick(body);
+  assert.equal(a.grips.length, 1);
+  assert.equal(a.owner, 'left');
+  assert.equal(sent, 0);
+  body.shape.palm.z -= 0.13;
+  body.shape.curl = 0;
+  tick(body);
+  assert.equal(a.mode, 'return');
+  assert.equal(sent, 1);
+  while (a.z > 0 && a.travel < 1) tick();
+  assert.ok(a.line.at(-1).z > 0);
+  assert.equal(r.saved, 0);
+  for (let i = 0; i < 90; i++) tick();
+  assert.equal(a.mode, 'home');
+  assert.ok(a.z < -0.1);
+  assert.equal(arrived, 1);
+  assert.equal(r.saved, 1);
+});
+test('closed grip can send near the opening without touching a physical wall', () => {
+  const r = createRescue();
+  const tick = (...hands) => r.step(0.01, room, head, [], hands);
+  for (let i = 0; i < 400; i++) tick();
+  const a = r.animals.find((a) => a.z > 1);
+  const h = handAt(a, true);
+  tick(h);
+  Object.assign(h.shape.palm, { x: room.width, y: 0, z: 0.34 });
+  tick(h);
+  assert.equal(a.mode, 'held');
+  h.shape.palm.x = 0;
+  tick(h);
+  assert.equal(a.mode, 'return');
+  for (let i = 0; i < 100; i++) tick();
+  assert.equal(r.saved, 1);
+});
+test('rescue animals cross the room, rebound from scanned walls and revisit seated reach', () => {
+  const r = createRescue();
+  const s = { ...room, walls: [{ nx: -1, nz: 0, offset: -1.38, lo: 0, hi: 5, bottom: -1.5, top: 1 }] };
+  const seat = { ...head, y: -0.38 };
+  const visitors = new Set(),
+    roamers = new Set();
+  let rebounds = 0;
+  for (let i = 0; i < 72 * 32; i++) {
+    r.step(1 / 72, s, seat, [], []);
+    if (i < 72 * 3) continue;
+    for (const a of r.animals) {
+      assert.ok(a.x <= 1.38 - a.r + 1e-6);
+      if (Math.abs(a.x - (1.38 - a.r)) < 1e-5 && a.vx < -0.2) rebounds++;
+      if (Math.hypot(a.x, a.z - seat.z) > 1.45) roamers.add(a.id);
+      if (i > 72 * 12 && a.line.some((p) => Math.hypot(p.x, p.y - seat.y, p.z - seat.z) < 0.69))
+        visitors.add(a.id);
+    }
+  }
+  assert.ok(rebounds > 0);
+  assert.ok(roamers.size >= 8);
+  assert.equal(visitors.size, 10);
+});
+test('a 70-balloon best stays archived when the finale changes to 100', () => {
+  const entries = new Map([['playwall.balloon-mania.best.v1', '[15,24,68]']]);
+  const r = createRounds(() => ({ getItem: (k) => entries.get(k) }));
+  assert.deepEqual(r.state.best, [15, 24, null]);
+  assert.equal(entries.get('playwall.balloon-mania.best.v1'), '[15,24,68]');
 });

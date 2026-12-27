@@ -1,12 +1,16 @@
-import { createFlight } from './flight.js';
+import { createFlight, FINALE } from './flight.js';
 import { createRescue } from './rescue.js';
 
 export const titles = ["Pop 'em!", 'Balloon Rescue', 'Balloon Mania!'];
-const counts = [12, 10, 70];
-const recordKey = 'playwall.balloon-mania.best.v1';
+const counts = [12, 10, FINALE];
+const legacyKey = 'playwall.balloon-mania.best.v1';
+const recordKey = 'playwall.balloon-mania.best.v2';
 function readBest(storage) {
   try {
-    const saved = JSON.parse(storage()?.getItem(recordKey));
+    const local = storage();
+    // The original 70-balloon time is not comparable. Keep its key intact.
+    const current = local?.getItem(recordKey);
+    const saved = current == null ? JSON.parse(local?.getItem(legacyKey))?.slice(0, 2) : JSON.parse(current);
     return counts.map((_, i) => (Number.isFinite(saved?.[i]) && saved[i] > 0 ? saved[i] : null));
   } catch {
     return [null, null, null];

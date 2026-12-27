@@ -65,12 +65,18 @@ export function windowPanel(w, h) {
       (phase === 'play' ? 1 : 1 - 0.045 * (1 - entrance) * Math.cos(entrance * 5)) +
         (pack ? 0.009 * Math.sin(age * 16) : 0),
     );
-    panel.position.z = pack
-      ? 0.045
-      : i === 2 && phase === 'play'
-        ? -0.08 - 0.71 * Math.min(1, Math.max(0, 2.45 - age))
-        : -0.08;
+    panel.position.z = rescue
+      ? 0.002
+      : pack
+        ? 0.045
+        : i === 2 && phase === 'play'
+          ? -0.08 - 1.04 * Math.min(1, Math.max(0, 2.7 - age))
+          : -0.08;
     panel.rotation.z = phase === 'intro' ? 0.025 * Math.sin(age * 7) * (1 - entrance) : 0;
+    if (rescue) {
+      panel.scale.setScalar(1);
+      panel.rotation.z = 0;
+    }
     if (id === key) return;
     key = id;
     g.clearRect(0, 0, W, H);
@@ -89,7 +95,7 @@ export function windowPanel(w, h) {
       g.fill();
     }
     g.clip();
-    if (pack) g.clearRect(0, 0, W, H);
+    if (pack || rescue) g.clearRect(0, 0, W, H);
     else if (!rescue)
       for (let j = 0; j < 42; j++) {
         const x = 50 + ((j * 181) % (W - 100)),

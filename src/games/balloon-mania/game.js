@@ -46,6 +46,9 @@ export default {
       sound: (a, kind) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), kind),
       touch,
       grab: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'grab'),
+      suction: (a) => {
+        a.follow = audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'suction');
+      },
       home: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'home'),
       flood: () => audio.cue(point.set(0, 0, 0).applyMatrix4(stage.matrixWorld), 'flood'),
     };
@@ -90,6 +93,11 @@ export default {
         events,
         visibility ? visibility === 'visible' : !document.hidden,
       );
+      for (const a of rounds.animals) {
+        if (a.follow && a.mode === 'return')
+          a.follow(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld));
+        else a.follow = null;
+      }
       const state = rounds.state;
       display.update(dt, rounds.balls, bounds.floorY, state, eye, room.furniture);
       animals.update(rounds.animals, t, eye, state.phase === 'result' ? state.age : 0);

@@ -19,7 +19,15 @@ export function snap(rate) {
 }
 // Soft air and rubber squeaks for rescue, distinct from a burst.
 function cueSamples(rate, kind) {
-  const duration = { grab: 0.115, home: 0.31, flood: 0.88, bounce: 0.14, rub: 0.135, stretch: 0.24 }[kind];
+  const duration = {
+    suction: 0.69,
+    grab: 0.115,
+    home: 0.31,
+    flood: 0.88,
+    bounce: 0.14,
+    rub: 0.135,
+    stretch: 0.24,
+  }[kind];
   const out = new Float32Array(Math.round(rate * duration));
   let phase = 0,
     noise = 0;
@@ -28,6 +36,11 @@ function cueSamples(rate, kind) {
     const window = Math.sin(Math.PI * u) ** 2;
     noise += 0.12 * (Math.random() * 2 - 1 - noise);
     let hz = 260 + 200 * u;
+    if (kind === 'suction') {
+      // A short accelerating rush of air that falls away past the glass.
+      out[i] = noise * window * (0.65 + u * 1.75);
+      continue;
+    }
     if (kind === 'flood') {
       out[i] = window * noise * 1.42;
       continue;
@@ -55,7 +68,7 @@ export function createAudioEngine(listener) {
       ctx = ear?.context;
     if (disposed || !ctx) return;
     // Leave capacity for immediate touches when a room is crowded.
-    if (kind !== 'pop' && active.size >= 2) return;
+    if (kind !== 'pop' && active.size >= (kind === 'home' || kind === 'suction' ? 4 : 2)) return;
     if (active.size >= 6) {
       if (finale) active.values().next().value.stop();
       else return;
@@ -101,6 +114,13 @@ export function createAudioEngine(listener) {
       release();
     };
     source.start(t);
+    if (kind === 'suction')
+      return (position) => {
+        if (!active.has(release)) return;
+        pan.positionX.value = position.x;
+        pan.positionY.value = position.y;
+        pan.positionZ.value = position.z;
+      };
   }
   return {
     pop: (p, r, finale) => play(p, r, 'pop', finale),

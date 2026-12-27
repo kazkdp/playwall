@@ -1,5 +1,6 @@
 import { recover, reachableSpot } from './reach.js';
-export function createSpatialHash(maxItems = 90, cellSize = 0.38, tableSize = 512) {
+export const FINALE = 100;
+export function createSpatialHash(maxItems = FINALE, cellSize = 0.38, tableSize = 512) {
   const head = new Int32Array(tableSize);
   const next = new Int32Array(maxItems);
   const invCell = 1 / cellSize;
@@ -193,7 +194,7 @@ export function createFlight(random = Math.random) {
   const balls = [],
     load = new Uint8Array(27),
     hash = createSpatialHash(),
-    seen = new Int32Array(90);
+    seen = new Int32Array(FINALE);
   let serial = 0,
     time = 0,
     eye,
@@ -278,7 +279,7 @@ export function createFlight(random = Math.random) {
     round++;
     time = 0;
     load.fill(0);
-    const n = clamp(count ?? 12, 1, 90);
+    const n = clamp(count ?? 12, 1, FINALE);
     for (let i = 0; i < n; i++) {
       const a = random() * 2 - 1,
         u = random() - 0.4,
@@ -337,7 +338,7 @@ export function createFlight(random = Math.random) {
       target(b, s, h, boxes);
     }
   }
-  // Four staggered layers, released front to back. Keep one pool throughout
+  // Staggered layers, released front to back. Keep one pool throughout
   // the intro, the opening and the flood. Waiting bodies cannot be touched.
   function prepare(s, h, boxes, count, age = 1.6) {
     if (!round) {
@@ -352,7 +353,7 @@ export function createFlight(random = Math.random) {
         const lane = col < 3 ? -1 : 1;
         b.vx = lane * (0.7 + Math.abs(b.vx) * 0.65);
         b.vy = (1 - row) * 0.95 + b.vy * 0.36;
-        b.delay = i * 0.021;
+        b.delay = (i * 1.55) / balls.length;
         b.live = true;
       }
     }
@@ -504,7 +505,7 @@ export function createFlight(random = Math.random) {
         }
         if (balls.length === 1) {
           const last = balls[0];
-          last.gold = count === 70;
+          last.gold = count === FINALE;
           if (last.gold) {
             last.goldAge = 0;
             last.r *= 1.16;

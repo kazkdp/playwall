@@ -1,3 +1,4 @@
+import { FINALE } from './flight.js';
 import { windowPanel } from './panel.js';
 import {
   InstancedMesh,
@@ -70,11 +71,11 @@ void clipPane(){
 // A batch includes both knot and string. The final strip uses uv.y < 0,
 // so both distances together cost the same two draws as the old body + string.
 function latex(pane, distant) {
-  const sides = distant ? 12 : 22,
-    rings = distant ? 8 : 13,
+  const sides = distant ? 11 : 20,
+    rings = distant ? 7 : 11,
     segments = distant ? 2 : 6;
   const points = [new Vector2(0, -1.18), new Vector2(0.115, -1.16), new Vector2(0.05, -1.04)];
-  for (let i = 0; i <= rings; i++) {
+  for (let i = 1; i <= rings; i++) {
     const a = (Math.PI * i) / rings;
     points.push(new Vector2((0.96 - 0.08 * Math.cos(a)) * Math.sin(a), -1.04 * Math.cos(a)));
   }
@@ -83,7 +84,17 @@ function latex(pane, distant) {
   const pos = [...position.array],
     norm = [...normal.array],
     tex = [...uv.array],
-    indices = [...shell.index.array];
+    indices = [];
+  // LatheGeometry duplicates vertices at both poles. Drop the zero-area
+  // triangles once at construction, keeping the full silhouette.
+  const index = shell.index.array;
+  const pole = (i) => i % points.length === 0 || i % points.length === points.length - 1;
+  for (let j = 0; j < index.length; j += 3) {
+    const a = index[j],
+      b = index[j + 1],
+      c = index[j + 2];
+    if (pole(a) + pole(b) + pole(c) < 2) indices.push(a, b, c);
+  }
   for (let i = 0; i <= segments; i++) {
     const v = i / segments;
     pos.push(-0.003, 0, 0, 0.003, 0, 0);
@@ -104,7 +115,7 @@ function latex(pane, distant) {
     geometry.setAttribute(name, new Float32BufferAttribute(array, size));
   geometry.setIndex(indices);
   for (const name of ['cord', 'dent'])
-    geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(90 * 4), 4));
+    geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(FINALE * 4), 4));
   const material = new ShaderMaterial({
     uniforms: { pane: { value: pane } },
     vertexShader: `
@@ -155,7 +166,7 @@ function latex(pane, distant) {
  #include <colorspace_fragment>
  }`,
   });
-  const batch = new InstancedMesh(geometry, material, 90);
+  const batch = new InstancedMesh(geometry, material, FINALE);
   batch.setColorAt(0, palette[0]);
   return batch;
 }
@@ -201,7 +212,7 @@ export function createDisplay(parent, w, h) {
   const shade = new InstancedMesh(
     new PlaneGeometry(1, 1),
     new MeshBasicMaterial({ map: createShadowTexture(), transparent: true, depthWrite: false }),
-    90,
+    FINALE,
   );
   const bits = new InstancedMesh(createShredGeometry(), new MeshBasicMaterial({ side: DoubleSide }), 320);
 
@@ -258,7 +269,7 @@ export function createDisplay(parent, w, h) {
     for (const b of balls) {
       if (!b.live) continue;
       const d2 = (b.x - eye.x) ** 2 + (b.y - eye.y) ** 2 + (b.z - eye.z) ** 2;
-      b.far = !b.entered || (!b.gold && d2 > (b.far ? 1.69 : 2.25));
+      b.far = !b.entered || (!b.gold && d2 > (b.far ? 1.21 : 1.69));
       const batch = b.far ? far : body,
         i = batch.count++;
       const { cord, dent } = batch.geometry.attributes;

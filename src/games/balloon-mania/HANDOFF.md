@@ -1,10 +1,11 @@
 # Balloon Mania · Three levels
 
 id balloon-mania, order 15. Touch only in Pop 'em (12) and Balloon Mania
-(70). Rescue (10) is catch only. No batting, menus, or forced retries.
+(100). Rescue (10) is catch only. No batting, menus, or forced retries.
 After the final time summary the opener runs again automatically.
 
 - rounds.js owns the sequence, clock and three device-local best times.
+  v2 inherits v1 pop and rescue times only. Keep the old finale archived.
   Timers exclude intros, results and frames with no tracked hands.
 - game.js aligns the unclipped SDK entity to the wall and converts the eye
   to wall coordinates. The original fingertip signal is for popping.
@@ -12,24 +13,28 @@ After the final time summary the opener runs again automatically.
 - flight.js owns the 27 destinations, hash, collisions, visits and final gold.
   spatial-room.js reads finite vertical XR walls and depth-only furniture
   from the SDK. space() supplies the safe limits in wall coordinates.
-- rescue.js shares a moving polyline between drawing and gripping. A rigid
+- rescue.js alternates free flight with staggered reach passes. Scans feed
+  the same collision logic as popping. tether.js shares cord points between
+  drawing and both hand grips. A rigid
   one-hand entity handle cannot attach at variable points on a bending cord.
   Brief tracking loss holds the animal, longer loss drops it without scoring.
   Release after 7.5 cm forward travel or bring it to the glass.
-- animals.js draws the ten multi-part characters and cords in two batches.
-  panel.js paints prompts, meadow and results only when they change.
+- animals.js batches bodies, cord loops and distant models. home.js sends
+  animals through the opening into meadow.js (sky writes only bit 0x80).
+  The room copy and stencilled copy share one pose as the centre crosses.
+  panel.js paints prompts and results only when they change.
 - balloon-system.js draws the satin rubber, strings, shadows and confetti.
   Keep instanced shaders off generic prewarm meshes. hand-cutout.js handles
   passthrough fingers. audio.js uses the SDK listener and caps spatial voices.
 - tests/balloon-mania.test.js covers the full loop and interaction rules.
 
 Quest checks pending: seated string reach, release comfort, visual alignment,
-scan quality and frame time in the 70-balloon rush. Target 10% headroom.
+scan quality and frame time in the 100-balloon rush. Target 10% headroom.
 
 ## Polish and profiling
 - The flood uses one pool from the packed window through the final pop.
   Each distance batch includes its string strip. Contact axes deform the
-  balloon and the knot together. Rescue scenery shares the character batch.
+  balloon and the knot together. Scenery shares the distant animal batch.
 - reach.js helps blocked balloons and animals return to a clear spot without
   awarding credit. Never ask players to reach behind real furniture.
 - Optional ?balloonStats=1 prints aggregate per-level timings to the local
