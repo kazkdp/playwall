@@ -13,7 +13,7 @@ import {
 export const SPECIES = [
   'plane', 'butterfly', 'crane', 'manta', 'bat',
   'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken',
-  'hummingbird', 'bee', 'goldfish', 'flyingfish', 'tropicbird',
+  'hummingbird', 'goldfish', 'tropicbird',
 ];
 // The plane and shuriken keep their original two-colour ink treatment.
 export const isPaperAnimal = kind => kind !== 'plane' && kind !== 'shuriken' && SPECIES.includes(kind);
@@ -57,8 +57,7 @@ export const SPECIES_PAT_ID = {
   wolf: 18,
   wolfPup: 20,
   hummingbird: 21,
-  bee: 22,
-  goldfish: 23, flyingfish: 24, tropicbird: 25,
+  goldfish: 23, tropicbird: 25,
 };
 
 // Vibrant random paint ball palette for Throw!
@@ -95,7 +94,7 @@ export function accentColorFor(hex) {
 const CAPACITY = {
   plane: 32, butterfly: 32, crane: 24, manta: 16, bat: 24,
   dragonfly: 24, jellyfish: 20, pterodactyl: 16, shuriken: 24,
-  hummingbird: 24, bee: 24, goldfish: 24, flyingfish: 24, tropicbird: 24,
+  hummingbird: 24, goldfish: 24, tropicbird: 24,
   dragonHead: 4, dragonSeg: 96,
   koiHead: 4, koiSeg: 96,
   phoenixHead: 4, phoenixSeg: 96,
@@ -106,7 +105,7 @@ const MAX_SHADOWS = 140;
 export const BASE_RADIUS = {
   plane: 0.11, butterfly: 0.10, crane: 0.125, manta: 0.145, bat: 0.13,
   dragonfly: 0.12, jellyfish: 0.115, pterodactyl: 0.15, shuriken: 0.095,
-  hummingbird: 0.105, bee: 0.095, goldfish: 0.126, flyingfish: .148, tropicbird: .158,
+  hummingbird: 0.105, goldfish: 0.126, tropicbird: .158,
   dragon: 0.14, koi: 0.14, phoenix: 0.145,
   hammerhead: 0.14, whale: 0.15, owl: 0.145, turtle: 0.14,
   trex: 0.15, wolf: 0.14,
@@ -582,30 +581,6 @@ function makeHummingbirdGeo() {
   return buildSheet(tris);
 }
 
-// Bumblebee: chunky faceted body (stripes from the pattern), antennae, small buzzing wings.
-function makeBeeGeo() {
-  const tris = [];
-  const N = pt(0, 0.004, -0.052, 0.6);
-  const Ht = pt(0, 0.026, -0.036, 0.9), Hs = pt(0.022, 0.006, -0.036, 0.5), Hc = pt(0, -0.016, -0.036, 0.3);
-  const Mt = pt(0, 0.042, 0.006, 1.0), Ms = pt(0.037, 0.006, 0.006, 0.6), Mb = pt(0, -0.031, 0.006, 0.15);
-  const Rt = pt(0, 0.027, 0.047, 0.85), Rs = pt(0.025, 0.004, 0.049, 0.5), Rb = pt(0, -0.018, 0.047, 0.2);
-  const S = pt(0, 0.002, 0.076, 1.0);
-  const A0 = pt(0.006, 0.024, -0.040, 0.5), A1 = pt(0.022, 0.060, -0.064, 1.0), A2 = pt(0.011, 0.026, -0.034, 0.5);
-  const W0 = pt(0.010, 0.036, -0.012, 0.2, 0.2, 1, 0, 1), W1 = pt(0.010, 0.036, 0.016, 0.2, 0.2, 1, 0, 1);
-  const Wm = pt(0.063, 0.061, -0.038, 0.9, 0.7, 1, 0.02, 1), Wt = pt(0.086, 0.058, -0.008, 1.0, 0.75, 1, 0.05, 1);
-  addSym(tris, [
-    [N, Hs, Ht], [N, Hc, Hs],
-    [Ht, Hs, Mt], [Hs, Ms, Mt], [Hc, Mb, Hs], [Hs, Mb, Ms],
-    [Mt, Ms, Rt], [Ms, Rs, Rt], [Mb, Rs, Ms], [Mb, Rb, Rs],
-    [Rt, Rs, S], [Rs, Rb, S],
-    [A0, A1, A2],
-    [W0, Wm, W1], [Wm, Wt, W1],
-    [W1,Wt,pt(.057,.043,.012,.55,.74,1,.09,1)],
-    [W1,pt(.063,.039,.015,.85,.68,1,.22,1),pt(.058,.034,.045,1,.64,1,.26,1)],
-  ]);
-  return buildSheet(tris);
-}
-
 // Pinch the spine and belly of a folded sheet. Each row is a cross-fold
 // [z, half width, ridge, chine, keel, sway, lag]. Both flanks share the folds.
 function foldedBody(tris, rows) {
@@ -651,29 +626,6 @@ function makeGoldfishGeo() {
   return buildSheet(tris);
 }
 
-// Long, low glider with accordion side fins and a scissor tail.
-function makeFlyingFishGeo() {
-  const tris = [];
-  foldedBody(tris,[
-    [-.134,0,0,0,0],[-.087,.02,.022,.004,-.018],[-.035,.026,.028,0,-.027],
-    [.046,.013,.013,0,-.013,.006,.58],[.096,0,0,0,0,.013,1.18],
-  ]);
-  const root = pt(.018,.006,-.061,.23);
-  const edges = [
-    pt(.143,.039,.036,1,.29,1,.2,1),pt(.116,.017,.049,.38,.27,1,.23,1),
-    pt(.099,.026,.07,1,.26,1,.26,1),pt(.065,.009,.066,.34,.21,1,.32,1),
-    pt(.046,.016,.069,.86,.17,1,.36,1),pt(.014,.001,.03,.21),
-  ];
-  for (let i=1;i<edges.length;i++) addSym(tris,[[root,edges[i-1],edges[i]]]);
-  const base = pt(0,0,.096,.25,.013,0,1.18,5);
-  const centre = pt(.006,.003,.129,.45,.026,0,1.5,5);
-  addSym(tris,[
-    [base,pt(0,.042,.148,1,.031,0,1.68,5),centre],
-    [base,centre,pt(0,-.059,.166,1,.039,0,1.86,5)],
-  ]);
-  return buildSheet(tris);
-}
-
 // A white-tailed tropicbird. The two paper streamers flex behind the wings.
 function makeTropicbirdGeo() {
   const tris = [];
@@ -701,9 +653,7 @@ function makeTropicbirdGeo() {
 
 const GEO_BUILDERS = {
   hummingbird: makeHummingbirdGeo,
-  bee: makeBeeGeo,
   goldfish: makeGoldfishGeo,
-  flyingfish: makeFlyingFishGeo,
   tropicbird: makeTropicbirdGeo,
   plane: makePlaneGeo,
   butterfly: makeButterflyGeo,
@@ -848,10 +798,8 @@ varying float vFlash;
 float paperEye(float id, vec3 p) {
   vec3 mark;
   if (id == 23.) mark = vec3(-.069,.012,.0058);
-  else if (id == 24.) mark = vec3(-.093,.008,.0044);
   else if (id == 25.) mark = vec3(-.078,.026,.0045);
   else if (id == 21.) mark = vec3(-.057,.016,.0038);
-  else if (id == 22.) mark = vec3(-.04,.01,.0037);
   else if (id == 7.) mark = vec3(-.079,.019,.0038);
   else if (id == 4.) mark = vec3(-.031,.009,.003);
   else if (id == 2.) mark = vec3(-.096,.082,.0027);
@@ -868,11 +816,6 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     travel = smoothstep(.01,.23, max(ax,p.z));
     float cuff = abs(ax+.32*p.z-.135);
     return max(1.-smoothstep(.005,.011,abs(cuff-.015)),smoothstep(.13,.19,p.z));
-  } else if (patId > 23.5) {
-    travel = smoothstep(-.05,.165,p.z+ax*.63);
-    float rail = 1.-smoothstep(.002,.006,abs(p.y-.004));
-    float sails = 1.-smoothstep(.004,.009,abs(ax-.082-.44*p.z));
-    return mix(rail,sails,smoothstep(.023,.035,ax));
   } else if (patId > 22.5) {
     // 23: Goldfish — overlapping scale rows + striped fan-tail rays
     travel = smoothstep(-.096,.13,p.z+.23*abs(p.y));
@@ -881,12 +824,6 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     float rays = abs(p.y-.003)-.47*(p.z-.049);
     float tail = max(1.-smoothstep(.003,.007,abs(rays)),smoothstep(.107,.129,p.z));
     return mix(scales,tail,smoothstep(.045,.055,p.z));
-  } else if (patId > 21.5) {
-    // 22: Bumblebee — bold body bands + bright wings
-    travel = .22*floor(clamp((p.z+.075)*32.,0.,4.)) + .12*step(.04,ax);
-    float bands = step(0.5, fract(p.z * 38.0 + 0.25)) * (1.0 - smoothstep(0.040, 0.052, ax));
-    float wings = smoothstep(0.045, 0.052, p.y);
-    return clamp(max(bands, wings * 0.7), 0.0, 1.0);
   } else if (patId > 20.5) {
     // 21: Hummingbird — shining throat gorget + crown + wingtip and tail-fan trim
     travel = smoothstep(.01,.16,length(vec3(ax,p.y,p.z+.06)));
@@ -1196,11 +1133,6 @@ export function createPaperRenderer(parent) {
 
 // ---- 2D sketchbook outline drawings for every species ----
 export const OUTLINES = {
-  flyingfish: {
-    fill: [[[1,0],[.66,.16],[-.53,.1],[-.93,.36],[-.79,0],[-1,-.43],[-.52,-.1],[.64,-.16]]],
-    extra: [[[.43,.07],[-.37,.86],[-.58,.56],[-.25,.07]],[[.43,-.07],[-.37,-.86],[-.58,-.56],[-.25,-.07]]],
-    creases: [[[.42,.07],[-.52,.68]],[[.42,-.07],[-.52,-.68]]],
-  },
   tropicbird: {
     fill: [[[0,.86],[.14,.5],[.12,.28],[.48,.48],[1,.02],[.81,.04],[.86,-.1],[.42,.08],[.1,.02],[.16,-.28],[.12,-.88],[0,-.28],[-.12,-.88],[-.16,-.28],[-.1,.02],[-.42,.08],[-.86,-.1],[-.81,.04],[-1,.02],[-.48,.48],[-.12,.28],[-.14,.5]]],
     creases: [[[-.92,0],[-.44,.28],[0,.13],[.44,.28],[.92,0]],[[0,.68],[0,-.28]]],
@@ -1211,16 +1143,6 @@ export const OUTLINES = {
     ],
     extra: [[[0.12, 0.18], [-0.30, 0.92], [-0.42, 0.78], [-0.16, 0.12]]],
     creases: [[[0.46, 0.12], [-0.40, 0.0]], [[0.14, 0.18], [-0.28, 0.80]]],
-  },
-  bee: {
-    fill: [
-      [[0.86, 0.04], [0.62, 0.36], [0.10, 0.46], [-0.46, 0.34], [-0.86, 0.02], [-0.46, -0.32], [0.10, -0.44], [0.62, -0.34], [0.86, 0.04]],
-    ],
-    extra: [
-      [[0.10, 0.40], [-0.18, 0.96], [0.34, 0.86], [0.24, 0.40]],
-      [[0.72, 0.24], [0.96, 0.62]], [[0.76, 0.16], [1.0, 0.44]],
-    ],
-    creases: [[[0.30, 0.42], [0.30, -0.40]], [[-0.04, 0.46], [-0.04, -0.44]], [[-0.36, 0.38], [-0.36, -0.36]]],
   },
   goldfish: {
     fill: [
@@ -1299,14 +1221,14 @@ export const OUTLINES = {
   },
   dragon: {
     sections: [
-      [[0.78, 0.34], [1.0, 0.24], [0.80, 0.10], [0.62, 0.46], [0.68, 0.26], [0.46, 0.34], [0.52, 0.14], [0.78, 0.34]],
-      [[0.50, 0.30], [0.24, 0.36], [0.02, 0.20], [0.16, 0.04], [0.44, 0.16], [0.50, 0.30]],
-      [[0.08, 0.18], [-0.20, 0.02], [-0.42, -0.18], [-0.26, -0.32], [0.0, -0.06], [0.08, 0.18]],
-      [[-0.36, -0.14], [-0.68, -0.28], [-1.0, -0.14], [-0.84, -0.34], [-0.98, -0.48], [-0.62, -0.42], [-0.28, -0.28], [-0.36, -0.14]],
+      [[.32,.28],[.54,.54],[.37,.79],[.7,.56],[.84,.42],[1,.32],[.91,.18],[.61,.19],[.38,.04]],
+      [[.32,.28],[.38,.04],[.04,-.13],[-.25,-.07],[-.43,.11],[-.28,.14],[-.34,.3],[-.1,.15],[.1,.13]],
+      [[-.43,.11],[-.25,-.07],[-.44,-.31],[-.31,-.46],[-.54,-.6],[-.74,-.29],[-.61,-.02],[-.71,.14],[-.52,.06]],
+      [[-.54,-.6],[-.31,-.46],[.06,-.55],[.36,-.38],[.72,-.31],[.51,-.51],[.94,-.57],[.5,-.68],[.72,-.8],[.32,-.63],[.04,-.76]],
     ],
     creases: [
-      [[0.82, 0.24], [0.50, 0.24], [0.14, 0.20], [-0.22, -0.10], [-0.64, -0.34], [-0.92, -0.32]],
-      [[0.68, 0.36], [0.54, 0.56]], [[0.34, 0.34], [0.30, 0.48]], [[-0.08, 0.08], [-0.04, 0.24]], [[-0.48, -0.22], [-0.44, -0.08]],
+      [[.97,.3],[.58,.34],[.34,.16],[.04,0],[-.42,.04],[-.59,-.3],[-.43,-.53],[.04,-.66],[.37,-.51],[.84,-.56]],
+      [[.54,.54],[.14,.76],[.01,.96]],[[.91,.24],[1.1,.14],[.97,.02]],
     ],
   },
   koi: {

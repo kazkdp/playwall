@@ -25,7 +25,7 @@ const css = c => '#' + new Color(c).getHexString();
 // In the same coordinates as each four-part sketch. Clip a single drawing
 // against each painted section so small folds keep the player's own hue.
 const heroMarks = {
-  dragon: 'M-1 -.42L-.26 -.18 .26 .23 .72 .32 1 .2 M-1 -.3L-.29 -.06 .24 .35 .74 .46',
+  dragon: 'M-.52 -.54L-.34 -.2 -.13 .07 .36 .16 .65 .44 M-.56 -.58L0 -.62 .42 -.46 .86 -.58',
   phoenix: 'M-.96 -.36L-.58 -.22 -.77 -.1 -.3 -.25 -.4 -.04 .06 .02 .1 .27 .28 .16 .38 .43 .55 .23 .78 .35',
   owl: 'M-.78 .78Q-.56 .17 -.94 -.35 M-.63 .7Q-.4 .2 -.78 -.32 M.78 .78Q.56 .17 .94 -.35 M.63 .7Q.4 .2 .78 -.32 M-.27 .54L0 .29 .27 .54',
   hammerhead: 'M-1 -.38L-.34 -.18 .34 .18 1 .22 M.18 .05L.29 .43 M.29 .05L.4 .43 M.4 .05L.51 .43',
@@ -150,20 +150,12 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     // Shining throat patch + wingtip
     g.beginPath(); g.arc(r * 0.30, r * 0.02, r * 0.16, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.arc(-r * 0.30, -r * 0.80, r * 0.14, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'bee') {
-    // Bold body bands
-    for (const x of [0.46, 0.12, -0.22, -0.56]) g.fillRect(x * r - r * 0.08, -r * 0.42, r * 0.16, r * 0.84);
-  } else if (kind === 'flyingfish' || kind === 'tropicbird') {
+  } else if (kind === 'tropicbird') {
     g.lineWidth = r*.064;
     for (const side of [-1,1]) {
       g.beginPath();
-      if (kind === 'flyingfish') {
-        g.moveTo(-r*.48,side*r*.34); g.lineTo(r*.12,side*r*.66);
-        g.moveTo(-r*.7,0); g.lineTo(r*.82,0);
-      } else {
-        g.moveTo(side*r*.45,-r*.5); g.lineTo(side*r*.67,r*.15);
-        g.moveTo(side*r*.106,r*.52); g.lineTo(side*r*.12,r*.85);
-      }
+      g.moveTo(side*r*.45,-r*.5); g.lineTo(side*r*.67,r*.15);
+      g.moveTo(side*r*.106,r*.52); g.lineTo(side*r*.12,r*.85);
       g.stroke();
     }
   } else if (kind === 'goldfish') {
@@ -183,10 +175,10 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 }
 
 const faceDots = {
-  goldfish: [[.59,.1]], flyingfish: [[.66,.04]], tropicbird: [[.055,.45],[-.055,.45]],
-  hummingbird: [[.31,.15]], bee: [[.6,.09]], wolfPup: [[.67,.41]],
+  goldfish: [[.59,.1]], tropicbird: [[.055,.45],[-.055,.45]],
+  hummingbird: [[.31,.15]], wolfPup: [[.67,.41]],
   trex: [[.65,.64]], wolf: [[.65,.39]], turtle: [[.085,.64],[-.085,.64]],
-  dragon: [[.79,.26]], phoenix: [[.8,.27]], owl: [[.108,.39],[-.108,.39]],
+  dragon: [[.699,.412]], phoenix: [[.8,.27]], owl: [[.108,.39],[-.108,.39]],
   hammerhead: [[.85,.32]], whale: [[.71,.11]], koi: [[.78,.16]],
 };
 

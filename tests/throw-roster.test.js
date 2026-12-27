@@ -11,8 +11,8 @@ import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
 
-test('Throw! has all 14 small species plus 3 procedural keys & all 9 GLB Heroes (including walkers & wolf pack)', () => {
-  assert.equal(SPECIES.length, 14);
+test('Throw! has all 12 small species plus 3 procedural keys & all 9 GLB Heroes (including walkers & wolf pack)', () => {
+  assert.equal(SPECIES.length, 12);
   assert.deepEqual(HERO_SPECIES, ['dragon', 'koi', 'phoenix']);
   const expected9 = [
     'dragon', 'trex', 'koi', 'phoenix', 'wolf',
@@ -22,7 +22,7 @@ test('Throw! has all 14 small species plus 3 procedural keys & all 9 GLB Heroes 
   assert.deepEqual(HERO_SEQUENCE, expected9);
   const models = readdirSync(join(THROW_DIR, 'assets')).filter(f => f.endsWith('.glb'));
   assert.deepEqual(models.sort(), expected9.map(id => HERO_ROSTER[id].file).sort());
-  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'bee', 'goldfish', 'flyingfish', 'tropicbird']) {
+  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'goldfish', 'tropicbird']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
     assert.ok(BASE_RADIUS[kind] > 0, `missing BASE_RADIUS for ${kind}`);
@@ -63,4 +63,30 @@ test('Throw! removes capsule.js, avoids WebXR transmission pass, and uses random
     assert.doesNotMatch(src, /\btransmission\s*:/, `${f} must not use MeshPhysicalMaterial transmission on Quest WebXR`);
     assert.doesNotMatch(src, /\btargetColor\b/, `${f} must not use colour-matching outlines`);
   }
+});
+
+test('Ribbon dragon keeps four target zones on its curved spine and cleans up on exit', async () => {
+  const { Group, Quaternion, Vector3 } = await import('@iwsdk/core');
+  const { createRibbonDragon } = await import('../src/games/throw/ribbon-dragon.js');
+  const parent = new Group();
+  const ribbon = createRibbonDragon(parent);
+  const f = {
+    pos: new Vector3(), quat: new Quaternion(), scale: .97, phase: 0,
+    hitPulse: 0, state: 'fly', zoneReveal: [0,0,0,0], zoneTint: [0,0,0,0], zoneRainbow: [],
+  };
+  for (let frame=0;frame<140;frame++) {
+    const t=frame/72;
+    f.pos.set(Math.sin(t), .16*Math.sin(t*3), Math.cos(t));
+    f.quat.setFromAxisAngle(new Vector3(0,1,0), t+Math.PI/2);
+    ribbon.update(f,f.scale,t,1/72);
+  }
+  const {hitSpheres,zoneOrigins} = ribbon.bounds;
+  assert.deepEqual([...new Set(hitSpheres.map(s=>s.zone))], [0,1,2,3]);
+  for (const [zone,local] of zoneOrigins.entries()) {
+    const world = local.clone().multiplyScalar(f.scale).applyQuaternion(f.quat).add(f.pos);
+    assert.ok(world.distanceTo(ribbon.centres[zone*8+4]) < 1e-6);
+    assert.ok(hitSpheres.some(s=>s.zone===zone && s.pos.equals(local)));
+  }
+  ribbon.dispose();
+  assert.equal(parent.children.length,0);
 });

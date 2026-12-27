@@ -1,0 +1,245 @@
+// An articulated sheet. Each station owns a cross-fold shared by its two
+// neighbours. The silhouette and the targets follow the same moving spine.
+import {
+  BufferGeometry, BufferAttribute, DynamicDrawUsage, DoubleSide, Mesh,
+  MeshStandardMaterial, Matrix4, Vector3, Quaternion, Color,
+} from '@iwsdk/core';
+
+export const ribbonConfig = {
+  id: 'dragon', rig: 'swim', zoneMode: 'spine4', scale: 1,
+  flapHz: .58, shadowR: .16, audioFreq: 420, orbitPreset: 'ribbon',
+};
+
+const COUNT = 32;
+const zoneAt = i => Math.min(3, Math.floor(i / 8));
+const points = () => Array.from({length: COUNT+1}, () => new Vector3());
+const UP = new Vector3(0,1,0);
+const paper = new Color(0xfff7e5);
+
+// Local coordinates in centimetres. All panels are double-sided paper.
+function pattern() {
+  const vertices = [], panels = [];
+  const point = (i,x,y,z) => {
+    const index = vertices.length;
+    vertices.push({i,x:x*.01,y:y*.01,z:z*.01});
+    return index;
+  };
+  const face = (a,b,c,shade=1,trim=0) => panels.push({a,b,c,shade,trim});
+  const quad = (a,b,c,d,shade=1,trim=0) => {
+    face(a,b,c,shade,trim);
+    face(a,c,d,shade*.86,trim);
+  };
+  let last;
+  for (let i=0;i<=COUNT;i++) {
+    const t=i/COUNT, w=5.3-3.8*t*t, h=w*1.05;
+    const ring = [[0,h],[.83*w,.47*h],[w,-.18*h],[0,-.93*h],[-w,-.18*h],[-.83*w,.47*h]]
+      .map(([x,y])=>point(i,x,y,0));
+    if (last) {
+      for (let k=0;k<6;k++) {
+        const m=(k+1)%6;
+        quad(last[k],last[m],ring[m],ring[k],[1.12,.88,.77,.77,.88,1.12][k],(k===2 || k===3) ? .26 : 0);
+      }
+      if (i%2===0 && i<31) {
+        const peak=point(i,0,h*(1.92-.28*t),-1);
+        const ridge=point(i,.85,h+.8,1);
+        face(last[0],peak,ridge,.92,.16);
+        face(peak,ring[0],ridge,1.25,.48);
+        face(last[0],ring[0],peak,.85,.13);
+      }
+    }
+    last=ring;
+  }
+
+  for (const sign of [-1,1]) {
+    const P=(x,y,z)=>point(0,x*sign,y,z);
+    // Blunt muzzle, folded chin and a wide diamond cheek.
+    const nose=P(0,2.9,19), lip=P(4.4,1.8,17), jaw=P(0,-3.9,16);
+    const bridge=P(0,5.1,11), brow=P(6.4,5.8,7), crown=P(0,8.2,1);
+    const cheek=P(7.6,.5,3), chin=P(5,-4.8,6), throat=P(0,-5.6,0);
+    const ear=P(6.3,4,-4), neck=P(0,5,-3), mouth=P(4.8,-1,16.5);
+    face(nose,lip,bridge,1.2,.16);
+    face(bridge,lip,brow,1.05);
+    face(lip,brow,cheek,1);
+    face(lip,cheek,mouth,.76);
+    face(bridge,crown,brow,1.14,.12);
+    face(crown,ear,brow,.95);
+    face(brow,ear,cheek,.8);
+    face(ear,neck,crown,.7);
+    quad(nose,lip,mouth,jaw,.95,.24);
+    quad(mouth,cheek,chin,jaw,.82,.36);
+    face(jaw,chin,throat,.64,.22);
+    quad(ear,cheek,chin,throat,.87);
+    // A printed iris with a pinprick of unpainted paper on the cheek.
+    const dot=(u,v,r,shade,offset)=>{
+      const mark=(a,b)=>P(4.4+2*a+3.2*b+offset,1.8+4*a-1.3*b,17-10*a-14*b);
+      const centre=mark(u,v), ring=[];
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6;
+        const b=r*Math.sin(a);
+        ring.push(mark(u+.18*b+.021*r*Math.cos(a),v-.13*b+.066*r*Math.cos(a)));
+      }
+      ring.forEach((q,k)=>face(centre,q,ring[(k+1)%12],shade));
+    };
+    dot(.43,.31,1.04,-2,.07);
+    dot(.43,.31,.85,-1,.12);
+    dot(.48,.285,.2,-2,.17);
+
+    // Pleated cheek frill and branching, swept antlers.
+    const mane=P(12.6,6,-9), blade=P(10,1,-8), tip=P(11.3,-4,-6);
+    face(brow,mane,cheek,1.12,.16);
+    face(cheek,mane,blade,.74);
+    face(cheek,blade,tip,1.18,.26);
+    face(cheek,tip,chin,.87);
+    const horn=[P(3,6,4),P(5.5,7,3),P(5.2,11,-2),P(7.2,10,-3),
+      P(7.6,12,-9),P(9,11,-9),P(9.1,17,-15)];
+    quad(horn[0],horn[1],horn[3],horn[2],1.12,.45);
+    quad(horn[2],horn[3],horn[5],horn[4],.95,.41);
+    face(horn[4],horn[5],horn[6],1.3,.65);
+    const bevel=P(8.5,13.5,-8.4);
+    face(horn[5],bevel,horn[6],.85,.35);
+    face(horn[3],bevel,horn[5],.87,.28);
+    face(horn[2],horn[3],P(5,16,-3.4),1.08,.42);
+    // Curled whiskers taper to a single cut edge.
+    let pair=[lip,mouth];
+    for (const [x,y,z,w] of [[7,.8,20,.6],[11,1.8,21,.54],[15,1,19,.47],
+      [17,-1,16,.37],[17,-3,13,.29],[15.8,-4,12,.16],[14.8,-3.5,13,.06]]) {
+      const a=P(x,y+w,z), b=P(x,y-w,z);
+      quad(pair[0],pair[1],b,a,1.25,.37);
+      pair=[a,b];
+    }
+    // Long folded tail plumes in the final station's frame.
+    const T=(x,y,z)=>point(COUNT,x*sign,y,z);
+    const a=T(.9,0,2), b=T(4,3,-8), c=T(7,.2,-10), d=T(10,2,-19);
+    face(a,b,c,.87,.08); face(b,c,d,1.12,.38);
+    quad(a,T(0,3,-10),T(0,1,-24),T(3,-1,-13),1.18,.23);
+    face(a,T(3,-1,-13),T(5,-5,-17),.94,.12);
+  }
+  return {vertices,panels};
+}
+
+export function createRibbonDragon(parent) {
+  const {vertices,panels}=pattern();
+  const geo=new BufferGeometry();
+  const attribute=()=>new BufferAttribute(new Float32Array(panels.length*9),3).setUsage(DynamicDrawUsage);
+  const position=attribute(), color=attribute();
+  geo.setAttribute('position',position);
+  geo.setAttribute('color',color);
+  const mat=new MeshStandardMaterial({vertexColors:true,flatShading:true,side:DoubleSide,roughness:.94});
+  mat.customProgramCacheKey=()=> 'throw-ribbon-v1';
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*.28;');
+  };
+  const mesh=new Mesh(geo,mat);
+  mesh.name='Paper ribbon dragon';
+  mesh.visible=false;
+  mesh.frustumCulled=false;
+  parent.add(mesh);
+
+  const spine=points(), centres=points(), across=points(), vertical=points(), forward=points();
+  const frames=Array.from({length:COUNT+1},()=>new Quaternion());
+  const basis=new Matrix4(), rotation=new Quaternion();
+  const world=vertices.map(()=>new Vector3());
+  const ink=points().map(()=>new Color()), dye=new Color(), shade=new Color();
+  const delta=new Vector3(), direction=new Vector3(), inv=new Quaternion();
+  const bounds={
+    rotQ:new Quaternion(), zoneOrigins:Array.from({length:4},()=>new Vector3()),
+    hitSpheres: Array.from({length:17},(_,j)=>({pos:new Vector3(),r:0,zone:zoneAt(j*2)})),
+  };
+  let started=false;
+  function update(f,scale,time,dt,safe) {
+    mesh.visible=true;
+    const step=.047*scale;
+    const first=!started;
+    if(first){
+      direction.set(0,0,-1).applyQuaternion(f.quat);
+      spine.forEach((p,i)=>p.copy(f.pos).addScaledVector(direction,i*step));
+      started=true;
+    }
+    // Follow the head at constant arc length. Limit the bend at each joint
+    // so a tight turn can't fold the whole tail back through the face.
+    spine[0].copy(f.pos);
+    direction.set(0,0,-1).applyQuaternion(f.quat);
+    for(let i=1;i<=COUNT;i++){
+      delta.subVectors(spine[i],spine[i-1]).normalize();
+      const bend=delta.dot(direction);
+      const pull=Math.min(.32,1-Math.exp(-dt*(9+12*(1-bend))));
+      direction.lerp(delta,pull).normalize();
+      spine[i].copy(spine[i-1]).addScaledVector(direction,step);
+    }
+    for(let i=0;i<=COUNT;i++){
+      const t=i/COUNT, phase=time*3.15-t*8.6+f.phase;
+      forward[i].subVectors(spine[Math.max(0,i-1)],spine[Math.min(COUNT,i+1)]).normalize();
+      across[i].crossVectors(UP,forward[i]).normalize();
+      delta.copy(spine[i]).addScaledVector(across[i],scale*Math.sin(phase)*.128*Math.min(1,4*t));
+      delta.y+=scale*Math.sin(phase+.95)*.118*Math.min(1,5*t);
+      // Increase damping down the tail to soften reversals at the room edge.
+      const follow = first || !i || f.state==='return' ? 1 : 1-Math.exp(-dt/(.074*t));
+      if (f.state==='fly' && !first && i) {
+        // Avoid a tail flick when the head reverses in a narrow room.
+        const distance=centres[i].distanceTo(delta);
+        centres[i].lerp(delta,Math.min(follow,dt*3.5/Math.max(distance,.0001)));
+      } else centres[i].lerp(delta,follow);
+      if(i && safe && (f.state==='fly'||f.state==='hit')) safe(centres[i],.09,.3);
+    }
+    for(let i=0;i<=COUNT;i++){
+      const z=forward[i], x=across[i], y=vertical[i];
+      z.subVectors(centres[Math.max(0,i-1)],centres[Math.min(COUNT,i+1)]);
+      if(z.lengthSq()<1e-7) z.set(0,0,1).applyQuaternion(f.quat);
+      z.normalize();
+      x.crossVectors(UP,z);
+      if(x.lengthSq()<.001) x.set(1,0,0);
+      x.normalize().applyAxisAngle(z,.23*Math.sin(time*2.1-i*.18)+f.hitPulse*.38);
+      y.crossVectors(z,x).normalize();
+      // At a room boundary adjacent centres can briefly coincide. Limit
+      // the turn of the local frame so the plumes never flip in one frame.
+      rotation.setFromRotationMatrix(basis.makeBasis(x,y,z));
+      const frame=frames[i];
+      if(first) frame.copy(rotation);
+      else frame.rotateTowards(rotation,dt*8);
+      x.set(1,0,0).applyQuaternion(frame);
+      y.set(0,1,0).applyQuaternion(frame);
+      z.set(0,0,1).applyQuaternion(frame);
+    }
+    // Feed the usual swept collision and aim-assist code local spheres,
+    // including the plumes. No invisible straight proxy through a bend.
+    inv.copy(f.quat).invert();
+    for(let j=0;j<bounds.hitSpheres.length;j++){
+      const sp=bounds.hitSpheres[j], i=j*2;
+      sp.pos.copy(centres[i]);
+      if(i===0) sp.pos.addScaledVector(forward[i],.074*scale);
+      if(i===COUNT) sp.pos.addScaledVector(forward[i],-.084*scale);
+      sp.pos.sub(f.pos).applyQuaternion(inv).multiplyScalar(1/f.scale);
+      sp.r=(i===0 ? .155 : i===COUNT ? .14 : .103)*scale/f.scale;
+      if(j%4===2) bounds.zoneOrigins[sp.zone].copy(sp.pos);
+    }
+    for(let k=0;k<vertices.length;k++){
+      const {i,x,y,z}=vertices[k];
+      world[k].copy(centres[i]).addScaledVector(across[i],x*scale)
+        .addScaledVector(vertical[i],y*scale).addScaledVector(forward[i],z*scale);
+    }
+    // Carry the four independent washes from neck to tail.
+    for(let i=0;i<=COUNT;i++){
+      const zone=zoneAt(i), reveal=f.zoneReveal[zone];
+      const edge=reveal*1.35-(i-zone*8)/8;
+      const wet=Math.max(0,Math.min(1,edge*4));
+      if(f.zoneRainbow[zone]) dye.setHSL((i*.045+time*.15)%1,.98,.55);
+      else dye.setHex(f.zoneTint[zone]);
+      ink[i].copy(paper).lerp(dye,wet).multiplyScalar(1+.6*wet*Math.max(0,1-Math.abs(edge-.24)*5));
+    }
+    let n=0;
+    for(const panel of panels){
+      const {a,b,c,trim}=panel, tone=panel.shade;
+      if(tone<0) shade.setHex(tone===-1?0x171326:0xfff9db);
+      else shade.copy(ink[vertices[a].i]).lerp(paper,trim).multiplyScalar(tone);
+      for(let k=0;k<3;k++){
+        const v=world[k===0?a:k===1?b:c];
+        position.setXYZ(n,v.x,v.y,v.z);
+        color.setXYZ(n++,shade.r,shade.g,shade.b);
+      }
+    }
+    position.needsUpdate=color.needsUpdate=true;
+  }
+  return { bounds, update, centres, hide(){mesh.visible=false;},
+    dispose(){mesh.removeFromParent();geo.dispose();mat.dispose();} };
+}

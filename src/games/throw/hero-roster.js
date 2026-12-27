@@ -215,7 +215,7 @@ export function getHeroUrl(id) {
 }
 
 export function getAvailableHeroIds() {
-  const found = HERO_SEQUENCE.filter(id => Boolean(getHeroUrl(id)));
+  const found = HERO_SEQUENCE.filter(id => id === 'dragon' || Boolean(getHeroUrl(id)));
   return found.length ? found : ['dragon'];
 }
 

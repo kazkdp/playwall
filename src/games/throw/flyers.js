@@ -11,6 +11,7 @@ import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
 import { PAPER_SHOWCASE, visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { createRibbonDragon, ribbonConfig } from './ribbon-dragon.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head (flyers)
@@ -27,7 +28,7 @@ const FORMATION_OFFSETS = [
 
 // Curated interleaved chapters (Flyers, Swimmers, and Floor Walkers!)
 const SPREADS = [
-  // Page 1: Winged Dragon (Flyer)
+  // Page 1: Ribbon Dragon (Flyer)
   [
     { kind: 'dragon', scale: 1.0, flock: 0, wave: 0 },
     { kind: 'manta', scale: 1.32, flock: 1, wave: 0 },
@@ -35,9 +36,9 @@ const SPREADS = [
     { kind: 'manta', scale: 0.58, flock: 1, wave: 0 },
     { kind: 'plane', scale: 1.24, flock: 2, wave: 1 },
     { kind: 'plane', scale: 0.74, flock: 2, wave: 1 },
-    { kind: 'bee', scale: 1.18, flock: 3, wave: 1 },
-    { kind: 'bee', scale: 0.82, flock: 3, wave: 1 },
-    { kind: 'bee', scale: 0.60, flock: 3, wave: 1 },
+    { kind: 'butterfly', scale: 1.18, flock: 3, wave: 1 },
+    { kind: 'butterfly', scale: 0.82, flock: 3, wave: 1 },
+    { kind: 'butterfly', scale: 0.60, flock: 3, wave: 1 },
   ],
   // Page 2: Colossus T-Rex (Floor Walker!)
   [
@@ -62,7 +63,7 @@ const SPREADS = [
     { kind: 'shuriken', scale: 1.16, flock: 4, wave: 1 },
     { kind: 'shuriken', scale: 0.82, flock: 4, wave: 1 },
   ],
-  // Page 4: Winged Dragon
+  // Page 4: Ribbon Dragon
   [
     { kind: 'dragon', scale: 1.0, flock: 0, wave: 0 },
     { kind: 'dragonfly', scale: 1.24, flock: 1, wave: 0 },
@@ -162,9 +163,9 @@ const SPREADS = [
 function makeSpread(pageNum) {
   if (PAPER_SHOWCASE && pageNum === 1) {
     // The two goldfish share a path, all other designs peel independently.
-    return ['goldfish','tropicbird','goldfish','flyingfish','bat','dragonfly',
-      'hummingbird','jellyfish','butterfly','pterodactyl','bee','crane'].map((kind,i) => ({
-      kind, flock: i === 2 ? 0 : i, scale: i === 2 ? .94 : 1.22, showcase: true,
+    return ['dragon','tropicbird','goldfish','bat','dragonfly',
+      'hummingbird','jellyfish','butterfly','pterodactyl','goldfish','crane'].map((kind,i) => ({
+      kind, flock: i === 9 ? 2 : i, scale: i === 0 ? 1 : i === 9 ? .94 : 1.22, showcase: true,
     }));
   }
   if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
@@ -211,9 +212,7 @@ const ANIM_CFG = {
   bat: { freq: 9.8, amp: 1.0 },
   dragonfly: { freq: 26.0, amp: 0.9 },
   hummingbird: { freq: 34.0, amp: 1.0 },
-  bee: { freq: 30.0, amp: 0.85 },
   goldfish: { freq: 5.2, amp: 1.0 },
-  flyingfish: { freq: 7.1, amp: 1.0 },
   tropicbird: { freq: 4.1, amp: 1.0 },
   jellyfish: { freq: 2.6, amp: 1.0 },
   pterodactyl: { freq: 3.5, amp: 0.95 },
@@ -241,14 +240,14 @@ function layoutPage(items, PW, PH, retry = 0) {
   for (const it of sorted) {
     // Only the whale needs the large left-page space on the trial spread.
     const featured = isHero(it.kind) && !it.miniature && !it.showcase;
-    const r = it.showcase ? Math.min(PW*.075,PH*.091) : featured
+    const r = it.showcase ? (it.kind === 'dragon' ? Math.min(PW*.109,PH*.137) : Math.min(PW*.073,PH*.09)) : featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     if (it.showcase) {
-      // Six per leaf, clear of the binding and the two HUD corners.
-      const [x,y] = [[.15,.31],[.35,.105],[.15,.10],[.35,-.11],[.15,-.12],[.32,-.323]][Math.floor(it.idx / 2)];
+      // Leave the upper left clear around the larger dragon stamp.
+      const [x,y] = [[.185,.26],[.352,.08],[.156,.006],[.35,-.133],[.15,-.224],[.32,-.326]][Math.floor(it.idx / 2)];
       best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
     }
     for (let tries = 0; !it.showcase && tries < 180; tries++) {
@@ -393,7 +392,7 @@ function createSpatialPool(parent, getListener) {
         continue;
       }
       s.holder.position.copy(f.pos);
-      const targetFreq = f.kind === 'dragonfly' || f.kind === 'bee' || f.kind === 'hummingbird' ? 3100 : f.kind === 'jellyfish' ? 1200 : f.kind === 'shuriken' ? 2400 : 1550;
+      const targetFreq = f.kind === 'dragonfly' || f.kind === 'hummingbird' ? 3100 : f.kind === 'jellyfish' ? 1200 : f.kind === 'shuriken' ? 2400 : 1550;
       s.filt.frequency.setTargetAtTime(targetFreq, now, 0.1);
       // Boost volume slightly when only 1-2 creatures remain so stragglers behind you are easy to locate!
       const boost = active.length <= 2 ? 1.55 : 1.0;
@@ -441,6 +440,7 @@ export function createFlyers({
 }) {
   const renderer = createPaperRenderer(parent, { world, parentEntity });
   const heroPool = createHeroPool(parent);
+  let ribbon = null;
   const visitorRenderer = createVisitorRenderer(parent);
   const spatial = createSpatialPool(parent, listener);
   const list = [];
@@ -734,11 +734,7 @@ export function createFlyers({
     } else if (kind === 'butterfly') {
       minFloor = 0.20;
       y = fy + rand(0.26, 1.15);
-    } else if (kind === 'bee') {
-      // Bees buzz low round the furniture and the player's knees
-      minFloor = 0.20;
-      y = fy + rand(0.30, 1.05);
-    } else if (kind === 'goldfish' || kind === 'flyingfish') {
+    } else if (kind === 'goldfish') {
       // Goldfish swim through the air at chest-to-eye height, like an aquarium in the room
       y = fy + rand(0.85, Math.min(1.70, ceilH * 0.70));
     } else if (kind === 'hummingbird') {
@@ -829,7 +825,9 @@ export function createFlyers({
     const z = L.around ? L.cz + Math.cos(a) * L.az + Math.cos(a * 1.5) * 0.12
       : L.cz + Math.sin(a * 0.5 + 0.5) * L.az + Math.cos(a * 1.5) * 0.22;
     let y;
-    if (L.preset === 'eyeCruise') {
+    if (L.preset === 'ribbon') {
+      y = L.cy + L.ay*(.56*Math.sin(a*2.1)+.26*Math.sin(a*4.2+.6));
+    } else if (L.preset === 'eyeCruise') {
       y = L.cy + Math.sin(a * 1.2 + 0.3) * L.ay;
     } else if (L.preset === 'breach') {
       y = L.cy + Math.sin(a * 0.9 + 0.2) * L.ay * 0.88 + Math.cos(a * 1.8) * L.ay * 0.12;
@@ -843,7 +841,7 @@ export function createFlyers({
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
       crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
-      hummingbird: 1.30, bee: 0.95, goldfish: 0.78, flyingfish: 1.06, tropicbird: 1.17,
+      hummingbird: 1.30, goldfish: 0.78, tropicbird: 1.17,
     };
     const wp0 = pickRoomWaypoint(kind, id, new Vector3(), id);
     const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3(), id);
@@ -939,6 +937,8 @@ export function createFlyers({
     wave1Released = false;
     pageAge = 0;
 
+    ribbon?.dispose();
+    ribbon = null;
     visitorRenderer.dispose();
     const showcase = PAPER_SHOWCASE && pageNum === 1;
     const spec = makeSpread(pageNum);
@@ -969,12 +969,15 @@ export function createFlyers({
       members.forEach((slot, rank) => {
         const isGlbHero = isHero(slot.kind);
         const isPackPup = slot.kind === 'wolfPup';
-        const baseCfg = isGlbHero ? getHeroConfig(slot.kind) : null;
+        const baseCfg = slot.kind === 'dragon' ? ribbonConfig : isGlbHero ? getHeroConfig(slot.kind) : null;
         // Keep the first-page miniature at its original 40 cm height and stride.
         const heroCfg = slot.miniature ? { ...baseCfg, scale: .576, shadowR: .408, walkSpeed: .43 } : baseCfg;
         const isWalkerHero = Boolean(heroCfg?.isWalker);
         let paperBounds = null;
-        if (visitor?.zones) {
+        if (slot.kind === 'dragon') {
+          ribbon = createRibbonDragon(parent);
+          paperBounds = ribbon.bounds;
+        } else if (visitor?.zones) {
           const { min, max } = visitorRenderer.bounds(slot.kind);
           paperBounds = {
             bboxMin: min, bboxMax: max, rotQ: new Quaternion(),
@@ -1114,14 +1117,6 @@ export function createFlyers({
     } else if (motion === 'bat') {
       // Deep swooping dive arcs
       out.y += Math.cos(time * 2.3 + ph) * 0.22;
-    } else if (motion === 'bee') {
-      // Busy zigzag buzz
-      out.x += Math.sin(time * 5.2 + ph) * 0.09 + Math.sin(time * 11.0 + ph * 2.0) * 0.025;
-      out.y += Math.abs(Math.sin(time * 3.1 + ph)) * 0.08 - 0.04;
-    } else if (motion === 'flyingfish') {
-      // Quick breach, long glide, then settle back into the school.
-      out.y += .26*Math.pow(Math.max(0, Math.sin(time*1.88+ph)), 2);
-      out.addScaledVector(_right, .072*Math.sin(time*1.88+ph));
     } else if (motion === 'tropicbird') {
       out.addScaledVector(_right, .14*Math.sin(time*1.25+ph));
       out.y += .09*Math.cos(time*1.25+ph);
@@ -1382,6 +1377,7 @@ export function createFlyers({
     updateFlockStates(dt, unpaintedNow);
     renderer.beginFrame(time);
     visitorRenderer.hide();
+    ribbon?.hide();
 
     const fy = floor();
     const hp = head();
@@ -1835,7 +1831,8 @@ export function createFlyers({
         const beatHz = (baseHz + 0.22 * f.wakeAmount + (f.state === 'hit' ? 0.45 : 0)) * (1 + f.hitPulse * 1.2);
         f.animPhase += dt * Math.PI * 2 * beatHz;
 
-        if (f.paperBounds) visitorRenderer.show(f, renderScale, dt);
+        if (f.heroCfg === ribbonConfig) ribbon.update(f, renderScale, time, dt, safe);
+        else if (f.paperBounds) visitorRenderer.show(f, renderScale, dt);
         else heroPool.sync(f.kind, {
           visible: renderScale > 0.01,
           pos: f.pos,
@@ -1862,15 +1859,20 @@ export function createFlyers({
           f.wingWakeT += dt;
           if (f.wingWakeT >= interval) {
             f.wingWakeT = 0;
-            const { bboxMin, bboxMax } = f.paperBounds ?? heroPool.getBounds(f.kind);
+
             const wingColor = f.zoneTint[1] !== 0xffffff ? f.zoneTint[1] : f.paintColor;
             const tailColor = f.zoneTint[3] !== 0xffffff ? f.zoneTint[3] : f.paintColor;
             const wingRb = !!(f.zoneRainbow[1] || f.rainbow);
             const tailRb = !!(f.zoneRainbow[3] || f.rainbow);
-            if (isWalkerHero) {
+            if (f.heroCfg === ribbonConfig) {
+              const index = f.sectionPainted.findIndex(Boolean);
+              onReturnTrail(ribbon.centres[4+index*8], f.vel, f.zoneTint[index], !!f.zoneRainbow[index]);
+            } else if (isWalkerHero) {
+              const { bboxMax } = heroPool.getBounds(f.kind);
               _a.set(0, (bboxMax.y * 0.65) * renderScale, 0).applyQuaternion(f.quat).add(f.pos);
               onReturnTrail(_a, f.vel, wingColor, wingRb);
             } else {
+              const { bboxMin, bboxMax } = f.paperBounds ?? heroPool.getBounds(f.kind);
               const sideX = Math.random() < 0.5 ? bboxMin.x * 0.85 : bboxMax.x * 0.85;
               _a.set(sideX * renderScale, 0.04 * renderScale, 0).applyQuaternion(f.quat).add(f.pos);
               onReturnTrail(_a, f.vel, wingColor, wingRb);
@@ -1914,7 +1916,7 @@ export function createFlyers({
     spatial.update(list, hp);
   }
 
-  function clear() { list.length = 0; flocks.clear(); visitorRenderer.dispose(); spatial.silence(); heroPool.hideAll(); }
+  function clear() { ribbon?.dispose(); ribbon = null; list.length = 0; flocks.clear(); visitorRenderer.dispose(); spatial.silence(); heroPool.hideAll(); }
   function dispose() { clear(); spatial.dispose(); heroPool.dispose(); renderer.dispose(); }
 
   const activeCount = () => list.filter(f => f.state !== 'done').length;
