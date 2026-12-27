@@ -1,4 +1,4 @@
-// Level-one animation choices. Impacts never change how many hits count.
+// Animal animation choices across all spreads. Impacts never change how many hits count.
 // Keep a family resemblance, with a bias towards a new pose and route each time.
 const birds = ['flutter','pop','tumble'];
 const fins = ['ripple','bloom','dive'];
@@ -10,7 +10,6 @@ const moves = {
   rhamphorhynchus:[birds,air], sailfish:[fins,water],
   peregrine:[birds,air], thresher:[fins,water],
   hare:[['pop','shake','freeze'],['leap','skip']],
-  seahorse:[['ripple','bloom','freeze'],water],
   betta:[fins,water], comet:[birds,air], orchid:[wings,air],
   crane:[['flutter','pop','freeze'],air], swallow:[birds,air],
   luna:[wings,air], angelfish:[fins,water], hatchling:[['pop','freeze','dive'],water],
@@ -18,6 +17,13 @@ const moves = {
   manta:[fins,['glide','ribbon']], goldfish:[fins,water],
   bat:[birds,air], dragonfly:[wings,air], hummingbird:[wings,air],
   jellyfish:[['bloom','pop','ripple'],water], butterfly:[wings,air], pterodactyl:[birds,air],
+  wolfPup:[['pop','shake','freeze'],['leap','skip']],
+  wolf:[['shake','pop','freeze'],['bound','leap']],
+  trex:[['pop','freeze','shake'],['leap','bound']],
+  phoenix:[['flutter','bloom','dive'],air],
+  owl:[['flutter','freeze','dive'],['glide','ribbon']],
+  koi:[fins,water], hammerhead:[['ripple','shake','dive'],['ribbon','glide']],
+  turtle:[fins,['glide','ribbon']],
   dragon:[['ripple','dive','shake'],['ribbon','glide']],
   whale:[['dive','ripple','bloom'],['glide','ribbon']],
 };
@@ -98,10 +104,9 @@ export function react(f, k, floor, euler, rotation) {
       break;
   }
   f.pos.copy(f.impactPos);
-  if(f.walker) {
-    // Let a mid-bound impact settle from the actual height of the hare.
-    f.pos.y=floor+lift;
-    if(f.visitor?.hop) f.pos.y+=(f.impactPos.y-floor)*(1-smooth(k*2));
+  if(f.walker || f.kind==='wolfPup') {
+    // Catch a mid-hop hit or a pup still stepping down from the book.
+    f.pos.y=floor+lift+(f.impactPos.y-floor)*(1-smooth(k*2));
     pitch*=-.4;
   } else {
     f.pos.addScaledVector(f.knockVel,.16*push);
@@ -127,8 +132,13 @@ export function flourish(f,k) {
       f.pos.x+=side*arch*.36*Math.sin(phase*1.5);
       f.pos.y+=arch*.15*Math.cos(phase*1.5);
       break;
+    case 'bound':
+      // A quick step before pushing off towards the stamp.
+      f.pos.y+=.17*Math.sin(2*PI*k)**2;
+      f.pos.x+=side*.18*arch;
+      break;
     case 'leap':
-      f.pos.y+=.42*arch;
+      f.pos.y+=(f.heroCfg ? .24 : .42)*arch;
       break;
     case 'skip':
       f.pos.y+=.27*Math.sin(3*PI*k)**2*(1-k);
@@ -144,7 +154,7 @@ export function flourish(f,k) {
 }
 
 export function celebrate(f) {
-  const k = f.t/f.dragonShimmer, lift = Math.sin(PI*k)**2;
+  const k = Math.min(1,f.t/f.dragonShimmer), lift = Math.sin(PI*k)**2;
   if(f.kind==='kiteRay') {
     f.pos.y+=.21*lift;
     f.pos.x+=.24*lift*f.retRollDir;
@@ -152,8 +162,56 @@ export function celebrate(f) {
     // Breach once, then settle with a tail kick.
     f.pos.y+=.32*lift;
     f.pos.x+=.13*f.retRollDir*lift;
+  } else if (f.kind==='phoenix' || f.kind==='owl') {
+    // Climb into a bank, then open the wings for the return.
+    f.pos.y+=(f.kind==='phoenix' ? .36 : .21)*lift;
+    f.pos.x+=.24*lift*f.retRollDir*Math.sin(2*PI*k);
+  } else if (f.kind==='turtle' || f.kind==='hammerhead' || f.kind==='koi') {
+    const depth = f.kind==='turtle' ? .12 : .25;
+    f.pos.y+=depth*lift*(f.reaction==='dive' ? -1 : 1);
+    f.pos.x+=.23*lift*f.retRollDir;
   } else {
     f.pos.y+=.22*lift*Math.sin(2*PI*k);
     f.pos.x+=.31*lift*f.retRollDir*Math.cos(2*PI*k);
   }
+}
+
+// A partial hit keeps the next target in reach. The same short beat drives
+// the wing or tail kick, the tilt and the existing paint pulse.
+export function heroRecoil(f,k,euler,rotation) {
+  const pulse=Math.sin(PI*k), wave=Math.sin(2*PI*k);
+  const strength=.2+.085*f.sectionsHit;
+  let pitch=0, yaw=0, roll=0;
+  switch(f.reaction) {
+    case 'flutter': roll=.78*pulse*Math.sin(PI*4*k); pitch=-.25*pulse; break;
+    case 'freeze': pitch=-.38*Math.sin(PI*smooth((k-.24)/.76)); break;
+    case 'dive': pitch=.48*wave; roll=strength*wave; break;
+    case 'bloom': roll=strength*pulse; break;
+    case 'ripple': roll=strength*wave; break;
+    case 'shake':
+      if (f.walker) yaw=.40*pulse*Math.sin(PI*4*k);
+      else roll=strength*Math.sin(PI*5*k);
+      break;
+    case 'pop': pitch=-.26*pulse; break;
+  }
+  return rotation.setFromEuler(euler.set(pitch,yaw*f.retRollDir,roll*f.retRollDir));
+}
+
+// A planted head shake, a short stomp or a pause and bow. Never spin a
+// walking animal through the air. Settle the feet before the return arc.
+export function celebrateWalker(f,floor,euler,rotation) {
+  const k=Math.min(1,f.t/f.dragonShimmer);
+  const beat=Math.sin(PI*k)**2;
+  const heavy=f.kind==='trex';
+  let pitch=0, yaw=0, lift=0;
+  if(f.reaction==='shake') {
+    yaw=beat*Math.sin(6*PI*k)*(heavy ? .34 : .53);
+  } else if(f.reaction==='pop') {
+    lift=(heavy ? .075 : .12)*Math.sin(2*PI*k)**2;
+    pitch=-.17*beat;
+  } else {
+    pitch=.23*Math.sin(2*PI*smooth((k-.21)/.79))*beat;
+  }
+  f.pos.y=floor+lift+(f.impactPos.y-floor)*(1-smooth(k*4));
+  f.quat.copy(f.impactQuat).multiply(rotation.setFromEuler(euler.set(pitch,yaw*f.retRollDir,0)));
 }

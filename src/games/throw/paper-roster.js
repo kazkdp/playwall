@@ -4,11 +4,12 @@
 // GPU vertex-shader animation, duo-tone procedural species patterns revealed by
 // radial paint-wash hits, instanced ground contact shadows, and IWSDK
 // DepthOccludable integration for real-hand / furniture passthrough occlusion.
+import { anchorWash, PAPER_PAINT } from './paper-paint.js';
 import { longPaper } from './long-paper.js';
 import {
   Group, InstancedMesh, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, RepeatWrapping, DoubleSide,
-  DynamicDrawUsage, Matrix4, Color, Object3D, SRGBColorSpace,
+  DynamicDrawUsage, Color, Object3D, SRGBColorSpace,
 } from '@iwsdk/core';
 
 export const SPECIES = [
@@ -760,7 +761,7 @@ varying float vFlash;
   vFlash = aInstAnim.w;`
     );
 
-    sh.fragmentShader = `
+    sh.fragmentShader = PAPER_PAINT + `
 varying vec3 vLocalPos;
 varying vec3 vOrigPos;
 varying vec4 vPaint;
@@ -772,6 +773,9 @@ varying float vFlash;
 // remains above both the pigment and the momentary contact flash.
 float paperEye(float id, vec3 p) {
   vec3 mark;
+  if (id == 3.) return length(vec2(abs(p.x)-.022,p.z+.068))/.0042;
+  if (id == 5.) return length(vec2(abs(p.x)-.009,p.z+.064))/.0037;
+  if (id == 6.) return length(vec2(abs(p.x)-.017,p.y-.017))/.0045;
   if (id == 23.) mark = vec3(-.069,.012,.0058);
   else if (id == 21.) mark = vec3(-.057,.016,.0038);
   else if (id == 7.) mark = vec3(-.079,.019,.0038);
@@ -820,8 +824,9 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     return clamp(max(eyeRing, max(hindMoon, trim)), 0.0, 1.0);
   } else if (patId < 2.5) {
     // 2: Paper Crane — chiyogami chevron wing bands + contrasting crown/beak & tail tip
-    travel = smoothstep(.018,.17,ax + .3*p.z);
-    float chev = step(0.56, fract((ax + p.z * 0.55) * 26.0)) * smoothstep(0.036, 0.045, ax);
+    float pleat = ax + p.z*.41;
+    float chev = 1.-smoothstep(.003,.009,abs(abs(pleat-.103)-.021));
+    travel = .17*floor(clamp(pleat*33.,0.,5.));
     float crown = 1.0 - smoothstep(-0.085, -0.070, p.z);
     float tail = smoothstep(0.074, 0.085, p.z);
     return clamp(max(chev * 0.88, max(crown, tail)), 0.0, 1.0);
@@ -835,7 +840,8 @@ float origamiPattern(float patId, vec3 p, out float travel) {
   } else if (patId < 4.5) {
     // 4: Origami Bat — twilight scalloped wing ribs + bright folded ears
     travel = 1.-smoothstep(.004,.14,ax-p.z*.32);
-    float ribs = (1.0 - smoothstep(0.13, 0.20, abs(fract(ax * 19.0 - p.z * 7.0) - 0.5))) * smoothstep(0.028, 0.036, ax);
+    float seam = min(abs(p.z+.46*ax-.026),abs(p.z-.36*ax+.025));
+    float ribs = (1.-smoothstep(.002,.006,seam))*smoothstep(.018,.035,ax);
     float ears = smoothstep(0.020, 0.026, p.y) * (1.0 - smoothstep(-0.022, -0.012, p.z));
     return clamp(max(ribs * 0.85, ears), 0.0, 1.0);
   } else if (patId < 5.5) {
@@ -846,7 +852,7 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     return clamp(max(rings, wband * smoothstep(0.02, 0.03, ax)), 0.0, 1.0);
   } else if (patId < 6.5) {
     // 6: Jellyfish — alternating pleated lampshade stripes + ombre ribbon tips
-    travel = smoothstep(-.072,.14,-p.y);
+    travel = .82*smoothstep(-.072,.14,-p.y)+.18*abs(p.x)/.083;
     float ang = atan(p.z, p.x) * 0.1591549 + 0.5;
     float pleats = step(0.5, fract(ang * 8.0)) * smoothstep(-0.005, 0.008, p.y);
     float ribbons = 1.-smoothstep(-.105,-.025,p.y);
@@ -914,15 +920,16 @@ float origamiPattern(float patId, vec3 p, out float travel) {
       vec3 hue = vPaint.rgb;
       if (vPaint2.w > .5) {
         float band = dot(vOrigPos,vec3(2.9,2.1,3.1))+.5;
-        hue = .52+.46*cos(6.2831853*(band+vec3(0.,.667,.333)));
+        hue = paperSpectrum(band);
       }
       float beat = age - (.23 + .52*travel);
-      float gleam = smoothstep(-.09,.045,beat)*(1.-smoothstep(.05,.29,beat));
+      float gleam = foldPulse(age,travel);
       float ink = smoothstep(-.1,.05,beat)*_pat;
-      vec3 pearl = mix(hue,vec3(1.,.96,.85),.44);
+      vec3 pearl = mix(hue,vec3(1.,.96,.85),.35);
       vec3 printed = mix(hue,pearl,ink)*(.25+.75*_basePaper);
       diffuseColor.rgb = mix(_basePaper,printed,wet);
-      _paperLight = wet*(hue*(.31+.13*_key) + pearl*(.29*ink+gleam*(.28+.61*_pat)+.42*edge));
+      _paperLight = pigmentLight(hue,wet,.84+.16*_creaseInk,_key,edge)
+                  + wet*pearl*(.27*ink+gleam*(.24+.69*_pat)+.25*edge);
     } else {
       float _dist = length(vLocalPos - vHitPos.xyz);
       float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
@@ -966,7 +973,6 @@ float origamiPattern(float patId, vec3 p, out float travel) {
 
 // ---- instanced renderer: 11 origami pools + 1 contact-shadow pool (~12 draw calls total) ----
 const _col = new Color(), _col2 = new Color();
-const _zeroMat = new Matrix4().makeScale(0, 0, 0);
 const _shDummy = new Object3D();
 
 export function createPaperRenderer(parent) {
@@ -977,7 +983,10 @@ export function createPaperRenderer(parent) {
   const paperGroup = new Group();
   parent.add(paperGroup);
 
-  for (const key of ALL_MESH_KEYS) {
+  // Allocate a shared sheet only when the species first enters play.
+  const allocated = [];
+  function poolFor(key) {
+    if (pools[key]) return pools[key];
     const cap = CAPACITY[key];
     const geo = GEO_BUILDERS[key]();
     const instAnim = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -997,9 +1006,11 @@ export function createPaperRenderer(parent) {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
-    for (let i = 0; i < cap; i++) mesh.setMatrixAt(i, _zeroMat);
+    mesh.visible = false;
     paperGroup.add(mesh);
     pools[key] = { mesh, geo, cap, count: 0, instAnim, paint, paint2, hitPos, patId: SPECIES_PAT_ID[key] ?? 0 };
+    allocated.push(pools[key]);
+    return pools[key];
   }
 
   // Single-draw-call instanced floor contact shadows (grounds paper depth in passthrough!)
@@ -1018,12 +1029,13 @@ export function createPaperRenderer(parent) {
   shadowMesh.frustumCulled = false;
   shadowMesh.renderOrder = 2;
   shadowMesh.count = 0;
+  shadowMesh.visible = false;
   parent.add(shadowMesh);
   let shadowCount = 0;
 
   function beginFrame(time) {
     uniforms.uTime.value = time;
-    for (const key of ALL_MESH_KEYS) pools[key].count = 0;
+    for (const pool of allocated) pool.count = 0;
     shadowCount = 0;
   }
 
@@ -1032,8 +1044,8 @@ export function createPaperRenderer(parent) {
     paintColor = 0xffffff, accentColor = null, spread = 0, rainbow = false,
     hitLocal = null,
   } = {}) {
-    const P = pools[key];
-    if (!P || P.count >= P.cap) return;
+    const P = poolFor(key);
+    if (P.count >= P.cap) return;
     const i = P.count++;
     P.mesh.setMatrixAt(i, matrix);
     P.instAnim.setXYZW(i, phase, freq, amp, flash);
@@ -1044,6 +1056,10 @@ export function createPaperRenderer(parent) {
     P.paint2.setXYZW(i, _col2.r, _col2.g, _col2.b, rainbow ? 1 : 0);
     if (hitLocal) P.hitPos.setXYZW(i, hitLocal.x, hitLocal.y, hitLocal.z, P.patId);
     else P.hitPos.setXYZW(i, 0, 0, 0, P.patId);
+  }
+
+  function startWash(kind, contact) {
+    anchorWash(poolFor(kind).geo,contact,contact);
   }
 
   function pushShadow(x, floorY, z, radius, heightAboveFloor, yaw = 0) {
@@ -1060,8 +1076,8 @@ export function createPaperRenderer(parent) {
   }
 
   function endFrame() {
-    for (const key of ALL_MESH_KEYS) {
-      const P = pools[key];
+    for (const P of allocated) {
+      P.mesh.visible = P.count > 0;
       P.mesh.count = P.count;
       if (P.count > 0) {
         P.mesh.instanceMatrix.needsUpdate = true;
@@ -1071,20 +1087,20 @@ export function createPaperRenderer(parent) {
         P.hitPos.needsUpdate = true;
       }
     }
+    shadowMesh.visible = shadowCount > 0;
     shadowMesh.count = shadowCount;
     if (shadowCount > 0) shadowMesh.instanceMatrix.needsUpdate = true;
   }
 
   function totalInstances() {
     let n = 0;
-    for (const key of ALL_MESH_KEYS) n += pools[key].count;
+    for (const pool of allocated) n += pool.count;
     return n;
   }
 
   function dispose() {
     paperGroup.removeFromParent();
-    for (const key of ALL_MESH_KEYS) {
-      const P = pools[key];
+    for (const P of allocated) {
       P.mesh.removeFromParent();
       P.geo.dispose();
       P.mesh.dispose();
@@ -1098,202 +1114,5 @@ export function createPaperRenderer(parent) {
     bump.dispose();
   }
 
-  return { beginFrame, push, pushShadow, endFrame, totalInstances, dispose, pools, shadowMesh };
+  return { beginFrame, push, startWash, pushShadow, endFrame, totalInstances, dispose, pools, shadowMesh };
 }
-
-// ---- 2D sketchbook outline drawings for every species ----
-export const OUTLINES = {
-  hummingbird: {
-    fill: [
-      [[1.0, 0.10], [0.46, 0.18], [0.30, 0.34], [0.10, 0.22], [-0.40, 0.08], [-0.92, 0.30], [-0.80, 0.02], [-0.96, -0.24], [-0.40, -0.08], [0.10, -0.12], [0.36, -0.06], [0.46, 0.04], [1.0, 0.10]],
-    ],
-    extra: [[[0.12, 0.18], [-0.30, 0.92], [-0.42, 0.78], [-0.16, 0.12]]],
-    creases: [[[0.46, 0.12], [-0.40, 0.0]], [[0.14, 0.18], [-0.28, 0.80]]],
-  },
-  goldfish: {
-    fill: [
-      [[0.96, 0.02], [0.62, 0.36], [0.10, 0.44], [-0.36, 0.18], [-.94,.64],[-.89,.27],[-.65,0],[-.86,-.23],[-1,-.57], [-0.36, -0.18], [0.10, -0.40], [0.62, -0.30], [0.96, 0.02]],
-    ],
-    extra: [[[0.24, 0.42], [-0.04, 0.78], [-0.20, 0.32]]],
-    creases: [[[0.56, 0.32], [0.56, -0.26]], [[-0.36, 0.18], [-0.36, -0.18]], [[-0.50, 0.04], [-0.86, 0.40]], [[-0.50, -0.04], [-0.86, -0.40]]],
-  },
-  plane: {
-    fill: [[[-0.95, 0.34], [1.0, 0.02], [-0.90, -0.14], [-0.62, 0.08], [-0.95, 0.34]]],
-    extra: [[[-0.58, -0.05], [-0.76, -0.42], [0.32, -0.02]]],
-    creases: [[[-0.62, 0.08], [1.0, 0.02]], [[-0.58, -0.05], [0.85, 0.02]]],
-  },
-  butterfly: {
-    fill: [
-      [[0, 0.10], [-0.88, 0.78], [-0.78, 0.04], [0, -0.04], [-0.64, -0.62], [-0.22, -0.78], [0, -0.16], [0.22, -0.78], [0.64, -0.62], [0, -0.04], [0.78, 0.04], [0.88, 0.78], [0, 0.10]],
-    ],
-    creases: [[[0, 0.42], [0, -0.45]], [[0, 0.06], [-0.52, 0.36]], [[0, 0.06], [0.52, 0.36]]],
-  },
-  crane: {
-    fill: [
-      [[-0.36, -0.05], [0, 0.28], [0.36, -0.05], [0, -0.26], [-0.36, -0.05]],
-      [[-0.16, 0.16], [0.06, 0.96], [0.26, 0.16], [-0.16, 0.16]],
-    ],
-    extra: [
-      [[0.22, 0.04], [0.70, 0.72], [0.98, 0.56], [0.64, 0.56], [0.16, -0.08]],
-      [[-0.24, 0.04], [-0.86, 0.68], [-0.32, -0.08]],
-    ],
-    creases: [[[-0.16, 0.16], [0.06, 0.52]], [[0.06, 0.52], [0.26, 0.16]]],
-  },
-  manta: {
-    fill: [
-      [[0, 0.54], [0.22, 0.78], [0.36, 0.44], [1.0, -0.02], [0.32, -0.34], [0, -0.96], [-0.32, -0.34], [-1.0, -0.02], [-0.36, 0.44], [-0.22, 0.78], [0, 0.54]],
-    ],
-    creases: [[[0, 0.54], [0, -0.46]], [[0, 0.16], [-0.66, 0.02]], [[0, 0.16], [0.66, 0.02]]],
-  },
-  bat: {
-    fill: [
-      [[0, 0.28], [0.16, 0.56], [0.22, 0.24], [0.62, 0.46], [1.0, 0.12], [0.72, -0.28], [0.46, -0.14], [0.26, -0.44], [0, -0.26], [-0.26, -0.44], [-0.46, -0.14], [-0.72, -0.28], [-1.0, 0.12], [-0.62, 0.46], [-0.22, 0.24], [-0.16, 0.56], [0, 0.28]],
-    ],
-    creases: [[[0, 0.26], [0, -0.26]], [[0.22, 0.24], [0.46, -0.14]], [[-0.22, 0.24], [-0.46, -0.14]], [[0.62, 0.46], [0.72, -0.28]], [[-0.62, 0.46], [-0.72, -0.28]]],
-  },
-  dragonfly: {
-    fill: [
-      [[-0.08, 0.68], [0.08, 0.68], [0.12, 0.22], [0.05, -0.95], [-0.05, -0.95], [-0.12, 0.22], [-0.08, 0.68]],
-      [[0.08, 0.36], [0.98, 0.50], [0.96, 0.26], [0.08, 0.18]],
-      [[-0.08, 0.36], [-0.98, 0.50], [-0.96, 0.26], [-0.08, 0.18]],
-      [[0.08, 0.12], [0.88, 0.06], [0.84, -0.16], [0.06, -0.02]],
-      [[-0.08, 0.12], [-0.88, 0.06], [-0.84, -0.16], [-0.06, -0.02]],
-    ],
-    creases: [[[0, 0.68], [0, -0.95]]],
-  },
-  jellyfish: {
-    fill: [
-      [[0, 0.88], [0.72, 0.16], [0.46, 0.24], [0.24, 0.12], [0, 0.24], [-0.24, 0.12], [-0.46, 0.24], [-0.72, 0.16], [0, 0.88]],
-    ],
-    creases: [
-      [[0, 0.88], [-0.46, 0.24]], [[0, 0.88], [-0.24, 0.12]], [[0, 0.88], [0, 0.24]], [[0, 0.88], [0.24, 0.12]], [[0, 0.88], [0.46, 0.24]],
-      [[-0.36, 0.16], [-0.44, -0.35], [-0.30, -0.84]],
-      [[-0.12, 0.14], [-0.06, -0.42], [-0.16, -0.92]],
-      [[0.12, 0.14], [0.20, -0.38], [0.08, -0.88]],
-      [[0.36, 0.16], [0.42, -0.34], [0.32, -0.80]],
-    ],
-  },
-  pterodactyl: {
-    fill: [
-      [[0, 0.62], [0.16, 0.22], [0.56, 0.46], [1.0, -0.04], [0.42, -0.18], [0.10, -0.56], [0, -0.40], [-0.10, -0.56], [-0.42, -0.18], [-1.0, -0.04], [-0.56, 0.46], [-0.16, 0.22], [0, 0.62]],
-    ],
-    creases: [[[0, 0.86], [0, -0.40]], [[0, 0.22], [-0.56, 0.46]], [[0, 0.22], [0.56, 0.46]], [[-0.56, 0.46], [-0.42, -0.18]], [[0.56, 0.46], [0.42, -0.18]]],
-  },
-  shuriken: {
-    fill: [
-      [[0, 0.26], [0.22, 0.96], [0.26, 0.26], [0.96, 0.22], [0.26, 0], [0.22, -0.26], [0.22, -0.96], [0, -0.26], [-0.26, -0.26], [-0.96, -0.22], [-0.26, 0], [-0.26, 0.26], [-0.22, 0.96], [0, 0.26]],
-    ],
-    creases: [[[-0.26, 0.26], [0.26, -0.26]], [[0.26, 0.26], [-0.26, -0.26]]],
-  },
-  dragon: {
-    sections: [
-      [[.32,.28],[.54,.54],[.37,.79],[.7,.56],[.84,.42],[1,.32],[.91,.18],[.61,.19],[.38,.04]],
-      [[.32,.28],[.38,.04],[.04,-.13],[-.25,-.07],[-.43,.11],[-.28,.14],[-.34,.3],[-.1,.15],[.1,.13]],
-      [[-.43,.11],[-.25,-.07],[-.44,-.31],[-.31,-.46],[-.54,-.6],[-.74,-.29],[-.61,-.02],[-.71,.14],[-.52,.06]],
-      [[-.54,-.6],[-.31,-.46],[.06,-.55],[.36,-.38],[.72,-.31],[.51,-.51],[.94,-.57],[.5,-.68],[.72,-.8],[.32,-.63],[.04,-.76]],
-    ],
-    creases: [
-      [[.97,.3],[.58,.34],[.34,.16],[.04,0],[-.42,.04],[-.59,-.3],[-.43,-.53],[.04,-.66],[.37,-.51],[.84,-.56]],
-      [[.54,.54],[.14,.76],[.01,.96]],[[.91,.24],[1.1,.14],[.97,.02]],
-    ],
-  },
-  koi: {
-    sections: [
-      [[0.82, 0.26], [1.0, 0.14], [0.80, 0.0], [0.56, 0.30], [0.54, 0.08], [0.82, 0.26]],
-      [[0.56, 0.28], [0.24, 0.38], [0.06, 0.20], [0.18, 0.02], [0.52, 0.08], [0.56, 0.28]],
-      [[0.08, 0.18], [-0.22, 0.06], [-0.42, -0.14], [-0.24, -0.28], [0.04, -0.02], [0.08, 0.18]],
-      [[-0.38, -0.12], [-0.72, -0.22], [-1.0, -0.04], [-0.82, -0.28], [-0.96, -0.52], [-0.58, -0.36], [-0.32, -0.24], [-0.38, -0.12]],
-    ],
-    creases: [
-      [[0.86, 0.14], [0.46, 0.18], [0.04, 0.10], [-0.36, -0.18], [-0.78, -0.26]],
-      [[0.46, 0.24], [0.36, 0.48]], [[0.34, 0.06], [0.22, -0.16]], [[-0.14, -0.02], [-0.24, 0.16]],
-    ],
-  },
-  phoenix: {
-    sections: [
-      [[0.84, 0.32], [1.0, 0.22], [0.82, 0.14], [0.64, 0.54], [0.66, 0.26], [0.48, 0.32], [0.56, 0.12], [0.84, 0.32]],
-      [[0.52, 0.28], [0.26, 0.48], [0.04, 0.22], [0.20, 0.02], [0.48, 0.14], [0.52, 0.28]],
-      [[0.08, 0.20], [-0.22, 0.04], [-0.44, -0.16], [-0.24, -0.32], [0.02, -0.04], [0.08, 0.20]],
-      [[-0.38, -0.14], [-0.74, -0.06], [-1.0, -0.18], [-0.76, -0.28], [-0.98, -0.46], [-0.60, -0.38], [-0.32, -0.26], [-0.38, -0.14]],
-    ],
-    creases: [
-      [[0.88, 0.22], [0.50, 0.24], [0.12, 0.16], [-0.26, -0.12], [-0.82, -0.26]],
-      [[0.70, 0.34], [0.56, 0.56]], [[0.32, 0.32], [0.20, 0.52]], [[-0.58, -0.24], [-0.92, -0.18]], [[-0.58, -0.28], [-0.90, -0.42]],
-    ],
-  },
-  hammerhead: {
-    sections: [
-      [[0.72, 0.46], [0.98, 0.36], [0.96, 0.10], [0.76, -0.02], [0.64, 0.14], [0.54, 0.24], [0.72, 0.46]],
-      [[0.56, 0.26], [0.34, 0.54], [0.24, 0.26], [0.08, 0.20], [0.16, -0.08], [0.54, 0.08], [0.56, 0.26]],
-      [[0.12, 0.18], [-0.24, 0.04], [-0.44, -0.16], [-0.26, -0.28], [0.08, -0.04], [0.12, 0.18]],
-      [[-0.40, -0.14], [-0.78, -0.08], [-1.0, 0.14], [-0.80, -0.28], [-0.96, -0.54], [-0.56, -0.34], [-0.36, -0.24], [-0.40, -0.14]],
-    ],
-    creases: [
-      [[0.96, 0.22], [0.68, 0.22]], [[0.64, 0.18], [0.22, 0.14], [-0.28, -0.14], [-0.82, -0.26]], [[0.30, 0.50], [0.22, 0.14]], [[0.38, 0.04], [0.14, -0.22]],
-    ],
-  },
-  whale: {
-    sections: [
-      [[0.74, 0.32], [0.98, 0.18], [0.92, -0.04], [0.62, -0.08], [0.46, 0.10], [0.52, 0.30], [0.74, 0.32]],
-      [[0.50, 0.30], [0.14, 0.34], [0.04, 0.02], [0.34, -0.28], [0.44, -0.08], [0.50, 0.30]],
-      [[0.12, 0.30], [-0.32, 0.12], [-0.48, -0.14], [-0.28, -0.26], [0.06, -0.02], [0.12, 0.30]],
-      [[-0.44, -0.12], [-0.74, -0.20], [-1.0, -0.04], [-0.82, -0.28], [-0.96, -0.52], [-0.62, -0.34], [-0.40, -0.22], [-0.44, -0.12]],
-    ],
-    creases: [
-      [[0.94, 0.08], [0.50, 0.14], [0.08, 0.14], [-0.38, -0.16], [-0.82, -0.26]], [[0.40, 0.02], [0.30, -0.24]], [[-0.14, 0.20], [-0.24, 0.04]],
-    ],
-  },
-  owl: {
-    sections: [
-      [[0, 0.66], [0.22, 0.84], [0.18, 0.42], [0.24, 0.18], [0, 0.08], [-0.24, 0.18], [-0.18, 0.42], [-0.22, 0.84], [0, 0.66]],
-      [[-0.22, 0.38], [-0.74, 0.68], [-1.0, 0.18], [-0.76, -0.22], [-0.24, -0.06], [-0.22, 0.38]],
-      [[0.22, 0.38], [0.74, 0.68], [1.0, 0.18], [0.76, -0.22], [0.24, -0.06], [0.22, 0.38]],
-      [[-0.20, 0.10], [0.20, 0.10], [0.24, -0.34], [0.32, -0.78], [0, -0.64], [-0.32, -0.78], [-0.24, -0.34], [-0.20, 0.10]],
-    ],
-    creases: [
-      [[0, 0.62], [0, -0.60]], [[-0.22, 0.24], [-0.78, 0.20]], [[0.22, 0.24], [0.78, 0.20]], [[-0.12, -0.36], [-0.22, -0.72]], [[0.12, -0.36], [0.22, -0.72]],
-    ],
-  },
-  turtle: {
-    sections: [
-      [[0, 0.92], [0.16, 0.68], [0.14, 0.44], [-0.14, 0.44], [-0.16, 0.68], [0, 0.92]],
-      [[-0.18, 0.42], [-0.62, 0.60], [-0.98, 0.24], [-0.68, 0.04], [-0.36, 0.16], [-0.18, 0.42]],
-      [[0.18, 0.42], [0.62, 0.60], [0.98, 0.24], [0.68, 0.04], [0.36, 0.16], [0.18, 0.42]],
-      [[-0.32, 0.34], [0, 0.46], [0.32, 0.34], [0.34, -0.30], [0.48, -0.74], [0.18, -0.58], [0, -0.86], [-0.18, -0.58], [-0.48, -0.74], [-0.34, -0.30], [-0.32, 0.34]],
-    ],
-    creases: [
-      [[0, 0.88], [0, -0.78]], [[-0.26, 0.18], [0.26, 0.18]], [[-0.28, -0.14], [0.28, -0.14]], [[-0.30, 0.30], [-0.88, 0.24]], [[0.30, 0.30], [0.88, 0.24]],
-    ],
-  },
-  trex: {
-    sections: [
-      [[0.40, 0.82], [0.96, 0.72], [0.94, 0.46], [0.54, 0.42], [0.24, 0.48], [0.40, 0.82]],
-      [[0.34, 0.50], [0.44, 0.18], [0.02, -0.04], [-0.22, 0.22], [0.12, 0.52], [0.34, 0.50]],
-      [[0.02, -0.02], [0.18, -0.56], [-0.04, -0.84], [-0.18, -0.84], [-0.12, -0.44], [-0.26, -0.84], [-0.42, -0.84], [-0.28, -0.10], [0.02, -0.02]],
-      [[-0.18, 0.20], [-0.54, 0.04], [-0.98, 0.12], [-0.72, -0.12], [-0.26, -0.14], [-0.18, 0.20]],
-    ],
-    creases: [
-      [[0.92, 0.58], [0.48, 0.58]], [[0.38, 0.62], [0.04, 0.24], [-0.34, 0.02], [-0.86, 0.06]], [[0.06, -0.16], [-0.04, -0.76]], [[-0.18, -0.16], [-0.32, -0.76]],
-    ],
-  },
-  wolf: {
-    sections: [
-      [[0.52, 0.52], [0.72, 0.78], [0.76, 0.44], [1.0, 0.28], [0.66, 0.14], [0.42, 0.28], [0.52, 0.52]],
-      [[0.46, 0.32], [0.42, -0.22], [0.30, -0.74], [0.14, -0.74], [0.18, -0.18], [0.02, -0.02], [0.10, 0.34], [0.46, 0.32]],
-      [[0.08, 0.32], [-0.34, 0.22], [-0.36, -0.22], [-0.24, -0.74], [-0.44, -0.74], [-0.50, -0.04], [0.04, 0.02], [0.08, 0.32]],
-      [[-0.36, 0.20], [-0.74, 0.34], [-1.0, 0.16], [-0.78, -0.06], [-0.44, 0.04], [-0.36, 0.20]],
-    ],
-    creases: [
-      [[0.94, 0.30], [0.56, 0.34], [0.18, 0.24], [-0.34, 0.14], [-0.88, 0.18]], [[0.34, 0.12], [0.22, -0.68]], [[-0.36, 0.08], [-0.34, -0.68]],
-    ],
-  },
-  wolfPup: {
-    fill: [
-      [[0.62, 0.62], [0.74, 0.86], [0.80, 0.48], [1.0, 0.28], [0.68, 0.12], [0.46, 0.22], [0.44, -0.72], [0.24, -0.72], [0.24, -0.10], [-0.24, -0.10], [-0.22, -0.72], [-0.44, -0.72], [-0.48, 0.04], [-0.78, 0.34], [-1.0, 0.14], [-0.74, -0.04], [-0.38, 0.18], [0.38, 0.30], [0.62, 0.62]],
-    ],
-    creases: [
-      [[0.94, 0.28], [0.48, 0.34], [0, 0.24], [-0.42, 0.16], [-0.88, 0.16]],
-      [[0.36, 0.16], [0.34, -0.64]], [[-0.34, 0.12], [-0.32, -0.64]],
-    ],
-  },
-};

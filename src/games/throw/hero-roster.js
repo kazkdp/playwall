@@ -5,6 +5,7 @@
 // - Dual flying/swimming GPU vertex rigs + two walking rigs (walk_biped, walk_quad)
 // - Shared section-by-section pigment and light shader with warm #f4ede0 cardstock & dark sumi-ink eye protection
 // - 5-wolf InstancedMesh pack sharing the single loaded hero_wolf.glb geometry & WebP texture (1 draw call!)
+import { PAPER_PAINT } from './paper-paint.js';
 import {
   Mesh, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial,
   Vector3, Quaternion, Euler, Color, Object3D, DoubleSide, SRGBColorSpace, DynamicDrawUsage,
@@ -352,7 +353,6 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
   const zoneMode = zoneCodeFor(config.zoneMode);
 
   const uniforms = {
-    uTime: { value: 0 },
     uAnimPhase: { value: 0 },
     uWakeAmount: { value: 0 },
     uHitPulse: { value: 0 },
@@ -394,7 +394,6 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
     mat.userData.shader = sh;
 
     sh.vertexShader = `
-uniform float uTime;
 uniform float uAnimPhase;
 uniform float uWakeAmount;
 uniform float uHitPulse;
@@ -409,7 +408,6 @@ uniform float uFlapHitAmp;
 uniform float uWingZMin;
 uniform float uTailAmp;
 varying vec3 vOrigPos;
-varying vec3 vLocalPos;
 varying vec3 vNormPos;
 ` + sh.vertexShader.replace(
       '#include <begin_vertex>',
@@ -517,13 +515,11 @@ varying vec3 vNormPos;
     _p.y = max(_p.y, 0.0) + uHitPulse * 0.18 * (1.0 - _norm.y * 0.25);
   }
 
-  transformed = _p;
-  vLocalPos = _p;`
+  transformed = _p;`
     );
 
-    sh.fragmentShader = `
+    sh.fragmentShader = PAPER_PAINT + `
 uniform vec4 uEye;
-uniform float uTime;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
 uniform float uZoneMode;
@@ -534,7 +530,6 @@ uniform vec3 uZoneTint[4];
 uniform float uZoneRainbow[4];
 ${trex ? REX_UNIFORMS : ''}
 varying vec3 vOrigPos;
-varying vec3 vLocalPos;
 varying vec3 vNormPos;
 ` + sh.fragmentShader
       .replace(
@@ -603,7 +598,6 @@ ${EYE_INK}`
 function createPackWolfMaterial(baseColorTex, bboxMin, bboxMax) {
   const uniforms = {
     uEye: { value: EYES.wolf },
-    uTime: { value: 0 },
     uBBoxMin: { value: bboxMin.clone() },
     uBBoxMax: { value: bboxMax.clone() },
   };
@@ -619,7 +613,6 @@ function createPackWolfMaterial(baseColorTex, bboxMin, bboxMax) {
 
   mat.onBeforeCompile = sh => {
     sh.uniforms.uEye = uniforms.uEye;
-    sh.uniforms.uTime = uniforms.uTime;
     sh.uniforms.uBBoxMin = uniforms.uBBoxMin;
     sh.uniforms.uBBoxMax = uniforms.uBBoxMax;
     mat.userData.shader = sh;
@@ -632,7 +625,6 @@ attribute vec4 aInstHitPos;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
 varying vec3 vOrigPos;
-varying vec3 vLocalPos;
 varying float vInstReveal;
 varying vec4 vInstTint;
 varying vec3 vInstHitPos;
@@ -661,19 +653,16 @@ varying vec3 vInstHitPos;
   _p.y = max(_p.y, 0.0) + _hitP * 0.16;
 
   transformed = _p;
-  vLocalPos = _p;
   vInstReveal = aInstReveal;
   vInstTint = aInstTint;
   vInstHitPos = aInstHitPos.xyz;`
     );
 
-    sh.fragmentShader = `
+    sh.fragmentShader = PAPER_PAINT + `
 uniform vec4 uEye;
-uniform float uTime;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
 varying vec3 vOrigPos;
-varying vec3 vLocalPos;
 varying float vInstReveal;
 varying vec4 vInstTint;
 varying vec3 vInstHitPos;
@@ -682,7 +671,7 @@ varying vec3 vInstHitPos;
         '#include <color_fragment>',
         `#include <color_fragment>
 ${FRAG_WATERCOLOUR_BODY}
-  const int uLightId = ${LIGHT_IDS.wolf};
+  const int uLightId = ${LIGHT_IDS.wolfPup};
   vec3 vNormPos = (vOrigPos - uBBoxMin) / max(uBBoxMax-uBBoxMin,vec3(.001));
   float _rev = vInstReveal;
   vec3 _hitP = vInstHitPos;
@@ -845,7 +834,7 @@ export function createHeroPool(parent) {
   }
 
   function sync(id, {
-    visible = true, pos, quat, scale = 1, time = 0, animPhase = 0,
+    visible = true, pos, quat, scale = 1, animPhase = 0,
     wakeAmount = 0, hitPulse = 0, turnRate = 0, pitchRate = 0,
     zoneReveal, zoneHitPos, zoneTint, zoneRainbow,
   } = {}) {
@@ -860,7 +849,6 @@ export function createHeroPool(parent) {
     mesh.scale.setScalar(scale);
 
     const u = matObj.mat.userData?.shader?.uniforms ?? matObj.uniforms;
-    u.uTime.value = time;
     u.uAnimPhase.value = animPhase;
     if (u.uRexMask) u.uRexMask.value ??= makeRexMask();
     u.uWakeAmount.value = wakeAmount;
@@ -876,14 +864,14 @@ export function createHeroPool(parent) {
   }
 
   // Sync the 5 running Pack Wolves in a single InstancedMesh draw call
-  function syncPack(pups, time = 0) {
+  function syncPack(pups) {
     if (!packObj) return;
     if (!pups || pups.length === 0) {
       packObj.mesh.visible = false;
       packObj.mesh.count = 0;
       return;
     }
-    const { mesh, matObj, phaseAttr, revealAttr, tintAttr, hitPosAttr } = packObj;
+    const { mesh, phaseAttr, revealAttr, tintAttr, hitPosAttr } = packObj;
     const n = Math.min(PACK_MAX, pups.length);
     for (let i = 0; i < n; i++) {
       const p = pups[i];
@@ -912,8 +900,6 @@ export function createHeroPool(parent) {
     revealAttr.needsUpdate = true;
     tintAttr.needsUpdate = true;
     hitPosAttr.needsUpdate = true;
-    const u = matObj.mat.userData?.shader?.uniforms ?? matObj.uniforms;
-    u.uTime.value = time;
   }
 
   function getBounds(id) {
