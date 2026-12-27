@@ -13,7 +13,7 @@ import {
   CanvasTexture, SRGBColorSpace, DoubleSide, DynamicDrawUsage, Object3D, Color,
 } from '@iwsdk/core';
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
-import { OUTLINES, accentColorFor, isHero, isPaperAnimal } from './paper-roster.js';
+import { OUTLINES, accentColorFor, isPaperAnimal } from './paper-roster.js';
 import { createLivingPage } from './living-page.js';
 import { firstPageVisitors, visitorArt, drawVisitorInk } from './paper-trial.js';
 import { splatCanvases } from './splash.js';
@@ -21,6 +21,43 @@ import { splatCanvases } from './splash.js';
 export const PEEL_T = 0.42;
 
 const css = c => '#' + new Color(c).getHexString();
+
+// In the same coordinates as each four-part sketch. Clip a single drawing
+// against each painted section so small folds keep the player's own hue.
+const heroMarks = {
+  dragon: 'M-1 -.42L-.26 -.18 .26 .23 .72 .32 1 .2 M-1 -.3L-.29 -.06 .24 .35 .74 .46',
+  phoenix: 'M-.96 -.36L-.58 -.22 -.77 -.1 -.3 -.25 -.4 -.04 .06 .02 .1 .27 .28 .16 .38 .43 .55 .23 .78 .35',
+  owl: 'M-.78 .78Q-.56 .17 -.94 -.35 M-.63 .7Q-.4 .2 -.78 -.32 M.78 .78Q.56 .17 .94 -.35 M.63 .7Q.4 .2 .78 -.32 M-.27 .54L0 .29 .27 .54',
+  hammerhead: 'M-1 -.38L-.34 -.18 .34 .18 1 .22 M.18 .05L.29 .43 M.29 .05L.4 .43 M.4 .05L.51 .43',
+  wolf: 'M.28 .5L.46 -.12 M.4 .5L.58 -.12 M-.78 .4L-.68 -.2 M-.5 -.58H.4',
+  trex: 'M-.85 .18L-.69 -.04 -.61 .16 -.43 -.1 -.36 .16 -.14 .04 .01 .43 .12 .26 .24 .61 .42 .46 .58 .79 M.52 .53L1 .6 M-.48 -.64H.2',
+  octopus: 'M-.42 .49L0 .78 .42 .49 M-.42 .36L0 .65 .42 .36 M-.91 -.07Q0 -1.3 .91 -.07 M-.95 -.24Q0 -1.5 .95 -.24',
+  turtle: 'M0 .43L.2 .3V.07L0 -.06 -.2 .07V.3Z M0 -.06V-.3L.21 -.44 .42 -.32 M0 -.3L-.21 -.44 -.42 -.32 M-.2 .07L-.42 -.05 M.2 .07L.42 -.05 M-.63 .72L-.48 -.02 M.63 .72L.48 -.02',
+};
+
+function drawHeroMarks(g, kind, r) {
+  g.scale(r,-r);
+  g.lineWidth = .048;
+  g.lineJoin = 'round';
+  g.strokeStyle = g.fillStyle = 'rgba(255,252,232,.68)';
+  if (kind === 'whale') {
+    for (const [x,y] of [[-.68,-.27],[-.32,-.05],[0,.1],[.32,.15],[.68,.19]]) {
+      g.save();
+      g.translate(x,y);
+      g.fill(new Path2D('M0 .13L.028 .028 .12 0 .028 -.028 0 -.13 -.028 -.028 -.12 0 -.028 .028Z'));
+      g.restore();
+    }
+  } else if (kind === 'koi') {
+    for (let i=-3; i<=4; i++) {
+      const x = i*.15;
+      for (const y of [-.12,.08,.28]) {
+        g.beginPath(); g.arc(x, .44*x+y, .105, .55*Math.PI, 1.45*Math.PI); g.stroke();
+      }
+    }
+  } else if (heroMarks[kind]) {
+    g.stroke(new Path2D(heroMarks[kind]));
+  }
+}
 
 // Species-specific 2D markings clipped inside the painted silhouette (px coords, +y down, r radius)
 function drawSpeciesMarkings(g, kind, r, accCss) {
@@ -135,7 +172,7 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 
 // Draw one creature outline/fill onto any 2D context centered at (cx, cy) with radius `r` (px) and `rot` (rad)
 export function drawCreatureArt(g, kind, cx, cy, r, rot, {
-  mode = 'on_page', colors = null, rainbow = false, sectionColors = null,
+  mode = 'on_page', colors = null, rainbow = false, sectionColors = null, sectionRainbow = null,
 } = {}) {
   const art = OUTLINES[kind] ?? visitorArt[kind] ?? OUTLINES.plane;
   g.save();
@@ -181,7 +218,7 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   } else if (mode === 'colored') {
     // Returned in full patterned duo-tone watercolour!
     const mainCol = colors?.[0] ?? 0xff4081;
-    const animal = isPaperAnimal(kind);
+    const animal = isPaperAnimal(kind) || kind === 'wolfPup';
     const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.52).getHex() : accentColorFor(mainCol);
     // Soft watercolour paper bloom underneath
     g.save();
@@ -195,22 +232,18 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
     if (art.sections && sectionColors) {
       art.sections.forEach((p, idx) => {
         const col = sectionColors[idx] ?? mainCol;
-        const secAcc = accentColorFor(col);
         g.save();
         trace(p); g.closePath(); g.clip();
-        g.fillStyle = css(col);
-        g.globalAlpha = 0.90;
-        g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
-        // Dragon scale chevron bands inside each section
-        g.strokeStyle = css(secAcc);
-        g.lineWidth = Math.max(2, r * 0.055);
-        g.globalAlpha = 0.85;
-        for (let k = -4; k <= 4; k++) {
-          g.beginPath();
-          g.moveTo(k * r * 0.24 - r * 0.12, -r);
-          g.lineTo(k * r * 0.24 + r * 0.18, r);
-          g.stroke();
+        if (sectionRainbow?.[idx]) {
+          const grad = g.createLinearGradient(-r,-r*.6,r,r*.6);
+          RAINBOW.forEach((c,i) => grad.addColorStop(i/(RAINBOW.length-1),css(c)));
+          g.fillStyle = grad;
+        } else {
+          g.fillStyle = css(col);
         }
+        g.globalAlpha = .95;
+        g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+        drawHeroMarks(g,kind,r);
         g.restore();
       });
     } else if (rainbow) {
@@ -255,13 +288,6 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
       g.lineWidth = Math.max(2.2, r * 0.05);
       g.lineCap = 'round';
       for (const c of (art.creases ?? []).slice(5)) { trace(c); g.stroke(); }
-    }
-    // Hero dorsal spine / fin / tail-plume accents (Dragon, Koi, Phoenix)
-    if (isHero(kind) && sectionColors) {
-      g.strokeStyle = css(accentColorFor(sectionColors[0] ?? mainCol));
-      g.lineWidth = Math.max(2.2, r * 0.045);
-      g.lineCap = 'round';
-      for (const c of (art.creases ?? []).slice(1)) { trace(c); g.stroke(); }
     }
     // Delicate illuminated gold-leaf rim + crisp dark ink outline & fold lines
     g.strokeStyle = 'rgba(246, 206, 98, 0.88)';
@@ -630,6 +656,7 @@ export function createSketchbook({ PW, PH, group, free }) {
         colors: s.colors,
         rainbow: s.rainbow,
         sectionColors: s.sectionColors,
+        sectionRainbow: s.sectionRainbow,
       });
     }
     drawHandwrittenHud();

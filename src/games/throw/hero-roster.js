@@ -3,12 +3,13 @@
 // - Lazy main-thread Three.js GLTFLoader (required for embedded WebP BaseColor textures)
 // - Auto-bounds normalization (uBBoxMin / uBBoxMax) + flush ground alignment (-bbox.min.y for walkers)
 // - Dual flying/swimming GPU vertex rigs + 4 tailored GPU walking rigs (walk_biped, walk_stilt, walk_tentacle, walk_quad)
-// - Shared 100% thrown-ball 3-stop watercolour shader with warm #f4ede0 cardstock & dark sumi-ink eye protection
+// - Shared section-by-section pigment and light shader with warm #f4ede0 cardstock & dark sumi-ink eye protection
 // - 5-wolf InstancedMesh pack sharing the single loaded hero_wolf.glb geometry & WebP texture (1 draw call!)
 import {
   Mesh, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial,
   Vector3, Quaternion, Euler, Color, Object3D, DoubleSide, SRGBColorSpace, DynamicDrawUsage,
 } from '@iwsdk/core';
+import { HERO_WASH, LIGHT_IDS } from './hero-light.js';
 import { makeRexMask, REX_UNIFORMS, REX_WASH } from './trex-wash.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -21,11 +22,9 @@ try {
 }
 
 export const PACK_MAX = 5;
-// Kas (2026-12-07, twice: 0.8 then 0.6): heroes (flyers/swimmers) and super-heroes (floor walkers)
-// were a bit too big. One shared size knob shrinks every GLB Hero's model, hit
-// spheres and floor shadow together; the wolf pack shrinks with its alpha.
-export const HERO_SIZE = 0.6;
-export const PACK_WOLF_SCALE = 0.36 * HERO_SIZE;
+// Sizes are per asset. Scale converts model units to metres, shadowR is
+// the footprint radius in metres. The pups retain their 32 cm body length.
+export const PACK_WOLF_SCALE = 0.216;
 
 export const HERO_ROSTER = {
   dragon: {
@@ -35,15 +34,16 @@ export const HERO_ROSTER = {
     rig: 'flap',
     swimAxis: 'horizontal',
     zoneMode: 'winged4',
-    scale: 1.38,
+    scale: 0.68,
     rotOffset: [0, 0, 0],
+    wingCenterZ: .24,
     shoulderX: 0.14,
     flapAmp: 0.65,
     flapHitAmp: 0.88,
     flapHz: 1.35,
     wingZMin: -0.45,
     tailAmp: 0.16,
-    shadowR: 0.70,
+    shadowR: 0.35,
     audioFreq: 420,
     orbitPreset: 'skySwirl',
   },
@@ -54,12 +54,12 @@ export const HERO_ROSTER = {
     rig: 'walk_biped',
     zoneMode: 'vertical4',
     isWalker: true,
-    scale: 0.96,
+    scale: 0.26,
     rotOffset: [0, 0, 0],
-    flapHz: 1.15,
-    shadowR: 0.68,
+    flapHz: 1.42,
+    shadowR: 0.19,
     audioFreq: 165,
-    walkSpeed: 0.82,
+    walkSpeed: 0.50,
     orbitPreset: 'floorStomp',
   },
   koi: {
@@ -69,7 +69,7 @@ export const HERO_ROSTER = {
     rig: 'swim',
     swimAxis: 'horizontal',
     zoneMode: 'spine4',
-    scale: 1.05,
+    scale: 0.44,
     rotOffset: [0, 0, 0],
     shoulderX: 0.12,
     flapAmp: 0.16,
@@ -77,7 +77,7 @@ export const HERO_ROSTER = {
     flapHz: 1.45,
     wingZMin: -0.25,
     tailAmp: 0.18,
-    shadowR: 0.42,
+    shadowR: 0.18,
     audioFreq: 360,
     orbitPreset: 'eyeCruise',
   },
@@ -88,10 +88,10 @@ export const HERO_ROSTER = {
     rig: 'walk_stilt',
     zoneMode: 'vertical4',
     isWalker: true,
-    scale: 0.98,
+    scale: 0.588,
     rotOffset: [0, 0, 0],
     flapHz: 1.20,
-    shadowR: 0.68,
+    shadowR: 0.408,
     audioFreq: 260,
     walkSpeed: 0.76,
     orbitPreset: 'floorStalk',
@@ -103,15 +103,16 @@ export const HERO_ROSTER = {
     rig: 'flap',
     swimAxis: 'horizontal',
     zoneMode: 'winged4',
-    scale: 1.15,
+    scale: 0.56,
     rotOffset: [0, 0, 0],
+    wingCenterZ: .40,
     shoulderX: 0.12,
     flapAmp: 0.65,
     flapHitAmp: 0.88,
     flapHz: 1.42,
     wingZMin: -0.22,
     tailAmp: 0.18,
-    shadowR: 0.62,
+    shadowR: 0.3,
     audioFreq: 520,
     orbitPreset: 'highSoar',
   },
@@ -123,12 +124,12 @@ export const HERO_ROSTER = {
     zoneMode: 'spine4',
     isWalker: true,
     hasPack: true,
-    scale: 1.00,
+    scale: 0.44,
     rotOffset: [0, 0, 0],
     flapHz: 1.80,
-    shadowR: 0.48,
+    shadowR: 0.22,
     audioFreq: 240,
-    walkSpeed: 1.12,
+    walkSpeed: 0.82,
     orbitPreset: 'floorPack',
   },
   hammerhead: {
@@ -138,7 +139,7 @@ export const HERO_ROSTER = {
     rig: 'swim',
     swimAxis: 'horizontal',
     zoneMode: 'spine4',
-    scale: 1.05,
+    scale: 0.5,
     rotOffset: [0, 0, 0],
     shoulderX: 0.14,
     flapAmp: 0.10,
@@ -146,7 +147,7 @@ export const HERO_ROSTER = {
     flapHz: 1.75,
     wingZMin: -0.25,
     tailAmp: 0.21,
-    shadowR: 0.44,
+    shadowR: 0.22,
     audioFreq: 310,
     orbitPreset: 'prowl',
   },
@@ -157,12 +158,12 @@ export const HERO_ROSTER = {
     rig: 'walk_tentacle',
     zoneMode: 'tentacle4',
     isWalker: true,
-    scale: 0.96,
+    scale: 0.36,
     rotOffset: [0, 0, 0],
     flapHz: 1.10,
-    shadowR: 0.68,
+    shadowR: 0.27,
     audioFreq: 195,
-    walkSpeed: 0.72,
+    walkSpeed: 0.45,
     orbitPreset: 'floorKraken',
   },
   whale: {
@@ -172,7 +173,7 @@ export const HERO_ROSTER = {
     rig: 'swim',
     swimAxis: 'vertical',
     zoneMode: 'spine4',
-    scale: 1.10,
+    scale: 0.66,
     rotOffset: [0, 0, 0],
     shoulderX: 0.22,
     flapAmp: 0.28,
@@ -180,7 +181,7 @@ export const HERO_ROSTER = {
     flapHz: 0.78,
     wingZMin: -0.20,
     tailAmp: 0.20,
-    shadowR: 0.65,
+    shadowR: 0.39,
     audioFreq: 210,
     orbitPreset: 'breach',
   },
@@ -191,15 +192,16 @@ export const HERO_ROSTER = {
     rig: 'flap',
     swimAxis: 'horizontal',
     zoneMode: 'winged4',
-    scale: 1.15,
+    scale: 0.34,
     rotOffset: [0, 0, 0],
+    wingCenterZ: .25,
     shoulderX: 0.14,
     flapAmp: 0.65,
     flapHitAmp: 0.88,
     flapHz: 1.28,
     wingZMin: -0.35,
     tailAmp: 0.08,
-    shadowR: 0.66,
+    shadowR: 0.2,
     audioFreq: 390,
     orbitPreset: 'swoopDive',
   },
@@ -210,7 +212,7 @@ export const HERO_ROSTER = {
     rig: 'flap',
     swimAxis: 'horizontal',
     zoneMode: 'winged4',
-    scale: 1.05,
+    scale: 0.4,
     rotOffset: [0, 0, 0],
     shoulderX: 0.22,
     flapAmp: 0.52,
@@ -218,16 +220,11 @@ export const HERO_ROSTER = {
     flapHz: 0.85,
     wingZMin: -0.25,
     tailAmp: 0.05,
-    shadowR: 0.56,
+    shadowR: 0.23,
     audioFreq: 280,
     orbitPreset: 'seaGlide',
   },
 };
-
-for (const cfg of Object.values(HERO_ROSTER)) {
-  cfg.scale *= HERO_SIZE;
-  cfg.shadowR *= HERO_SIZE;
-}
 
 export const HERO_SEQUENCE = [
   'dragon',
@@ -392,7 +389,6 @@ const FRAG_WATERCOLOUR_BODY = `
   float _grain = (sin(vOrigPos.x * 110.0 + vOrigPos.z * 95.0) + cos(vOrigPos.y * 120.0 - vOrigPos.x * 80.0)) * 0.012;
 
   float _luma = dot(_texCol, vec3(0.299, 0.587, 0.114));
-  float _shade = clamp((_luma - 0.14) / 0.72, 0.0, 1.0);
   float _inkMask = smoothstep(0.10, 0.24, _luma);
 
   // Deeper form shading (Kas 2026-12-07: the big animals looked too light/flat
@@ -404,38 +400,6 @@ const FRAG_WATERCOLOUR_BODY = `
   _cardstock = mix(vec3(0.16, 0.13, 0.11), _cardstock, mix(0.32, 1.0, _inkMask));
 `;
 
-const FRAG_PAINT_MIX = `
-  if (_rev > 0.001) {
-    vec3 _bSpan = max(uBBoxMax - uBBoxMin, vec3(0.001));
-    float _dist = length((vOrigPos - _hitP) / _bSpan);
-    float _n = sin(vOrigPos.x * 38.0 + vOrigPos.z * 31.0) * 0.038
-             + cos(vOrigPos.y * 44.0 - vOrigPos.x * 29.0) * 0.028;
-    float _front = _rev * 1.42;
-    _mask = 1.0 - smoothstep(_front - 0.12, _front + 0.04, _dist + _n);
-    _mask = max(_mask, smoothstep(0.92, 1.0, _rev));
-    _wetEdge = (1.0 - abs(_mask * 2.0 - 1.0)) * step(0.01, _mask) * step(_mask, 0.99) * (1.0 - smoothstep(0.90, 1.0, _rev));
-  }
-
-  vec3 _zoneCol = _tint;
-  if (_isRb > 0.5) {
-    float _rbBand = fract(vLocalPos.x * 1.5 + vLocalPos.z * 1.3 + vLocalPos.y * 0.9 + uTime * 0.45);
-    _zoneCol = clamp(abs(mod(_rbBand * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  }
-  vec3 _deepCol = _zoneCol * 0.40;
-  vec3 _midCol = _zoneCol;
-  vec3 _lightCol = mix(_zoneCol, vec3(1.0, 0.96, 0.88), 0.48);
-  vec3 _wc = mix(_deepCol, _midCol, smoothstep(0.0, 0.55, _shade));
-  _wc = mix(_wc, _lightCol, smoothstep(0.45, 1.0, _shade));
-  _wc = mix(vec3(0.086, 0.071, 0.063), _wc, _inkMask);
-
-  vec3 _painted = _wc
-    * mix(vec3(0.60, 0.62, 0.70), vec3(1.06, 1.03, 0.98), smoothstep(0.05, 0.95, _key))
-    * (1.0 - _inkEdge * 0.32) * (1.0 - _wetEdge * 0.18);
-
-  diffuseColor.rgb = mix(_cardstock, _painted, _mask);
-`;
-
-// Shared cardstock & 100% ball-colour 3-stop watercolour material factory for all 11 GLB Heroes
 export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAULT_BBOX.min, bboxMax = DEFAULT_BBOX.max) {
   const rigType = rigCodeFor(config);
   const zoneMode = zoneCodeFor(config.zoneMode);
@@ -451,6 +415,7 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
     uBBoxMax: { value: bboxMax.clone() },
     uRigType: { value: rigType },
     uZoneMode: { value: zoneMode },
+    uLightId: { value: LIGHT_IDS[config.id] ?? 0 },
     uShoulderX: { value: config.shoulderX ?? 0.14 },
     uFlapAmp: { value: config.flapAmp ?? 0.65 },
     uFlapHitAmp: { value: config.flapHitAmp ?? 0.88 },
@@ -472,10 +437,9 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
   });
   const trex = config.id === 'trex';
   if (trex) {
-    uniforms.uTrialWash = { value: false };
     uniforms.uRexMask = { value: null };
   }
-  mat.customProgramCacheKey = () => trex ? 'throw-trex-wash-v1' : 'playwall-throw-origami-hero-v3';
+  mat.customProgramCacheKey = () => trex ? 'throw-trex-wash-v2' : 'playwall-throw-origami-hero-v4';
 
   mat.onBeforeCompile = sh => {
     for (const k of Object.keys(uniforms)) sh.uniforms[k] = uniforms[k];
@@ -640,6 +604,7 @@ uniform float uTime;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
 uniform float uZoneMode;
+uniform int uLightId;
 uniform float uZoneReveal[4];
 uniform vec3 uZoneHitPos[4];
 uniform vec3 uZoneTint[4];
@@ -704,22 +669,17 @@ ${FRAG_WATERCOLOUR_BODY}
   }
   float _mask = 0.0;
   float _wetEdge = 0.0;
-${trex ? REX_WASH + ' else {' : ''}
-${FRAG_PAINT_MIX}
-${trex ? '}' : ''}`
+${trex ? REX_WASH : HERO_WASH}`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-  ${trex ? 'totalEmissiveRadiance += rexLight;' : ''}`
+  totalEmissiveRadiance += paperLight;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-  ${trex ? 'if (uTrialWash) roughnessFactor = mix(roughnessFactor, .62, _wetEdge); else {' : ''}
-  roughnessFactor = mix(roughnessFactor, 0.76, _mask * smoothstep(0.45, 0.95, _shade));
-  roughnessFactor = mix(roughnessFactor, 0.35, _wetEdge);
-  ${trex ? '}' : ''}`
+  roughnessFactor = mix(roughnessFactor, .62, _wetEdge);`
       );
   };
 
@@ -741,7 +701,7 @@ function createPackWolfMaterial(baseColorTex, bboxMin, bboxMax) {
     roughness: 0.92,
     metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'playwall-throw-pack-wolf-v1';
+  mat.customProgramCacheKey = () => 'playwall-throw-pack-wolf-v2';
 
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uniforms.uTime;
@@ -806,19 +766,25 @@ varying vec3 vInstHitPos;
         '#include <color_fragment>',
         `#include <color_fragment>
 ${FRAG_WATERCOLOUR_BODY}
+  const int uLightId = ${LIGHT_IDS.wolf};
+  vec3 vNormPos = (vOrigPos - uBBoxMin) / max(uBBoxMax-uBBoxMin,vec3(.001));
   float _rev = vInstReveal;
   vec3 _hitP = vInstHitPos;
   vec3 _tint = vInstTint.rgb;
   float _isRb = vInstTint.w;
   float _mask = 0.0;
   float _wetEdge = 0.0;
-${FRAG_PAINT_MIX}`
+${HERO_WASH}`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  totalEmissiveRadiance += paperLight;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, 0.76, _mask * smoothstep(0.45, 0.95, _shade));
-  roughnessFactor = mix(roughnessFactor, 0.35, _wetEdge);`
+  roughnessFactor = mix(roughnessFactor, .62, _wetEdge);`
       );
   };
 
@@ -915,6 +881,16 @@ export function createHeroPool(parent) {
       entry.mesh = mesh;
       entry.hitSpheres = deriveHitSpheres(entry.bboxMin, entry.bboxMax, cfg.zoneMode, cfg.isWalker);
       entry.zoneOrigins = deriveZoneOrigins(entry.bboxMin, entry.bboxMax, cfg.zoneMode);
+      // These wings sit ahead of the bounding-box centre. Aim, collision
+      // and cascaded paint all use the same offset in unscaled model units.
+      if (cfg.wingCenterZ != null) {
+        for (const { pos, zone } of entry.hitSpheres) {
+          if (zone === 1 || zone === 2) {
+            pos.z = cfg.wingCenterZ;
+            entry.zoneOrigins[zone].copy(pos);
+          }
+        }
+      }
       entry.ready = true;
 
       // Also build the 1-draw-call Pack InstancedMesh sharing hero_wolf.glb geo & WebP texture!
@@ -954,7 +930,7 @@ export function createHeroPool(parent) {
   function sync(id, {
     visible = true, pos, quat, scale = 1, time = 0, animPhase = 0,
     wakeAmount = 0, hitPulse = 0, turnRate = 0, pitchRate = 0,
-    zoneReveal, zoneHitPos, zoneTint, zoneRainbow, trialWash = false,
+    zoneReveal, zoneHitPos, zoneTint, zoneRainbow,
   } = {}) {
     hideAllExcept(visible ? id : null);
     if (!id || !visible) return;
@@ -970,10 +946,7 @@ export function createHeroPool(parent) {
     const u = matObj.mat.userData?.shader?.uniforms ?? matObj.uniforms;
     u.uTime.value = time;
     u.uAnimPhase.value = animPhase;
-    if (u.uTrialWash) {
-      u.uTrialWash.value = trialWash;
-      if (trialWash) u.uRexMask.value ??= makeRexMask();
-    }
+    if (u.uRexMask) u.uRexMask.value ??= makeRexMask();
     u.uWakeAmount.value = wakeAmount;
     u.uHitPulse.value = hitPulse;
     u.uTurnRate.value = turnRate;

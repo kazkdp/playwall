@@ -955,8 +955,8 @@ export function createFlyers({
         const isGlbHero = isHero(slot.kind);
         const isPackPup = slot.kind === 'wolfPup';
         const baseCfg = isGlbHero ? getHeroConfig(slot.kind) : null;
-        // Shorter steps and a quicker cadence for the miniature only.
-        const heroCfg = slot.miniature ? { ...baseCfg, walkSpeed: .43, flapHz: 1.42 } : baseCfg;
+        // Keep the first-page miniature at its original 40 cm height and stride.
+        const heroCfg = slot.miniature ? { ...baseCfg, scale: .576, shadowR: .408, walkSpeed: .43 } : baseCfg;
         const isWalkerHero = Boolean(heroCfg?.isWalker);
         let paperBounds = null;
         if (visitor?.zones) {
@@ -986,7 +986,6 @@ export function createFlyers({
           walker: isWalkerHero || visitor?.walkSpeed
             ? makeWalkerState(heroCfg ?? visitor, otherWalker ? -otherWalker.walker.dir : undefined)
             : null,
-          trialWash: slot.kind === 'trex' && pageNum === 1 && firstPageVisitors.length > 0,
           tilt: rand(0.18, 0.36) * (rank % 2 ? -1 : 1),
           angle: rand(0, Math.PI * 2),
           phase: rand(0, Math.PI * 2),
@@ -1182,7 +1181,7 @@ export function createFlyers({
       f.t = 0;
       f.dragonShimmer = 1.65;
       f.slot.colors = f.slot.sectionColors.slice();
-      if (f.paperBounds || f.trialWash) f.slot.sectionRainbow = f.zoneRainbow.slice();
+      f.slot.sectionRainbow = f.zoneRainbow.slice();
       f.slot.rainbow = rainbow;
     }
     return { newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: HERO_SECTIONS };
@@ -1825,7 +1824,6 @@ export function createFlyers({
           hitPulse: f.hitPulse,
           turnRate: f.turnRate,
           pitchRate: f.pitchRate,
-          trialWash: f.trialWash,
           zoneReveal: f.zoneReveal,
           zoneHitPos: f.zoneHitPos,
           zoneTint: f.zoneTint,

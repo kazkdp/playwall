@@ -54,14 +54,13 @@ export function makeRexMask() {
 }
 
 export const REX_UNIFORMS = `
-uniform sampler2D uRexMask;
-uniform bool uTrialWash;`;
+uniform sampler2D uRexMask;`;
 
 // Injected after the usual section lookup. The base cardstock is untouched
 // until that section is struck. The eye alone retains its original ink.
 export const REX_WASH = `
-  vec3 rexLight = vec3(0.);
-  if (uTrialWash) {
+  vec3 paperLight = vec3(0.);
+  {
     vec3 p = vNormPos;
     vec2 uv = clamp(p.zy, vec2(.001),vec2(.999));
     vec2 fibreUV = uv + vec2(.17,-.33)*p.x;
@@ -117,7 +116,7 @@ export const REX_WASH = `
     float crest = smoothstep(1.33,1.71,dye);
     float notch = 1.-smoothstep(.11,.21,dye);
     float trim = (.55*crest+.38*notch)*(1.-.5*_inkEdge);
-    rexLight = (1.-eye)*(_mask*ink*(.25+.16*_key)
+    paperLight = (1.-eye)*(_mask*ink*(.25+.16*_key)
              + mix(ink,vec3(1.,.92,.76),.42)*(pulse*(.36+trim)+.42*trim*_mask));
     diffuseColor.rgb = mix(_cardstock,colour,clamp(_mask,0.,1.));
   }`;
