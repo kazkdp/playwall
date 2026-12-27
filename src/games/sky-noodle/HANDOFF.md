@@ -1,13 +1,15 @@
-# Sky Noodle · ChatGPT competition entry 2 · Quest 3
+# Sky Noodle · Quest 3
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
-## Round 2 · Quest flight test
-- IWSDK 1.3.0. One untimed loop with five sky rings and three room rings. The previous race remains inactive. Keep it until Kas approves the feel.
-- drive.js waits for either palm or grip to settle for 120 ms. Steering slides at full reach. Release 36 cm below pickup or 95 cm below the eyes. A missing hand keeps ownership for 250 ms, then Pip hovers, looks back and waves.
-- Push on the dive and pull on the return to accelerate. Opposite motion slows flight. road.js fits the loop at launch and supplies the local direction. Camera and wall stay fixed.
-- Tune drive.js first. Current ringTime is 1.5 s, try 1.8 if too fast. Quiet zone is 1.5 cm, try 2 cm for jitter. A held steering offset gets up to 55% correction in the final 0.6 s.
-- On Quest, stand 1.2–1.6 m away. Try a low downward sweep, a reversal at full reach, a short tracking gap and a deliberate release. Compare cruising with a push on the dive and a pull after the far turn. Verify the faster room loop before adding race features.
+## Round 3 · the hand is the engine (Claude, Kas 2026-12-27: "you leave your hands and it plays on auto mode")
+- Quest feel is NOT confirmed yet. The old race stays inactive until Kas approves. Never bring back automatic forward flight or help for a still hand.
+- `fly.js`: sideways and up/down places Pip on the plane of the glass (gain 2.3). Forward/back is the throttle: push flies in, pull flies home, centred hovers. Centre slides at full reach (10.5 cm). Tune gain, dead, full, roomSpeed, skySpeed first.
+- Hidden help, only while the hand is flying him: a nearly good line bends into the gold ring in the last .65 s (help .6, out to 2 radii), rings count 12% wider, seeds jump to him from 10 cm. A ring kicks speed (push .35), which has no effect when the throttle is centred.
+- `loop.js`: ten rings a lap, six sky and four room, along the circle a hand draws (push in, sweep, pull out, sweep back). Four laps mirror or flip it, one per world. Passing a ring never blocks: any of the next three count. Rings, seeds and ribbon stream ahead. Three star seeds per leg show the line and play rising notes; a full trail chimes. Seeds grow his rainbow tail, then a crown.
+- With both hands up, the moving hand takes over from one parked for .5 s (`handover`). Checked in IWER with an idle left hand.
+- Kept from round 2: 120 ms settle, 250 ms tracking grace, release 36 cm below pickup or 95 cm below the eyes, hover and wave. The lap refits only while he waits and the player has moved 35 cm; he keeps his place.
+- Quest check: hands still = nothing happens; push, sweep, pull home; low sweep; does turning back feel quick; is 3 m deep easy to judge.
 
 ## Previous Grand Circuit baseline (inactive)
 ## Current direction

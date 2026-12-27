@@ -76,9 +76,9 @@ export function path(parent,uniforms){
   mesh.name='Flight path';mesh.frustumCulled=false;mesh.renderOrder=3;parent.add(mesh);
   const knots=Array.from({length:steps+1},()=>new Vector3());
   const axis=new Vector3(),view=new Vector3(),wing=new Vector3(),last=new Vector3();
-  function strip(leg,a,b,eye,tunnel=false,s=null){
+  function strip(leg,a,b,eye,tunnel=false,guide=null){
     for(let i=0;i<=steps;i++){
-      if(s)s.road.sample(s.u+(leg+i/steps)*.095,knots[i]);
+      if(guide)guide(leg+i/steps,knots[i]);
       else arc(a,b,i/steps,knots[i]);
     }
     last.copy(a.right);
@@ -101,10 +101,10 @@ export function path(parent,uniforms){
   return s=>{
     mesh.visible=!s.run?.ended;
     if(!mesh.visible)return;
-    if(s.road){
+    if(s.guide){
       bolt.value=-1;
       geometry.setDrawRange(0,3*steps*6);
-      for(let i=0;i<3;i++)strip(i,s.hoop,s.gates[1],s.eye,false,s);
+      for(let i=0;i<3;i++)strip(i,s.hoop,s.gates[Math.max(1,i)],s.eye,false,s.guide);
       xyz.needsUpdate=true;
       return;
     }

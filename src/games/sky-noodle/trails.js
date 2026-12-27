@@ -21,10 +21,10 @@ export function invitation(parent) {
   });
   hand.renderOrder=7; parent.add(hand);
   return s=>{
-    hand.visible=!s.run?.ended && !s.hand && s.lost>.51 && s.eye.z>.46 && !s.rush.active;
+    hand.visible=!s.run?.ended && (s.teach || (!s.hand && s.lost>.51)) && s.eye.z>.46 && !s.rush.active;
     if(!hand.visible)return;
     const u=(s.time*.52)%1;
-    hand.material.opacity=.88*ease((s.lost-.51)*2)*ease(u*6)*ease((1-u)*6);
+    hand.material.opacity=.88*(s.teach?1:ease((s.lost-.51)*2))*ease(u*6)*ease((1-u)*6);
     hand.position.set(.039*s.scale,(-.113+.064*ease(u))*s.scale,Math.min(s.eye.z-.35,.212-.15*ease(u)));
     hand.rotation.z=.19;
     hand.scale.setScalar(s.scale);
@@ -84,8 +84,25 @@ function passage(s,gate,stamp) {
   }
 }
 
+// Star seeds lie along the best line. They twinkle while the leg is next and
+// shrink into Pip as he scoops them up.
+function starlight(s,stamp) {
+  const next=s.hoop.index;
+  for(const q of s.seeds) {
+    if(q.got || q.leg<next)continue;
+    const far=q.leg-next, distance=q.p.distanceTo(s.eye);
+    const fade=far===0?1:far===1?.72:.36;
+    const caught=q.taken<0?1:Math.max(.2,1-q.taken*4);
+    const beat=1+.16*Math.sin(s.time*5-q.slot*1.1);
+    const size=Math.max(.018,.021*distance)*beat*caught;
+    stamp(q.p,size*1.9,size*1.9,0,4,gold,.42*fade);
+    stamp(q.p,size,size,s.time*1.3+q.slot,0,far?ice:cream,fade);
+  }
+}
+
 export function lights(s,stamp) {
   const t=s.time;
+  if(s.seeds)starlight(s,stamp);
   // A broken ripple peels off the glass in the direction of flight.
   // Use the existing spark batch and leave the centre open for Pip.
   const u=(t-s.portal.time)/.35;
