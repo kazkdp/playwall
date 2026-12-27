@@ -2,7 +2,7 @@
 
 - **Game and folder** — Balloon Mania, `src/games/balloon-mania`
 - **Status and stage** — Quest check · Stage 7 verification
-- **Last updated and revision** — 2026-12-27, matching rings 1230182 integrated with 7f95cae at c247f92
+- **Last updated and revision** — 2026-12-27, magnetic rings f34064e on 331aca8
 - **Last working Quest build** — Kas tested the earlier three-round game. Exact headset revision unconfirmed.
 - **Next actions** — Check ring reach, comfort and frame budget on Quest 3. Record the build and verdict.
 
@@ -41,7 +41,7 @@ Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the q
 | Activity | Entry and goal | Skill or variation | Completion and recovery | Next | Tested |
 |---|---|---|---|---|---|
 | Pop ’em! | 1.15 s intro, touch 12 | Palm or fingertip | Misses return. 3 s result. | Rescue | Automated |
-| Balloon Rescue | 1.15 s intro, plug in 10 | Grip any string, share or swap hands, touch the pulsing ring for that animal | Drops drift again. Ten friends stay on the board through the 3 s result. | Mania | Automated |
+| Balloon Rescue | 1.15 s intro, plug in 10 | Grip any string, share or swap hands, bring the gripping hand towards its pulsing ring | Drops drift again. Ten friends stay on the board through the 3 s result. | Mania | Automated |
 | Balloon Mania! | 2 s build-up, touch 100 | Four little confetti bursts, two or three deflations, one last gold | One touch per balloon. Six-second summary. | Opener | Automated |
 
 The small opener teaches the touch, ten distinct animals fill two rows and the final hundred deliver the crowd. No further unlocks or retry screens.
@@ -51,21 +51,31 @@ The small opener teaches the touch, ten distinct animals fill two rows and the f
 Kas requested these changes on 2026-12-27 in response to the earlier Quest build. Keep the natural two-hand string feel and the single-action rounds. Hands are primary. SDK controller input remains a fallback. Show only the string cue. A body grip still helps. No physical wall contact or timed release should be necessary.
 
 - Touches must count once, including the two-handed finish. Gold stays available until touched after its first half-second.
-- A free animal should travel, rebound with clearance and revisit reach. The hand holding the loop must reach its own lit ring. A click confirms attachment. A loose end or release alone scores nothing.
+- A free animal should travel, rebound with clearance and revisit reach. The hand holding the loop must approach its own lit ring. A click confirms attachment. A loose end or release alone scores nothing.
 - Keep timing and play together, skip hidden sessions and pause both after 1.25 s without tracking. Save new bests under v3. Preserve older keys intact.
 - Keep headset headroom at or above 10% at the active refresh rate. Physical confirmation is open.
 
 ## 4–6. Implementation, polish and optimisation
 
 - [x] Implemented timing, plug-in rescue, protected gold, last-eight steering, wider roaming and finale variations. The game uses SDK hand samples because separate grips can hold different positions on a flexible line. A rigid object grab cannot express that interaction.
-- [x] Replaced the recessed meadow and duplicate animal batch with painted scenery and shared ring coordinates. The prompts now say “Find its matching ring” and “Touch the glowing ring”. The earlier WebGL check showed ten clear silhouettes with attached strings before the new targeting change. Headset legibility remains pending.
+- [x] Replaced the recessed meadow and duplicate animal batch with painted scenery and shared ring coordinates. The prompts now say “Find its matching ring” and “Bring it near the glowing ring”. The earlier WebGL check showed ten clear silhouettes with attached strings before the new targeting change. Headset legibility remains pending.
 - [x] Reused the existing particle pool, balloon batches and six-voice positional audio limit. A 0.26 s zip leads into the ring click. A deflation lasts 0.88 s and the hiss follows it.
 - [x] Compared eb3a541 with the new code on Linux headless Chromium, identical seed 44, 72 Hz simulated steps. After eight seconds the same 100-balloon view cost four calls and 26,928 triangles in both builds. Ten free animals went from five calls and 47,278 triangles to three and 37,316. Median JS update over 13 alternating 600-frame samples went from 0.0473 to 0.0447 ms for the flood and 0.0648 to 0.0575 ms for rescue. These small differences are within desktop timing variability. They exclude GPU and compositor cost.
 - [x] Eight opening-round mount and disposal cycles in Chromium each returned scene children, tracked geometries, textures and shader programs to zero. JS heap and Quest memory remain unmeasured.
 
 ## 7. Verification
 
-### Matching rings on 2026-12-27
+### Magnetic rings on 2026-12-27
+
+Kas found the precise ring touch too difficult on the headset. In f34064e each raised ring attracts its matching grip within 14 cm laterally and 12 cm in depth. The nearer pin owns overlap. Attachment requires inward movement and 4 cm of recent progress. Tracking loss resets progress. A softer grip works near the target, while opening the hand drops the animal. The rim grows and brightens and the loose string or loop bends towards it.
+
+- **Pass** — `node --test tests/balloon-mania.test.js` passed 33 tests including stationary jitter at 72, 90 and 120 Hz, three board sizes and a relaxed grip 13 cm off centre at 23 cm from the board.
+- **Pass** — `npm test` passed all 610 tests with none skipped. `npm run build` succeeded with dependency, source map and chunk size warnings. `git diff --check` passed.
+- **Pass** — IWER on `npm run dev:runtime` with system Chromium completed 112 pops and ten rescues, then returned to the menu. Scripted hands shared one cord and tried both a distant position and a wrong ring on all ten before aiming at matching rings at 20.5 cm depth. Optional CDN hand and controller meshes failed certificate checks. Tracked input worked.
+- **Pass in WebGL** — Three rescue draws with two magnets active. Instance counts fit the existing batches. The hundred-balloon scene used four draws.
+- **Pending** — On Quest 3 check that holding still near a ring never attaches, that a gentle approach feels forgiving and that the frame budget remains comfortable.
+
+### Earlier matching rings on 2026-12-27
 
 Kas reported early attachment near the wall. The previous game accepted an aimed push from a distance, any free ring within a wide zone or a loose string end. This revision removes all three. Each loop matches one painted ring. During a hold, that ring gains a pulsing target in the existing animal batch. Either hand can enter it while holding the animal. Initial grabs and tracking recovery inside the target require moving out and back in.
 
@@ -102,7 +112,7 @@ The target is centred 12 cm in front of the board with 4 cm depth tolerance and 
 ### Quest 3 check for Kas
 
 1. Enter from the wall with hands only. Pop a few, briefly lower both hands, then keep them out of view for two seconds. Expect the longer gap to pause play and timing together.
-2. Try a high string seated, hold it in both hands and transfer it. Drop it away from the board. It should drift again. Try a wrong ring, a distant push and a dangling end. All should leave the animal in hand. Keep holding and bring the gripping hand into its pulsing ring without touching a physical wall. Listen for the click and check the loop stays attached. Try the last open ring and check that real walls leave space around flying animals.
+2. Try a high string seated, hold it in both hands and transfer it. Drop it away from the board. It should drift again. Try a wrong ring, a distant push and a dangling end. All should leave the animal in hand. Keep holding and bring the gripping hand towards its pulsing ring without touching a physical wall. Listen for the click and check the loop stays attached. Try the last open ring and check that real walls leave space around flying animals.
 3. Clear the hundred. Look for a few little showers and two or three flying deflations. Try hitting the final pair together. Gold should still have its own moment. Check fast pop volume and whether the last balloons come within comfortable reach.
 4. Check the small and large wall layouts. Let the game replay, leave during rescue, switch to another game and back. Expect a fresh opener, saved bests and no leftover sound or models.
 5. Use `?perf=1` for launch and `?balloonStats=1` for cadence and JS diagnostics on exit. Measure CPU and GPU during the flood on the headset. For 10% reserve, target at most 12.5 ms at 72 Hz or 10 ms at 90 Hz. Record the refresh rate, timings, date and tested revision.
@@ -116,4 +126,4 @@ The target is centred 12 cm in front of the board with 4 cm depth tolerance and 
 - [ ] Verify physical reach, comfort, switching and frame budget.
 - [ ] Record Kas’s approval of the tested Quest build.
 
-**Verdict** — Matching rings passed the automated and emulated checks. Physical Quest 3 verification and approval remain open.
+**Verdict** — Magnetic rings passed the automated and emulated checks. Physical Quest 3 verification and approval remain open.

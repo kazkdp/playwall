@@ -22,9 +22,11 @@ the agreed design, measurements, headset checklist and open sign-off.
   cord. Brief tracking loss holds the animal, longer loss drops it.
 - home.js assigns ring i to animal i. Loop and ring share a colour.
   Only a held animal raises a pulsing target 12 cm in front of the board.
-  A tracked grip must enter that target from outside, still closed.
+  The magnet needs 4 cm of recent approach from the tracked grip.
+  Allow a softer grip near the ring. Limit attraction to 14 cm in the
+  board plane and 12 cm in depth, split halfway between neighbours.
   No distance push, loose-end trigger or release. Body grip still works.
-  After tracking loss the hand must start outside the target again.
+  Tracking loss resets approach. Resting inside cannot score.
   The end clicks onto its pin first. The animal stays above it.
 - meadow.js paints the flat scene. animals.js uses one body and one cord
   batch. panel.js and panel-geometry.js reuse cached digits and prompts.
