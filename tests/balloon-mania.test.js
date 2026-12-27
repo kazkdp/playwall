@@ -508,9 +508,9 @@ test('only a held hand at the matching target can plug in, even with the string 
   const target = rings[a.id].target;
   assert.deepEqual(a.aim, target);
   for (const p of [
-    { ...target, z: 0.34 },
-    { ...target, z: 0.25 },
-    { ...target, x: target.x + 0.15 },
+    { ...target, z: 0.56 },
+    { ...target, z: 0.43 },
+    { ...target, x: target.x + 0.25 },
     rings[(a.id + 1) % 10].target,
   ]) {
     Object.assign(h.shape.palm, p);
@@ -758,7 +758,7 @@ test('magnetic reach stops at neighbouring pins on small and large boards', () =
   }
 });
 
-test('a soft grip pulls the loose end and snaps once from 13 cm off centre and 23 cm from the wall', () => {
+test('a soft grip pulls the loose end and snaps once from 22 cm off centre and 40 cm from the wall', () => {
   const r = createRescue();
   let clicks = 0;
   const tick = (...hands) => r.step(0.01, room, head, [], hands, { home: () => clicks++ });
@@ -769,14 +769,40 @@ test('a soft grip pulls the loose end and snaps once from 13 cm off centre and 2
   tick(h);
   assert.equal(a.mode, 'held');
   h.shape.curl = 0.23;
-  Object.assign(h.shape.palm, { x: target.x - 0.13, y: target.y, z: 0.28 });
+  Object.assign(h.shape.palm, { x: target.x - 0.22, y: target.y, z: 0.48 });
   tick(h);
   assert.equal(a.mode, 'held');
-  assert.ok(a.magnet > 0 && a.line.at(-1).z < 0.28);
-  h.shape.palm.z = 0.23;
+  assert.ok(a.magnet > 0 && a.line.at(-1).z < 0.48);
+  h.shape.palm.z = 0.4;
   tick(h);
   assert.equal(a.mode, 'return');
   for (let i = 0; i < 100; i++) tick(h);
   assert.equal(clicks, 1);
   assert.equal(r.saved, 1);
+});
+
+test('rescue launches across the room while leaving a string within reach', () => {
+  for (const hz of [72, 90, 120]) {
+    const r = createRescue();
+    for (let i = 1; i <= 3 * hz; i++) {
+      r.step(1 / hz, room, head, [], []);
+      if (i !== 2 * hz && i !== 3 * hz) continue;
+      const span = (axis) => {
+        const values = r.animals.map((a) => a[axis]);
+        return Math.max(...values) - Math.min(...values);
+      };
+      assert.ok(span('x') > 3 && span('z') > 2);
+      assert.ok(r.animals.some((a) => a.line.some((p) => Math.hypot(p.x, p.y, p.z - head.z) < 0.72)));
+    }
+  }
+});
+
+test('an off-centre approach from 40 cm works for every animal without a precision touch', () => {
+  for (const { target } of createSockets(room)) {
+    const grip = {};
+    const p = { x: target.x + 0.1, y: target.y, z: 0.58 };
+    approach(p, grip, target, 0.01);
+    p.z = 0.4;
+    assert.equal(approach(p, grip, target, 0.01), 1);
+  }
 });

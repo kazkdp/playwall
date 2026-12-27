@@ -10,8 +10,8 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
   const phase = a.id * 2.4;
   const short = remaining <= 3;
   const cycle = (t * 0.1 + a.id * 0.382) % 1;
-  const visiting = short || cycle < 0.32;
-  const launching = age < 1.8;
+  const visiting = short || cycle < 0.24;
+  const launching = age < 1.75;
   a.release = Math.max(0, a.release - dt);
   a.coast = Math.max(0, a.coast - dt);
   a.stretch *= Math.exp(-dt * 9);
@@ -20,19 +20,18 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
   const height = clamp(eye + rise, s.floorY + 0.4, s.ceilY - 0.21);
   const drag = 1 - Math.exp(-dt * (a.release ? 1.4 : 4.6 - 0.36 * (a.id % 3)));
   if (!a.coast) {
-    if (visiting || launching) {
+    if (launching) {
+      // Keep the initial fan and any scan deflections until the first roam.
+      a.vx *= Math.exp(-0.35 * dt);
+      a.vz *= Math.exp(-0.35 * dt);
+    } else if (visiting) {
       const angle = short
         ? (index - (remaining - 1) / 2) * 0.65 + 0.42 * Math.sin(t * 0.95 + phase)
-        : launching
-          ? ((a.id % 5) - 2) * 0.45
-          : 1.12 * Math.sin(t * 0.84 + phase);
+        : 1.12 * Math.sin(t * 0.84 + phase);
       const radius = short ? 0.5 : 0.56 + 0.08 * Math.cos(t * 1.7 + phase);
       const dx = head.x + radius * Math.sin(angle) - a.x;
       const dz = head.z - radius * Math.cos(angle) - a.z;
-      const gain = Math.min(
-        2.2,
-        (launching ? 1.64 : short ? 1.16 : 1.28) / Math.max(0.01, Math.hypot(dx, dz)),
-      );
+      const gain = Math.min(2.2, (short ? 1.16 : 1.48) / Math.max(0.01, Math.hypot(dx, dz)));
       a.vx += (dx * gain - a.vx) * drag;
       a.vz += (dz * gain - a.vz) * drag;
     } else {
@@ -51,7 +50,7 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
     }
     a.vy += (clamp((height - a.y) * 1.9, -0.78, 0.92) - a.vy) * drag;
   }
-  a.roaming = !visiting && !launching;
+  a.roaming = launching || !visiting;
   a.x += a.vx * dt;
   a.y += a.vy * dt;
   a.z += a.vz * dt;
@@ -113,7 +112,15 @@ export function createRescue() {
       if (a.mode === 'waiting') {
         a.mode = 'free';
         a.cool = 0.5;
-        a.x = ((a.id % 5) - 2) * s.width * 0.135;
+        // Two staggered rows, ten distinct headings and alternating depths.
+        const lane = (a.id % 5) * 2 + Math.floor(a.id / 5) - 4.5;
+        const angle = lane * 0.26;
+        const speed = a.id % 2 ? 1.45 : 2.25;
+        a.x = lane * s.width * 0.078;
+        a.y = (a.id < 5 ? 1 : -1) * s.height * 0.19;
+        a.vx = speed * Math.sin(angle);
+        a.vz = speed * Math.cos(angle);
+        a.vy = a.id % 2 ? -0.3 : 0.6;
         a.z = Math.max(0.2, s.z0 + a.r);
       }
       a.scale = Math.min(1, age * 2.4);

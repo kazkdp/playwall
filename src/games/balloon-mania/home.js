@@ -32,11 +32,11 @@ export function createSockets(s) {
       y: y * h,
       z: 0.12,
       radius,
-      // Split overlapping magnetic areas halfway between adjacent pins.
-      left: id % 5 === 0 ? -Infinity : -w * 0.085,
-      right: id % 5 === 4 ? Infinity : w * 0.085,
-      bottom: id >= 5 ? -Infinity : -h * 0.134,
-      top: id < 5 ? Infinity : h * 0.134,
+      // Give the lit ring extra reach while keeping adjacent pins clear.
+      left: id % 5 === 0 ? -Infinity : -w * 0.115,
+      right: id % 5 === 4 ? Infinity : w * 0.115,
+      bottom: id >= 5 ? -Infinity : -h * 0.18,
+      top: id < 5 ? Infinity : h * 0.18,
     },
     lift: h * 0.136,
     scale: Math.min(w * 0.32, h * 0.37, 0.52),
@@ -61,12 +61,12 @@ export function approach(p, grip, target, dt) {
     x >= target.right ||
     y <= target.bottom ||
     y >= target.top ||
-    x * x + y * y > 0.14 ** 2
+    x * x + y * y > 0.24 ** 2
   )
     return 0;
   const progress = grip.farthest - distance;
-  if (Math.abs(z) <= 0.12 && progress >= 0.04 && distance < previous) return 1;
-  return Math.min(0.9, progress / 0.04, Math.max(0, (0.34 - z) / 0.22));
+  if (p.z <= 0.42 && progress >= 0.04 && distance < previous) return 1;
+  return Math.min(0.9, progress / 0.04, Math.max(0, (0.64 - p.z) / 0.23));
 }
 
 export function send(a, socket, events) {
