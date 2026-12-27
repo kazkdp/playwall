@@ -73,6 +73,7 @@ Kas found the magnet too weak and the animals crowded together. The active ring 
 - `node --test tests/balloon-mania.test.js` passed all 35 after updating two expectations for the wider reach. Tests include the new launch at 72, 90 and 120 Hz, relaxed grip, tracking recovery, stationary jitter and wrong pins.
 - `npm run build` and `git diff --check` passed. IWER with `npm run dev:runtime` and system Chromium completed 112 pops and ten rescues, including a shared string. All ten stayed held at 57 cm and at an incorrect ring before the hand moved towards the matching ring at 36 cm. The game returned to the menu. Certificate errors affected optional CDN input models. Tracked hands worked.
 - The first `npm test` run passed 616 of 617 while IWER was active. A separate PEEK! portal assertion failed. A standalone rerun passed all 617 with none skipped and no changes to PEEK!.
+- Merged concurrent changes from main at f1a7b6c. The combined revision 2f0e064 passed all 621 tests and the production build. Balloon Mania code was unchanged.
 - On Quest, check the first three seconds of the launch and try bringing the hand roughly 40 cm from the board. Confirm that an idle hand does not score and the animals remain comfortable to catch.
 
 ### Earlier magnetic rings on 2026-12-27
