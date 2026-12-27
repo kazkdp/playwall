@@ -72,6 +72,9 @@ export function choose(gates,eye,forward,current) {
   gates.forEach((g,i)=>{
     const x=eye.x-g.x, z=eye.z-g.z, y=eye.y-g.y;
     const d=Math.hypot(x,y,z), front=x*Math.sin(g.yaw)+z*Math.cos(g.yaw);
+    // In fallback mode remove the view before a face can fill the
+    // aperture. Hysteresis prevents flutter at the viewing distance.
+    if (g.windowOnly && front<(i===current ? .38 : .44)) return;
     if (i===current && !g.windowOnly && front>=-.012 && front<.19 &&
         Math.abs(x*Math.cos(g.yaw)-z*Math.sin(g.yaw))<.2 && Math.abs(y)<.4) {
       best=i;score=Infinity;return;
@@ -79,7 +82,7 @@ export function choose(gates,eye,forward,current) {
     if (front<0 || d>2.6 || front<d*.25) return;
     const facing=-(x*forward.x+y*forward.y+z*forward.z)/Math.max(d,.001);
     if (facing<.58 && d>.39) return;
-    const s=facing-.45*d+(i===current ? .19 : 0)+(d<.39?2:0);
+    const s=facing-.45*d+(i===current ? .045 : 0)+(d<.39?2:0);
     if (s>score) {score=s;best=i;}
   });
   return best;

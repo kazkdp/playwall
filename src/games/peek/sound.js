@@ -32,7 +32,7 @@ export function voice(group, listener) {
     },
     dispose(){
       for(const o of live)o.stop();
-      input.disconnect();src.disconnect();src.gain.disconnect();src.removeFromParent();
+      src.disconnect();src.gain.disconnect();src.removeFromParent();
     }
   };
 }

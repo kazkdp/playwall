@@ -24,6 +24,14 @@ test('ten spaced openings when clear, and no entrance through furniture',()=>{
   }
 });
 
+test('turning most of the way to a neighbour transfers attention, compact windows close near the face',()=>{
+  const gates=layout(eye,space);
+  assert.equal(choose(gates,eye,{x:-Math.sin(.49),y:0,z:-Math.cos(.49)},0),1);
+  const windows=layout(eye,null);
+  assert.equal(choose(windows,eye,forward,-1),0);
+  assert.notEqual(choose(windows,{...eye,z:windows[0].z+.28},forward,0),0);
+});
+
 test('front approach stays selected across the near plane, back approach cannot enter',()=>{
   const gates=layout(eye,space);
   const cross=crossing();
@@ -109,4 +117,22 @@ test('a real Three transform can enter and withdraw, missing room data never ent
     assert.equal(state.inside,false);
     close();
   }
+});
+
+test('stationary mode supports a complete hunt without moving the head',()=>{
+  const {head,group,state,ticks,close}=fixture(null);
+  ticks(182);
+  const target=state.search.target;
+  head.rotation.y=state.gates[target].yaw;
+  ticks(140);
+  let toy;
+  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  assert.equal(state.active,target);
+  assert.ok(toy.visible);
+  const reach=head.position.clone().lerp(toy.position,.42);
+  ticks(1,[reach]);
+  assert.equal(state.phase,'caught');
+  assert.equal(state.inside,false);
+  assert.equal(state.found,1);
+  close();
 });
