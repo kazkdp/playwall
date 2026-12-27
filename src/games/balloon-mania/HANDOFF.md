@@ -25,3 +25,14 @@ After the final time summary the opener runs again automatically.
 
 Quest checks pending: seated string reach, release comfort, visual alignment,
 scan quality and frame time in the 70-balloon rush. Target 10% headroom.
+
+## Polish and profiling
+- The flood uses one pool from the packed window through the final pop.
+  Each distance batch includes its string strip. Contact axes deform the
+  balloon and the knot together. Rescue scenery shares the character batch.
+- reach.js helps blocked balloons and animals return to a clear spot without
+  awarding credit. Never ask players to reach behind real furniture.
+- Optional ?balloonStats=1 prints aggregate per-level timings to the local
+  developer console on exit. No player data is stored. Long frame intervals
+  indicate missed cadence. Update cost excludes rendering and compositor work.
+  Verify the 10% reserve with Quest CPU and GPU frame timing on device.

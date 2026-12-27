@@ -19,16 +19,27 @@ export function snap(rate) {
 }
 // Soft air and rubber squeaks for rescue, distinct from a burst.
 function cueSamples(rate, kind) {
-  const air = kind === 'flood';
-  const out = new Float32Array(Math.round(rate * (air ? 0.86 : kind === 'grab' ? 0.115 : 0.29)));
+  const duration = { grab: 0.115, home: 0.31, flood: 0.88, bounce: 0.14, rub: 0.135, stretch: 0.24 }[kind];
+  const out = new Float32Array(Math.round(rate * duration));
   let phase = 0,
     noise = 0;
   for (let i = 0; i < out.length; i++) {
     const u = i / out.length;
+    const window = Math.sin(Math.PI * u) ** 2;
     noise += 0.12 * (Math.random() * 2 - 1 - noise);
-    phase += (2 * Math.PI * (kind === 'grab' ? 260 + 200 * u : 410 + 450 * u - 240 * u * u)) / rate;
+    let hz = 260 + 200 * u;
+    if (kind === 'flood') {
+      out[i] = window * noise * 1.42;
+      continue;
+    }
+    if (kind === 'bounce') hz = 108 + 123 * Math.exp(-6 * u);
+    if (kind === 'rub') hz = 365 + 110 * Math.sin(7 * u) + noise * 80;
+    if (kind === 'stretch') hz = 236 + 284 * u + 22 * Math.sin(23 * u);
+    if (kind === 'home') hz = 410 + 450 * u - 240 * u * u;
+    phase += (2 * Math.PI * hz) / rate;
+    const volume = kind === 'rub' ? 0.085 : kind === 'bounce' ? 0.19 : kind === 'stretch' ? 0.135 : 0.31;
     out[i] =
-      Math.sin(Math.PI * u) ** 2 * (air ? noise * 1.55 : 0.34 * Math.sin(phase + 0.26 * Math.sin(3 * phase)));
+      window * volume * (Math.sin(phase + 0.26 * Math.sin(3 * phase)) + (kind === 'home' ? noise * 1.6 : 0));
   }
   return out;
 }
@@ -39,10 +50,16 @@ export function createAudioEngine(listener) {
     last = -Infinity,
     index = 0,
     disposed = false;
-  function play(p, r, kind = 'pop') {
+  function play(p, r, kind = 'pop', finale = false) {
     const ear = listener?.(),
       ctx = ear?.context;
-    if (disposed || !ctx || active.size >= 6) return;
+    if (disposed || !ctx) return;
+    // Leave capacity for immediate touches when a room is crowded.
+    if (kind !== 'pop' && active.size >= 2) return;
+    if (active.size >= 6) {
+      if (finale) active.values().next().value.stop();
+      else return;
+    }
     if (!master) {
       master = ctx.createGain();
       master.gain.value = 0.12;
@@ -62,7 +79,9 @@ export function createAudioEngine(listener) {
       pan = ctx.createPanner();
     source.buffer = buffers[kind];
     if (kind === 'pop')
-      source.playbackRate.value = (0.11625 / r) ** 1.6 * 2 ** ([0, 2, 4, 7, 9, 12][index] / 12);
+      source.playbackRate.value = finale
+        ? 0.74
+        : (0.985 + Math.random() * 0.03) * (0.11625 / r) ** 1.6 * 2 ** ([0, 2, 4, 7, 9, 12][index] / 12);
     pan.panningModel = 'HRTF';
     pan.refDistance = 1;
     pan.positionX.value = p.x;
@@ -84,7 +103,7 @@ export function createAudioEngine(listener) {
     source.start(t);
   }
   return {
-    pop: play,
+    pop: (p, r, finale) => play(p, r, 'pop', finale),
     cue: (p, kind) => play(p, 0, kind),
     dispose() {
       disposed = true;

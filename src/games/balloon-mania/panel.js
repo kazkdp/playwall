@@ -11,54 +11,46 @@ export function windowPanel(w, h) {
   map.colorSpace = SRGBColorSpace;
   const panel = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, alphaTest: 0.5 }));
   panel.position.z = -0.08;
-  function oval(x, y, rx, ry, color, angle = 0) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
-    g.fill();
-  }
   function lettering(text, x, y, size, color = '#fff8df', width = 0.82) {
     g.font = '1000 ' + H * size + 'px "Arial Rounded MT Bold",system-ui,sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
     g.lineWidth = Math.max(4, H * size * 0.107);
+    if (size > 0.11) {
+      // Draw a gentle arch, one cached panel update per title or count.
+      const letters = Array.from(text);
+      const advance = letters.map((c) => g.measureText(c).width);
+      const total = advance.reduce((a, b) => a + b, 0);
+      g.save();
+      g.translate(W * x, H * y);
+      g.scale(Math.min(1, (W * width) / total), 1);
+      let offset = -total / 2;
+      letters.forEach((letter, j) => {
+        const u = (offset + advance[j] * 0.5) / total;
+        g.save();
+        g.translate(offset + advance[j] * 0.5, H * size * (0.47 * u * u - 0.045));
+        g.rotate(0.24 * u + 0.032 * Math.sin(j * 4));
+        g.strokeStyle = '#2e1b61';
+        g.strokeText(letter, 0, H * size * 0.072);
+        g.strokeText(letter, 0, 0);
+        const gradient = g.createLinearGradient(0, -H * size * 0.44, 0, H * size * 0.34);
+        gradient.addColorStop(0, '#fffbe4');
+        gradient.addColorStop(0.6, color);
+        gradient.addColorStop(1, color === '#ffde69' || color === '#ffdf54' ? '#ffa332' : '#9eeaff');
+        g.fillStyle = gradient;
+        g.fillText(letter, 0, 0);
+        g.restore();
+        offset += advance[j];
+      });
+      g.restore();
+      return;
+    }
     g.strokeStyle = '#362060';
     g.strokeText(text, W * x, H * (y + size * 0.055), W * width);
     g.strokeText(text, W * x, H * y, W * width);
     g.fillStyle = color;
     g.fillText(text, W * x, H * y, W * width);
-  }
-  function meadow() {
-    for (let i = 0; i < 4; i++) {
-      const x = (i * 0.31 + 0.04) * W,
-        y = H * (i % 2 ? 0.28 : 0.38);
-      for (let j = -1; j <= 1; j++) oval(x + j * 44, y, 53, j ? 24 : 42, '#fffef3');
-    }
-    oval(W * 0.22, H, W * 0.76, H * 0.48, '#a7e76c');
-    oval(W * 0.84, H, W * 0.69, H * 0.41, '#50ce92');
-    oval(W * 0.34, H * 1.14, W * 0.84, H * 0.37, '#279d86');
-    for (let i = 0; i < 28; i++) {
-      const x = 40 + i * 35,
-        y = H * (0.88 + 0.047 * Math.sin(i * 5));
-      for (let j = 0; j < 5; j++)
-        oval(x + 6 * Math.sin(j * 1.257), y + 6 * Math.cos(j * 1.257), 4, 4, i % 2 ? '#fff9d2' : '#ff9bc3');
-      oval(x, y, 4, 4, '#ffb631');
-    }
-  }
-  function packed() {
-    const colors = ['#fc3964', '#00bcdc', '#fdbd10', '#7f48e9', '#26dc9a', '#fe7b24'];
-    for (let i = 0; i < 70; i++) {
-      const r = Math.max(W / 19, H / 12),
-        x = (((i % 10) + 0.3 + 0.37 * (Math.floor(i / 10) % 2)) * W) / 10,
-        y = ((Math.floor(i / 10) + 0.4) * H) / 7;
-      const c = colors[(i + Math.floor(i / 10)) % 6];
-      const grad = g.createRadialGradient(x - r * 0.25, y - r * 0.35, 0, x, y, r * 1.15);
-      grad.addColorStop(0, c);
-      grad.addColorStop(0.63, c);
-      grad.addColorStop(1, '#392058');
-      oval(x, y, r, r * 1.08, grad);
-    }
   }
   let key = '';
   function paint(state) {
@@ -67,8 +59,18 @@ export function windowPanel(w, h) {
       result = phase === 'result',
       pack = i === 2 && phase === 'intro';
     const held = state.held;
-    const id = [i, phase, n, held].join('/');
-    panel.scale.setScalar(pack ? 1 + 0.03 * age + 0.012 * Math.sin(age * 17) : 1);
+    const id = i * 1000 + (result ? 200 : phase === 'play' ? 100 : 0) + (rescue ? Number(held) : n);
+    const entrance = Math.min(1, age * 3.5);
+    panel.scale.setScalar(
+      (phase === 'play' ? 1 : 1 - 0.045 * (1 - entrance) * Math.cos(entrance * 5)) +
+        (pack ? 0.009 * Math.sin(age * 16) : 0),
+    );
+    panel.position.z = pack
+      ? 0.045
+      : i === 2 && phase === 'play'
+        ? -0.08 - 0.71 * Math.min(1, Math.max(0, 2.45 - age))
+        : -0.08;
+    panel.rotation.z = phase === 'intro' ? 0.025 * Math.sin(age * 7) * (1 - entrance) : 0;
     if (id === key) return;
     key = id;
     g.clearRect(0, 0, W, H);
@@ -87,9 +89,8 @@ export function windowPanel(w, h) {
       g.fill();
     }
     g.clip();
-    if (rescue) meadow();
-    else if (pack) packed();
-    else
+    if (pack) g.clearRect(0, 0, W, H);
+    else if (!rescue)
       for (let j = 0; j < 42; j++) {
         const x = 50 + ((j * 181) % (W - 100)),
           y = 48 + ((j * 119) % (H - 96));
@@ -134,8 +135,8 @@ export function windowPanel(w, h) {
       );
       lettering(held ? 'Reach forward and let go' : 'Grab me or my string', 0.5, 0.313, 0.068);
     } else if (pack) {
-      lettering('Balloon', 0.5, 0.34, 0.225);
-      lettering('Mania!', 0.5, 0.63, 0.26, '#ffdf54');
+      lettering('Balloon', 0.5, 0.36, 0.18);
+      lettering('Mania!', 0.5, 0.6, 0.22, '#ffdf54');
     } else {
       lettering(titles[i], 0.5, 0.26, 0.17, '#ffde69');
       lettering(String(n), 0.5, 0.62, 0.45);

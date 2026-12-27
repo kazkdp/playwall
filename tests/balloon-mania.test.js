@@ -330,3 +330,99 @@ test('invalid or blocked local storage cannot prevent a round', () => {
     assert.equal(game.balls.length, 12);
   }
 });
+
+import { blocked, recover, reachableSpot } from '../src/games/balloon-mania/reach.js';
+import { createProfile } from '../src/games/balloon-mania/profile.js';
+
+test('opening reuses 70 bodies, ignores touches behind the pane and releases all at Quest frame rates', () => {
+  for (const hz of [72, 90]) {
+    const f = seeded(23);
+    f.prepare(room, head, [], 70, 0.45);
+    const first = f.balls.slice();
+    f.prepare(room, head, [], 70, 2);
+    assert.equal(f.balls.length, 70);
+    assert.ok(first.every((b, i) => b === f.balls[i] && b.live && b.z < 0 && !b.entered));
+    const waiting = first[69];
+    for (let frame = 0; frame < 3.5 * hz; frame++) {
+      const hands = frame < 6 ? [handAt(waiting)] : [];
+      f.step(1 / hz, room, head, [], hands, () => assert.fail('unexpected pop'), 70);
+      for (const b of f.balls)
+        if (b.entered) {
+          assert.ok(b.y >= room.floorY + b.r && b.y <= room.ceilY - b.r);
+          assert.ok(Math.hypot(b.x, b.y, b.z - head.z) > 0.44999);
+        }
+    }
+    assert.ok(first.every((b) => b.entered));
+    assert.ok(first.some((b) => b.x < -0.9) && first.some((b) => b.x > 0.9));
+  }
+});
+test('a body hidden by a tall cabinet returns on a clear side without a scoring event', () => {
+  const cabinet = { min: [-0.15, -1.5, 1.5], max: [0.15, 1, 2.15] };
+  const boxes = [cabinet],
+    a = { x: 0, y: 0, z: 1, r: 0.14, vx: 0, vy: 0, vz: 0 };
+  assert.ok(blocked(head, a, boxes));
+  let moved = false;
+  for (let i = 0; i < 900; i++) if (recover(a, 1 / 90, room, head, boxes, false)) moved = true;
+  assert.ok(moved);
+  assert.equal(blocked(head, a, boxes), false);
+  assert.ok(Math.abs(a.x) > 0.35 && Math.hypot(a.x, a.y, a.z - head.z) < 0.65);
+  assert.equal(a.reachScale, 1);
+  const all = { min: [-3, -2, -1], max: [3, 2, 6] };
+  assert.equal(reachableSpot({}, room, head, [all], 0.14, 1), false);
+  const wall = { nx: 0, nz: 1, offset: 2.2, lo: -2, hi: 2, bottom: -1.5, top: 1 };
+  assert.equal(blocked(head, { x: 0, y: 0, z: 1 }, [], [wall]), true);
+});
+test('the last gold balloon comes to a stationary player and still waits for a real touch', () => {
+  const f = seeded();
+  for (let i = 0; i < 250; i++) f.step(0.02, room, head, [], [], undefined, 70);
+  let touches = 0;
+  const tick = (hands) => f.step(0.02, room, head, [], hands, undefined, 70, () => touches++);
+  for (let i = 0; i < 300 && f.balls.length > 1; i++) {
+    const b = f.balls[0];
+    tick(b.dent ? [] : [handAt(b)]);
+  }
+  assert.equal(f.balls.length, 1);
+  const last = f.balls[0];
+  assert.ok(last.gold);
+  for (let i = 0; i < 600; i++) tick([]);
+  assert.equal(touches, 69);
+  assert.ok(last.r > 0.12 && Math.hypot(last.x, last.y, last.z - head.z) < 0.7);
+  tick([handAt(last)]);
+  tick([]);
+  assert.equal(touches, 70);
+  assert.equal(f.balls.length, 0);
+});
+test('a held string follows the grip and stretching it plays once without popping', () => {
+  const r = createRescue();
+  let pulls = 0;
+  const tick = (hands) =>
+    r.step(0.01, room, head, [], hands, {
+      sound: (_, kind) => {
+        if (kind === 'stretch') pulls++;
+      },
+    });
+  for (let i = 0; i < 400; i++) tick([]);
+  const a = r.animals.find((a) => a.y > head.y + 0.32);
+  const h = handAt(a.line[10], true);
+  tick([h]);
+  assert.equal(a.mode, 'held');
+  h.shape.palm.y -= 0.16;
+  for (let i = 0; i < 40; i++) tick([h]);
+  assert.ok(a.line.some((p) => Math.hypot(p.x - h.x, p.z - h.z, p.y - h.shape.palm.y) < 0.001));
+  assert.equal(pulls, 1);
+  assert.equal(r.saved, 0);
+});
+test('device diagnostics distinguish cadence from JS cost and keep phases separate', () => {
+  const profile = createProfile(),
+    s = { level: 2, phase: 'intro' };
+  profile.sample(s, 0, 1, 90);
+  profile.sample(s, 11, 13, 90);
+  profile.sample(s, 34, 37, 90);
+  profile.sample({ ...s, phase: 'play' }, 100, 101, 72);
+  const [intro, play] = profile.report();
+  assert.equal(intro.budget90Ms, 10);
+  assert.equal(intro.meanUpdateMs, 2);
+  assert.equal(intro.missed, 1);
+  assert.equal(play.missed, 0);
+  assert.equal(play.budget90Ms, 12.5);
+});

@@ -20,13 +20,13 @@ const ink = 0x271737,
 const paired = [-1, 1];
 function sculpt(id) {
   const parts = [];
-  function bulb(c, x, y, w, h = w, z = 0, d = w, tilt = 0, wiggle = 0) {
-    parts.push({ c: new Color(c), x, y, z, w, h, d, tilt, wiggle });
+  function bulb(c, x, y, w, h = w, z = 0, d = w, tilt = 0, wiggle = 0, joint = '') {
+    parts.push({ c: new Color(c), x, y, z, w, h, d, tilt, wiggle, joint });
   }
   function eyes(x, y, z, size = 0.083) {
     for (const k of paired) {
-      bulb(ink, k * x, y, size, size * 1.26, z, size * 0.68);
-      bulb(cream, k * x - 0.022, y + 0.035, 0.022, 0.022, z + size * 0.62, 0.014);
+      bulb(ink, k * x, y, size, size * 1.26, z, size * 0.68, 0, 0, 'eye');
+      bulb(cream, k * x - 0.022, y + 0.035, 0.022, 0.022, z + size * 0.62, 0.014, 0, 0, 'pupil');
     }
   }
   function cheeks(x, y, z) {
@@ -34,7 +34,7 @@ function sculpt(id) {
   }
   function paws(c) {
     for (const k of paired) {
-      bulb(c, k * 0.37, -0.33, 0.145, 0.28, 0.11, 0.15, k * 0.43, k * 0.12);
+      bulb(c, k * 0.37, -0.33, 0.145, 0.28, 0.11, 0.15, k * 0.43, k * 0.12, 'arm');
       bulb(c, k * 0.22, -0.69, 0.19, 0.135, 0.17, 0.19, k * 0.15);
     }
   }
@@ -43,8 +43,8 @@ function sculpt(id) {
       // long-eared rabbit
       const c = 0xff70b1;
       for (const k of paired) {
-        bulb(c, k * 0.24, 0.72, 0.157, 0.46, 0, 0.16, -k * 0.23, 0.08 * k);
-        bulb(0xffb9c9, k * 0.24, 0.73, 0.082, 0.32, 0.132, 0.057, -k * 0.23, 0.08 * k);
+        bulb(c, k * 0.24, 0.72, 0.157, 0.46, 0, 0.16, -k * 0.23, 0.08 * k, 'ear');
+        bulb(0xffb9c9, k * 0.24, 0.73, 0.082, 0.32, 0.132, 0.057, -k * 0.23, 0.08 * k, 'ear');
       }
       bulb(c, 0, -0.36, 0.367, 0.43);
       paws(c);
@@ -57,10 +57,10 @@ function sculpt(id) {
     case 1: {
       // butterfly
       for (const k of paired) {
-        bulb(0x9f49ee, k * 0.48, 0.27, 0.344, 0.565, 0, 0.23, -k * 0.77, 0.17 * k);
-        bulb(0x35d6ff, k * 0.575, 0.365, 0.178, 0.286, 0.19, 0.084, -k * 0.77, 0.17 * k);
-        bulb(0xff4998, k * 0.42, -0.32, 0.31, 0.394, 0, 0.227, k * 0.75, 0.15 * k);
-        bulb(lemon, k * 0.475, -0.357, 0.13, 0.15, 0.21, 0.05);
+        bulb(0x9f49ee, k * 0.48, 0.27, 0.344, 0.565, 0, 0.23, -k * 0.77, 0.17 * k, 'wing');
+        bulb(0x35d6ff, k * 0.575, 0.365, 0.178, 0.286, 0.19, 0.084, -k * 0.77, 0.17 * k, 'wing');
+        bulb(0xff4998, k * 0.42, -0.32, 0.31, 0.394, 0, 0.227, k * 0.75, 0.15 * k, 'wing');
+        bulb(lemon, k * 0.475, -0.357, 0.13, 0.15, 0.21, 0.05, 0, 0, 'wing');
         bulb(ink, k * 0.14, 0.56, 0.035, 0.216, 0.05, 0.035, -k * 0.5);
         bulb(lemon, k * 0.24, 0.74, 0.081, 0.081, 0.05);
       }
@@ -88,7 +88,7 @@ function sculpt(id) {
     case 3: {
       // goldfish
       for (const k of paired) {
-        bulb(0xff6239, -0.665, k * 0.19, 0.175, 0.357, 0, 0.156, k * 0.58, k * 0.21);
+        bulb(0xff6239, -0.665, k * 0.19, 0.175, 0.357, 0, 0.156, k * 0.58, k * 0.21, 'tail');
         bulb(0xff6845, -0.024, -0.03, 0.215, 0.116, k * 0.39, 0.112, 0.48, 0.17);
       }
       bulb(apricot, 0, 0.374, 0.25, 0.16);
@@ -122,8 +122,8 @@ function sculpt(id) {
       // blue mouse
       const c = 0x689fff;
       for (const k of paired) {
-        bulb(c, k * 0.511, 0.433, 0.32);
-        bulb(0xff99bb, k * 0.511, 0.433, 0.223, 0.219, 0.257, 0.089);
+        bulb(c, k * 0.511, 0.433, 0.32, 0.32, 0, 0.32, 0, 0, 'ear');
+        bulb(0xff99bb, k * 0.511, 0.433, 0.223, 0.219, 0.257, 0.089, 0, 0, 'ear');
       }
       bulb(c, 0, -0.394, 0.36, 0.4);
       paws(c);
@@ -171,6 +171,7 @@ function sculpt(id) {
           0.148,
           Math.cos(a) * 0.23,
           0.3 * Math.cos(a),
+          'tentacle',
         );
       }
       bulb(c, 0, 0.152, 0.566, 0.56, 0, 0.506);
@@ -187,7 +188,7 @@ function sculpt(id) {
       paws(c);
       bulb(c, 0, 0.19, 0.533, 0.467, 0, 0.449);
       for (const k of paired) {
-        bulb(0x994027, k * 0.528, 0.126, 0.178, 0.423, 0.035, 0.161, k * 0.265, k * 0.12);
+        bulb(0x994027, k * 0.528, 0.126, 0.178, 0.423, 0.035, 0.161, k * 0.265, k * 0.12, 'ear');
         bulb(cream, k * 0.134, 0.052, 0.179, 0.147, 0.4, 0.145);
       }
       bulb(ink, 0, 0.163, 0.112, 0.082, 0.541);
@@ -199,7 +200,7 @@ function sculpt(id) {
       // chick
       for (const k of paired) {
         bulb(apricot, k * 0.218, -0.605, 0.19, 0.095, 0.121, 0.17);
-        bulb(lemon, k * 0.438, -0.231, 0.146, 0.31, 0, 0.164, k * 0.53, k * 0.23);
+        bulb(lemon, k * 0.438, -0.231, 0.146, 0.31, 0, 0.164, k * 0.53, k * 0.23, 'wing');
         bulb(lemon, k * 0.07, 0.611, 0.081, 0.183, 0, 0.086, -k * 0.55);
       }
       bulb(lemon, 0, -0.245, 0.458, 0.41);
@@ -215,7 +216,7 @@ function sculpt(id) {
 }
 const models = Array.from({ length: 10 }, (_, id) => sculpt(id));
 const forward = new Vector3(0, 1, 0);
-export function createAnimals(parent) {
+export function createAnimals(parent, w, h) {
   const rubber = new ShaderMaterial({
     vertexShader: `
  varying vec3 N,V,c;
@@ -239,7 +240,7 @@ export function createAnimals(parent) {
  #include <colorspace_fragment>
  }`,
   });
-  const body = new InstancedMesh(new SphereGeometry(1, 16, 12), rubber, models.flat().length + 10);
+  const body = new InstancedMesh(new SphereGeometry(1, 14, 9), rubber, models.flat().length + 100);
   const cords = new InstancedMesh(
     new CylinderGeometry(0.0035, 0.0035, 1, 6),
     new MeshBasicMaterial({ color: 0xffedb3 }),
@@ -258,33 +259,144 @@ export function createAnimals(parent) {
     scale = new Vector3(),
     pos = new Vector3();
   const end = new Color(0xffb129);
+  // Miniature scenery shares the animals' sphere batch and the same lighting.
+  const colors = [0x82d743, 0x21b880, 0x75d551, 0x409653, 0xfffaf2, 0xff77ab, 0xffc92a, 0xc1f35d].map(
+    (c) => new Color(c),
+  );
+  function mound(color, x, y, z, rx, ry, rz, tilt = 0) {
+    piece
+      .makeRotationZ(tilt)
+      .scale(scale.set(rx * w, ry * h, rz))
+      .setPosition(x * w, y * h, z);
+    body.setColorAt(body.count, colors[color]);
+    body.setMatrixAt(body.count++, piece);
+  }
+  function meadow(animals, t, celebration) {
+    for (let i = -1; i <= 1; i++) {
+      const x = i * 0.32 + 0.032 * Math.sin(t * 0.43 + i);
+      for (let j = -1; j <= 1; j++)
+        mound(
+          4,
+          x + j * 0.043,
+          0.112 + 0.014 * Math.sin(i + t * 0.51),
+          -0.061,
+          0.048,
+          j ? 0.027 : 0.053,
+          0.012,
+        );
+    }
+    mound(0, -0.155, -0.198, -0.052, 0.305, 0.236, 0.019);
+    mound(1, 0.18, -0.2, -0.042, 0.282, 0.214, 0.024);
+    mound(2, 0, -0.302, -0.026, 0.438, 0.133, 0.032);
+    for (const a of animals) {
+      if (a.mode === 'home') {
+        const k = 1 - Math.min(1, Math.max(0, celebration - 1.8 - a.id * 0.038) * 1.35);
+        if (k > 0) mound(3, a.x / w, a.y / h - 0.094, 0.007, 0.052 * k, 0.014 * k, 0.003);
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = (i - 4) * 0.093,
+        y = -0.384 + 0.012 * Math.sin(i * 2);
+      const sway = 0.22 * Math.sin(t * 2 + i);
+      for (const j of [-1, 1]) mound(7, x + j * 0.018, y, -0.002, 0.006, 0.04, 0.005, sway + j * 0.59);
+      if (i % 2) continue;
+      for (let j = 0; j < 5; j++) {
+        const a = 1.257 * j + sway;
+        mound(
+          i % 4 ? 4 : 5,
+          x + 0.009 * Math.sin(a),
+          y + 0.018 * Math.cos(a),
+          0.009,
+          0.006,
+          0.012,
+          0.006,
+          -a,
+        );
+      }
+      mound(6, x, y, 0.016, 0.008, 0.014, 0.005);
+    }
+  }
+
   function update(animals, t, eye, celebration = 0) {
     body.count = cords.count = 0;
+    if (!animals.length) return;
     for (const a of animals) {
       if (a.scale <= 0) continue;
       const home = a.mode === 'home',
         free = a.mode === 'held' || a.mode === 'free';
-      const beat = Math.sin(3 * t + a.id);
+      const near = free && (a.x - eye.x) ** 2 + (a.y - eye.y) ** 2 + (a.z - eye.z) ** 2 < 1.8;
+      const wave = t * (near || celebration ? 1 : 0.66);
+      const beat = Math.sin(3 * wave + a.id);
+      const attention = a.attention || 0;
+      const blink = Math.max(0, 1 - Math.abs(((wave + a.id * 0.77) % 3.6) - 1.8) * 10);
+      const flap = Math.sin(wave * (a.id === 6 ? 27 : a.id === 1 ? 7 : 10));
+      const wag = free ? Math.max(-0.26, Math.min(0.26, a.vx * 0.18)) : 0;
+      const squeeze = a.squeeze || 0;
       const turn = free ? Math.atan2(eye.x - a.x, eye.z - a.z) : 0;
       const liftOff = home ? Math.min(1, Math.max(0, celebration - 1.8 - a.id * 0.038) * 1.35) : 0;
       if (liftOff === 1) continue;
-      const size = 0.189 * (1 - liftOff) * a.scale * (a.mode === 'held' ? 1.07 : 1);
+      const size = 0.189 * (1 - liftOff) * a.scale * (1 + 0.036 * attention);
       const rise = home ? (0.004 + 0.012 * celebration) * Math.sin(5 * t + a.id) : 0;
       root.makeRotationY(turn + (a.id === 3 ? -0.23 : 0) + 0.14 * beat);
       root.multiply(
-        piece.makeRotationZ(0.08 * beat - (free ? Math.max(-0.25, Math.min(0.25, a.vx * 0.18)) : 0)),
+        piece.makeRotationZ(0.08 * beat - wag + (a.id === 8 ? 0.23 * attention : 0.09 * attention)),
       );
-      root.scale(scale.setScalar(size)).setPosition(a.x, a.y + rise + liftOff * 0.33, a.z);
+      root
+        .scale(scale.set(size * (1 + 0.08 * squeeze), size * (1 - 0.16 * squeeze), size))
+        .setPosition(a.x, a.y + rise + liftOff * 0.33, a.z);
       for (const b of models[a.id]) {
+        let x = b.x,
+          y = b.y,
+          z = b.z,
+          tilt = b.tilt + b.wiggle * beat,
+          height = b.h,
+          width = b.w;
+        const side = Math.sign(b.x);
+        switch (b.joint) {
+          case 'eye':
+          case 'pupil':
+            height *= 1 - 0.93 * blink;
+            if (b.joint === 'pupil') y -= 0.035 * blink;
+            break;
+          case 'ear':
+            if (a.id === 5) y += 0.068 * Math.sin(19 * wave + side) * Math.max(0, beat);
+            else {
+              tilt += side * (wag + 0.14 * Math.sin(6 * wave + side));
+              y += 0.055 * Math.cos(wave * 6 + side);
+            }
+            break;
+          case 'arm':
+            if (a.id === 2) {
+              tilt += side * attention * 1.21;
+              y += 0.2 * attention;
+              x += side * 0.09 * attention;
+            }
+            break;
+          case 'wing':
+            if (a.id === 9) tilt += side * (attention + 0.3) * (1 + 0.55 * flap);
+            else {
+              const fold = 0.24 * (1 + flap);
+              x *= 1 - fold * 0.55;
+              width *= 1 - fold * 0.55;
+              z += Math.abs(b.x) * fold;
+            }
+            break;
+          case 'tail':
+            z += 0.25 * Math.sin(7 * wave);
+            break;
+          case 'tentacle':
+            y += 0.09 * Math.sin(5 * wave + Math.atan2(b.z, b.x) * 2);
+            break;
+        }
         piece
-          .makeRotationZ(b.tilt + b.wiggle * beat)
-          .scale(scale.set(b.w, b.h, b.d))
-          .setPosition(b.x, b.y, b.z);
+          .makeRotationZ(tilt)
+          .scale(scale.set(width, height, b.d))
+          .setPosition(x, y, z);
         piece.premultiply(root);
         body.setColorAt(body.count, b.c);
         body.setMatrixAt(body.count++, piece);
       }
-      if (!free) continue;
+      if (!free || a.scale < 0.3) continue;
       for (let j = 1; j < a.line.length; j++) {
         const p = a.line[j - 1],
           r = a.line[j];
@@ -299,10 +411,9 @@ export function createAnimals(parent) {
       body.setColorAt(body.count, end);
       body.setMatrixAt(body.count++, piece.makeScale(0.014, 0.021, 0.014).setPosition(tip.x, tip.y, tip.z));
     }
-    body.instanceMatrix.needsUpdate =
-      cords.instanceMatrix.needsUpdate =
-      body.instanceColor.needsUpdate =
-        true;
+    meadow(animals, t, celebration);
+    body.instanceMatrix.needsUpdate = body.instanceColor.needsUpdate = true;
+    if (cords.count) cords.instanceMatrix.needsUpdate = true;
   }
   return {
     update,

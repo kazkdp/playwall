@@ -1,3 +1,4 @@
+import { recover, reachableSpot } from './reach.js';
 export function createSpatialHash(maxItems = 90, cellSize = 0.38, tableSize = 512) {
   const head = new Int32Array(tableSize);
   const next = new Int32Array(maxItems);
@@ -20,14 +21,16 @@ export function createSpatialHash(maxItems = 90, cellSize = 0.38, tableSize = 51
       head[h] = id;
     },
     query(x, y, z, radius, cb) {
-      const r = Math.max(1, Math.ceil(radius * invCell));
-      const cx = Math.floor(x * invCell);
-      const cy = Math.floor(y * invCell);
-      const cz = Math.floor(z * invCell);
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dy = -r; dy <= r; dy++) {
-          for (let dx = -r; dx <= r; dx++) {
-            let id = head[hashCell(cx + dx, cy + dy, cz + dz)];
+      // Search just the cells intersected by the swept neighbourhood.
+      const x1 = Math.floor((x + radius) * invCell),
+        y1 = Math.floor((y + radius) * invCell),
+        z1 = Math.floor((z + radius) * invCell);
+      const x0 = Math.floor((x - radius) * invCell),
+        y0 = Math.floor((y - radius) * invCell);
+      for (let iz = Math.floor((z - radius) * invCell); iz <= z1; iz++) {
+        for (let iy = y0; iy <= y1; iy++) {
+          for (let ix = x0; ix <= x1; ix++) {
+            let id = head[hashCell(ix, iy, iz)];
             while (id !== -1) {
               cb(id);
               id = next[id];
@@ -109,6 +112,10 @@ function bounce(b, nx, ny, nz) {
   b.vz += nz * impulse;
   b.bump = Math.min(0.24, 0.14 + incoming * 0.07);
   b.coast = 0.32;
+  b.nx = nx;
+  b.ny = ny;
+  b.nz = nz;
+  b.impact = incoming;
 }
 function reflectPlane(b, w) {
   if (b.y + b.r < w.bottom || b.y - b.r > w.top) return;
@@ -146,19 +153,31 @@ export function contain(b, s, head, boxes) {
   }
   // Project out of the head zone, then clamp. Near a corner choose an inward escape.
   for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < 3; i++) {
-      const a = axes[i];
-      const val = clamp(b[a], s[low[i]] + r, s[high[i]] - r);
-      if (val !== b[a]) {
-        const sign = val > b[a] ? 1 : -1;
-        bounce(b, i === 0 ? sign : 0, i === 1 ? sign : 0, i === 2 ? sign : 0);
-        b[a] = val;
-      }
+    if (b.x < s.x0 + r) {
+      b.x = s.x0 + r;
+      bounce(b, 1, 0, 0);
+    } else if (b.x > s.x1 - r) {
+      b.x = s.x1 - r;
+      bounce(b, -1, 0, 0);
+    }
+    if (b.y < s.floorY + r) {
+      b.y = s.floorY + r;
+      bounce(b, 0, 1, 0);
+    } else if (b.y > s.ceilY - r) {
+      b.y = s.ceilY - r;
+      bounce(b, 0, -1, 0);
+    }
+    if (b.z < s.z0 + r) {
+      b.z = s.z0 + r;
+      bounce(b, 0, 0, 1);
+    } else if (b.z > s.z1 - r) {
+      b.z = s.z1 - r;
+      bounce(b, 0, 0, -1);
     }
     const x = b.x - head.x,
       y = b.y - head.y,
       z = b.z - head.z,
-      d = Math.hypot(x, y, z);
+      d = Math.sqrt(x * x + y * y + z * z);
     if (d >= 0.45 - 1e-8) return;
     if (pass || d < 1e-6) {
       b.x = clamp(head.x + (head.x < (s.x0 + s.x1) / 2 ? 0.46 : -0.46), s.x0 + r, s.x1 - r);
@@ -179,7 +198,21 @@ export function createFlight(random = Math.random) {
     time = 0,
     eye,
     round = 0,
-    previous = new Map();
+    previous = new Map(),
+    samples = new Map();
+  const history = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0 }));
+  const pool = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, old: null, hand: null }));
+  function sample(hand, p, key) {
+    if (!p || !Number.isFinite(p.x + p.y + p.z)) return;
+    const point = pool[key],
+      old = previous.get(key);
+    point.old = old && Math.hypot(old.x - p.x, old.y - p.y, old.z - p.z) < 0.35 ? old : null;
+    point.x = p.x;
+    point.y = p.y;
+    point.z = p.z;
+    point.hand = hand;
+    samples.set(key, point);
+  }
   function target(b, s, h, boxes) {
     if (b.cell >= 0) load[b.cell]--;
     b.cell = -1;
@@ -262,7 +295,28 @@ export function createFlight(random = Math.random) {
         oy: y,
         oz: z,
         r: 0.75 * (0.14 + 0.03 * random()),
+        elongate: 1,
+        stringLength: 0.31,
+        live: false,
+        entered: false,
+        far: false,
+        rub: false,
+        gold: false,
+        packed: 0,
+        hidden: false,
+        probe: 0,
+        stuck: 0,
+        normal: null,
         coast: 0,
+        swingX: 0,
+        swingZ: 0,
+        spinX: 0,
+        spinZ: 0,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        impact: 0,
+        reachScale: 1,
         vx: a * k,
         vy: u * k,
         vz: k,
@@ -276,26 +330,83 @@ export function createFlight(random = Math.random) {
         dent: 0,
       });
     }
-    for (const b of balls) target(b, s, h, boxes);
+    for (const b of balls) {
+      const variation = Math.sin(b.phase);
+      b.elongate = 1 + 0.045 * variation;
+      b.stringLength += 0.018 * variation;
+      target(b, s, h, boxes);
+    }
+  }
+  // Four staggered layers, released front to back. Keep one pool throughout
+  // the intro, the opening and the flood. Waiting bodies cannot be touched.
+  function prepare(s, h, boxes, count, age = 1.6) {
+    if (!round) {
+      fill(s, h, boxes, count);
+      for (const [i, b] of balls.entries()) {
+        const row = Math.floor((i % 18) / 6),
+          col = i % 6;
+        b.layer = Math.floor(i / 18);
+        b.color = (i + row * 2 + b.layer) % 6;
+        b.slotX = ((col + 0.5 + (row % 2 ? 0.22 : -0.18)) / 6 - 0.5) * s.width * 0.88;
+        b.slotY = (1 - row) * s.height * 0.284;
+        const lane = col < 3 ? -1 : 1;
+        b.vx = lane * (0.7 + Math.abs(b.vx) * 0.65);
+        b.vy = (1 - row) * 0.95 + b.vy * 0.36;
+        b.delay = i * 0.021;
+        b.live = true;
+      }
+    }
+    for (const b of balls) pack(b, age, s);
+  }
+  function pack(b, age, s) {
+    const wobble = Math.sin(age * 6 + b.phase);
+    const pressure = Math.min(1, age * 0.7);
+    b.x = b.slotX + 0.013 * wobble;
+    b.y = b.slotY + 0.012 * Math.cos(age * 7 + b.phase);
+    b.z = -0.19 - b.layer * 0.16 + pressure * 0.072 + 0.012 * wobble;
+    b.packed =
+      Math.min(1, Math.max(0.01, age * 2)) * Math.min(1, Math.min(s.width * 0.095, s.height * 0.158) / b.r);
+    b.bump = 0.12 + 0.07 * wobble;
+    b.nx = 0;
+    b.ny = 0;
+    b.nz = 1;
+    b.swingX = 0.16 * wobble;
   }
   function move(b, dt, s, h, boxes) {
+    if (b.packed) b.packed = Math.min(1, b.packed + dt * 3);
+
     b.ox = b.x;
     b.oy = b.y;
     b.oz = b.z;
     b.age += dt;
-    b.bump *= Math.exp(-8 * dt);
+    b.bump *= decay;
+    // A damped pendulum lags the body's motion and overshoots on a rebound.
+    b.spinX += dt * (clamp(b.vx * 9, -16, 16) - 44 * b.swingX - 5 * b.spinX);
+    b.spinZ += dt * (clamp(b.vz * 9, -16, 16) - 44 * b.swingZ - 5 * b.spinZ);
+    b.swingX += b.spinX * dt;
+    b.swingZ += b.spinZ * dt;
+    if (b.gold) {
+      b.goldAge += dt;
+      if (b.goldAge >= 0.32) {
+        if (reachableSpot((b.safe ??= {}), s, h, boxes, b.r, 1)) {
+          b.tx = b.safe.x;
+          b.ty = b.safe.y + 0.035 * Math.sin(4 * time);
+          b.tz = b.safe.z;
+        }
+      }
+    }
     const dx = b.tx - b.x,
       dy = b.ty - b.y,
       dz = b.tz - b.z,
-      d = Math.hypot(dx, dy, dz);
-    if (d < 0.18 || b.age > (balls.length <= 3 ? 2.5 : 9)) target(b, s, h, boxes);
+      d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (!b.gold && (d < 0.18 || b.age > (balls.length <= 3 ? 2.5 : 9))) target(b, s, h, boxes);
     b.coast = Math.max(0, b.coast - dt);
     if (!b.coast && time - b.delay > 0.85) {
-      const gain = 1 - Math.exp(-3 * dt),
-        k = b.speed / Math.max(0.1, d);
-      b.vx += (dx * k - b.vx) * gain;
+      const gain = steering,
+        k = (b.gold ? 0.53 : b.speed) / Math.max(b.gold ? 0.3 : 0.1, d);
+      b.vx += (dx * k + (b.gold ? 0 : windX) - b.vx) * gain;
       b.vy += (dy * k + 0.13 * Math.sin(time * 2 + b.phase) - b.vy) * gain;
-      b.vz += (dz * k - b.vz) * gain;
+      b.vz += (dz * k + (b.gold ? 0 : windZ) - b.vz) * gain;
     }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -307,54 +418,65 @@ export function createFlight(random = Math.random) {
     }
     if (b.entered) contain(b, s, h, boxes);
   }
+  let decay = 0,
+    steering = 0,
+    windX = 0,
+    windZ = 0,
+    soundWait = 0;
+  let current;
+  function collide(j) {
+    const b = current;
+    if (seen[j] === serial) return;
+    seen[j] = serial;
+    const c = balls[j],
+      x = b.x - c.x,
+      y = b.y - c.y,
+      z = b.z - c.z,
+      d = Math.sqrt(x * x + y * y + z * z);
+    if (d >= b.r + c.r || d < 0.00001) return;
+    const impulse = Math.min(0.45, (b.r + c.r - d) * 5) / d;
+    b.vx += x * impulse;
+    b.vy += y * impulse;
+    b.vz += z * impulse;
+    c.vx -= x * impulse;
+    c.vy -= y * impulse;
+    c.vz -= z * impulse;
+    if (b.bump < 0.09 && c.bump < 0.09) {
+      b.nx = c.nx = x / d;
+      b.ny = c.ny = y / d;
+      b.nz = c.nz = z / d;
+      b.bump = c.bump = clamp((b.r + c.r - d) * 2.4, 0.09, 0.21);
+      if (impulse * d > 0.13) b.rub = true;
+    }
+  }
   function bump(b, i) {
+    current = b;
     serial++;
-    hash.query(b.x, b.y, b.z, 0.35, (j) => {
-      if (seen[j] === serial) return;
-      seen[j] = serial;
-      const c = balls[j],
-        x = b.x - c.x,
-        y = b.y - c.y,
-        z = b.z - c.z,
-        d = Math.sqrt(x * x + y * y + z * z);
-      if (d >= b.r + c.r || d < 0.00001) return;
-      const impulse = Math.min(0.45, (b.r + c.r - d) * 5) / d;
-      b.vx += x * impulse;
-      b.vy += y * impulse;
-      b.vz += z * impulse;
-      c.vx -= x * impulse;
-      c.vy -= y * impulse;
-      c.vz -= z * impulse;
-      b.bump = c.bump = 0.09;
-    });
+    hash.query(b.x, b.y, b.z, b.r + 0.128, collide);
     hash.insert(i, b.x, b.y, b.z);
   }
-  function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count, touch) {
+  function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count, touch, sound) {
     eye = eye === undefined ? h.y : eye + (h.y - eye) * (1 - Math.exp(-dt * 4));
     if (!round) fill(s, h, boxes, count);
     time += dt;
+    decay = Math.exp(-8 * dt);
+    steering = 1 - Math.exp(-3 * dt);
+    windX = 0.065 * Math.sin(time * 0.81);
+    windZ = 0.046 * Math.cos(time * 0.63);
+    soundWait -= dt;
     hash.clear();
-    const samples = new Map();
+    samples.clear();
     for (const hand of hands) {
-      for (const [name, p] of [
-        ['palm', hand.shape?.palm ?? hand],
-        ['tip', hand.shape?.tip],
-      ]) {
-        if (!p || !Number.isFinite(p.x + p.y + p.z)) continue;
-        const key = hand.id + name,
-          old = previous.get(key);
-        samples.set(key, {
-          x: p.x,
-          y: p.y,
-          z: p.z,
-          hand,
-          old: old && Math.hypot(old.x - p.x, old.y - p.y, old.z - p.z) < 0.35 ? old : undefined,
-        });
-      }
+      const key = hand.id === 'right' ? 2 : 0;
+      sample(hand, hand.shape?.palm ?? hand, key);
+      sample(hand, hand.shape?.tip, key + 1);
     }
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (time < b.delay) continue;
+      if (time < b.delay) {
+        if (b.packed) pack(b, 2 + time, s);
+        continue;
+      }
       b.live = true;
       if (b.dent > 0) {
         if ((b.dent -= dt) > 0) continue;
@@ -370,11 +492,25 @@ export function createFlight(random = Math.random) {
         }
         for (const c of balls) {
           const d = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z);
-          if (d > 0 && d < 0.8) for (const a of axes) c['v' + a] += ((c[a] - b[a]) * (0.8 - d) * 2) / d;
+          if (d > 0 && d < 0.8 && c.entered) {
+            const j = ((0.8 - d) * 2) / d;
+            c.vx += (c.x - b.x) * j;
+            c.vy += (c.y - b.y) * j;
+            c.vz += (c.z - b.z) * j;
+            c.spinX += (c.x - b.x) * j * 2;
+            c.spinZ += (c.z - b.z) * j * 2;
+            c.bump = 0.12;
+          }
         }
         if (balls.length === 1) {
           const last = balls[0];
           last.gold = count === 70;
+          if (last.gold) {
+            last.goldAge = 0;
+            last.r *= 1.16;
+            last.coast = 0;
+            last.spinX += 1;
+          }
           last.trip = 1;
           target(last, s, h, boxes);
         }
@@ -382,23 +518,44 @@ export function createFlight(random = Math.random) {
       }
       move(b, dt, s, h, boxes);
       if (!b.entered) continue;
-      bump(b, i);
-      for (const p of samples.values()) {
-        const normal = contact(b, p, p.old);
-        if (normal) {
-          b.normal = normal;
-          b.dent = 0.014;
-          touch?.(b);
-          if (!p.hand.hand) p.hand.buzz?.(0.38, 27);
-          break;
-        }
+      if (recover(b, dt, s, h, boxes, balls.length <= 3)) {
+        b.tx = b.x;
+        b.ty = b.y;
+        b.tz = b.z;
+        b.coast = 0;
       }
+      bump(b, i);
+      if (soundWait <= 0 && (b.impact > 0.38 || b.rub)) {
+        sound?.(b, b.impact > 0.38 ? 'bounce' : 'rub');
+        soundWait = 0.47;
+      }
+      b.impact = 0;
+      b.rub = false;
+      if (b.reachScale < 0.8) continue;
+      if (samples.size)
+        for (const p of samples.values()) {
+          const normal = contact(b, p, p.old);
+          if (normal) {
+            b.normal = normal;
+            b.dent = 0.014;
+            touch?.(b);
+            if (!p.hand.hand) p.hand.buzz?.(0.38, 27);
+            break;
+          }
+        }
     }
-    for (const p of samples.values()) p.old = undefined;
-    previous = samples;
+    previous.clear();
+    for (const [key, p] of samples) {
+      const old = history[key];
+      old.x = p.x;
+      old.y = p.y;
+      old.z = p.z;
+      previous.set(key, old);
+    }
   }
   return {
     balls,
+    prepare,
     step,
     get round() {
       return round;
@@ -409,6 +566,8 @@ export function createFlight(random = Math.random) {
     clear() {
       balls.length = 0;
       previous.clear();
+      samples.clear();
+      current = null;
     },
   };
 }

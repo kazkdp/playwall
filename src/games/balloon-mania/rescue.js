@@ -1,3 +1,4 @@
+import { recover } from './reach.js';
 import { contain } from './flight.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -5,20 +6,30 @@ const segments = 12;
 const point = () => ({ x: 0, y: 0, z: 0 });
 
 // The same polyline drives both the rendered cord and the hit test.
-function cord(a, t, eye, floor) {
-  const length = Math.min(a.y - floor - 0.08, Math.max(0.31, a.y - eye + 0.38));
+function cord(a, t, eye, floor, boxes) {
+  for (const box of boxes) {
+    if (
+      a.y > box.max[1] &&
+      a.x > box.min[0] - 0.05 &&
+      a.x < box.max[0] + 0.05 &&
+      a.z > box.min[2] - 0.05 &&
+      a.z < box.max[2] + 0.05
+    )
+      floor = Math.max(floor, box.max[1] - 0.06);
+  }
+  const length = Math.max(0.085, Math.min(a.y - floor - 0.08, Math.max(0.31, a.y - eye + 0.38)));
   const held = a.mode === 'held' && a.lift > 0.16;
   const knot = held ? clamp(Math.round((segments * a.lift) / Math.max(0.01, length)), 1, segments) : segments;
   for (let j = 0; j <= segments; j++) {
     const p = a.line[j],
       u = Math.min(1, j / knot),
-      sag = Math.sin(Math.PI * u);
-    p.x = a.x + 0.038 * sag * Math.sin(t * 2 + a.id + u);
-    p.z = a.z + 0.026 * sag * Math.cos(t * 1.7 + a.id);
+      sag = Math.sin(Math.PI * u) * (held ? 0.18 : 1);
+    p.x = a.x - a.vx * 0.075 * u * u + 0.038 * sag * Math.sin(t * 2 + a.id + u);
+    p.z = a.z - a.vz * 0.075 * u * u + 0.026 * sag * Math.cos(t * 1.7 + a.id);
     p.y = a.y - 0.07 - ((length - 0.07) * j) / segments;
     if (held) {
-      p.x += (a.grip.x - a.x) * u;
-      p.z += (a.grip.z - a.z) * u;
+      p.x += (a.grip.x - a.x + a.vx * 0.075) * u;
+      p.z += (a.grip.z - a.z + a.vz * 0.075) * u;
       p.y = a.y - 0.07 + (a.grip.y - a.y + 0.07) * u - Math.max(0, j - knot) * 0.025;
     }
   }
@@ -56,7 +67,7 @@ function nearest(animals, p) {
   let pick = null,
     score = Infinity;
   for (const a of animals) {
-    if (a.mode !== 'free' || a.cool > 0) continue;
+    if (a.mode !== 'free' || a.cool > 0 || a.reachScale < 0.85) continue;
     const d = Math.min(dist(a, p) / 0.205, lineDistance(p, a.line) / 0.086);
     if (d <= 1 && d < score) {
       pick = a;
@@ -79,7 +90,7 @@ function send(a) {
   a.travel = 0;
   a.from = { x: a.x, y: a.y, z: a.z };
 }
-function carry(a, dt, h, s) {
+function carry(a, dt, h, s, events) {
   const p = gripOf(h, true, a.grip.tip);
   if (!p) {
     a.lost += dt;
@@ -100,6 +111,10 @@ function carry(a, dt, h, s) {
   }
   a.grip = p;
   const hanging = a.lift > 0.16;
+  if (hanging && !a.squeaked && a.startY - p.y > 0.055) {
+    events.sound?.(a, 'stretch');
+    a.squeaked = true;
+  }
   const spring = hanging ? 30 : 115,
     damping = hanging ? 7 : 20;
   for (const k of ['x', 'y', 'z']) {
@@ -126,6 +141,9 @@ export function createRescue() {
     vz: 0,
     cool: 0,
     scale: 0,
+    attention: 0,
+    squeeze: 0,
+    reachScale: 1,
     line: Array.from({ length: segments + 1 }, point),
   }));
   function step(dt, s, head, boxes, hands, events = {}) {
@@ -135,6 +153,13 @@ export function createRescue() {
     for (const [i, a] of free.entries()) {
       const age = t - a.id * 0.135;
       if (age < 0) continue;
+      let near = 0;
+      for (const h of hands) {
+        const p = h.shape?.palm ?? h;
+        near = Math.max(near, clamp((0.49 - dist(p, a)) / 0.29, 0, 1));
+      }
+      a.attention += (near - a.attention) * Math.min(1, dt * 7);
+      a.squeeze += ((a.mode === 'held' && a.lift <= 0.16 ? 1 : 0) - a.squeeze) * Math.min(1, dt * 13);
       a.ox = a.x;
       a.oz = a.z;
       if (a.mode === 'waiting') {
@@ -151,6 +176,7 @@ export function createRescue() {
           dt,
           hands.find((h) => h.id === a.owner),
           s,
+          events,
         );
       } else {
         // Fan in front of the player. Each arc sweeps back into easy reach.
@@ -182,7 +208,11 @@ export function createRescue() {
         a.z += a.vz * dt;
       }
       contain(a, s, head, boxes);
-      cord(a, t, eye, s.floorY);
+      if (a.mode === 'free') {
+        if (recover(a, dt, s, head, boxes, free.length <= 3)) a.cool = 0.32;
+        a.scale *= a.reachScale;
+      } else a.stuck = 0;
+      cord(a, t, eye, s.floorY, boxes);
     }
     for (const h of hands) {
       const p = gripOf(h, false);
@@ -195,16 +225,23 @@ export function createRescue() {
         lost: 0,
         grip: p,
         startZ: p.z,
+        startY: p.y,
+        squeaked: false,
         lift: dist(a, p) < 0.18 ? 0.035 : Math.max(0.17, a.y - p.y),
       });
       events.grab?.(a);
     }
     for (const a of animals) {
       if (a.mode !== 'return') continue;
+      a.attention *= 0.88;
+      a.squeeze *= 0.82;
       a.travel = Math.min(1, a.travel + dt / 0.78);
       const u = a.travel * a.travel * (3 - 2 * a.travel);
-      a.x = a.from.x * (1 - u) + ((a.id % 5) - 2) * s.width * 0.15 * u;
-      a.y = a.from.y * (1 - u) + s.height * (a.id < 5 ? 0.012 : -0.26) * u + 0.13 * Math.sin(Math.PI * u);
+      a.x =
+        a.from.x * (1 - u) +
+        (a.id % 2 ? 1 : -1) * 0.11 * Math.sin(u * Math.PI) +
+        ((a.id % 5) - 2) * s.width * 0.15 * u;
+      a.y = a.from.y * (1 - u) + s.height * (a.id < 5 ? 0.012 : -0.26) * u + 0.2 * Math.sin(Math.PI * u);
       a.z = a.from.z * (1 - u) + 0.025 * u;
       a.scale = 1 + (Math.min(s.width * 0.34, s.height * 0.57) - 1) * u;
       if (a.travel === 1) {

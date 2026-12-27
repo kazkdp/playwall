@@ -1,3 +1,4 @@
+import { createProfile } from './profile.js';
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { createRounds } from './rounds.js';
 import { createAnimals } from './animals.js';
@@ -13,7 +14,7 @@ export default {
       entity = world?.createTransformEntity?.(stage);
     if (!entity) group.add(stage);
     const rounds = createRounds(),
-      animals = createAnimals(stage),
+      animals = createAnimals(stage, PW * 0.9, PH * 0.88),
       display = createDisplay(stage, PW * 0.9, PH * 0.88);
     const room = createSpatialRoom({ parent: stage, world }),
       mask = createHandCutout(world),
@@ -21,6 +22,11 @@ export default {
     const inverse = new Matrix4(),
       eye = new Vector3(0, 0, 1.4),
       point = new Vector3();
+    const profile =
+      new URLSearchParams(globalThis.location?.search).get('balloonStats') === '1' ? createProfile() : null;
+    const localBounds = {};
+    const tips = [{}, {}];
+    const tracked = [];
     let disposed = false,
       pops = 0;
     function burst(b, last) {
@@ -29,10 +35,15 @@ export default {
     }
     function touch(b) {
       const [x, y, z] = b.normal;
-      audio.pop(point.set(b.x + x * b.r, b.y + y * b.r, b.z + z * b.r).applyMatrix4(stage.matrixWorld), b.r);
+      audio.pop(
+        point.set(b.x + x * b.r, b.y + y * b.r, b.z + z * b.r).applyMatrix4(stage.matrixWorld),
+        b.r,
+        b.gold,
+      );
     }
     const events = {
       burst,
+      sound: (a, kind) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), kind),
       touch,
       grab: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'grab'),
       home: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'home'),
@@ -40,6 +51,7 @@ export default {
     };
     function update(delta, t, touches = [], hands = []) {
       if (disposed) return;
+      const start = profile ? performance.now() : 0;
       const dt = Math.min(0.05, delta);
       group.updateWorldMatrix(true, false);
       if (entity) group.matrixWorld.decompose(stage.position, stage.quaternion, stage.scale);
@@ -48,13 +60,27 @@ export default {
       if (head) head.getWorldPosition(eye).applyMatrix4(inverse);
       room.update(dt, inverse);
       mask.update();
-      const bounds = { ...space(), walls: room.walls };
-      const tracked = hands.map((hand) => {
+      const bounds = Object.assign(localBounds, space());
+      bounds.walls = room.walls;
+      tracked.length = 0;
+      for (const hand of hands) {
         const tip = touches.find((p) => p.id === hand.id);
-        if (rounds.state.level === 1 || !tip || !hand.hand) return hand;
-        return { ...hand, shape: { palm: hand.shape?.palm, tip: { x: tip.x, y: tip.y, z: tip.d } } };
-      });
-      const visibility = world?.renderer?.xr?.getSession?.()?.visibilityState;
+        if (rounds.state.level === 1 || !tip || !hand.hand) {
+          tracked.push(hand);
+          continue;
+        }
+        const local = tips[hand.id === 'left' ? 0 : 1];
+        local.id = hand.id;
+        local.hand = true;
+        local.shape ??= { tip: {} };
+        local.shape.palm = hand.shape?.palm ?? hand;
+        local.shape.tip.x = tip.x;
+        local.shape.tip.y = tip.y;
+        local.shape.tip.z = tip.d;
+        tracked.push(local);
+      }
+      const session = world?.renderer?.xr?.getSession?.();
+      const visibility = session?.visibilityState;
       rounds.update(
         dt,
         bounds,
@@ -65,12 +91,14 @@ export default {
         visibility ? visibility === 'visible' : !document.hidden,
       );
       const state = rounds.state;
-      display.update(dt, rounds.balls, bounds.floorY, state);
+      display.update(dt, rounds.balls, bounds.floorY, state, eye, room.furniture);
       animals.update(rounds.animals, t, eye, state.phase === 'result' ? state.age : 0);
+      profile?.sample(state, start, performance.now(), session?.frameRate);
     }
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (profile) console.table(profile.report());
       audio.dispose();
       mask.dispose();
       rounds.dispose();

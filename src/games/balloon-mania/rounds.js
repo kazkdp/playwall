@@ -65,6 +65,11 @@ export function createRounds(storage = () => globalThis.localStorage) {
       return;
     }
     if (state.phase === 'intro') {
+      if (i === 2) {
+        flight.prepare(s, head, boxes, counts[i], state.age);
+        if (state.age - dt < 0.68 && state.age >= 0.68) events.sound?.(flight.balls[1], 'stretch');
+        if (state.age - dt < 1.43 && state.age >= 1.43) events.sound?.(flight.balls[9], 'rub');
+      }
       if (state.age < (i === 2 ? 2 : 1.15)) return;
       state.phase = 'play';
       state.age = 0;
@@ -77,7 +82,7 @@ export function createRounds(storage = () => globalThis.localStorage) {
       state.remaining = 10 - rescue.saved;
       state.held = rescue.animals.some((a) => a.mode === 'held');
     } else {
-      flight.step(dt, s, head, boxes, hands, events.burst, counts[i], events.touch);
+      flight.step(dt, s, head, boxes, hands, events.burst, counts[i], events.touch, events.sound);
       state.remaining = flight.balls.length;
     }
     if (!state.remaining) finish();
