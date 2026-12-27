@@ -147,3 +147,19 @@ test('stationary mode supports a complete hunt without moving the head',()=>{
   assert.equal(state.found,1);
   close();
 });
+
+test('a discovered toy is still taggable after looking away and back',()=>{
+  const {head,state,ticks,close,group}=fixture();
+  ticks(340);
+  assert.equal(state.search.revealed,true);
+  head.rotation.y=state.gates[1].yaw;ticks(40);
+  assert.equal(state.active,1);
+  head.rotation.y=0;ticks(14);
+  let hand;
+  group.traverse(o=>{if(o.isInstancedMesh)hand=o.position.clone();});
+  ticks(1,[hand]);
+  assert.equal(state.found,1);
+  ticks(110);
+  assert.equal(state.search.revealed,false);
+  close();
+});

@@ -62,6 +62,12 @@ export default {
       cross(null,false);
       state.active=index;state.inside=false;
       visit=exposed=handClose=0;locked=wasSeen=false;
+      // A tracking gap or glancing away must disarm the threshold,
+      // but a discovered toy should still be waiting for the high five.
+      if(index===state.search.target && state.search.revealed){
+        locked=true;
+        exposed=1;
+      }
       if(index>=0){
         hall.position.copy(gates[index]);hall.rotation.y=gates[index].yaw;
       }
@@ -170,6 +176,7 @@ export default {
       }
       if(locked)exposed+=dt;
       const emerge=locked?ease((exposed-.36)/.6):0;
+      if(emerge>.93)search.revealed=true;
       const peek=locked?1-ease(exposed/.22):ease(visit/.6);
       // Bring him slightly toward the middle when looking from afar, so
       // the waving paw clears the edge even in a narrow window.

@@ -107,7 +107,7 @@ export function round(n,previous,random=Math.random) {
   // A smaller room still sees the whole set over successive rounds.
   const start=previous ? (previous.start+n)%count : 0;
   return {target,start,themes:Array.from({length:n},(_,i)=>(start+i)%count),
-    side:random()<.5?-1:1, seen:new Set()};
+    side:random()<.5?-1:1, revealed:false, seen:new Set()};
 }
 
 // PlayWall supplies tracking-gated palm, fingertip and aim in stage space.

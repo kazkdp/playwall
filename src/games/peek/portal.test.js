@@ -43,7 +43,9 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
       assert.ok(result.stereo && result.hand);
       assert.deepEqual(result.window,[true,true]);
       assert.deepEqual(result.inside,[true,true]);
-      assert.ok(result.entered && result.withdrew && result.found===1);
+      assert.ok(result.entered && result.withdrew);
+      assert.ok(result.distance<.04 && result.revealed);
+      assert.equal(result.found,1);
       assert.equal(result.glError,0);
     } finally {await browser.close();}
   });
@@ -102,11 +104,11 @@ async function exercise(T,XRDevice,metaQuest3,game){
   const gate=state.gates[0];
   for(const dz of [.84,.48,.16,.065,.008,-.035]){
     device.position.z=gate.z+dz;
-    await sample();tick(5);
+    await sample();tick(15);
   }
   const entered=state.inside,inside=render(true);
   device.position.z=gate.z+.23;
-  await sample();tick(8);
+  await sample();tick(18);
   const withdrew=!state.inside;
   let toy;
   group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
@@ -115,8 +117,10 @@ async function exercise(T,XRDevice,metaQuest3,game){
   const hand=device.hands.right.position;
   hand.set(hand.x+offset.x,hand.y+offset.y,hand.z+offset.z);
   await sample();await sample();
-  tick(5,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
+  const distance=toy.position.distanceTo(tip);
+  const revealed=state.search.revealed;
+  tick(12,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
   const glError=gl.getError();
   inst.dispose();renderer.dispose();await session.end();
-  return {stereo:views.length===2,hand:!!tip,window:aperture,inside,entered,withdrew,found:state.found,glError};
+  return {stereo:views.length===2,hand:!!tip,window:aperture,inside,entered,withdrew,distance,revealed,active:state.active,found:state.found,glError};
 }
