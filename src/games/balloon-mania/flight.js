@@ -123,7 +123,7 @@ function reflectPlane(b, w) {
   const u = b.x * w.nz - b.z * w.nx;
   if (u < w.lo - b.r || u > w.hi + b.r) return;
   const side = b.ox * w.nx + b.oz * w.nz < w.offset ? -1 : 1;
-  const depth = b.r - side * (b.x * w.nx + b.z * w.nz - w.offset);
+  const depth = b.r + (b.margin || 0) - side * (b.x * w.nx + b.z * w.nz - w.offset);
   if (depth <= 0) return;
   b.x += depth * side * w.nx;
   b.z += depth * side * w.nz;
@@ -152,13 +152,18 @@ export function contain(b, s, head, boxes) {
       bounce(b, axis === 'x' ? sign : 0, axis === 'y' ? sign : 0, axis === 'z' ? sign : 0);
     }
   }
+  // Keep free animals clear of physical walls and the plug-in area.
+  const pad = b.margin
+    ? Math.min(b.margin, Math.max(0, (Math.min(s.x1 - s.x0, s.z1 - s.z0) - 2 * r) * 0.25))
+    : 0;
+  const front = pad ? Math.max(s.z0 + r + pad, Math.min(0.52, s.z1 - r - pad)) : s.z0 + r;
   // Project out of the head zone, then clamp. Near a corner choose an inward escape.
   for (let pass = 0; pass < 2; pass++) {
-    if (b.x < s.x0 + r) {
-      b.x = s.x0 + r;
+    if (b.x < s.x0 + r + pad) {
+      b.x = s.x0 + r + pad;
       bounce(b, 1, 0, 0);
-    } else if (b.x > s.x1 - r) {
-      b.x = s.x1 - r;
+    } else if (b.x > s.x1 - r - pad) {
+      b.x = s.x1 - r - pad;
       bounce(b, -1, 0, 0);
     }
     if (b.y < s.floorY + r) {
@@ -168,11 +173,11 @@ export function contain(b, s, head, boxes) {
       b.y = s.ceilY - r;
       bounce(b, 0, -1, 0);
     }
-    if (b.z < s.z0 + r) {
-      b.z = s.z0 + r;
+    if (b.z < front) {
+      b.z = front;
       bounce(b, 0, 0, 1);
-    } else if (b.z > s.z1 - r) {
-      b.z = s.z1 - r;
+    } else if (b.z > s.z1 - r - pad) {
+      b.z = s.z1 - r - pad;
       bounce(b, 0, 0, -1);
     }
     const x = b.x - head.x,
@@ -181,7 +186,7 @@ export function contain(b, s, head, boxes) {
       d = Math.sqrt(x * x + y * y + z * z);
     if (d >= 0.45 - 1e-8) return;
     if (pass || d < 1e-6) {
-      b.x = clamp(head.x + (head.x < (s.x0 + s.x1) / 2 ? 0.46 : -0.46), s.x0 + r, s.x1 - r);
+      b.x = clamp(head.x + (head.x < (s.x0 + s.x1) / 2 ? 0.46 : -0.46), s.x0 + r + pad, s.x1 - r - pad);
       return;
     }
     b.x = head.x + (0.45 * x) / d;
@@ -195,6 +200,10 @@ export function createFlight(random = Math.random) {
     load = new Uint8Array(27),
     hash = createSpatialHash(),
     seen = new Int32Array(FINALE);
+  let left,
+    guide,
+    lastTap = 0;
+  const surprises = new Map();
   let serial = 0,
     time = 0,
     eye,
@@ -280,6 +289,7 @@ export function createFlight(random = Math.random) {
     time = 0;
     load.fill(0);
     const n = clamp(count ?? 12, 1, FINALE);
+    left = n;
     for (let i = 0; i < n; i++) {
       const a = random() * 2 - 1,
         u = random() - 0.4,
@@ -337,6 +347,16 @@ export function createFlight(random = Math.random) {
       b.stringLength += 0.018 * variation;
       target(b, s, h, boxes);
     }
+    // Space the surprises out by hit order, regardless of which balloon is chosen.
+    if (n === FINALE) {
+      // Reuse random launch phases so effects never change the flight sequence.
+      const pick = (start, span, kind) =>
+        surprises.set(start + Math.floor((balls[start].phase / 6.28) * span), kind);
+      pick(10, 14, 'jet');
+      pick(41, 15, 'jet');
+      if (balls[0].phase < 3.14) pick(75, 10, 'jet');
+      for (const start of [3, 28, 62, 88]) pick(start, 6, 'confetti');
+    }
   }
   // Staggered layers, released front to back. Keep one pool throughout
   // the intro, the opening and the flood. Waiting bodies cannot be touched.
@@ -386,28 +406,25 @@ export function createFlight(random = Math.random) {
     b.spinZ += dt * (clamp(b.vz * 9, -16, 16) - 44 * b.swingZ - 5 * b.spinZ);
     b.swingX += b.spinX * dt;
     b.swingZ += b.spinZ * dt;
-    if (b.gold) {
-      b.goldAge += dt;
-      if (b.goldAge >= 0.32) {
-        if (reachableSpot((b.safe ??= {}), s, h, boxes, b.r, 1)) {
-          b.tx = b.safe.x;
-          b.ty = b.safe.y + 0.035 * Math.sin(4 * time);
-          b.tz = b.safe.z;
-        }
-      }
+    if (b.gold) b.goldAge += dt;
+    const assist = b === guide || (b.gold && b.goldAge >= 0.32);
+    if (assist && reachableSpot((b.safe ??= {}), s, h, boxes, b.r, 1, 0.46)) {
+      b.tx = b.safe.x;
+      b.ty = b.safe.y + 0.024 * Math.sin(4 * time);
+      b.tz = b.safe.z;
     }
     const dx = b.tx - b.x,
       dy = b.ty - b.y,
       dz = b.tz - b.z,
       d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (!b.gold && (d < 0.18 || b.age > (balls.length <= 3 ? 2.5 : 9))) target(b, s, h, boxes);
+    if (!assist && !b.gold && (d < 0.18 || b.age > (balls.length <= 3 ? 2.5 : 9))) target(b, s, h, boxes);
     b.coast = Math.max(0, b.coast - dt);
     if (!b.coast && time - b.delay > 0.85) {
-      const gain = steering,
-        k = (b.gold ? 0.53 : b.speed) / Math.max(b.gold ? 0.3 : 0.1, d);
-      b.vx += (dx * k + (b.gold ? 0 : windX) - b.vx) * gain;
-      b.vy += (dy * k + 0.13 * Math.sin(time * 2 + b.phase) - b.vy) * gain;
-      b.vz += (dz * k + (b.gold ? 0 : windZ) - b.vz) * gain;
+      const gain = assist ? 1 - Math.exp(-6 * dt) : steering,
+        k = assist ? 1.26 / Math.max(0.36, d) : b.speed / Math.max(0.1, d);
+      b.vx += (dx * k + (assist ? 0 : windX) - b.vx) * gain;
+      b.vy += (dy * k + (assist ? 0 : 0.13 * Math.sin(time * 2 + b.phase)) - b.vy) * gain;
+      b.vz += (dz * k + (assist ? 0 : windZ) - b.vz) * gain;
     }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -456,6 +473,38 @@ export function createFlight(random = Math.random) {
     hash.query(b.x, b.y, b.z, b.r + 0.128, collide);
     hash.insert(i, b.x, b.y, b.z);
   }
+  function invite(h) {
+    // Guide just one straggler. Keep the rest of the room in motion.
+    if (guide || balls.length > 8 || time - lastTap < 1.1) return;
+    let best = Infinity;
+    for (const b of balls) {
+      if (b.dent || b.gold || !b.entered) continue;
+      const d = (b.x - h.x) ** 2 + (b.y - h.y + 0.22) ** 2 + (b.z - h.z + 0.46) ** 2 + (b.hidden ? 12 : 0);
+      if (d < best) {
+        guide = b;
+        best = d;
+      }
+    }
+  }
+  function deflate(b, dt, s, h, boxes) {
+    b.ox = b.x;
+    b.oz = b.z;
+    const turn = dt * (2.1 + 4.4 * Math.sin(10 * b.dent + b.phase));
+    const speed = (2.15 + b.dent) / Math.max(0.1, Math.hypot(b.vx, b.vz));
+    const vx = b.vx;
+    b.vx = (b.vx - turn * b.vz) * speed;
+    b.vz = (b.vz + turn * vx) * speed;
+    b.vy += (1.55 * Math.sin(15 * b.dent) - b.vy) * dt * 10;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    contain(b, s, h, boxes);
+    b.follow?.();
+    b.swingX = -Math.atan2(b.vx, Math.hypot(b.vy, b.vz));
+    b.swingZ = Math.atan2(b.vz, b.vy);
+    b.reachScale = Math.max(0.02, Math.min(1, b.dent * 1.26));
+    b.elongate = 1.15 + 0.21 * Math.sin(32 * b.dent);
+  }
   function step(dt, s, h, boxes = [], hands = [], pop = () => {}, count, touch, sound) {
     eye = eye === undefined ? h.y : eye + (h.y - eye) * (1 - Math.exp(-dt * 4));
     if (!round) fill(s, h, boxes, count);
@@ -465,6 +514,7 @@ export function createFlight(random = Math.random) {
     windX = 0.065 * Math.sin(time * 0.81);
     windZ = 0.046 * Math.cos(time * 0.63);
     soundWait -= dt;
+    invite(h);
     hash.clear();
     samples.clear();
     for (const hand of hands) {
@@ -480,7 +530,10 @@ export function createFlight(random = Math.random) {
       }
       b.live = true;
       if (b.dent > 0) {
-        if ((b.dent -= dt) > 0) continue;
+        if ((b.dent -= dt) > 0) {
+          if (b.jet) deflate(b, dt, s, h, boxes);
+          continue;
+        }
         if (b.cell >= 0) load[b.cell]--;
         balls.splice(i--, 1);
         pop(b, !balls.length);
@@ -493,7 +546,7 @@ export function createFlight(random = Math.random) {
         }
         for (const c of balls) {
           const d = Math.hypot(c.x - b.x, c.y - b.y, c.z - b.z);
-          if (d > 0 && d < 0.8 && c.entered) {
+          if (!b.jet && d > 0 && d < 0.8 && c.entered) {
             const j = ((0.8 - d) * 2) / d;
             c.vx += (c.x - b.x) * j;
             c.vy += (c.y - b.y) * j;
@@ -533,12 +586,26 @@ export function createFlight(random = Math.random) {
       b.impact = 0;
       b.rub = false;
       if (b.reachScale < 0.8) continue;
+      // Reserve the final touch even when two palms land in this same frame.
+      if (count === FINALE && left === 1 && (!b.gold || b.goldAge < 0.5)) continue;
       if (samples.size)
         for (const p of samples.values()) {
           const normal = contact(b, p, p.old);
           if (normal) {
             b.normal = normal;
-            b.dent = 0.014;
+            left--;
+            guide = null;
+            lastTap = time;
+            const surprise = surprises.get(FINALE - left);
+            b.jet = surprise === 'jet';
+            b.confetti = surprise === 'confetti';
+            b.dent = b.jet ? 0.88 : 0.014;
+            if (b.jet) {
+              const angle = b.phase + time;
+              b.vx = 3 * Math.cos(angle);
+              b.vz = 3 * Math.sin(angle);
+              b.vy = 1.2;
+            }
             touch?.(b);
             if (!p.hand.hand) p.hand.buzz?.(0.38, 27);
             break;

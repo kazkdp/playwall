@@ -1,5 +1,5 @@
 import { cord, grab, carry, createLine } from './tether.js';
-import { returnHome } from './home.js';
+import { createSockets, returnHome } from './home.js';
 import { recover } from './reach.js';
 import { contain } from './flight.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -10,7 +10,7 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
   const phase = a.id * 2.4;
   const short = remaining <= 3;
   const cycle = (t * 0.1 + a.id * 0.382) % 1;
-  const visiting = short || cycle < 0.45;
+  const visiting = short || cycle < 0.32;
   const launching = age < 1.8;
   a.release = Math.max(0, a.release - dt);
   a.coast = Math.max(0, a.coast - dt);
@@ -31,7 +31,7 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
       const dz = head.z - radius * Math.cos(angle) - a.z;
       const gain = Math.min(
         2.2,
-        (launching ? 1.42 : short ? 1.16 : 0.94) / Math.max(0.01, Math.hypot(dx, dz)),
+        (launching ? 1.64 : short ? 1.16 : 1.28) / Math.max(0.01, Math.hypot(dx, dz)),
       );
       a.vx += (dx * gain - a.vx) * drag;
       a.vz += (dz * gain - a.vz) * drag;
@@ -39,13 +39,13 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
       // Preserve heading, including real-wall deflections, through the roam.
       if (!a.roaming) {
         const angle = phase + a.trip++ * 1.7;
-        a.vx = 0.51 * Math.cos(angle);
-        a.vz = 0.51 * Math.sin(angle);
+        a.vx = 0.74 * Math.cos(angle);
+        a.vz = 0.74 * Math.sin(angle);
       }
       const turn = 0.36 * dt * Math.sin(t * 1.3 + phase);
       const vx = a.vx - turn * a.vz,
         vz = a.vz + turn * a.vx;
-      const speed = (0.52 + 0.065 * (a.id % 4)) / Math.max(0.025, Math.hypot(vx, vz));
+      const speed = (0.74 + 0.075 * (a.id % 4)) / Math.max(0.025, Math.hypot(vx, vz));
       a.vx = vx * (1 + (speed - 1) * drag);
       a.vz = vz * (1 + (speed - 1) * drag);
     }
@@ -58,7 +58,9 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
 }
 
 export function createRescue() {
-  let t = 0,
+  const latched = new Set();
+  let sockets,
+    t = 0,
     eye,
     nextBounce = 0,
     saved = 0;
@@ -80,7 +82,7 @@ export function createRescue() {
     bump: 0,
     impact: 0,
     attention: 0,
-    ripple: 0,
+    margin: 0.14,
     grips: [],
     stretch: 0,
     squeeze: 0,
@@ -93,7 +95,8 @@ export function createRescue() {
     t += dt;
     eye = eye === undefined ? head.y : eye + (head.y - eye) * (1 - Math.exp(-4 * dt));
     const free = animals.filter((a) => a.mode !== 'home' && a.mode !== 'return');
-    grab(free, hands, events);
+    sockets ??= createSockets(s);
+    grab(free, hands, events, latched);
     for (const [i, a] of free.entries()) {
       const age = t - a.id * 0.135;
       if (age < 0) continue;
@@ -116,7 +119,7 @@ export function createRescue() {
       a.scale = Math.min(1, age * 2.4);
       a.cool = Math.max(0, a.cool - dt);
       if (a.mode === 'held') {
-        carry(a, dt, hands, s, events);
+        carry(a, dt, hands, sockets, head, events, latched);
         if (a.mode === 'return') continue;
       } else {
         drift(a, dt, t, age, s, head, eye, free.length, i);
@@ -149,6 +152,7 @@ export function createRescue() {
           a.impact = closing;
         }
       }
+      a.margin = a.mode === 'free' ? 0.14 : 0;
       contain(a, s, head, boxes);
       if (a.impact > 0.32 && t > nextBounce && t > 1.6) {
         events.sound?.(a, 'bounce');
@@ -162,8 +166,7 @@ export function createRescue() {
       cord(a, t, eye, s.floorY, boxes);
     }
     for (const a of animals) {
-      a.ripple = Math.max(0, a.ripple - dt * 2.65);
-      if (a.mode === 'return' && returnHome(a, dt, s, events)) saved++;
+      if (a.mode === 'return' && returnHome(a, dt, events)) saved++;
     }
   }
   return {

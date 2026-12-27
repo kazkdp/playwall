@@ -14,7 +14,7 @@ export default {
       entity = world?.createTransformEntity?.(stage);
     if (!entity) group.add(stage);
     const rounds = createRounds(),
-      animals = createAnimals(stage, PW * 0.9, PH * 0.88),
+      animals = createAnimals(stage),
       display = createDisplay(stage, PW * 0.9, PH * 0.88);
     const room = createSpatialRoom({ parent: stage, world }),
       mask = createHandCutout(world),
@@ -31,9 +31,14 @@ export default {
       pops = 0;
     function burst(b, last) {
       pops++;
-      display.burst(b, last);
+      if (!b.jet) display.burst(b, last);
     }
     function touch(b) {
+      if (b.jet) {
+        const follow = events.sound(b, 'jet');
+        if (follow) b.follow = () => follow(point.set(b.x, b.y, b.z).applyMatrix4(stage.matrixWorld));
+        return;
+      }
       const [x, y, z] = b.normal;
       audio.pop(
         point.set(b.x + x * b.r, b.y + y * b.r, b.z + z * b.r).applyMatrix4(stage.matrixWorld),
@@ -46,8 +51,8 @@ export default {
       sound: (a, kind) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), kind),
       touch,
       grab: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'grab'),
-      suction: (a) => {
-        a.follow = audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'suction');
+      zip: (a) => {
+        a.follow = audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'zip');
       },
       home: (a) => audio.cue(point.set(a.x, a.y, a.z).applyMatrix4(stage.matrixWorld), 'home'),
       flood: () => audio.cue(point.set(0, 0, 0).applyMatrix4(stage.matrixWorld), 'flood'),
@@ -92,6 +97,7 @@ export default {
         tracked,
         events,
         visibility ? visibility === 'visible' : !document.hidden,
+        delta,
       );
       for (const a of rounds.animals) {
         if (a.follow && a.mode === 'return')

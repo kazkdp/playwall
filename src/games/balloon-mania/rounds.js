@@ -3,14 +3,11 @@ import { createRescue } from './rescue.js';
 
 export const titles = ["Pop 'em!", 'Balloon Rescue', 'Balloon Mania!'];
 const counts = [12, 10, FINALE];
-const legacyKey = 'playwall.balloon-mania.best.v1';
-const recordKey = 'playwall.balloon-mania.best.v2';
+// Earlier records excluded any frame with no tracked hands. Keep them archived.
+const recordKey = 'playwall.balloon-mania.best.v3';
 function readBest(storage) {
   try {
-    const local = storage();
-    // The original 70-balloon time is not comparable. Keep its key intact.
-    const current = local?.getItem(recordKey);
-    const saved = current == null ? JSON.parse(local?.getItem(legacyKey))?.slice(0, 2) : JSON.parse(current);
+    const saved = JSON.parse(storage()?.getItem(recordKey));
     return counts.map((_, i) => (Number.isFinite(saved?.[i]) && saved[i] > 0 ? saved[i] : null));
   } catch {
     return [null, null, null];
@@ -28,7 +25,7 @@ export function createRounds(storage = () => globalThis.localStorage) {
     record: false,
     remaining: 12,
   };
-  let flight, rescue;
+  let flight, rescue, missing;
   function start(level) {
     Object.assign(state, {
       level,
@@ -39,6 +36,7 @@ export function createRounds(storage = () => globalThis.localStorage) {
       record: false,
     });
     if (!level) state.times = [];
+    missing = 0;
     state.held = false;
     flight = level === 1 ? null : createFlight();
     rescue = level === 1 ? createRescue() : null;
@@ -60,8 +58,12 @@ export function createRounds(storage = () => globalThis.localStorage) {
     state.phase = 'result';
     state.age = 0;
   }
-  function update(dt, s, head, boxes, hands, events = {}, visible = true) {
+  function update(dt, s, head, boxes, hands, events = {}, visible = true, elapsed = dt) {
     if (!visible) return;
+    if (state.phase === 'play') {
+      missing = hands.length ? 0 : missing + dt;
+      if (missing > 1.25) return;
+    }
     state.age += dt;
     const i = state.level;
     if (state.phase === 'result') {
@@ -79,8 +81,8 @@ export function createRounds(storage = () => globalThis.localStorage) {
       state.age = 0;
       if (i === 2) events.flood?.();
     }
-    // Start with the first tracked hand. Freeze the clock if tracking drops out.
-    if (hands.length) state.elapsed += dt;
+    // Brief tracking gaps count. Longer gaps pause play and time together.
+    state.elapsed += elapsed;
     if (rescue) {
       rescue.step(dt, s, head, boxes, hands, events);
       state.remaining = 10 - rescue.saved;

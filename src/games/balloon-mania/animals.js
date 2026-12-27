@@ -1,4 +1,3 @@
-import { windowSky, inside, meadow } from './meadow.js';
 import {
   Color,
   InstancedMesh,
@@ -217,7 +216,7 @@ function sculpt(id) {
 }
 const models = Array.from({ length: 10 }, (_, id) => sculpt(id));
 const forward = new Vector3(0, 1, 0);
-export function createAnimals(parent, w, h) {
+export function createAnimals(parent) {
   const rubber = new ShaderMaterial({
     vertexShader: `
  varying vec3 N,V,c;
@@ -246,15 +245,10 @@ export function createAnimals(parent, w, h) {
  }`,
   });
   const parts = models.flat().length;
-  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 10);
-  const world = new InstancedMesh(new SphereGeometry(1, 10, 7), inside(rubber.clone()), parts + 200);
-  const sky = windowSky(w, h);
-  sky.visible = false;
-  parent.add(sky);
+  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 12);
   const cords = new InstancedMesh(new CylinderGeometry(0.0035, 0.0035, 1, 6), new MeshBasicMaterial(), 220);
-  world.setColorAt(0, new Color());
   body.setColorAt(0, new Color());
-  for (const m of [body, world, cords]) {
+  for (const m of [body, cords]) {
     parent.add(m);
     m.frustumCulled = false;
     m.count = 0;
@@ -286,21 +280,17 @@ export function createAnimals(parent, w, h) {
       piece.compose(pos, q, scale.set(thickness, length + 0.001 * thickness, thickness)),
     );
   }
-  // Miniature scenery shares the animals' sphere batch and the same lighting.
-  const colors = [
-    0x82d743, 0x21b880, 0x75d551, 0x409653, 0xfffaf2, 0xff77ab, 0xffc92a, 0xc1f35d, 0xa55c36,
-  ].map((c) => new Color(c));
-  function mound(color, x, y, z, rx, ry, rz, tilt = 0) {
-    piece
-      .makeRotationZ(tilt)
-      .scale(scale.set(rx * w, ry * h, rz))
-      .setPosition(x * w, y * h, z);
-    world.setColorAt(world.count, colors[color]);
-    world.setMatrixAt(world.count++, piece);
+  const focus = new Color(0xfff37c),
+    string = new Color(0x39276d);
+  function button(tip, r, color) {
+    body.setColorAt(body.count, color);
+    body.setMatrixAt(
+      body.count++,
+      piece.makeScale(r, r, Math.min(r, 0.006)).setPosition(tip.x, tip.y, tip.z),
+    );
   }
   function update(animals, t, eye, celebration = 0) {
-    sky.visible = animals.length > 0;
-    body.count = world.count = cords.count = 0;
+    body.count = cords.count = 0;
     if (!animals.length) return;
     for (const a of animals) {
       if (a.scale <= 0) continue;
@@ -315,17 +305,13 @@ export function createAnimals(parent, w, h) {
       const wag = free ? Math.max(-0.26, Math.min(0.26, a.vx * 0.18)) : 0;
       const squeeze = a.squeeze || 0;
       const turn = free ? Math.atan2(eye.x - a.x, eye.z - a.z) : 0;
-      const liftOff = home ? Math.min(1, Math.max(0, celebration - 1.8 - a.id * 0.038) * 1.35) : 0;
-      if (liftOff === 1) continue;
-      const size = 0.189 * (1 - liftOff) * a.scale * (1 + 0.036 * attention);
-      const target = home || (a.mode === 'return' && a.z < 0) ? world : body;
-      const rise = home
-        ? 0.008 * Math.sin(2 * t + a.id) + 0.022 * Math.min(celebration, 1) * Math.sin(6 * t + a.id)
-        : 0;
-      const drift = home ? 0.009 * Math.sin(1.65 * t + a.id * 3) : 0;
+      const size = 0.189 * a.scale * (1 + 0.036 * attention);
+      const rise = home ? size * 0.08 * Math.sin(2 * t + a.id) : 0;
+      const drift = home ? size * 0.09 * Math.sin(1.65 * t + a.id * 3) : 0;
+      const flat = home ? 1 : a.mode === 'return' ? a.travel : 0;
       const squash = 0.16 * squeeze + (a.bump || 0);
       const stretch = a.stretch || 0;
-      root.makeRotationY(turn + (a.id === 3 ? -0.23 : 0) + 0.14 * beat);
+      root.makeRotationY((1 - flat) * (turn + (a.id === 3 ? -0.23 : 0) + 0.14 * beat));
       root.multiply(
         piece.makeRotationZ(0.08 * beat - wag + (a.id === 8 ? 0.23 * attention : 0.09 * attention)),
       );
@@ -334,10 +320,10 @@ export function createAnimals(parent, w, h) {
           scale.set(
             size * (1 + 0.5 * squash - 0.36 * stretch),
             size * (1 - squash - 0.31 * stretch),
-            size * (1 + stretch + 0.4 * squash),
+            size * (1 + stretch + 0.4 * squash) * (1 - 0.79 * flat),
           ),
         )
-        .setPosition(a.x + drift, a.y + rise + liftOff * 0.33, a.z);
+        .setPosition(a.x + drift, a.y + rise, a.z);
       for (const b of models[a.id]) {
         let x = b.x,
           y = b.y,
@@ -380,15 +366,26 @@ export function createAnimals(parent, w, h) {
           .scale(scale.set(b.w, height, b.d))
           .setPosition(x, y, z);
         piece.premultiply(root);
-        target.setColorAt(target.count, b.c);
-        target.setMatrixAt(target.count++, piece);
+        body.setColorAt(body.count, b.c);
+        body.setMatrixAt(body.count++, piece);
       }
-      const returning = a.mode === 'return' && a.travel < 0.85;
-      if (!returning && (!free || a.scale < 0.3)) continue;
-      const k = returning ? Math.min(1, (0.85 - a.travel) * 4.5) : 1;
-      for (let j = 1; j < a.line.length; j++) link(a.line[j - 1], a.line[j], thread, k);
-      const tip = a.line.at(-1);
       const handle = handles[a.id % handles.length];
+      if (a.aim && !a.aim.used) button(a.aim, a.aim.lift * (0.16 + 0.025 * Math.sin(10 * t)), focus);
+      if (home) {
+        p0.set(a.x + drift, a.y + rise, a.z);
+        link(p0, a.socket, string, 0.57);
+        button(a.socket, a.socket.lift * 0.2, handle);
+        continue;
+      }
+      if (free && a.scale < 0.3) continue;
+      const k = free ? 1 : Math.max(0, 1 - a.travel / 0.46);
+      for (let j = 1; j < a.line.length; j++)
+        link(a.line[j - 1], a.line[j], a.latched ? string : thread, 0.57 + 0.43 * k);
+      const tip = a.line.at(-1);
+      if (a.latched) {
+        button(tip, a.socket.lift * 0.2, handle);
+        continue;
+      }
       const co = Math.cos(turn),
         si = Math.sin(turn);
       p0.copy(tip);
@@ -398,24 +395,15 @@ export function createAnimals(parent, w, h) {
         link(p0, p1, handle, 1.85 * k);
         p0.copy(p1);
       }
-      body.setColorAt(body.count, handle);
-      body.setMatrixAt(
-        body.count++,
-        piece.makeScale(0.012 * k, 0.012 * k, 0.012 * k).setPosition(tip.x, tip.y, tip.z),
-      );
+      button(tip, 0.012 * k, handle);
     }
-    meadow(mound, animals, t);
-    world.instanceMatrix.needsUpdate = world.instanceColor.needsUpdate = true;
     body.instanceMatrix.needsUpdate = body.instanceColor.needsUpdate = true;
     if (cords.count) cords.instanceMatrix.needsUpdate = cords.instanceColor.needsUpdate = true;
   }
   return {
     update,
     dispose() {
-      sky.removeFromParent();
-      sky.geometry.dispose();
-      sky.material.dispose();
-      for (const m of [body, world, cords]) {
+      for (const m of [body, cords]) {
         m.removeFromParent();
         m.geometry.dispose();
         m.material.dispose();

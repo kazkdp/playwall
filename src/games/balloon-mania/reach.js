@@ -37,10 +37,10 @@ export function blocked(h, p, boxes, walls) {
   return false;
 }
 
-export function reachableSpot(p, s, h, boxes, r, side) {
+export function reachableSpot(p, s, h, boxes, r, side, radius = 0.51) {
   for (const turn of [0, 0.62, -0.62, 1.21, -1.21, 1.78, -1.78, 2.52, -2.52, Math.PI]) {
-    p.x = h.x + 0.51 * side * Math.sin(turn);
-    p.z = h.z - 0.51 * Math.cos(turn);
+    p.x = h.x + radius * side * Math.sin(turn);
+    p.z = h.z - radius * Math.cos(turn);
     p.y = Math.max(s.floorY + r, Math.min(s.ceilY - r, h.y - 0.24));
     if (p.x < s.x0 + r || p.x > s.x1 - r || p.z < s.z0 + r || p.z > s.z1 - r) continue;
     if (

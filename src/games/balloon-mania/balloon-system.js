@@ -137,6 +137,7 @@ function latex(pane, distant) {
  wall+=vec3(cord.x*u*u,-abs(cord.z)*u,cord.y*u*u);
  flash=-1.;
  }else{
+ if(emerging<0. && p.y< -1.03){p.xz*=2.1;p.y-=.21;}
  vec3 n=normalize(m*normal);
  wall=instanceMatrix[3].xyz+m*p;
  float hit=max(dot(n,dent.xyz),0.);
@@ -236,11 +237,11 @@ export function createDisplay(parent, w, h) {
     const [nx, ny, nz] = b.normal;
     // Emit a curling tear from the touched patch, then whip the loose knot
     // and string down. The cord pieces use the same pooled shred draw.
-    const count = last ? (b.gold ? 190 : 55) : load > 135 ? 6 : 14;
+    const count = last ? (b.gold ? 190 : 55) : b.confetti ? 23 : load > 135 ? 6 : 14;
     for (let i = -5; i < count; i++) {
       const f = flakes[cursor++ % flakes.length];
       f.cord = i < 0;
-      const confetti = last && i >= 6;
+      const confetti = (last || b.confetti) && i >= 6;
       const angle = i * 2.4,
         spread = confetti ? (b.gold ? 2.4 : 1.6) : 1.2;
       f.x = b.x + (f.cord ? Math.sin(angle) * 0.006 : nx * b.r * 0.92);
@@ -277,7 +278,7 @@ export function createDisplay(parent, w, h) {
       batch.setColorAt(i, b.gold ? gold : palette[b.color]);
       const m = pose(matrix, b, b.r * b.reachScale * (b.packed || 1));
       batch.setMatrixAt(i, m);
-      dent.setXYZW(i, b.normal?.[0] || 0, b.normal?.[1] || 0, b.normal?.[2] || 0, b.dent ? 1 : 0);
+      dent.setXYZW(i, b.normal?.[0] || 0, b.normal?.[1] || 0, b.normal?.[2] || 0, b.dent && !b.jet ? 1 : 0);
       let ground = floor;
       for (const f of boxes) {
         if (
@@ -289,18 +290,19 @@ export function createDisplay(parent, w, h) {
         )
           ground = Math.max(ground, f.max[1]);
       }
-      const length = b.entered
-        ? Math.max(0, Math.min(b.y - ground - 1.16 * m.elements[5], b.stringLength)) * b.reachScale
-        : 0;
+      const length =
+        b.entered && !b.jet
+          ? Math.max(0, Math.min(b.y - ground - 1.16 * m.elements[5], b.stringLength)) * b.reachScale
+          : 0;
       cord.setXYZW(
         i,
         length ? -b.swingX * 0.39 : 0,
         length ? -b.swingZ * 0.39 : 0,
         length,
-        b.entered ? 0 : 1,
+        b.jet ? -1 : b.entered ? 0 : 1,
       );
       if (!b.entered) continue;
-      const size = 2.45 * b.r + 0.1 * (b.y - ground);
+      const size = (2.45 * b.r + 0.1 * (b.y - ground)) * b.reachScale;
       const k = shade.count++;
 
       const e = shade.instanceMatrix.array;

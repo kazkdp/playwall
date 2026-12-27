@@ -25,7 +25,8 @@ export function snap(rate, gold = false) {
 // Each sound is a single reusable mono buffer. Keep the pressure snap up
 // front and let the softer rubber sounds leave space for the next contact.
 const durations = {
-  suction: 0.66,
+  zip: 0.26,
+  jet: 0.88,
   grab: 0.104,
   home: 0.29,
   flood: 0.84,
@@ -35,8 +36,8 @@ const durations = {
 };
 const warmup = [
   ['pop', 'bounce', 'rub'],
-  ['grab', 'home', 'stretch', 'suction'],
-  ['flood', 'gold'],
+  ['grab', 'home', 'stretch', 'zip'],
+  ['flood', 'gold', 'jet'],
 ];
 function cueSamples(rate, kind) {
   const out = new Float32Array(Math.round(rate * durations[kind]));
@@ -49,9 +50,18 @@ function cueSamples(rate, kind) {
     const envelope = Math.sin(Math.PI * u) ** 2;
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     const noise = seed / 2147483648 - 1;
-    if (kind === 'suction' || kind === 'flood') {
-      const pull = kind === 'suction';
-      // A soft band of rushing air. Narrow it again as the string clears the glass.
+    if (kind === 'jet') {
+      // Fluttering rubber over a falling hiss, travelling with the open neck.
+      const flutter = Math.sin(27 * u + 1.8 * Math.sin(8 * u));
+      phase += (2 * Math.PI * (196 + 290 * (1 - u) + 68 * flutter)) / rate;
+      air += (0.37 + 0.16 * flutter) * (noise - air);
+      low += 0.07 * (air - low);
+      out[i] = Math.min(1, 32 * u) * (1 - u) ** 0.62 * (0.47 * (air - low) + 0.14 * Math.sin(phase));
+      continue;
+    }
+    if (kind === 'zip' || kind === 'flood') {
+      const pull = kind === 'zip';
+      // A soft band of rushing air. Narrow it again as the loop snaps into place.
       const rise = pull ? Math.min(1, u * 1.33) : 1 - u;
       air += (0.09 + 0.39 * rise * rise) * (noise - air);
       low += 0.055 * (air - low);
@@ -65,7 +75,7 @@ function cueSamples(rate, kind) {
       hz = 300 + 330 * Math.exp(-t / 0.012);
       gain = 0.38 * attack * Math.exp(-t / 0.024);
     } else if (kind === 'home') {
-      hz = 518 + 179 * (1 - Math.exp(-t / 0.024));
+      hz = 690 + 680 * Math.exp(-t / 0.006);
       gain = 0.36 * attack * Math.exp(-t / 0.083);
     } else if (kind === 'bounce') {
       hz = 125 + 140 * Math.exp(-t / 0.018);
@@ -108,9 +118,9 @@ export function createAudioEngine(listener) {
     // Leave capacity for immediate touches when a room is crowded.
     const ambient = kind === 'rub' || kind === 'bounce' || kind === 'stretch';
     if (ambient && active.size >= 2) return;
-    if (kind !== 'pop' && kind !== 'home' && active.size >= 4) return;
+    if (kind !== 'pop' && kind !== 'home' && kind !== 'jet' && active.size >= 4) return;
     if (active.size >= 6) {
-      if (finale || kind === 'home') active.values().next().value.stop();
+      if (finale || kind === 'home' || kind === 'jet') active.values().next().value.stop();
       else return;
     }
     if (!master) {
@@ -133,8 +143,7 @@ export function createAudioEngine(listener) {
       source.playbackRate.value = finale
         ? 0.93
         : (0.98 + Math.random() * 0.04) * (0.11625 / r) ** 1.25 * (1 + 0.057 * index);
-    else if (kind !== 'suction' && kind !== 'flood')
-      source.playbackRate.value = 0.959 + Math.random() * 0.082;
+    else if (kind !== 'zip' && kind !== 'flood') source.playbackRate.value = 0.959 + Math.random() * 0.082;
     pan.panningModel = 'HRTF';
     pan.refDistance = 1;
     pan.rolloffFactor = ambient ? 1 : 0.55;
@@ -155,7 +164,7 @@ export function createAudioEngine(listener) {
       release();
     };
     source.start(t);
-    if (kind === 'suction')
+    if (kind === 'zip' || kind === 'jet')
       return (position) => {
         if (!active.has(release)) return;
         pan.positionX.value = position.x;

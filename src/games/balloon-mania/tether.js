@@ -1,4 +1,4 @@
-import { send } from './home.js';
+import { aim, send } from './home.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const segments = 12;
@@ -56,8 +56,7 @@ function gripOf(h, held, useTip) {
   if (h.hand && !shape) return null;
   const pinch = (shape?.pinch ?? 0) > (held ? 0.3 : 0.66);
   const closed = pinch || (shape?.curl ?? 0) > (held ? 0.28 : 0.53) || h.active;
-  // Keep measuring the original grip point during release. Switching
-  // from the pinch midpoint to the palm can erase the forward motion.
+  // Keep measuring the same point through release.
   const tip = useTip ?? pinch;
   const p = tip && shape?.tip ? shape.tip : (shape?.palm ?? h);
   return Number.isFinite(p.x + p.y + p.z) ? { x: p.x, y: p.y, z: p.z, closed, tip } : null;
@@ -65,8 +64,13 @@ function gripOf(h, held, useTip) {
 
 // Resolve both hands against the preceding frame before releasing either.
 // This also permits a same-frame handoff and two independent rescues.
-export function grab(animals, hands, events) {
+export function grab(animals, hands, events, latched) {
   for (const h of hands) {
+    if (latched.has(h.id)) {
+      const grip = gripOf(h, true);
+      if (!grip || grip.closed) continue;
+      latched.delete(h.id);
+    }
     const p = gripOf(h, false);
     if (!p?.closed || animals.some((a) => a.grips.some((g) => g.id === h.id))) continue;
     let best = 1,
@@ -114,6 +118,7 @@ export function grab(animals, hands, events) {
 
 function drop(a) {
   a.mode = 'free';
+  a.aim = null;
   a.cool = 0.3;
   a.owner = null;
   a.vx *= 0.43;
@@ -121,9 +126,8 @@ function drop(a) {
   a.vy = clamp(a.vy * 0.22 + 0.29 + a.pull * 0.8, 0.12, 0.62);
   a.release = 0.32;
 }
-export function carry(a, dt, hands, s, events) {
-  let near = false,
-    forward = false;
+export function carry(a, dt, hands, sockets, head, events, latched) {
+  a.aim = null;
   for (let j = a.grips.length - 1; j >= 0; j--) {
     const g = a.grips[j];
     const p = gripOf(
@@ -137,21 +141,28 @@ export function carry(a, dt, hands, s, events) {
       continue;
     }
     g.lost = 0;
+    // Require a prior grip sample so catching a passing string never scores.
+    if (g.carried) {
+      let socket = aim(a, g, p, sockets, head);
+      // A middle grip can place the dangling end before the hand itself arrives.
+      const end = a.line.at(-1);
+      if (!socket && g.slot && end.z <= 0.42) socket = aim(a, g, end, sockets, head);
+      if (socket) {
+        for (const held of a.grips) latched.add(held.id);
+        send(a, socket, events);
+        return;
+      }
+    }
+    g.carried = true;
     if (!p.closed) {
-      forward ||= g.startZ - p.z > 0.075 || g.p.z - p.z > 0.016;
       a.grips.splice(j, 1);
       continue;
     }
-    near ||= p.z > -0.05 && p.z < 0.4 && Math.abs(p.x) < s.width * 0.47 && Math.abs(p.y) < s.height * 0.47;
     g.p = p;
     if (g.slot && !g.squeaked && g.startY - p.y > 0.055) {
       events.sound?.(a, 'stretch');
       g.squeaked = true;
     }
-  }
-  if (near || (!a.grips.length && forward)) {
-    send(a, events);
-    return;
   }
   if (!a.grips.length) {
     drop(a);
