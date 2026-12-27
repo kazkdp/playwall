@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Group } from 'three';
+import { choose, crossing, layout, round, tag } from './hunt.js';
+import game from './game.js';
+import { disposeGame } from '../kit.js';
+
+const space={scanned:true,x0:-4,z0:-4,x1:4,z1:5};
+const eye={x:0,y:0,z:1.7};
+const forward={x:0,y:0,z:-1};
+
+test('ten spaced openings when clear, and no entrance through furniture',()=>{
+  const gates=layout(eye,space);
+  assert.equal(gates.length,10);
+  for(const a of gates)for(const b of gates)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.68);
+  const box={min:{x:-.23,y:-1,z:.12},max:{x:.23,y:.1,z:.44}};
+  const safe=layout(eye,space,[box]);
+  assert.ok(!safe.some(g=>g.yaw===0));
+  assert.ok(safe.length<10);
+  for(const bad of [null,{...space,tooClose:true},{...space,scanned:false}]){
+    const small=layout(eye,bad);
+    assert.equal(small.length,3);
+    assert.ok(small.every(g=>g.windowOnly));
+  }
+});
+
+test('front approach stays selected across the near plane, back approach cannot enter',()=>{
+  const gates=layout(eye,space);
+  const cross=crossing();
+  for(const z of [-.15,-.05,0])assert.equal(cross({x:0,y:0,z},true),false);
+  for(const z of [.4,.13,.042,.001,-.009]){
+    assert.equal(choose(gates,{...eye,z:gates[0].z+z},forward,0),0);
+    assert.equal(cross({x:.02,y:.035,z},true),false);
+  }
+  for(const z of [-.02,.014,-.08,.045])assert.equal(cross({x:.02,y:.035,z},true),true);
+  assert.equal(cross({x:0,y:0,z:.055},true),false);
+});
+
+test('invalid pose, lost readiness, deep or sideways travel disarm the opening',()=>{
+  for(const p of [null,{x:NaN,y:0,z:0},{x:.21,y:0,z:-.02},{x:0,y:.45,z:0},{x:0,y:0,z:-.17},false]){
+    const cross=crossing(),inside={x:0,y:0,z:-.025};
+    cross({...inside,z:.2},true);
+    assert.equal(cross(inside,true),true);
+    assert.equal(cross(p===false?inside:p,p!==false),false);
+    assert.equal(cross(inside,true),false);
+  }
+});
+
+test('no repeated hiding place, every theme eventually available even in compact rooms',()=>{
+  for(let n=2;n<=10;n++){
+    const seen=new Set();let last;
+    for(let i=0;i<20;i++){
+      const next=round(n,last,()=>i%2 ? .999 : 0);
+      assert.notEqual(next.target,last?.target);
+      assert.ok(next.target>=0 && next.target<n);
+      next.themes.forEach(k=>seen.add(k));
+      last=next;
+    }
+    assert.equal(seen.size,10);
+  }
+});
+
+test('hands, tip depth, deliberate remote aim and seated reach',()=>{
+  const p={x:0,y:0,z:.6},h={x:0,y:0,z:1.1};
+  assert.ok(tag(p,eye,[],[{x:0,y:0,d:.61}],false));
+  assert.ok(tag(p,eye,[{...h,shape:{palm:p}}],[],false));
+  assert.ok(tag(p,eye,[h],[],true));
+  assert.equal(tag(p,eye,[{...h,x:.26}],[],false),null);
+  assert.ok(tag(p,eye,[{...h,x:.26,start:true,dir:{x:-.46,y:0,z:-.89}}],[],true));
+});
+
+function fixture(scan=space){
+  const head=new Group(),group=new Group(),events=[];
+  head.position.copy(eye);
+  const inst=game.create({group,head,room:{setPortal:b=>events.push(b)},space:()=>scan,fx:{burst(){}}});
+  function ticks(n,hands=[]){for(let i=0;i<n;i++)inst.update(.02,0,[],hands);}
+  function close(){inst.dispose();disposeGame(group);assert.deepEqual(events,[false,true]);}
+  return {head,group,ticks,state:inst.state,close};
+}
+
+test('game opens once, records an empty visit, reveals Peek, tags once and re-hides',()=>{
+  const {head,group,state,ticks,close}=fixture();
+  ticks(180);state.search.target=1;ticks(90);
+  assert.equal(state.active,0);
+  assert.equal(state.found,0);
+  assert.ok(state.search.seen.has(0));
+  head.rotation.y=state.gates[1].yaw;ticks(170);
+  assert.equal(state.active,1);
+  let toy;
+  group.traverse(o=>{if(o.isInstancedMesh)toy=o;});
+  assert.ok(toy.visible);
+  const hand=toy.position.clone();
+  ticks(1,[hand]);assert.equal(state.phase,'caught');
+  ticks(110,[hand]);assert.equal(state.round,2);
+  assert.equal(state.found,1);assert.notEqual(state.search.target,1);
+  close();
+});
+
+test('a real Three transform can enter and withdraw, missing room data never enters',()=>{
+  for(const scan of [space,null]){
+    const {head,state,ticks,close}=fixture(scan);
+    ticks(240);
+    const gate=state.gates[0];
+    while(head.position.z>gate.z+.09){head.position.z-=.04;ticks(2);}
+    head.position.z=gate.z+.003;ticks(1);
+    head.position.z=gate.z-.026;ticks(2);
+    assert.equal(state.inside,!!scan);
+    head.position.z=gate.z+.085;ticks(2);
+    assert.equal(state.inside,false);
+    close();
+  }
+});
