@@ -13,9 +13,9 @@ const road=new CatmullRomCurve3([
 // Arc fraction, lateral offset in steering metres, opening radius.
 // Keeping the reference arc parameter avoids crowding the room on a small fit.
 const layout=[
-  [.021,.326,.002,.18], [.075,-.156,.210,.17], [.223,-.159,-.224,.29],
+  [.075,-.156,.210,.17], [.223,-.159,-.224,.29],
   [.371,.322,.005,.40], [.519,-.037,.045,.29], [.667,-.142,-.216,.17],
-  [.735,.323,.012,.20], [.807,-.166,.214,.22], [.878,-.154,-.225,.22], [.950,.061,.002,.22],
+  [.765,.30,.012,.20], [.865,-.166,.214,.22], [.965,-.154,-.18,.22],
 ];
 const vertical=new Vector3(0,1,0);
 
@@ -61,7 +61,7 @@ export function fitRoad(width,height,glass,eye,area) {
   const gates=layout.map(([u,x,y,r],index)=>{
     const q=gateSlot();
     sample(u,q.center);
-    q.room=index===0 || index>=6;
+    q.room=index>=5;
     q.index=index; q.u=u; q.line=true;
     q.radius=r*(q.room?room:pane);
     q.offset=new Vector3(x,y,0);
@@ -77,5 +77,12 @@ export function fitRoad(width,height,glass,eye,area) {
     const t=ease((u-a.u+(i===0?1:0))/(b.u-a.u+(i<=0?1:0)));
     return (a.radius+(b.radius-a.radius)*t)/.22;
   }
-  return {gates,sample,size,length:road.getLength(),room,pane};
+  // Measure direction on the fitted loop, including the tight room bends.
+  const before=new Vector3(),after=new Vector3();
+  function inward(u){
+    sample(u+1-.002,before);
+    sample(u+.002,after);
+    return after.sub(before).normalize().z;
+  }
+  return {gates,sample,size,inward,room,pane};
 }

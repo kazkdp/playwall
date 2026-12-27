@@ -1835,7 +1835,7 @@ test('closing the only usable shoulder never mirrors the sky target during appro
 
 test('one road through both worlds: delayed visual pilot and still-hand control',()=>{
   for(const id of ['left','right',null]){
-    const f=drive(1.5,1),s=f.state,palm=new Vector3(0,0,1);
+    const f=drive(1.1,.66),s=f.state,palm=new Vector3(0,0,.8),eye=new Vector3(0,.22,1.2);
     const hands=[{id:id??'left',hand:true,shape:{palm}}];
     const history=[],aim=new Vector3();
     let seed=47,breakouts=0;
@@ -1851,7 +1851,7 @@ test('one road through both worlds: delayed visual pilot and still-hand control'
         aim.addScaledVector(error,1/60).clampLength(0,.2);
         palm.x=aim.x+shake(); palm.y=aim.y+shake();
       }
-      f.step(1/60,hands);
+      f.step(1/60,hands,eye);
       if(s.events.includes('breakout'))breakouts++;
       if(s.events.includes('ring')){
         assert.ok(s.boost>=.25 && s.boost<=.8);
@@ -1860,31 +1860,116 @@ test('one road through both worlds: delayed visual pilot and still-hand control'
     }
     assert.equal(s.lap,3);
     assert.equal(breakouts,3);
-    assert.ok(s.time>45 && s.time<63);
-    if(id)assert.ok(s.count>=24,id+' hit '+s.count);
-    else assert.equal(s.count,6);
+    assert.ok(s.time>26 && s.time<42);
+    if(id)assert.ok(s.count>=19,id+' hit '+s.count);
+    else assert.ok(s.count<6);
   }
 });
 
-test('palm depth and small wobble are ignored, loss hovers and a grip recentres',()=>{
-  const a=drive(1.4,1),b=drive(1.4,1);
-  const palm=new Vector3(0,0,1),hand={id:'left',hand:true,shape:{palm}};
-  const grip={id:'right',x:0,y:0,z:1};
-  for(let i=0;i<80;i++){
-    palm.set(.019*Math.sin(i),0,1+.3*Math.sin(i));
-    a.step(.01,[hand]); b.step(.01,[grip]);
-    assert.ok(a.state.pos.equals(b.state.pos));
+function roadPilot(height=.4,z=1.2){
+  const f=drive(1.1,.66),s=f.state,eye=new Vector3(0,.22,z);
+  const palm=new Vector3(0,eye.y-height,z-.38);
+  const hand={id:'left',hand:true,shape:{palm}};
+  const tick=(sources=[hand])=>f.step(.01,sources,eye);
+  const hold=(frames,sources)=>{for(let i=0;i<frames;i++)tick(sources);};
+  const offset=()=>s.pos.clone().sub(s.road.sample(s.u,new Vector3())).divideScalar(s.road.size(s.u));
+  return {s,eye,palm,hand,tick,hold,offset};
+}
+
+test('lifting sets a settled centre at each height and keeps a 30 cm downward sweep',()=>{
+  for(const height of [.30,.40,.50,.55]){
+    const {s,eye,palm,tick,hold,offset}=roadPilot();
+    for(let i=0;i<=100;i++){
+      palm.y=eye.y-.9+(.9-height)*i/100;
+      tick();
+      assert.equal(s.hand,null);
+    }
+    hold(11);
+    assert.equal(s.hand,null);
+    tick();
+    assert.equal(s.hand,'left');
+    assert.ok(offset().length()<1e-8);
+    for(let i=0;i<60;i++){
+      palm.y-=.005;
+      tick();
+      assert.equal(s.mode,'flight');
+    }
+    assert.ok(offset().y<-.42);
+    palm.y-=.065;
+    tick();
+    assert.equal(s.mode,'hover');
   }
-  const p=a.state.pos.clone();
-  palm.y=-.6;
-  for(let i=0;i<40;i++)a.step(.01,i<20?[hand]:[]);
-  assert.equal(a.state.mode,'hover');
-  assert.ok(a.state.pos.equals(p));
-  grip.x=.34;
-  a.step(.01,[grip]);
-  assert.ok(a.state.pos.distanceTo(p)<.01);
-  assert.equal(a.state.hand,'right');
-  assert.equal(a.state.controller,true);
+});
+
+test('short gaps preserve steering and ownership, long loss hovers until grip settles',()=>{
+  const a=roadPilot(),b=roadPilot(),grip={id:'right',x:.34,y:0,z:.7};
+  for(const pilot of [a,b]){
+    pilot.hold(15);
+    pilot.palm.x=.125;
+    pilot.hold(25);
+  }
+  for(const frames of [1,10,25]){
+    a.hold(frames,[grip]); b.hold(frames);
+    assert.equal(a.s.hand,'left');
+    a.tick(); b.tick();
+    assert.ok(a.s.pos.equals(b.s.pos));
+  }
+  a.hold(26,[]);
+  const p=a.s.pos.clone();
+  a.hold(40,[]);
+  assert.equal(a.s.mode,'hover');
+  assert.ok(a.s.pos.equals(p));
+  a.hold(14,[grip]);
+  assert.equal(a.s.hand,'right');
+  assert.ok(a.s.controller);
+});
+
+test('full steering slides the centre so the first returning movement takes effect',()=>{
+  const {palm,hold,tick,offset}=roadPilot();
+  hold(15);
+  palm.x=.36;
+  hold(52);
+  const full=offset().x;
+  assert.ok(full>.448);
+  palm.x-=.02;
+  tick();
+  assert.ok(offset().x<full-.003);
+});
+
+test('push shortens the dive, pull shortens the return, and opposing motion never stalls',()=>{
+  function travel(depth,z=1.2){
+    const {s,palm,tick,hold}=roadPilot(.4,z);
+    hold(13);
+    palm.z+=depth;
+    let dive=0,home=0;
+    for(let i=0;i<2000 && !s.lap;i++){
+      const before=s.u;
+      tick();
+      assert.ok(s.u>before || s.lap);
+      if(!dive && s.u>=.371)dive=s.time;
+      if(s.events.includes('breakout'))home=s.time-dive;
+    }
+    assert.equal(s.lap,1);
+    assert.ok(dive && home);
+    return {dive,home,lap:s.time};
+  }
+  const cruise=travel(0),push=travel(-.12),pull=travel(.12);
+  assert.ok(push.dive<cruise.dive*.8 && pull.dive>cruise.dive);
+  assert.ok(pull.home<cruise.home*.85 && push.home>cruise.home);
+  assert.ok(Math.abs(travel(0,.8).lap-cruise.lap)<.02);
+});
+
+test('held steering gets ring assistance while motion inside the quiet zone does not',()=>{
+  function firstRing(x){
+    const {s,palm,hold,tick}=roadPilot();
+    hold(15);
+    palm.x=x;
+    for(let i=0;i<200 && s.hoop.index===0;i++)tick();
+    assert.equal(s.hoop.index,1);
+    return s.count;
+  }
+  assert.equal(firstRing(.014),0);
+  assert.equal(firstRing(.04),1);
 });
 
 test('road fit keeps targets ahead, inside the glass or clear of a scanned obstruction',()=>{
@@ -1893,8 +1978,10 @@ test('road fit keeps targets ahead, inside the glass or clear of a scanned obstr
     const area={x0:-1,x1:1,ceilY:1,floorY:-1,z1:2,
       obstacles:[{min:new Vector3(-1,-1,.56),max:new Vector3(1,.6,.9)}]};
     const hands=[{id:'right',x:0,y:0,z:.5}];
-    const s=f.step(.01,hands,eye,area);
-    assert.equal(s.all.filter(q=>q.room).length,5);
+    const s=f.state;
+    for(let i=0;i<15;i++)f.step(.01,hands,eye,area);
+    assert.equal(s.all.length,8);
+    assert.equal(s.all.filter(q=>q.room).length,3);
     for(const q of s.all){
       const to=q.center.clone().sub(eye);
       assert.ok(to.length()>=clearance);

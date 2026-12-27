@@ -2,11 +2,12 @@
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
-## Current build · room ring feel test
-- IWSDK 1.3.0. Sky Noodle opens directly on one untimed road, five sky rings and five room rings. No race UI, records, worlds or tunnel. Keep the previous flight and tests until Kas approves step 1.
-- Raise either palm or grip. Depth is automatic. Lower to hover, raise to centre. Tune quiet zone, gain, response, speed, push and assistance at the top of drive.js. road.js fits the reference loop once on launch. Scans use approximate boxes. The wall and camera stay fixed.
-- gate.js clips blue previews away from the gold target per eye. path.js draws the road. song.js uses the hit streak. pip.js and ribbon.js sweep the wings and stretch the tail.
-- Next on Quest: check three first-time laps with either hand, opening visibility, room clearance, smooth breakout and hand loss. Only proceed to the child tuning pass after Kas flies it.
+## Round 2 · Quest flight test
+- IWSDK 1.3.0. One untimed loop with five sky rings and three room rings. The previous race remains inactive. Keep it until Kas approves the feel.
+- drive.js waits for either palm or grip to settle for 120 ms. Steering slides at full reach. Release 36 cm below pickup or 95 cm below the eyes. A missing hand keeps ownership for 250 ms, then Pip hovers, looks back and waves.
+- Push on the dive and pull on the return to accelerate. Opposite motion slows flight. road.js fits the loop at launch and supplies the local direction. Camera and wall stay fixed.
+- Tune drive.js first. Current ringTime is 1.5 s, try 1.8 if too fast. Quiet zone is 1.5 cm, try 2 cm for jitter. A held steering offset gets up to 55% correction in the final 0.6 s.
+- On Quest, stand 1.2–1.6 m away. Try a low downward sweep, a reversal at full reach, a short tracking gap and a deliberate release. Compare cruising with a push on the dive and a pull after the far turn. Verify the faster room loop before adding race features.
 
 ## Previous Grand Circuit baseline (inactive)
 ## Current direction
