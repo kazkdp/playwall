@@ -2,21 +2,22 @@
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
-## Level 2 · Mochi
-- [Play Mochi](https://kazkdp.github.io/playwall/?skyLevel=2) by opening Sky Noodle from this link. The ordinary launch keeps Pip. Kas likes Claude’s hand flight. Both use the same fly.js, loop.js, starting course and scoring point.
-- mochi.js draws the short lavender hatchling. The ring crest folds the wings and feet into the gold slipstream. Seeds grow the little tail and horns. Only the renderer changes. Check the silhouette, wing tuck and depth cues on Quest.
+## Mochi · main game
+- The ordinary Sky Noodle portal always opens Mochi. No character switch or special URL. Kas prefers the shorter silhouette. Keep the hand flight, course, scoring point and ring help unchanged.
+- mochi.js and mochi-finish.js draw the lavender hatchling with broad star-patterned wings. The ring crest folds the wings and feet into the gold slipstream. Seeds grow the little tail and horns. Check the silhouette and wing tuck on Quest.
+- index.js draws the lightweight wall portrait. Only game.js loads the 3D dragon.
 
 ## Round 3 · the hand is the engine (Claude, Kas 2026-12-27: "you leave your hands and it plays on auto mode")
 - The old race stays inactive until Kas approves. Never bring back automatic forward flight or help for a still hand.
-- `fly.js`: sideways and up/down places Pip on the plane of the glass (gain 2.3). Forward/back is the throttle: push flies in, pull flies home, centred hovers. Centre slides at full reach (10.5 cm). Tune gain, dead, full, roomSpeed, skySpeed first.
+- `fly.js`: sideways and up/down places Mochi on the plane of the glass (gain 2.3). Forward/back is the throttle: push flies in, pull flies home, centred hovers. Centre slides at full reach (10.5 cm). Tune gain, dead, full, roomSpeed, skySpeed first.
 - Hidden help, only while the hand is flying him: a nearly good line bends into the gold ring in the last .65 s (help .6, out to 2 radii), rings count 12% wider, seeds jump to him from 10 cm. A ring kicks speed (push .35), which has no effect when the throttle is centred.
-- `loop.js`: ten rings a lap, six sky and four room, along the circle a hand draws (push in, sweep, pull out, sweep back). Four laps mirror or flip it, one per world. Passing a ring never blocks: any of the next three count. Rings, seeds and ribbon stream ahead. Three star seeds per leg show the line and play rising notes; a full trail chimes. Seeds grow his rainbow tail, then a crown.
+- `loop.js`: ten rings a lap, six sky and four room, along the circle a hand draws (push in, sweep, pull out, sweep back). Four laps mirror or flip it, one per world. Passing a ring never blocks: any of the next three count. Rings, seeds and ribbon stream ahead. Three star seeds per leg show the line and play rising notes; a full trail chimes. Seeds grow his tail, then his horns.
 - With both hands up, the moving hand takes over from one parked for .5 s (`handover`). Checked in IWER with an idle left hand.
 - Kept from round 2: 120 ms settle, 250 ms tracking grace, release 36 cm below pickup or 95 cm below the eyes, hover and wave. The lap refits only while he waits and the player has moved 35 cm; he keeps his place.
 - Quest check: hands still = nothing happens; push, sweep, pull home; low sweep; does turning back feel quick; is 3 m deep easy to judge.
 
 ## Previous Grand Circuit baseline (inactive)
-## Current direction
+### Historical notes
 - A child should be able to fly Pip with one hand and no instructions. The camera is fixed. The mint baby dragon has a cream belly, coral mane, gold horns, whiskers and paddling feet. See `concept.png`.
 - Always open directly on Grand Circuit, Route 1, four worlds. No launch UI or saved choice. Optional test links accept `?skyMode=sprint&skyRoute=2` (routes 1–16), `adventure` (two worlds) or `free` (endless untimed). See [WORLDS.md](WORLDS.md).
 - Push through gold to start. Grand Circuit fits the clock to hand travel, sky distance, crossings and available rewards. Ordinary gates and straight entries pay 1 s. Each follow-on pays 0.2 s. From world two an optional ruby cut pays 2 s. Fly without stopping to build three-note runs. Centre hits add expression. Sprint and Adventure retain precision credits and raw time targets.
@@ -40,7 +41,7 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - `assist.js` applies a single damped in-plane correction to a copy of the command. Require speed over 8 cm/s and a closing crossing within 420 ms. Leave clean diagonals, stops, reversals, large misses, tracking gaps, repositioning and recall alone.
 - Scoring promotes the next opening immediately, including close pairs. `path.js` draws the 48-segment ribbon and 240 ms bolt. On bends the blue ring then turns gold, the outer rim pops 16% for 180 ms and the new preview unfolds.
 - `gate.js` batches eight beveled vanes and halos in two draws. One 24×6 membrane follows the nose within 26 cm. Hide it on hit. Just the metal holds for 28 ms, then flies apart. Keep the scoring waist fixed through the pop.
-- `magic.js` reuses the 640-quad batch for 16 spinning shards, `trails.js` glints and `thread.js` palm lights. `pip.js`, `ribbon.js`, `wind.js` and `paint.js` animate the face, spine, slipstream and paint. The 160 ms snap is cosmetic.
+- `magic.js` reuses the 640-quad batch for 16 spinning shards, `trails.js` glints and `thread.js` palm lights. The long dragon renderer has been retired. The 160 ms snap is cosmetic.
 - `sky.js` blends the four skies with stencil 0x80. Use `sculpt.js` clipGlass per eye. `horizon.js` paints one atlas. `landmarks.js` uses one animated mesh per world, hidden during the tunnel. No bloom, transmission, real-time shadows or per-frame geometry creation.
 - `song.js` uses the SDK listener. The bass drop, high-pass crack, ping and glass bell stay at contact. Wind follows Pip. One warm beacon follows the next opening. Reserve three of 38 voices for the hum, pickup and filtered rush noise.
 

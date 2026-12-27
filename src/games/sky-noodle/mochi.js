@@ -214,7 +214,7 @@ export function makeMochi(parent,uniforms,tailSpark){
     pitch+=(-clamp(slope*(1-still)+gazeAngle*still,-1.23,1.23)-pitch)*damp(10,dt);
     beat+=dt*(14+7*s.wind)*(1-.72*tuck);
     const flap=Math.sin(beat),unit=.056*scale;
-    // The head stays at the exact same scoring point as Pip.
+    // The head stays at the ring scoring point through each turn.
     rig.position.copy(pos);
     rig.scale.setScalar(unit);
     rig.rotation.set(pitch,yaw,s.tilt,'YXZ');

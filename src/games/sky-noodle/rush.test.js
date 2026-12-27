@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, Vector3 } from '@iwsdk/core';
+import { Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
 import { rushSeconds, breakoutSeconds } from './rush.js';
 import { arc, streamRow, flightPace, exitDistance } from './circuit.js';
 import { airspace, rim, separate } from './courses.js';
-import { makePip } from './pip.js';
 import { clearance } from './room.js';
 
 const glass=-.018;
@@ -209,19 +208,13 @@ test('a shallow or unscanned room keeps the arc lateral and outside the viewer g
   }
 });
 
-test('during the rush the nose faces down the course and the tail stays behind it inside the glass',()=>{
+test('the rush and breakout keep the entire flight path inside the glass',()=>{
   const {s,enter,tick}=pilot(90);
   enter();
-  const group=new Group(),pose=makePip(group,{}),head=group.getObjectByName('Pip');
-  const axis=new Vector3();
   while(s.rush.active || s.rush.breaking){
     tick();
-    const spine=pose(s,1/90,s.eye);
-    axis.set(0,0,1).applyQuaternion(head.quaternion);
-    if(s.rush.active && s.rush.elapsed>.45){
-      assert.ok(axis.z<-.9);
-      assert.ok(spine.at(-1).z>s.pos.z+.4 && spine.at(-1).z<glass-.15);
-    }
-    if(s.rush.breaking)assert.ok(axis.z<-.9 && s.pos.z<=glass-1);
+    assert.ok(s.rush.axis.z<-.9);
+    if(s.rush.active && s.rush.elapsed>.45)assert.ok(s.pos.z<glass-.9);
+    if(s.rush.breaking)assert.ok(s.pos.z<=glass-1);
   }
 });

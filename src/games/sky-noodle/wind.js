@@ -4,7 +4,7 @@ import {
 import { TAU, ease } from './flight.js';
 import { pane } from './sculpt.js';
 
-// The slipstream shares Pip's moving spine frame. Three narrow ribbons
+// The slipstream shares Mochi's moving spine frame. Three narrow ribbons
 // spiral around the actual bends, with their tips riding the gold crest.
 export function slipstream(parent,uniforms,points,right,up) {
   const lanes=3, steps=(points.length-1)/2;
@@ -48,7 +48,7 @@ export function slipstream(parent,uniforms,points,right,up) {
       }`,
   }));
   mesh.frustumCulled=false; mesh.visible=false; mesh.renderOrder=5;
-  mesh.name='Pip · slipstream';
+  mesh.name='Mochi · slipstream';
   parent.add(mesh);
   return (s,front)=>{
     const rush=s.rush.pose;

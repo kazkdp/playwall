@@ -1,6 +1,5 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { fly } from './fly.js';
-import { makePip } from './pip.js';
 import { makeMochi } from './mochi.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
@@ -25,8 +24,7 @@ export default {
     uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
-    const baby=new URLSearchParams(globalThis.location?.search).get('skyLevel')==='2';
-    const character=(baby?makeMochi:makePip)(root,uniforms,effects.tailSpark);
+    const character=makeMochi(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);
     const scan = roomScan(space,room);
     let opened = false;

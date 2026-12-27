@@ -6,7 +6,7 @@ import { lapRings } from '../src/games/sky-noodle/loop.js';
 import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
-import { makePip } from '../src/games/sky-noodle/pip.js';
+import { makeMochi } from '../src/games/sky-noodle/mochi.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
@@ -870,18 +870,18 @@ test('fixed-depth lateral steering cannot clear the kingdom',()=>{
   }
 });
 
-test('Pip keeps one physical scale from the room to the far sky while the spine grows',()=>{
-  const g=setup(),group=new Group(), update=makePip(group,{});
-  const head=group.getObjectByName('Pip');
+test('Mochi follows the course scale independently of tail growth',()=>{
+  const g=setup(),group=new Group(), update=makeMochi(group,{});
+  const head=group.getObjectByName('Mochi');
   const {s}=g;
   update(s,1/g.hz,s.eye);
-  const original=head.scale.clone(), startGrowth=s.growth;
+  const original=head.scale.x/s.scale, startGrowth=s.growth;
   let smallest=Infinity,largest=0;
   function inspect() {
     update(s,1/g.hz,s.eye);
     const distance=s.eye.distanceTo(s.pos);
     smallest=Math.min(smallest,distance); largest=Math.max(largest,distance);
-    assert.ok(head.scale.equals(original),'perspective alone sets apparent head size');
+    assert.ok(Math.abs(head.scale.x/s.scale-original)<1e-8);
   }
   g.move(0,0,.138,1,inspect);
   g.move(0,0,-.39,2,inspect);
@@ -892,22 +892,24 @@ test('Pip keeps one physical scale from the room to the far sky while the spine 
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
-test('the articulated body threads the same portal and remains finite through the entire lap',()=>{
-  const g=setup(), group=new Group(), eye=new Vector3(0,.22,.8);
-  const update=makePip(group,{});
-  let straddles=0, deep=0;
-  const length=new Vector3();
-  for(let i=0;i<24;i++) fly(g,i,s=>{
-    const chain=update(s,1/g.hz,eye);
-    assert.ok(chain[0].equals(s.pos));
-    if(chain[0].z>.05 && chain.at(-1).z<-.097)straddles++;
-    if(chain[0].z<-.57 && chain[37].z>chain[0].z+.07)deep++;
-    for(let j=1;j<chain.length;j++) {
-      const ds=length.subVectors(chain[j],chain[j-1]).length();
-      assert.ok(ds>0 && ds<.0225 && chain[j].z<=s.ceiling);
+test('Mochi stays anchored to the scoring point on dives, returns and ring hits',()=>{
+  const group=new Group(),pose=makeMochi(group,{}),rig=group.getObjectByName('Mochi');
+  const {tick,hold,palm,s,eye,hz}=flyer();
+  hold(.4);
+  let dives=0,returns=0;
+  for(const depth of [-.105,.105]){
+    palm.z=eye.z-.4+depth;
+    for(let frame=0;frame<4*hz;frame++){
+      tick();
+      const head=s.pos.clone(),spine=pose(s,1/hz,eye);
+      assert.ok(rig.position.equals(head) && spine[0].equals(head) && s.pos.equals(head));
+      for(const p of spine)assert.ok(p.distanceTo(head)<.18*s.scale);
+      const tail=spine.at(-1);
+      if(head.z<-.018 && tail.z>-.018)dives++;
+      if(head.z>-.018 && tail.z<-.018)returns++;
     }
-  });
-  assert.ok(straddles>8 && deep>8);
+  }
+  assert.ok(dives && returns && s.count>0);
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
@@ -1851,7 +1853,7 @@ function flyer({z=1.2,height=.42,hz=72,area=openRoom}={}){
   return {s,eye,palm,hand,tick,hold,move,hz};
 }
 
-// A player who sees Pip and the gold ring late, and whose hand shakes.
+// A player who sees Mochi and the gold ring late, and whose hand shakes.
 function fliesFor(seconds,{lag,shake,seed,z=1.2}){
   const {s,palm,tick,hold,hz}=flyer({z}),centre=palm.clone();
   const random=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -1875,7 +1877,7 @@ function fliesFor(seconds,{lag,shake,seed,z=1.2}){
   return s;
 }
 
-test('Pip only flies when the hand flies him: resting or parked hands never play the game',()=>{
+test('Mochi only flies when the hand flies him: resting or parked hands never play the game',()=>{
   const {s,tick,hold,palm}=flyer();
   hold(.4);
   const start=s.pos.clone();
@@ -1975,7 +1977,7 @@ test('with both hands up, the hand that moves takes over from a parked one but n
   assert.equal(s.hand,'right');
 });
 
-test('stepping aside while Pip waits refits the lap without sending him home',()=>{
+test('stepping aside while Mochi waits refits the lap without sending him home',()=>{
   const {s,eye,hold,move}=flyer();
   hold(.4); move(0,0,-.13,.2); hold(1.2);
   hold(1,[]);
