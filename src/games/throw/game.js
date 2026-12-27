@@ -101,13 +101,15 @@ export default {
       parent: free, PW, PH, floor: () => floorY, head: headWall, sketchbook,
       world, parentEntity: freeEntity, toWall, listener, space,
       onReturnTrail: (pos, vel, col, rainbow) => {
-        const c = rainbow ? pick(RAINBOW) : (Math.random() < 0.35 ? accentColorFor(col) : col);
+        const c = rainbow ? pick(RAINBOW) : col;
         splash.trailDrop(pos, vel, c, 0.015, 0.32);
       },
       onReturnLand: slot => {
         page.landed++;
         const mainCol = slot.colors?.[0] ?? BALL_COLORS[0];
-        const cols = slot.rainbow ? RAINBOW : [mainCol, accentColorFor(mainCol)];
+        const cols = slot.sectionColors
+          ? slot.sectionColors.map((col,i) => slot.sectionRainbow?.[i] ? pick(RAINBOW) : col)
+          : slot.rainbow ? RAINBOW : [mainCol];
         fx.ripple(slot.x, slot.y, cols[0], slot.r * 2.5);
         fx.burst(new Vector3(slot.x, slot.y, 0.03), { n: 18, colors: cols, tex: 'star', speed: 0.52, up: 0.18, grav: 0.4, life: 0.72, size: 0.018, spin: 5 });
         sfx.noise({ type: 'lowpass', f: 950, f2: 240, q: 0.9, a: 0.002, d: 0.09, peak: 0.12 });

@@ -1204,12 +1204,13 @@ export function createFlyers({
 
     const newlyPainted = !f.sectionPainted[zone];
     f.sectionPainted[zone] = true;
-    if (showcase) f.struckZone = zone;
+    f.struckZone = zone;
     f.slot.sectionColors[zone] = color;
     f.zoneTint[zone] = color;
     f.zoneRainbow[zone] = rainbow ? 1 : 0;
     f.zoneReveal[zone] = Math.max(f.zoneReveal[zone], 0.02);
     f.zoneHitPos[zone].copy(cascaded ? zoneOrigins[zone] : localHit);
+    f.ribbon?.startWash(zone,f.zoneHitPos[zone]);
 
     if (zone === 0) {
       f.paintColor = color;
@@ -1379,6 +1380,7 @@ export function createFlyers({
     _inv.copy(_mat).invert();
     f.hitLocal.copy(contactPos ?? hit.pos ?? f.pos).applyMatrix4(_inv).clampLength(0, 0.65);
 
+    if (!f.visitor && isPaperAnimal(f.kind)) renderer.startWash(f.kind,f.hitLocal);
     if (f.kind === 'wolfPup') {
       sfx.tone({ type: 'triangle', f: 680, f2: 1040, a: 0.002, d: 0.13, peak: 0.08 });
       if (onReturnTrail) {
@@ -1668,9 +1670,9 @@ export function createFlyers({
           f.pos.y = fy + hop;
           if ((f.trailTimer += dt) > 0.045) {
             f.trailTimer = 0;
-            const secCol = f.slot.sectionColors?.[Math.floor(rand(0, HERO_SECTIONS))] ?? f.paintColor;
+            const zone = Math.floor(rand(0, HERO_SECTIONS));
             _a.set(f.pos.x, fy + 0.55, f.pos.z);
-            onReturnTrail(_a, f.vel, secCol, f.rainbow);
+            onReturnTrail(_a, f.vel, f.zoneTint[zone], !!f.zoneRainbow[zone]);
           }
           if (f.t >= f.dragonShimmer) {
             f.state = 'return';
@@ -1689,8 +1691,8 @@ export function createFlyers({
           }
           if ((f.trailTimer += dt) > 0.040) {
             f.trailTimer = 0;
-            const secCol = f.slot.sectionColors?.[Math.floor(rand(0, HERO_SECTIONS))] ?? f.paintColor;
-            onReturnTrail(f.pos, f.vel, secCol, f.rainbow);
+            const zone = Math.floor(rand(0, HERO_SECTIONS));
+            onReturnTrail(f.pos, f.vel, f.zoneTint[zone], !!f.zoneRainbow[zone]);
           }
           if (f.t >= f.dragonShimmer) {
             f.state = 'return';
@@ -1795,7 +1797,7 @@ export function createFlyers({
             f.trailTimer = 0;
             const zone = isGlbHero ? (showcase ? Math.min(3,Math.floor(k*4)) : Math.floor(rand(0,HERO_SECTIONS))) : 0;
             const trCol = f.slot.sectionColors?.[zone] ?? f.paintColor;
-            onReturnTrail(f.pos, f.vel, trCol, showcase && isGlbHero ? !!f.zoneRainbow[zone] : f.rainbow);
+            onReturnTrail(f.pos, f.vel, trCol, isGlbHero ? !!f.zoneRainbow[zone] : f.rainbow);
           }
         }
 
@@ -1935,7 +1937,6 @@ export function createFlyers({
           pos: f.pos,
           quat: f.quat,
           scale: renderScale,
-          time,
           animPhase: f.animPhase,
           wakeAmount: f.wakeAmount,
           hitPulse: f.hitPulse,
@@ -1957,25 +1958,25 @@ export function createFlyers({
           if (f.wingWakeT >= interval) {
             f.wingWakeT = 0;
 
-            const wingColor = f.zoneTint[1] !== 0xffffff ? f.zoneTint[1] : f.paintColor;
-            const tailColor = f.zoneTint[3] !== 0xffffff ? f.zoneTint[3] : f.paintColor;
-            const wingRb = !!(f.zoneRainbow[1] || f.rainbow);
-            const tailRb = !!(f.zoneRainbow[3] || f.rainbow);
+            // A rainbow belongs to one section, never the entire animal.
+            const index = f.struckZone;
+            const tail = f.sectionPainted[3] ? 3 : index;
             if (f.ribbon) {
-              const index = f.sectionPainted.findIndex(Boolean);
               _a.copy(f.paperBounds.zoneOrigins[index]).multiplyScalar(f.scale).applyQuaternion(f.quat).add(f.pos);
               onReturnTrail(_a, f.vel, f.zoneTint[index], !!f.zoneRainbow[index]);
             } else if (isWalkerHero) {
               const { bboxMax } = heroPool.getBounds(f.kind);
               _a.set(0, (bboxMax.y * 0.65) * renderScale, 0).applyQuaternion(f.quat).add(f.pos);
-              onReturnTrail(_a, f.vel, wingColor, wingRb);
+              onReturnTrail(_a, f.vel, f.zoneTint[index], !!f.zoneRainbow[index]);
             } else {
               const { bboxMin, bboxMax } = f.paperBounds ?? heroPool.getBounds(f.kind);
-              const sideX = Math.random() < 0.5 ? bboxMin.x * 0.85 : bboxMax.x * 0.85;
+              const wing = Math.random() < .5 ? 1 : 2;
+              const source = heroCfg.zoneMode === 'winged4' && f.sectionPainted[wing] ? wing : index;
+              const sideX = (wing === 1 ? bboxMin.x : bboxMax.x) * .85;
               _a.set(sideX * renderScale, 0.04 * renderScale, 0).applyQuaternion(f.quat).add(f.pos);
-              onReturnTrail(_a, f.vel, wingColor, wingRb);
+              onReturnTrail(_a, f.vel, f.zoneTint[source], !!f.zoneRainbow[source]);
               _a.set(0, 0.02 * renderScale, bboxMin.z * 0.88 * renderScale).applyQuaternion(f.quat).add(f.pos);
-              onReturnTrail(_a, f.vel, tailColor, tailRb);
+              onReturnTrail(_a, f.vel, f.zoneTint[tail], !!f.zoneRainbow[tail]);
             }
           }
         }
@@ -2010,7 +2011,7 @@ export function createFlyers({
       }
     }
 
-    heroPool.syncPack(packRenderList, time);
+    heroPool.syncPack(packRenderList);
     renderer.endFrame();
     spatial.update(list, hp);
   }

@@ -4,6 +4,7 @@
 // GPU vertex-shader animation, duo-tone procedural species patterns revealed by
 // radial paint-wash hits, instanced ground contact shadows, and IWSDK
 // DepthOccludable integration for real-hand / furniture passthrough occlusion.
+import { anchorWash, PAPER_PAINT } from './paper-paint.js';
 import { longPaper } from './long-paper.js';
 import {
   Group, InstancedMesh, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
@@ -760,7 +761,7 @@ varying float vFlash;
   vFlash = aInstAnim.w;`
     );
 
-    sh.fragmentShader = `
+    sh.fragmentShader = PAPER_PAINT + `
 varying vec3 vLocalPos;
 varying vec3 vOrigPos;
 varying vec4 vPaint;
@@ -772,6 +773,9 @@ varying float vFlash;
 // remains above both the pigment and the momentary contact flash.
 float paperEye(float id, vec3 p) {
   vec3 mark;
+  if (id == 3.) return length(vec2(abs(p.x)-.022,p.z+.068))/.0042;
+  if (id == 5.) return length(vec2(abs(p.x)-.009,p.z+.064))/.0037;
+  if (id == 6.) return length(vec2(abs(p.x)-.017,p.y-.017))/.0045;
   if (id == 23.) mark = vec3(-.069,.012,.0058);
   else if (id == 21.) mark = vec3(-.057,.016,.0038);
   else if (id == 7.) mark = vec3(-.079,.019,.0038);
@@ -820,8 +824,9 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     return clamp(max(eyeRing, max(hindMoon, trim)), 0.0, 1.0);
   } else if (patId < 2.5) {
     // 2: Paper Crane — chiyogami chevron wing bands + contrasting crown/beak & tail tip
-    travel = smoothstep(.018,.17,ax + .3*p.z);
-    float chev = step(0.56, fract((ax + p.z * 0.55) * 26.0)) * smoothstep(0.036, 0.045, ax);
+    float pleat = ax + p.z*.41;
+    float chev = 1.-smoothstep(.003,.009,abs(abs(pleat-.103)-.021));
+    travel = .17*floor(clamp(pleat*33.,0.,5.));
     float crown = 1.0 - smoothstep(-0.085, -0.070, p.z);
     float tail = smoothstep(0.074, 0.085, p.z);
     return clamp(max(chev * 0.88, max(crown, tail)), 0.0, 1.0);
@@ -835,7 +840,8 @@ float origamiPattern(float patId, vec3 p, out float travel) {
   } else if (patId < 4.5) {
     // 4: Origami Bat — twilight scalloped wing ribs + bright folded ears
     travel = 1.-smoothstep(.004,.14,ax-p.z*.32);
-    float ribs = (1.0 - smoothstep(0.13, 0.20, abs(fract(ax * 19.0 - p.z * 7.0) - 0.5))) * smoothstep(0.028, 0.036, ax);
+    float seam = min(abs(p.z+.46*ax-.026),abs(p.z-.36*ax+.025));
+    float ribs = (1.-smoothstep(.002,.006,seam))*smoothstep(.018,.035,ax);
     float ears = smoothstep(0.020, 0.026, p.y) * (1.0 - smoothstep(-0.022, -0.012, p.z));
     return clamp(max(ribs * 0.85, ears), 0.0, 1.0);
   } else if (patId < 5.5) {
@@ -846,7 +852,7 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     return clamp(max(rings, wband * smoothstep(0.02, 0.03, ax)), 0.0, 1.0);
   } else if (patId < 6.5) {
     // 6: Jellyfish — alternating pleated lampshade stripes + ombre ribbon tips
-    travel = smoothstep(-.072,.14,-p.y);
+    travel = .82*smoothstep(-.072,.14,-p.y)+.18*abs(p.x)/.083;
     float ang = atan(p.z, p.x) * 0.1591549 + 0.5;
     float pleats = step(0.5, fract(ang * 8.0)) * smoothstep(-0.005, 0.008, p.y);
     float ribbons = 1.-smoothstep(-.105,-.025,p.y);
@@ -914,15 +920,16 @@ float origamiPattern(float patId, vec3 p, out float travel) {
       vec3 hue = vPaint.rgb;
       if (vPaint2.w > .5) {
         float band = dot(vOrigPos,vec3(2.9,2.1,3.1))+.5;
-        hue = .52+.46*cos(6.2831853*(band+vec3(0.,.667,.333)));
+        hue = paperSpectrum(band);
       }
       float beat = age - (.23 + .52*travel);
-      float gleam = smoothstep(-.09,.045,beat)*(1.-smoothstep(.05,.29,beat));
+      float gleam = foldPulse(age,travel);
       float ink = smoothstep(-.1,.05,beat)*_pat;
-      vec3 pearl = mix(hue,vec3(1.,.96,.85),.44);
+      vec3 pearl = mix(hue,vec3(1.,.96,.85),.35);
       vec3 printed = mix(hue,pearl,ink)*(.25+.75*_basePaper);
       diffuseColor.rgb = mix(_basePaper,printed,wet);
-      _paperLight = wet*(hue*(.31+.13*_key) + pearl*(.29*ink+gleam*(.28+.61*_pat)+.42*edge));
+      _paperLight = pigmentLight(hue,wet,.84+.16*_creaseInk,_key,edge)
+                  + wet*pearl*(.27*ink+gleam*(.24+.69*_pat)+.25*edge);
     } else {
       float _dist = length(vLocalPos - vHitPos.xyz);
       float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
@@ -1046,6 +1053,10 @@ export function createPaperRenderer(parent) {
     else P.hitPos.setXYZW(i, 0, 0, 0, P.patId);
   }
 
+  function startWash(kind, contact) {
+    anchorWash(pools[kind].geo,contact,contact);
+  }
+
   function pushShadow(x, floorY, z, radius, heightAboveFloor, yaw = 0) {
     if (shadowCount >= MAX_SHADOWS || heightAboveFloor < -0.05) return;
     const fade = Math.max(0.18, 1 - Math.min(1, heightAboveFloor / 2.6) * 0.72);
@@ -1098,7 +1109,7 @@ export function createPaperRenderer(parent) {
     bump.dispose();
   }
 
-  return { beginFrame, push, pushShadow, endFrame, totalInstances, dispose, pools, shadowMesh };
+  return { beginFrame, push, startWash, pushShadow, endFrame, totalInstances, dispose, pools, shadowMesh };
 }
 
 // ---- 2D sketchbook outline drawings for every species ----

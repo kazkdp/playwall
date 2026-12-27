@@ -38,7 +38,7 @@ function drawHeroMarks(g, kind, r) {
   g.scale(r,-r);
   g.lineWidth = .048;
   g.lineJoin = 'round';
-  g.strokeStyle = g.fillStyle = 'rgba(255,252,232,.68)';
+  g.strokeStyle = g.fillStyle = 'rgba(255,252,232,.49)';
   if (kind === 'whale') {
     for (const [x,y] of [[-.68,-.27],[-.32,-.05],[0,.1],[.32,.15],[.68,.19]]) {
       g.save();
@@ -73,25 +73,23 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.moveTo(-r * 0.78, r * 0.42); g.lineTo(-r * 0.15, r * 0.16);
     g.stroke();
   } else if (kind === 'butterfly') {
-    // Wingtip margins + twin Monarch eyespots + hindwing crescents
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.82, -r * 0.42, r * 0.26, 0, Math.PI * 2); g.fill();
-      g.lineWidth = Math.max(1.8, r * 0.065);
-      g.beginPath(); g.arc(sx * r * 0.48, -r * 0.34, r * 0.16, 0, Math.PI * 2); g.stroke();
-      g.beginPath();
-      g.arc(sx*r*.34,r*.42,r*.1,0,Math.PI);
-      g.lineWidth = .056*r; g.stroke();
+    // Wing margins and paired moons.
+    for (const sx of [-1,1]) {
+      g.fillRect(sx*.71*r,-.8*r,sx*.18*r,.84*r);
+      g.lineWidth = .066*r;
+      g.beginPath(); g.arc(sx*.48*r,-.28*r,.12*r,0,Math.PI*2); g.stroke();
+      g.beginPath(); g.arc(sx*.34*r,.50*r,.1*r,0,Math.PI); g.stroke();
     }
   } else if (kind === 'crane') {
-    // Chiyogami diagonal wing stripes + bright crown/beak
-    g.beginPath(); g.arc(r * 0.06, -r * 0.78, r * 0.26, 0, Math.PI * 2); g.fill();
-    g.lineWidth = Math.max(1.8, r * 0.065);
-    for (let k = -2; k <= 2; k++) {
+    g.lineWidth = .065*r;
+    for (const y of [-.61,-.38,-.15]) {
       g.beginPath();
-      g.moveTo(-r * 0.9, -r * 0.25 + k * r * 0.16);
-      g.lineTo(r * 0.95, -r * 0.65 + k * r * 0.16);
+      g.moveTo(-.31*r,(y+.21)*r);
+      g.lineTo(.06*r,y*r);
+      g.lineTo(.4*r,(y+.21)*r);
       g.stroke();
     }
+    g.fillRect(.68*r,-.76*r,.31*r,.23*r);
   } else if (kind === 'manta') {
     // Paired crests follow the same swept folds as the moving ray.
     for (const sx of [-1,1]) {
@@ -109,11 +107,12 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
       g.fill();
     }
   } else if (kind === 'bat') {
-    // Ear tips + scalloped wing-rib crescents
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.18, -r * 0.46, r * 0.14, 0, Math.PI * 2); g.fill();
-      g.lineWidth = Math.max(1.8, r * 0.06);
-      g.beginPath(); g.arc(sx * r * 0.56, 0, r * 0.28, -Math.PI * 0.7, Math.PI * 0.5); g.stroke();
+    g.lineWidth = .056*r;
+    for (const sx of [-1,1]) {
+      g.beginPath();
+      g.moveTo(.89*sx*r,-.23*r); g.lineTo(.16*sx*r,.12*r);
+      g.moveTo(.77*sx*r,.16*r); g.lineTo(.19*sx*r,-.21*r);
+      g.stroke();
     }
   } else if (kind === 'dragonfly') {
     // Ringed needle abdomen + stained-glass wingtip bars
@@ -135,10 +134,10 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
       g.fill();
     }
   } else if (kind === 'pterodactyl') {
-    // Prehistoric crest blaze + double wingtip warpaint
-    g.beginPath(); g.arc(0, -r * 0.56, r * 0.22, 0, Math.PI * 2); g.fill();
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.arc(sx * r * 0.88, r * 0.02, r * 0.24, 0, Math.PI * 2); g.fill();
+    g.fillRect(-.12*r,-.64*r,.24*r,.20*r);
+    for (const sx of [-1,1]) {
+      g.fillRect(sx*.78*r,-.4*r,sx*.24*r,.7*r);
+      g.fillRect(sx*.54*r,-.5*r,sx*.095*r,.8*r);
     }
   } else if (kind === 'shuriken') {
     // Opposing two-tone pinwheel quadrants + center star
@@ -147,9 +146,11 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.fillStyle = '#fffdf6';
     g.beginPath(); g.arc(0, 0, r * 0.18, 0, Math.PI * 2); g.fill();
   } else if (kind === 'hummingbird') {
-    // Shining throat patch + wingtip
-    g.beginPath(); g.arc(r * 0.30, r * 0.02, r * 0.16, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(-r * 0.30, -r * 0.80, r * 0.14, 0, Math.PI * 2); g.fill();
+    g.beginPath();
+    g.moveTo(.08*r,.16*r); g.lineTo(.30*r,-.08*r); g.lineTo(.48*r,0);
+    g.fill();
+    g.fillRect(-.48*r,-.94*r,.4*r,.35*r);
+    g.fillRect(-r,-.32*r,.26*r,.6*r);
   } else if (kind === 'goldfish') {
     // Overlapping scales and striped fan tail
     for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
@@ -159,14 +160,17 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.lineWidth = Math.max(1.8, r * 0.06);
     for (const uy of [-0.40, 0, 0.40]) { g.beginPath(); g.moveTo(-r * 0.50, 0); g.lineTo(-r * 0.86, uy * r); g.stroke(); }
   } else if (kind === 'wolfPup') {
-    // Wolf ear/neck ruff + fluffy tail-tip blaze
-    g.beginPath(); g.arc(r * 0.56, -r * 0.42, r * 0.22, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(-r * 0.84, -r * 0.14, r * 0.20, 0, Math.PI * 2); g.fill();
+    g.lineWidth = .11*r;
+    g.beginPath(); g.moveTo(.33*r,-.44*r); g.lineTo(.51*r,-.07*r); g.stroke();
+    g.fillRect(-r,-.36*r,.21*r,.5*r);
   }
   g.globalAlpha = 1;
 }
 
 const faceDots = {
+  bat: [[-.085,.20],[.085,.20]], crane: [[.70,.61]],
+  manta: [[-.15,.49],[.15,.49]], dragonfly: [[-.05,.57],[.05,.57]],
+  pterodactyl: [[-.055,.32],[.055,.32]], jellyfish: [[-.14,.34],[.14,.34]],
   oarfish:[[.74,.12]], kiteRay:[[.065,.69],[-.065,.69]],
   goldfish: [[.59,.1]],
   hummingbird: [[.31,.15]], wolfPup: [[.67,.41]],
@@ -224,7 +228,7 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
     // Returned in full patterned duo-tone watercolour!
     const mainCol = colors?.[0] ?? 0xff4081;
     const animal = isPaperAnimal(kind) || !!visitorArt[kind] || kind === 'wolfPup';
-    const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.52).getHex() : accentColorFor(mainCol);
+    const accCol = animal ? new Color(mainCol).lerp(new Color(0xfffaed),.32).getHex() : accentColorFor(mainCol);
     // Soft watercolour paper bloom underneath
     g.save();
     g.shadowColor = css(mainCol);
@@ -240,13 +244,14 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
         g.save();
         trace(p); g.closePath(); g.clip();
         if (sectionRainbow?.[idx]) {
-          const grad = g.createLinearGradient(-r,-r*.6,r,r*.6);
+          // Give even the smallest painted section a full spectrum.
+          const x = p.map(([u]) => u*r);
+          const grad = g.createLinearGradient(Math.min(...x),0,Math.max(...x),0);
           RAINBOW.forEach((c,i) => grad.addColorStop(i/(RAINBOW.length-1),css(c)));
           g.fillStyle = grad;
         } else {
           g.fillStyle = css(col);
         }
-        g.globalAlpha = .95;
         g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
         drawHeroMarks(g,kind,r);
         g.restore();
@@ -262,7 +267,7 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
       }
       g.clip();
       g.fillStyle = grad;
-      g.globalAlpha = 0.90;
+      g.globalAlpha = animal ? 1 : .90;
       g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
       drawSpeciesMarkings(g, kind, r, '#ffffff');
       g.restore();
@@ -277,9 +282,9 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
       const grad = g.createLinearGradient(-r * 0.8, -r * 0.8, r * 0.8, r * 0.8);
       grad.addColorStop(0, css(mainCol));
       if (animal) grad.addColorStop(.52, css(mainCol));
-      grad.addColorStop(1, animal ? css(new Color(mainCol).multiplyScalar(.42)) : css(mainCol));
+      grad.addColorStop(1, animal ? css(new Color(mainCol).multiplyScalar(.68)) : css(mainCol));
       g.fillStyle = grad;
-      g.globalAlpha = 0.90;
+      g.globalAlpha = animal ? 1 : .90;
       g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
       drawSpeciesMarkings(g, kind, r, css(accCol));
       // Paper crease highlight wash

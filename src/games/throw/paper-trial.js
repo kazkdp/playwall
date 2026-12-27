@@ -1,5 +1,6 @@
 // Optional page-one visitors. Independent of the living storybook finale.
 // Flockmates share a folded sheet but keep independent poses and paint.
+import { anchorWash, PAPER_PAINT } from './paper-paint.js';
 import { paperLight } from './paper-light.js';
 import { smallPaper } from './small-paper.js';
 import { angularPaper } from './angular-paper.js';
@@ -7,7 +8,7 @@ import { stars } from './paper-stars.js';
 import { seaVisitors } from './paper-sea.js';
 import {
   BufferGeometry, BufferAttribute, Color, DoubleSide, Mesh, MeshStandardMaterial,
-  Triangle, Vector3, DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipMapLinearFilter,
+  Vector3, DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipMapLinearFilter,
 } from '@iwsdk/core';
 
 // Only the first spread uses these designs.
@@ -598,7 +599,7 @@ function createVisitor(kind, paper, geometry) {
           }
         }
       `);
-    sh.fragmentShader = vary + `
+    sh.fragmentShader = vary + PAPER_PAINT + `
       uniform vec3 uPigment, uHit;
       uniform float uWash, uSpan, uRainbow, uFlash;
       uniform sampler2D uPaper;
@@ -624,8 +625,8 @@ function createVisitor(kind, paper, geometry) {
         ${design.detail ?? details[kind]}
         float wet, rim;
         vec3 hue;
-        float spectrumPhase = dot(p/uSpan,vec3(.86,.61,.89))+.5;
-        vec3 spectrum = .52+.46*cos(6.2831853*(spectrumPhase + vec3(0.,.667,.333)));
+        float spectrumPhase = dot(p/uSpan,vec3(.86,.61,${design.zones ? '3.6' : '.89'}))+.5;
+        vec3 spectrum = paperSpectrum(spectrumPhase);
         ${design.zones ? spineWash : singleWash}
         float strength = dye + .12*pulp + .23*rim + (1.-min(1.,vFold.y))*.21;
         // Pale folds take a lighter tint of the same paint. Only printed
@@ -635,8 +636,8 @@ function createVisitor(kind, paper, geometry) {
         vec3 stain = mix(paper,hue,coverage)*depth;
         // Match the paint ball even on the shadowed side. The fold and
         // paper grain modulate this lift. Blank paper and ink stay matte.
-        fluorescent = hue * coverage * wet * depth * (.34+.11*light+.2*rim)
-                     * (.68+.32*vFold.y) * (1.+.11*grain);
+        fluorescent = pigmentLight(hue,wet,coverage*depth,light,rim)
+                     * (.76+.24*vFold.y) * (1.+.11*grain);
         stock = mix(stock,stain,wet);
         ${design.shellLight ?? design.shine ?? paperLight[kind] ?? ''}
         if(vFold.z==99.) {
@@ -645,33 +646,17 @@ function createVisitor(kind, paper, geometry) {
         }
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
+      if (vFold.x >= 0.) fluorescent += mix(uPigment,vec3(1.),.5) * uFlash * .52;
       ${design.ink ?? ''}
     `).replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
       totalEmissiveRadiance += fluorescent;
-      if (vFold.x >= 0.) totalEmissiveRadiance += mix(uPigment,vec3(1.),.5) * uFlash * .52;
     `);
   };
   const mesh = new Mesh(geometry, material);
   mesh.name = 'Paper visitor ' + kind;
   mesh.frustumCulled = false;
   return { mesh, uniforms };
-}
-
-// The existing forgiving hit volume can extend beyond the silhouette.
-// Anchor the visual wash to the nearest sheet without changing collision.
-function anchorWash(geometry, contact, out) {
-  const p = geometry.attributes.position;
-  const tri = new Triangle(), point = new Vector3();
-  let nearest = Infinity;
-  for (let i=0; i<geometry.userData.sheetVertices; i+=3) {
-    tri.a.fromBufferAttribute(p,i);
-    tri.b.fromBufferAttribute(p,i+1);
-    tri.c.fromBufferAttribute(p,i+2);
-    tri.closestPointToPoint(contact, point);
-    const d = point.distanceToSquared(contact);
-    if (d < nearest) { nearest = d; out.copy(point); }
-  }
 }
 
 export function createVisitorRenderer(parent) {

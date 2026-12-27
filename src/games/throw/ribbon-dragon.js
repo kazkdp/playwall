@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial, Matrix4, Vector3, Quaternion, Color,
 } from '@iwsdk/core';
 
+import { PAPER_PAINT } from './paper-paint.js';
 import { cutLongPaper, longPaper } from './long-paper.js';
 
 export const ribbonConfig = {
@@ -16,7 +17,84 @@ const COUNT = 32;
 const zoneAt = i => Math.min(3, Math.floor(i / 8));
 const points = () => Array.from({length: COUNT+1}, () => new Vector3());
 const UP = new Vector3(0,1,0);
-const paper = new Color(0xfff7e5);
+// Bind each face to a permanent paint section. The moving spine only
+// needs a position upload per frame, even during a four-colour reveal.
+function ribbonPaint(geo,kind,vertices,panels) {
+  const panel = new BufferAttribute(new Float32Array(panels.length*12),4);
+  panels.forEach(({a,b,c,shade,trim},i)=>{
+    const v=vertices[a];
+    let station=v.i;
+    if(kind==='kiteRay'){
+      const x=(v.x+vertices[b].x+vertices[c].x)/3;
+      if(v.pose?.wing) {
+        station=Math.abs(x)<.10 ? 2 : (x<0 ? 8 : 16)+Math.min(7,Math.abs(x)*15);
+      } else station=24+station/4;
+    }
+    // Section ownership stays constant across a face. Vary the rainbow
+    // across its corners, even on the ray's single-station head.
+    const zone=zoneAt(station);
+    for(let k=0;k<3;k++){
+      const corner=vertices[k===0?a:k===1?b:c];
+      const band=kind==='kiteRay'
+        ? (zone===0 ? corner.z/.39 : zone===3 ? corner.i/COUNT : (Math.abs(corner.x)-.09)/.43)
+        : corner.i/8-zone;
+      panel.setXYZW(i*3+k,station,shade,trim,band);
+    }
+  });
+  geo.setAttribute('aPanel',panel);
+  const uniforms={
+    uTint:{value:Array.from({length:4},()=>new Color())},
+    uWash:{value:[0,0,0,0]}, uPrism:{value:[0,0,0,0]}, uStart:{value:[.5,.5,.5,.5]},
+    uFinish:{value:-1},
+  };
+  const mat=new MeshStandardMaterial({flatShading:true,side:DoubleSide,roughness:.94});
+  mat.customProgramCacheKey=()=> 'throw-ribbon-wash-'+kind;
+  mat.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,uniforms);
+    shader.vertexShader=PAPER_PAINT+`
+      attribute vec4 aPanel;
+      uniform vec3 uTint[4];
+      uniform float uWash[4],uPrism[4],uStart[4],uFinish;
+      varying vec3 vDye,vGlow;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float fold=aPanel.y, trim=aPanel.z;
+      vec3 paper=vec3(1.,.93,.78);
+      vDye=paper*fold;
+      vGlow=vDye*.28;
+      if(fold<0.){
+        vDye=fold==-1. ? vec3(.009,.006,.019) : vec3(1.,.95,.75);
+        vGlow=vDye*.28;
+      } else {
+        int zone=min(3,int(aPanel.x*.125));
+        float reveal=uWash[zone];
+        if(reveal>0.){
+          float station=aPanel.x/32.;
+          float along=aPanel.x*.125-float(zone);
+          float gap=abs(along-uStart[zone]);
+          float wet=smoothstep(-.04,.17,reveal*1.22-gap);
+          float edge=(1.-smoothstep(.01,.15,abs(reveal*1.22-gap-.12)))*(1.-smoothstep(.84,1.,reveal));
+          vec3 ink=uPrism[zone]>.5 ? paperSpectrum(.92*aPanel.w+.08*trim) : uTint[zone];
+          // The dragon's dorsal folds, the oarfish's lateral stripe and
+          // the ray's wing pleats carry different highlights.
+          float path=${kind==='dragon' ? 'along' : kind==='oarfish' ? '1.-along' : 'gap'};
+          float mark=${kind==='dragon' ? 'smoothstep(.10,.45,trim)' : kind==='oarfish' ? 'smoothstep(.22,.45,trim)' : 'smoothstep(.82,1.21,fold)'};
+          float shine=foldPulse(reveal,path)*(.18+.72*mark);
+          float flight=1.-smoothstep(.025,.17,abs(station-uFinish));
+          vec3 stain=mix(ink,paper,.31*trim)*fold;
+          vDye=mix(vDye,stain,wet);
+          vGlow*=1.-wet;
+          vGlow+=pigmentLight(ink,wet,fold,.6,edge)
+                +wet*mix(ink,paper,.34)*(shine+flight*(.32+.54*mark)+.17*mark);
+        }
+      }`);
+    shader.fragmentShader='varying vec3 vDye,vGlow;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>', 'diffuseColor.rgb=vDye;')
+      .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vGlow;');
+  };
+  return {mat,uniforms};
+}
 
 // Local coordinates in centimetres. All panels are double-sided paper.
 function pattern(kind) {
@@ -133,16 +211,9 @@ export function createRibbon(parent,kind) {
   const profile=longPaper[kind];
   const ray=kind==='kiteRay';
   const geo=new BufferGeometry();
-  const attribute=()=>new BufferAttribute(new Float32Array(panels.length*9),3).setUsage(DynamicDrawUsage);
-  const position=attribute(), color=attribute();
+  const position=new BufferAttribute(new Float32Array(panels.length*9),3).setUsage(DynamicDrawUsage);
   geo.setAttribute('position',position);
-  geo.setAttribute('color',color);
-  const mat=new MeshStandardMaterial({vertexColors:true,flatShading:true,side:DoubleSide,roughness:.94});
-  mat.customProgramCacheKey=()=> 'throw-ribbon-v1';
-  mat.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*.28;');
-  };
+  const {mat,uniforms}=ribbonPaint(geo,kind,vertices,panels);
   const mesh=new Mesh(geo,mat);
   mesh.name='Paper ribbon '+kind;
   mesh.visible=false;
@@ -153,11 +224,10 @@ export function createRibbon(parent,kind) {
   const frames=Array.from({length:COUNT+1},()=>new Quaternion());
   const basis=new Matrix4(), rotation=new Quaternion();
   const world=vertices.map(()=>new Vector3());
-  const ink=points().map(()=>new Color()), dye=new Color(), shade=new Color();
   const delta=new Vector3(), direction=new Vector3(), inv=new Quaternion();
   const bounds={
     rotQ:new Quaternion(), zoneOrigins:Array.from({length:4},()=>new Vector3()),
-    hitSpheres: Array.from({length:17},(_,j)=>({pos:new Vector3(),r:0,zone:zoneAt(j*2)})),
+    hitSpheres: Array.from({length:17},(_,j)=>({pos:new Vector3(),r:0,zone:zoneAt(j*2),station:j*2})),
   };
   if (ray) {
     // Nose and centre, independent left and right wings, then the train.
@@ -169,6 +239,20 @@ export function createRibbon(parent,kind) {
       ...Array.from({length:13},(_,j)=>({zone:3,pos:new Vector3(),station:Math.round(3+j*29/12),r:.075})),
     ];
     for(const sp of bounds.hitSpheres) sp.radius=sp.r;
+  }
+  // Capture the closest fold in the struck section before it swims away.
+  function startWash(zone,hit) {
+    let best=Infinity;
+    for(const sp of bounds.hitSpheres){
+      if(sp.zone!==zone) continue;
+      const d=sp.pos.distanceToSquared(hit);
+      if(d>=best) continue;
+      best=d;
+      const station = ray
+        ? (zone===0 ? .25 : zone===3 ? sp.station/COUNT : Math.abs(vertices[sp.vertex].x)*1.875)
+        : sp.station/8-zone;
+      uniforms.uStart.value[zone]=station;
+    }
   }
   let started=false;
   function update(f,scale,time,dt,safe) {
@@ -262,43 +346,21 @@ export function createRibbon(parent,kind) {
       }
       for(const [zone,index] of [1,5,10,20].entries()) bounds.zoneOrigins[zone].copy(bounds.hitSpheres[index].pos);
     }
-    const finale=f.reaction && f.state==='hit';
-    // Carry the four independent washes from neck to tail.
-    for(let i=0;i<=COUNT;i++){
-      const zone=zoneAt(i), reveal=f.zoneReveal[zone];
-      const edge=reveal*1.35-(i-zone*8)/8;
-      const wet=Math.max(0,Math.min(1,edge*4));
-      if(f.zoneRainbow[zone]) dye.setHSL((i*.045+time*.15)%1,.98,.55);
-      else dye.setHex(f.zoneTint[zone]);
-      ink[i].copy(paper).lerp(dye,wet).multiplyScalar(1+.6*wet*Math.max(0,1-Math.abs(edge-.24)*5));
-      if (wet && f.reaction) {
-        const pulse = finale ? Math.max(0,1-Math.abs(i/COUNT-(f.t-.22)*.97)*6)
-          : (zone===f.struckZone || f.sectionsHit===3 ? f.hitPulse*.45 : 0);
-        ink[i].lerp(paper,.36*pulse).multiplyScalar(1+.45*pulse);
-      }
+    for(let i=0;i<4;i++){
+      uniforms.uWash.value[i]=f.zoneReveal[i];
+      uniforms.uTint.value[i].setHex(f.zoneTint[i]);
+      uniforms.uPrism.value[i]=Number(!!f.zoneRainbow[i]);
     }
+    uniforms.uFinish.value=f.state==='hit' ? (f.t-.27)*1.02 : -1;
     let n=0;
-    for(const panel of panels){
-      const {a,b,c,trim}=panel, tone=panel.shade;
-      if(tone<0) shade.setHex(tone===-1?0x171326:0xfff9db);
-      else {
-        let pigment=vertices[a].i;
-        if(ray) {
-          const x=(vertices[a].x+vertices[b].x+vertices[c].x)/3;
-          if (vertices[a].pose?.wing) {
-            pigment=Math.abs(x)<.10 ? 2 : (x<0?8:16)+Math.min(7,Math.floor(Math.abs(x)*15));
-          } else pigment=24+Math.floor(pigment/4);
-        }
-        shade.copy(ink[pigment]).lerp(paper,trim).multiplyScalar(tone);
-      }
+    for(const {a,b,c} of panels){
       for(let k=0;k<3;k++){
         const v=world[k===0?a:k===1?b:c];
-        position.setXYZ(n,v.x,v.y,v.z);
-        color.setXYZ(n++,shade.r,shade.g,shade.b);
+        position.setXYZ(n++,v.x,v.y,v.z);
       }
     }
-    position.needsUpdate=color.needsUpdate=true;
+    position.needsUpdate=true;
   }
-  return { bounds, update, centres, hide(){mesh.visible=false;},
+  return { bounds, update, startWash, centres, hide(){mesh.visible=false;},
     dispose(){mesh.removeFromParent();geo.dispose();mat.dispose();} };
 }

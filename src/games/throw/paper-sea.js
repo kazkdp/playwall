@@ -135,10 +135,10 @@ export const seaVisitors = {
       float throat = smoothstep(.08,.27,p.z)*(1.-smoothstep(-.1,-.035,p.y));
       float rib = abs(fract((abs(p.x)+p.z*.078)*19.)-.5);
       dye = mix(dye,.75+.46*smoothstep(.36,.49,rib),throat);
-      vec2 cheek = vec2(p.z,p.y);
-      float dots = min(length(cheek-vec2(.56,.075))-.026,
-                   min(length(cheek-vec2(.644,.089))-.019,length(cheek-vec2(.711,.079))-.014));
-      dye = mix(dye,.035,1.-smoothstep(-.003,.004,dots));
+      // Tapered glint rising towards the eye.
+      float cheek = abs(p.y-.08-.026*sin(13.*p.z));
+      float glint = smoothstep(.47,.61,p.z)*(1.-smoothstep(.62,.75,p.z));
+      dye = mix(dye,.14,glint*(1.-smoothstep(.003,.022,cheek)));
       float sweep = abs(p.y - .08 - p.z*.08);
       float flank = smoothstep(-.68,-.19,p.z)*(1.-smoothstep(-.12,.42,p.z));
       dye = mix(dye,.1,flank*(1.-smoothstep(.006,.022,sweep)));
