@@ -8,8 +8,8 @@ import {
 } from '@iwsdk/core';
 
 // Switch off to restore the nine paper visitors and their living page.
-export const GLB_SHOWCASE = true;
-const ENABLED = !GLB_SHOWCASE;
+export const PAPER_SHOWCASE = true;
+const ENABLED = !PAPER_SHOWCASE;
 
 // Cut paper in cm. Each point carries its own crease shade. Pigment strength
 // belongs to the panel, so the same seam can have a dark and a light side.

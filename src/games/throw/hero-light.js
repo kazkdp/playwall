@@ -2,7 +2,7 @@
 // hand-illustrated T-Rex. The instanced pups use the wolf branch as a constant.
 export const LIGHT_IDS = {
   dragon: 1, phoenix: 2, owl: 3, koi: 4, hammerhead: 5,
-  whale: 6, wolf: 7, octopus: 8, turtle: 9,
+  whale: 6, wolf: 7, turtle: 8,
 };
 
 // Normalised coordinates of the original sheet keep the designs attached
@@ -78,14 +78,6 @@ export const HERO_WASH = `
       mark = max(mark, .7*(1.-smoothstep(.10,.155,p.y)));
       shade = smoothstep(.54,.81,p.y);
       path = .64*(1.-p.z)+.36*(1.-p.y);
-    } else if (uLightId == ${LIGHT_IDS.octopus}) {
-      // A crown on the mantle sends rings out along the arms.
-      float reach = length(p.xz-.5)*2.;
-      float crown = abs(p.y-.74+.23*wing);
-      float rings = abs(abs(reach-.78)-.095);
-      mark = 1.-smoothstep(.016,.044,min(crown,rings));
-      shade = .72*smoothstep(.66,.97,reach);
-      path = .45*(1.-p.y)+.55*reach;
     } else if (uLightId == ${LIGHT_IDS.turtle}) {
       // Hexagonal shell plates and a luminous cuff on each flipper.
       vec2 grid = (p.xz-vec2(.5,.46))*vec2(8.,6.);
@@ -117,3 +109,31 @@ export const HERO_WASH = `
     paperLight = _mask*(ink*depth*(.23+.14*_key+.25*sweep)
                  + mix(ink,vec3(1.,.97,.88),.46)*light)*(1.-.4*_inkEdge);
   }`;
+
+// Eye centre on the right cheek in normalised, unposed model coordinates,
+// then radius in model units. Reflecting x keeps both sides on the same fold.
+export const EYES = {
+  dragon: [.524,.639,.908,.012],
+  phoenix: [.517,.527,.916,.010],
+  owl: [.545,.675,.941,.033],
+  koi: [.613,.583,.882,.025],
+  hammerhead: [.894,.199,.919,.023],
+  whale: [.619,.689,.762,.021],
+  wolf: [.661,.79,.903,.018],
+  turtle: [.544,.462,.925,.021],
+  trex: [.609,.915,.887,.047],
+};
+
+// Print last so the ink holds through every wash, even rainbow paint.
+// The quiet paper rim makes it readable against deep blues and purples.
+export const EYE_INK = `
+  vec3 cheek = vec3(.5+abs(vNormPos.x-.5),vNormPos.yz);
+  vec3 delta = (cheek-uEye.xyz)*(uBBoxMax-uBBoxMin)/uEye.w;
+  float radius = length(delta);
+  float rim = 1.-smoothstep(1.,1.26,radius);
+  float pupil = 1.-smoothstep(.74,.98,radius);
+  vec3 inkEye = mix(vec3(.94,.86,.68),vec3(.009,.005,.017),pupil);
+  float glint = 1.-smoothstep(.08,.21,length(vec2(delta.z+.19,delta.y-.28)));
+  inkEye += vec3(.48)*glint*pupil;
+  diffuseColor.rgb = mix(diffuseColor.rgb,inkEye,rim);
+  paperLight = mix(paperLight,inkEye*.28,rim);`;

@@ -10,7 +10,7 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
-import { GLB_SHOWCASE, visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { PAPER_SHOWCASE, visitors, firstPageVisitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head (flyers)
@@ -25,7 +25,7 @@ const FORMATION_OFFSETS = [
   [0.04, 0.11, 0.46],      // 3: Trailing smallest youngling
 ];
 
-// Curated interleaved 11-Hero chapters (Flyers, Swimmers, and Floor Walkers!)
+// Curated interleaved chapters (Flyers, Swimmers, and Floor Walkers!)
 const SPREADS = [
   // Page 1: Winged Dragon (Flyer)
   [
@@ -110,9 +110,9 @@ const SPREADS = [
     { kind: 'jellyfish', scale: 1.16, flock: 4, wave: 1 },
     { kind: 'jellyfish', scale: 0.74, flock: 4, wave: 1 },
   ],
-  // Page 8: Massive Walking Octopus (Floor Kraken!)
+  // Page 8: Sea Turtle and jellyfish
   [
-    { kind: 'octopus', scale: 1.0, flock: 0, wave: 0 },
+    { kind: 'turtle', scale: 1.0, flock: 0, wave: 0 },
     { kind: 'jellyfish', scale: 1.28, flock: 1, wave: 0 },
     { kind: 'jellyfish', scale: 0.88, flock: 1, wave: 0 },
     { kind: 'manta', scale: 1.26, flock: 2, wave: 0 },
@@ -160,8 +160,12 @@ const SPREADS = [
 ];
 
 function makeSpread(pageNum) {
-  if (GLB_SHOWCASE && pageNum === 1) {
-    return getAvailableHeroIds().map((kind, flock) => ({ kind, flock, scale: 1, showcase: true }));
+  if (PAPER_SHOWCASE && pageNum === 1) {
+    // The two goldfish share a path, all other designs peel independently.
+    return ['goldfish','tropicbird','goldfish','flyingfish','bat','dragonfly',
+      'hummingbird','jellyfish','butterfly','pterodactyl','bee','crane'].map((kind,i) => ({
+      kind, flock: i === 2 ? 0 : i, scale: i === 2 ? .94 : 1.22, showcase: true,
+    }));
   }
   if (pageNum === 1 && firstPageVisitors.length) return firstPageVisitors;
   const heroIds = getAvailableHeroIds();
@@ -209,6 +213,8 @@ const ANIM_CFG = {
   hummingbird: { freq: 34.0, amp: 1.0 },
   bee: { freq: 30.0, amp: 0.85 },
   goldfish: { freq: 5.2, amp: 1.0 },
+  flyingfish: { freq: 7.1, amp: 1.0 },
+  tropicbird: { freq: 4.1, amp: 1.0 },
   jellyfish: { freq: 2.6, amp: 1.0 },
   pterodactyl: { freq: 3.5, amp: 0.95 },
   shuriken: { freq: 9.2, amp: 1.0 },
@@ -235,14 +241,14 @@ function layoutPage(items, PW, PH, retry = 0) {
   for (const it of sorted) {
     // Only the whale needs the large left-page space on the trial spread.
     const featured = isHero(it.kind) && !it.miniature && !it.showcase;
-    const r = featured
+    const r = it.showcase ? Math.min(PW*.075,PH*.091) : featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     if (it.showcase) {
-      // Five per leaf, clear of the binding and the two HUD corners.
-      const [x,y] = [[.15,.30],[.35,.085],[.15,.035],[.35,-.215],[.15,-.25]][Math.floor(it.idx / 2)];
+      // Six per leaf, clear of the binding and the two HUD corners.
+      const [x,y] = [[.15,.31],[.35,.105],[.15,.10],[.35,-.11],[.15,-.12],[.32,-.323]][Math.floor(it.idx / 2)];
       best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
     }
     for (let tries = 0; !it.showcase && tries < 180; tries++) {
@@ -714,7 +720,7 @@ export function createFlyers({
       // Shurikens skim low & bank across the lower room
       minFloor = 0.16;
       y = fy + rand(0.18, 0.72);
-    } else if (kind === 'pterodactyl' || kind === 'crane') {
+    } else if (kind === 'pterodactyl' || kind === 'tropicbird' || kind === 'crane') {
       // High ceiling soarers!
       y = fy + rand(ceilH * 0.72, ceilH - 0.14);
     } else if (kind === 'jellyfish') {
@@ -732,7 +738,7 @@ export function createFlyers({
       // Bees buzz low round the furniture and the player's knees
       minFloor = 0.20;
       y = fy + rand(0.30, 1.05);
-    } else if (kind === 'goldfish') {
+    } else if (kind === 'goldfish' || kind === 'flyingfish') {
       // Goldfish swim through the air at chest-to-eye height, like an aquarium in the room
       y = fy + rand(0.85, Math.min(1.70, ceilH * 0.70));
     } else if (kind === 'hummingbird') {
@@ -837,7 +843,7 @@ export function createFlyers({
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
       crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
-      hummingbird: 1.30, bee: 0.95, goldfish: 0.78,
+      hummingbird: 1.30, bee: 0.95, goldfish: 0.78, flyingfish: 1.06, tropicbird: 1.17,
     };
     const wp0 = pickRoomWaypoint(kind, id, new Vector3(), id);
     const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3(), id);
@@ -934,7 +940,7 @@ export function createFlyers({
     pageAge = 0;
 
     visitorRenderer.dispose();
-    const showcase = GLB_SHOWCASE && pageNum === 1;
+    const showcase = PAPER_SHOWCASE && pageNum === 1;
     const spec = makeSpread(pageNum);
     const slots = layoutPage(spec, PW, PH);
     sketchbook.setPage(slots, pageNum);
@@ -978,10 +984,10 @@ export function createFlyers({
         } else if (isGlbHero) heroPool.ensureLoaded(slot.kind);
         if (isPackPup) heroPool.ensureLoaded('wolf');
         const from = new Vector3(slot.x, slot.y, 0.014);
-        const peelAt = showcase ? .55 + flockId * .72 : flockBaseDelay + rank * 0.18;
+        const peelAt = showcase ? .55 + flockId * .54 + rank * .26 : flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
         // Land on opposite sides of the book when both walkers enter.
-        const otherWalker = (showcase || slot.miniature || visitor?.walkSpeed) && list.findLast(x => x.walker);
+        const otherWalker = (slot.miniature || visitor?.walkSpeed) && list.find(x => x.walker);
         const f = {
           slot,
           kind: slot.kind,
@@ -992,7 +998,6 @@ export function createFlyers({
           formOffset: new Vector3(off[0], off[1], off[2]).multiplyScalar(0.85 + 0.25 * lead.scale),
           orbit: isGlbHero && !isWalkerHero ? makeHeroOrbit(heroCfg) : null,
           visitor, paperBounds,
-          showcase,
           walker: isWalkerHero || visitor?.walkSpeed
             ? makeWalkerState(heroCfg ?? visitor, otherWalker ? -otherWalker.walker.dir : undefined)
             : null,
@@ -1113,9 +1118,16 @@ export function createFlyers({
       // Busy zigzag buzz
       out.x += Math.sin(time * 5.2 + ph) * 0.09 + Math.sin(time * 11.0 + ph * 2.0) * 0.025;
       out.y += Math.abs(Math.sin(time * 3.1 + ph)) * 0.08 - 0.04;
+    } else if (motion === 'flyingfish') {
+      // Quick breach, long glide, then settle back into the school.
+      out.y += .26*Math.pow(Math.max(0, Math.sin(time*1.88+ph)), 2);
+      out.addScaledVector(_right, .072*Math.sin(time*1.88+ph));
+    } else if (motion === 'tropicbird') {
+      out.addScaledVector(_right, .14*Math.sin(time*1.25+ph));
+      out.y += .09*Math.cos(time*1.25+ph);
     } else if (motion === 'goldfish') {
-      // Lazy swim: slow side drift and gentle rise and fall
-      out.x += Math.sin(time * 1.3 + ph) * 0.07;
+      // Drift across the swimming direction, with a slight lag for the fry.
+      out.addScaledVector(_right, Math.sin(time * 1.3 + ph) * .07);
       out.y += Math.sin(time * 0.9 + ph * 1.4) * 0.05;
     } else if (motion === 'plane' || motion === 'shuriken') {
       out.y += Math.sin(time * 1.9 + ph) * 0.07;
@@ -1387,7 +1399,6 @@ export function createFlyers({
       if (f.state === 'done') { list.splice(idx, 1); continue; }
 
       if (f.state === 'wait') {
-        if (f.showcase && !heroPool.entries.get(f.kind)?.ready) continue;
         if (f.t >= 0) {
           f.state = 'peel';
           f.t = 0;

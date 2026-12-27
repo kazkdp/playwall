@@ -1,15 +1,15 @@
 // Config-driven GLB Origami Hero system (HERO_ROSTER) for Throw!.
-// Supports all 11 flying, swimming & floor-walking GLB Heroes plus the instanced Pack Wolf system:
+// Supports all 9 flying, swimming & floor-walking GLB Heroes plus the instanced Pack Wolf system:
 // - Lazy main-thread Three.js GLTFLoader (required for embedded WebP BaseColor textures)
 // - Auto-bounds normalization (uBBoxMin / uBBoxMax) + flush ground alignment (-bbox.min.y for walkers)
-// - Dual flying/swimming GPU vertex rigs + 4 tailored GPU walking rigs (walk_biped, walk_stilt, walk_tentacle, walk_quad)
+// - Dual flying/swimming GPU vertex rigs + two walking rigs (walk_biped, walk_quad)
 // - Shared section-by-section pigment and light shader with warm #f4ede0 cardstock & dark sumi-ink eye protection
 // - 5-wolf InstancedMesh pack sharing the single loaded hero_wolf.glb geometry & WebP texture (1 draw call!)
 import {
   Mesh, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial,
   Vector3, Quaternion, Euler, Color, Object3D, DoubleSide, SRGBColorSpace, DynamicDrawUsage,
 } from '@iwsdk/core';
-import { HERO_WASH, LIGHT_IDS } from './hero-light.js';
+import { HERO_WASH, LIGHT_IDS, EYE_INK, EYES } from './hero-light.js';
 import { makeRexMask, REX_UNIFORMS, REX_WASH } from './trex-wash.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -81,21 +81,6 @@ export const HERO_ROSTER = {
     audioFreq: 360,
     orbitPreset: 'eyeCruise',
   },
-  mantis: {
-    id: 'mantis',
-    file: 'hero_mantis.glb',
-    title: 'Giant Stilt-Mantis',
-    rig: 'walk_stilt',
-    zoneMode: 'vertical4',
-    isWalker: true,
-    scale: 0.588,
-    rotOffset: [0, 0, 0],
-    flapHz: 1.20,
-    shadowR: 0.408,
-    audioFreq: 260,
-    walkSpeed: 0.76,
-    orbitPreset: 'floorStalk',
-  },
   phoenix: {
     id: 'phoenix',
     file: 'hero_phoenix.glb',
@@ -150,21 +135,6 @@ export const HERO_ROSTER = {
     shadowR: 0.22,
     audioFreq: 310,
     orbitPreset: 'prowl',
-  },
-  octopus: {
-    id: 'octopus',
-    file: 'hero_octopus.glb',
-    title: 'Massive Walking Octopus',
-    rig: 'walk_tentacle',
-    zoneMode: 'tentacle4',
-    isWalker: true,
-    scale: 0.36,
-    rotOffset: [0, 0, 0],
-    flapHz: 1.10,
-    shadowR: 0.27,
-    audioFreq: 195,
-    walkSpeed: 0.45,
-    orbitPreset: 'floorKraken',
   },
   whale: {
     id: 'whale',
@@ -233,7 +203,6 @@ export const HERO_SEQUENCE = [
   'phoenix',
   'wolf',
   'hammerhead',
-  'octopus',
   'whale',
   'owl',
   'turtle',
@@ -279,15 +248,6 @@ export function deriveHitSpheres(min, max, zoneMode, isWalker = false) {
     ];
   }
 
-  if (zoneMode === 'tentacle4') {
-    return [
-      { pos: new Vector3(cx, min.y + height * 0.78, cz - hz * 0.06), r: clampR(0.36, 0.30, 0.38), zone: 0 },
-      { pos: new Vector3(cx, min.y + height * 0.28, max.z * 0.60), r: clampR(0.34, 0.28, 0.38), zone: 1 },
-      { pos: new Vector3(min.x * 0.60, min.y + height * 0.26, cz), r: clampR(0.32, 0.28, 0.38), zone: 2 },
-      { pos: new Vector3(max.x * 0.60, min.y + height * 0.26, cz), r: clampR(0.32, 0.28, 0.38), zone: 3 },
-      { pos: new Vector3(cx, min.y + height * 0.28, min.z * 0.58), r: clampR(0.32, 0.28, 0.38), zone: 3 },
-    ];
-  }
 
   if (zoneMode === 'spine4') {
     const lo = isWalker ? 0.28 : 0.24;
@@ -325,14 +285,6 @@ export function deriveZoneOrigins(min, max, zoneMode) {
       new Vector3(max.x * 0.42, min.y + height * 0.26, cz),
     ];
   }
-  if (zoneMode === 'tentacle4') {
-    return [
-      new Vector3(cx, min.y + height * 0.78, cz),
-      new Vector3(cx, min.y + height * 0.28, max.z * 0.55),
-      new Vector3(min.x * 0.52, min.y + height * 0.24, cz),
-      new Vector3(max.x * 0.52, min.y + height * 0.24, cz),
-    ];
-  }
   if (zoneMode === 'spine4') {
     return [
       new Vector3(cx, cy, max.z * 0.75),
@@ -353,20 +305,16 @@ export const FALLBACK_HIT_SPHERES = {
   winged4: deriveHitSpheres(DEFAULT_BBOX.min, DEFAULT_BBOX.max, 'winged4'),
   spine4: deriveHitSpheres(DEFAULT_BBOX.min, DEFAULT_BBOX.max, 'spine4'),
   vertical4: deriveHitSpheres(new Vector3(-0.65, 0, -1.0), new Vector3(0.65, 1.8, 1.0), 'vertical4', true),
-  tentacle4: deriveHitSpheres(new Vector3(-0.75, 0, -0.8), new Vector3(0.75, 1.5, 0.8), 'tentacle4', true),
 };
 export const FALLBACK_ZONE_ORIGINS = {
   winged4: deriveZoneOrigins(DEFAULT_BBOX.min, DEFAULT_BBOX.max, 'winged4'),
   spine4: deriveZoneOrigins(DEFAULT_BBOX.min, DEFAULT_BBOX.max, 'spine4'),
   vertical4: deriveZoneOrigins(new Vector3(-0.65, 0, -1.0), new Vector3(0.65, 1.8, 1.0), 'vertical4'),
-  tentacle4: deriveZoneOrigins(new Vector3(-0.75, 0, -0.8), new Vector3(0.75, 1.5, 0.8), 'tentacle4'),
 };
 
 function rigCodeFor(config) {
   if (config.rig === 'walk_biped') return 3.0;
-  if (config.rig === 'walk_stilt') return 4.0;
-  if (config.rig === 'walk_tentacle') return 5.0;
-  if (config.rig === 'walk_quad') return 6.0;
+  if (config.rig === 'walk_quad') return 4.0;
   if (config.rig === 'swim') return config.swimAxis === 'vertical' ? 2.0 : 1.0;
   return 0.0;
 }
@@ -374,7 +322,6 @@ function rigCodeFor(config) {
 function zoneCodeFor(zoneMode) {
   if (zoneMode === 'spine4') return 1.0;
   if (zoneMode === 'vertical4') return 2.0;
-  if (zoneMode === 'tentacle4') return 3.0;
   return 0.0;
 }
 
@@ -411,6 +358,7 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
     uHitPulse: { value: 0 },
     uTurnRate: { value: 0 },
     uPitchRate: { value: 0 },
+    uEye: { value: EYES[config.id] },
     uBBoxMin: { value: bboxMin.clone() },
     uBBoxMax: { value: bboxMax.clone() },
     uRigType: { value: rigType },
@@ -543,34 +491,8 @@ varying vec3 vNormPos;
       float _tT = clamp((0.35 - _norm.z) / 0.35, 0.0, 1.0);
       _p.x += sin(uAnimPhase) * (_tT * _tT) * 0.24;
     }
-  } else if (uRigType < 4.5) {
-    // Rig 4: WALK_STILT (Stilt-Mantis): eerie diagonal stilt pairs + thorax sway + scythe forelimb bob
-    float _diag = (position.x * position.z >= 0.0) ? 0.0 : 3.14159;
-    float _legT = clamp((0.56 - _norm.y) / 0.56, 0.0, 1.0);
-    float _stPh = uAnimPhase + _diag;
-    float _hb = 1.0 + uHitPulse * 0.65;
-    _p.z += sin(_stPh) * (_legT * 0.36) * _hb;
-    _p.y += max(0.0, cos(_stPh)) * (_legT * 0.28) * _hb;
-    _p.x += sin(uAnimPhase * 0.5) * smoothstep(0.45, 0.90, _norm.y) * 0.085;
-    float _armMask = smoothstep(0.54, 0.68, _norm.y) * smoothstep(0.48, 0.64, _norm.z);
-    _p.y += sin(uAnimPhase * 2.0) * 0.07 * _armMask;
-    _p.z += cos(uAnimPhase * 2.0) * 0.05 * _armMask;
-  } else if (uRigType < 5.5) {
-    // Rig 5: WALK_TENTACLE (Octopus): radial 8-tentacle creeping ripple + dome breathing pulse
-    float _tentT = clamp((0.58 - _norm.y) / 0.58, 0.0, 1.0);
-    float _ang = atan(position.z, position.x);
-    float _ph = uAnimPhase * 1.6 + _ang * 4.0;
-    float _hb = 1.0 + uHitPulse * 0.65;
-    _p.x += cos(_ang) * cos(_ph) * (_tentT * 0.14) * _hb;
-    _p.z += sin(_ang) * cos(_ph) * (_tentT * 0.14) * _hb;
-    _p.y += max(0.0, sin(_ph)) * (_tentT * 0.16) * _hb;
-    float _domeMask = smoothstep(0.54, 0.72, _norm.y);
-    float _breath = sin(uAnimPhase * 1.1) * 0.055 * _domeMask;
-    _p.x *= (1.0 + _breath);
-    _p.z *= (1.0 + _breath);
-    _p.y += sin(uAnimPhase * 1.6) * 0.045 * _domeMask;
   } else {
-    // Rig 6: WALK_QUAD (Wolf): athletic diagonal trot + galloping spine flex + wagging tail
+    // Rig 4: WALK_QUAD (Wolf): athletic diagonal trot + galloping spine flex + wagging tail
     float _diag = (position.x * position.z >= 0.0) ? 0.0 : 3.14159;
     float _legT = clamp((0.50 - _norm.y) / 0.50, 0.0, 1.0);
     float _wPh = uAnimPhase + _diag;
@@ -600,6 +522,7 @@ varying vec3 vNormPos;
     );
 
     sh.fragmentShader = `
+uniform vec4 uEye;
 uniform float uTime;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
@@ -644,8 +567,8 @@ ${FRAG_WATERCOLOUR_BODY}
     } else {
       _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3]; _isRb = uZoneRainbow[3];
     }
-  } else if (uZoneMode < 2.5) {
-    // vertical4 (T-Rex, Mantis): Head/Jaw/Scythes, Upper Torso/Back, Left Legs/Tail, Right Legs/Lower
+  } else {
+    // vertical4 (T-Rex): Head/Jaw, Upper Torso/Back, Left Legs/Tail, Right Legs/Lower
     if (vNormPos.y > 0.64 && vNormPos.z > 0.50) {
       _rev = uZoneReveal[0]; _hitP = uZoneHitPos[0]; _tint = uZoneTint[0]; _isRb = uZoneRainbow[0];
     } else if (vNormPos.y > 0.46) {
@@ -655,21 +578,11 @@ ${FRAG_WATERCOLOUR_BODY}
     } else {
       _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3]; _isRb = uZoneRainbow[3];
     }
-  } else {
-    // tentacle4 (Octopus): Top Mantle Dome, Front Tentacles, Left Tentacles, Right/Rear Tentacles
-    if (vNormPos.y >= 0.58) {
-      _rev = uZoneReveal[0]; _hitP = uZoneHitPos[0]; _tint = uZoneTint[0]; _isRb = uZoneRainbow[0];
-    } else if (vNormPos.z >= 0.58) {
-      _rev = uZoneReveal[1]; _hitP = uZoneHitPos[1]; _tint = uZoneTint[1]; _isRb = uZoneRainbow[1];
-    } else if (vNormPos.x < 0.50) {
-      _rev = uZoneReveal[2]; _hitP = uZoneHitPos[2]; _tint = uZoneTint[2]; _isRb = uZoneRainbow[2];
-    } else {
-      _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3]; _isRb = uZoneRainbow[3];
-    }
   }
   float _mask = 0.0;
   float _wetEdge = 0.0;
-${trex ? REX_WASH : HERO_WASH}`
+${trex ? REX_WASH : HERO_WASH}
+${EYE_INK}`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -689,6 +602,7 @@ ${trex ? REX_WASH : HERO_WASH}`
 // InstancedMesh material for the 5-wolf Pack sharing the loaded hero_wolf.glb geometry & WebP texture
 function createPackWolfMaterial(baseColorTex, bboxMin, bboxMax) {
   const uniforms = {
+    uEye: { value: EYES.wolf },
     uTime: { value: 0 },
     uBBoxMin: { value: bboxMin.clone() },
     uBBoxMax: { value: bboxMax.clone() },
@@ -704,6 +618,7 @@ function createPackWolfMaterial(baseColorTex, bboxMin, bboxMax) {
   mat.customProgramCacheKey = () => 'playwall-throw-pack-wolf-v2';
 
   mat.onBeforeCompile = sh => {
+    sh.uniforms.uEye = uniforms.uEye;
     sh.uniforms.uTime = uniforms.uTime;
     sh.uniforms.uBBoxMin = uniforms.uBBoxMin;
     sh.uniforms.uBBoxMax = uniforms.uBBoxMax;
@@ -753,6 +668,7 @@ varying vec3 vInstHitPos;
     );
 
     sh.fragmentShader = `
+uniform vec4 uEye;
 uniform float uTime;
 uniform vec3 uBBoxMin;
 uniform vec3 uBBoxMax;
@@ -774,7 +690,8 @@ ${FRAG_WATERCOLOUR_BODY}
   float _isRb = vInstTint.w;
   float _mask = 0.0;
   float _wetEdge = 0.0;
-${HERO_WASH}`
+${HERO_WASH}
+${EYE_INK}`
       )
       .replace(
         '#include <emissivemap_fragment>',

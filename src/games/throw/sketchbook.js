@@ -31,7 +31,6 @@ const heroMarks = {
   hammerhead: 'M-1 -.38L-.34 -.18 .34 .18 1 .22 M.18 .05L.29 .43 M.29 .05L.4 .43 M.4 .05L.51 .43',
   wolf: 'M.28 .5L.46 -.12 M.4 .5L.58 -.12 M-.78 .4L-.68 -.2 M-.5 -.58H.4',
   trex: 'M-.85 .18L-.69 -.04 -.61 .16 -.43 -.1 -.36 .16 -.14 .04 .01 .43 .12 .26 .24 .61 .42 .46 .58 .79 M.52 .53L1 .6 M-.48 -.64H.2',
-  octopus: 'M-.42 .49L0 .78 .42 .49 M-.42 .36L0 .65 .42 .36 M-.91 -.07Q0 -1.3 .91 -.07 M-.95 -.24Q0 -1.5 .95 -.24',
   turtle: 'M0 .43L.2 .3V.07L0 -.06 -.2 .07V.3Z M0 -.06V-.3L.21 -.44 .42 -.32 M0 -.3L-.21 -.44 -.42 -.32 M-.2 .07L-.42 -.05 M.2 .07L.42 -.05 M-.63 .72L-.48 -.02 M.63 .72L.48 -.02',
 };
 
@@ -154,6 +153,19 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
   } else if (kind === 'bee') {
     // Bold body bands
     for (const x of [0.46, 0.12, -0.22, -0.56]) g.fillRect(x * r - r * 0.08, -r * 0.42, r * 0.16, r * 0.84);
+  } else if (kind === 'flyingfish' || kind === 'tropicbird') {
+    g.lineWidth = r*.064;
+    for (const side of [-1,1]) {
+      g.beginPath();
+      if (kind === 'flyingfish') {
+        g.moveTo(-r*.48,side*r*.34); g.lineTo(r*.12,side*r*.66);
+        g.moveTo(-r*.7,0); g.lineTo(r*.82,0);
+      } else {
+        g.moveTo(side*r*.45,-r*.5); g.lineTo(side*r*.67,r*.15);
+        g.moveTo(side*r*.106,r*.52); g.lineTo(side*r*.12,r*.85);
+      }
+      g.stroke();
+    }
   } else if (kind === 'goldfish') {
     // Overlapping scales and striped fan tail
     for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
@@ -169,6 +181,14 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
   }
   g.globalAlpha = 1;
 }
+
+const faceDots = {
+  goldfish: [[.59,.1]], flyingfish: [[.66,.04]], tropicbird: [[.055,.45],[-.055,.45]],
+  hummingbird: [[.31,.15]], bee: [[.6,.09]], wolfPup: [[.67,.41]],
+  trex: [[.65,.64]], wolf: [[.65,.39]], turtle: [[.085,.64],[-.085,.64]],
+  dragon: [[.79,.26]], phoenix: [[.8,.27]], owl: [[.108,.39],[-.108,.39]],
+  hammerhead: [[.85,.32]], whale: [[.71,.11]], koi: [[.78,.16]],
+};
 
 // Draw one creature outline/fill onto any 2D context centered at (cx, cy) with radius `r` (px) and `rot` (rad)
 export function drawCreatureArt(g, kind, cx, cy, r, rot, {
@@ -300,6 +320,14 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
     g.strokeStyle = 'rgba(34, 30, 46, 0.38)';
     g.lineWidth = Math.max(1.2, r * 0.022);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
+  }
+  if (mode !== 'out' && faceDots[kind]) {
+    g.lineWidth = Math.max(.7,r*.018);
+    g.strokeStyle = '#fff2cf';
+    g.fillStyle = '#191528';
+    for (const [x,y] of faceDots[kind]) {
+      g.beginPath(); g.arc(x*r,-y*r,Math.max(1.2,.038*r),0,Math.PI*2); g.fill(); g.stroke();
+    }
   }
   g.restore();
 }

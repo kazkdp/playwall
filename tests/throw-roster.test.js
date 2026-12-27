@@ -11,17 +11,18 @@ import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
 
-test('Throw! has all 12 small species plus 3 procedural keys & all 11 GLB Heroes (including walkers & wolf pack)', () => {
-  assert.equal(SPECIES.length, 12);
+test('Throw! has all 14 small species plus 3 procedural keys & all 9 GLB Heroes (including walkers & wolf pack)', () => {
+  assert.equal(SPECIES.length, 14);
   assert.deepEqual(HERO_SPECIES, ['dragon', 'koi', 'phoenix']);
-  const expected11 = [
-    'dragon', 'trex', 'koi', 'mantis', 'phoenix', 'wolf',
-    'hammerhead', 'octopus', 'whale', 'owl', 'turtle',
+  const expected9 = [
+    'dragon', 'trex', 'koi', 'phoenix', 'wolf',
+    'hammerhead', 'whale', 'owl', 'turtle',
   ];
-  assert.deepEqual(GLB_HERO_SPECIES, expected11);
-  assert.deepEqual(HERO_SEQUENCE, expected11.filter(id => id !== 'mantis'),
-    'keep the mantis asset out of the playable rotation');
-  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'bee', 'goldfish']) {
+  assert.deepEqual(GLB_HERO_SPECIES, expected9);
+  assert.deepEqual(HERO_SEQUENCE, expected9);
+  const models = readdirSync(join(THROW_DIR, 'assets')).filter(f => f.endsWith('.glb'));
+  assert.deepEqual(models.sort(), expected9.map(id => HERO_ROSTER[id].file).sort());
+  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'bee', 'goldfish', 'flyingfish', 'tropicbird']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
     assert.ok(BASE_RADIUS[kind] > 0, `missing BASE_RADIUS for ${kind}`);

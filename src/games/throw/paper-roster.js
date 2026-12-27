@@ -13,13 +13,13 @@ import {
 export const SPECIES = [
   'plane', 'butterfly', 'crane', 'manta', 'bat',
   'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken',
-  'hummingbird', 'bee', 'goldfish',
+  'hummingbird', 'bee', 'goldfish', 'flyingfish', 'tropicbird',
 ];
 // The plane and shuriken keep their original two-colour ink treatment.
 export const isPaperAnimal = kind => kind !== 'plane' && kind !== 'shuriken' && SPECIES.includes(kind);
 export const HERO_SPECIES = ['dragon', 'koi', 'phoenix'];
 export const GLB_HERO_SPECIES = [
-  'dragon', 'trex', 'koi', 'mantis', 'phoenix', 'wolf', 'hammerhead', 'octopus', 'whale', 'owl', 'turtle',
+  'dragon', 'trex', 'koi', 'phoenix', 'wolf', 'hammerhead', 'whale', 'owl', 'turtle',
 ];
 export const isHero = kind => GLB_HERO_SPECIES.includes(kind);
 export const ALL_MESH_KEYS = [
@@ -54,13 +54,11 @@ export const SPECIES_PAT_ID = {
   owl: 14,
   turtle: 15,
   trex: 16,
-  mantis: 17,
   wolf: 18,
-  octopus: 19,
   wolfPup: 20,
   hummingbird: 21,
   bee: 22,
-  goldfish: 23,
+  goldfish: 23, flyingfish: 24, tropicbird: 25,
 };
 
 // Vibrant random paint ball palette for Throw!
@@ -97,7 +95,7 @@ export function accentColorFor(hex) {
 const CAPACITY = {
   plane: 32, butterfly: 32, crane: 24, manta: 16, bat: 24,
   dragonfly: 24, jellyfish: 20, pterodactyl: 16, shuriken: 24,
-  hummingbird: 24, bee: 24, goldfish: 24,
+  hummingbird: 24, bee: 24, goldfish: 24, flyingfish: 24, tropicbird: 24,
   dragonHead: 4, dragonSeg: 96,
   koiHead: 4, koiSeg: 96,
   phoenixHead: 4, phoenixSeg: 96,
@@ -108,10 +106,10 @@ const MAX_SHADOWS = 140;
 export const BASE_RADIUS = {
   plane: 0.11, butterfly: 0.10, crane: 0.125, manta: 0.145, bat: 0.13,
   dragonfly: 0.12, jellyfish: 0.115, pterodactyl: 0.15, shuriken: 0.095,
-  hummingbird: 0.105, bee: 0.095, goldfish: 0.11,
+  hummingbird: 0.105, bee: 0.095, goldfish: 0.126, flyingfish: .148, tropicbird: .158,
   dragon: 0.14, koi: 0.14, phoenix: 0.145,
   hammerhead: 0.14, whale: 0.15, owl: 0.145, turtle: 0.14,
-  trex: 0.15, mantis: 0.15, wolf: 0.14, octopus: 0.15,
+  trex: 0.15, wolf: 0.14,
   wolfPup: 0.14,
 };
 
@@ -192,14 +190,19 @@ function makeButterflyGeo() {
   const Srf = pt(0.008, 0.008, -0.030, 0.25, 0.15, 1, 0, 1);
   const Srm = pt(0.010, 0.008, 0.002, 0.20, 0.15, 1, 0, 1);
   const Srb = pt(0.007, 0.006, 0.034, 0.25, 0.15, 1, 0.2, 1);
-  const F1 = pt(0.096, 0.022, -0.062, 1.0, 0.80, 1, 0, 1);
-  const F2 = pt(0.084, 0.012, 0.008, 0.92, 0.78, 1, 0.08, 1);
-  const Fm = pt(0.052, 0.024, -0.022, 0.60, 0.78, 1, 0.04, 1);
+  const F1 = pt(0.104, 0.036, -0.061, 1.0, 0.80, 1, 0, 1);
+  const F2 = pt(0.077, 0.013, 0.006, 0.92, 0.78, 1, 0.08, 1);
+  const Fm = pt(0.052, 0.034, -0.022, 0.60, 0.78, 1, 0.04, 1);
   const H1 = pt(0.072, 0.004, 0.024, 0.90, 0.68, 1, 0.30, 1);
   const H2 = pt(0.038, -0.004, 0.078, 1.0, 0.64, 1, 0.36, 1);
   const H3 = pt(0.016, 0.002, 0.052, 0.50, 0.45, 1, 0.32, 1);
   addSym(tris, [
     [Sf, Srf, Sm], [Sm, Srf, Srm], [Sm, Srm, Sb], [Sb, Srm, Srb],
+    [Sf,pt(.024,.018,-.068),pt(.004,.002,-.032,.3)],
+    [Srf,pt(.06,.018,-.068,.68,.75,1,0,1),F1],
+    [F1,pt(.101,.014,-.019,1,.78,1,.07,1),F2],
+    [H1,pt(.069,.016,.052,.85,.65,1,.34,1),H2],
+    [H2,pt(.046,-.004,.104,1,.62,1,.44,1),H3],
     [Srf, F1, Fm], [Srf, Fm, Srm], [Fm, F1, F2], [Fm, F2, Srm],
     [Srm, H1, Srb], [Srb, H1, H2], [Srb, H2, H3],
   ]);
@@ -215,10 +218,10 @@ function makeCraneGeo() {
   const Srf = pt(0.012, 0.002, -0.028, 0.10);
   const Srb = pt(0.012, 0.002, 0.028, 0.10);
   const Nf = pt(0, 0.004, -0.030, 0.10);
-  const Nt = pt(0, 0.086, -0.090, 0.95);
+  const Nt = pt(0, 0.093, -0.090, 0.95);
   const Ncr = pt(0.006, 0.044, -0.054, 0.40);
   const Beak = pt(0, 0.068, -0.128, 1.0);
-  const Hc = pt(0.005, 0.076, -0.094, 0.55);
+  const Hc = pt(0.009, 0.073, -0.094, 0.55);
   const Tb = pt(0, 0.004, 0.030, 0.10);
   const Tt = pt(0, 0.084, 0.102, 1.0);
   const Tcr = pt(0.006, 0.044, 0.058, 0.40);
@@ -226,13 +229,16 @@ function makeCraneGeo() {
   const Wrb = pt(0.012, 0.022, 0.028, 0.15, 0.15, 1, 0, 1);
   const Wm = pt(0.066, 0.020, 0.016, 0.65, 0.56, 1, 0.06, 1);
   const Wmf = pt(0.058, 0.030, -0.022, 0.72, 0.56, 1, 0, 1);
-  const Wt = pt(0.136, 0.040, -0.006, 1.0, 0.60, 1, 0.12, 1);
+  const Wt = pt(0.157, 0.055, -0.015, 1.0, 0.60, 1, 0.12, 1);
   addSym(tris, [
     [Bf, Bt, Srf], [Bt, Sr, Srf], [Bt, Bb, Sr], [Bb, Srb, Sr],
-    [Nf, Bf, Ncr], [Ncr, Bf, Nt], [Nf, Ncr, Nt],
-    [Nt, Hc, Beak],
+    [Nf, Bf, Ncr], [Ncr, Bf, Nt],
+    [Nt, Hc, Beak], [Ncr,Hc,Nt], [Ncr,Nf,Hc],
     [Tb, Tcr, Bb], [Tcr, Tt, Bb], [Tb, Tt, Tcr],
     [Wrf, Wmf, Wm], [Wrf, Wm, Wrb], [Wmf, Wt, Wm],
+    [Wmf,pt(.087,.046,-.036,1,.59,1,.08,1),Wt],
+    [Wrb,pt(.081,.008,.032,.82,.56,1,.11,1),Wm],
+    [Wm,pt(.081,.008,.032,.82,.56,1,.11,1),Wt],
   ]);
   return buildSheet(tris);
 }
@@ -271,22 +277,23 @@ function makeBatGeo() {
   const Bb = pt(0, -0.004, 0.044, 0.30);
   const Sr = pt(0.015, -0.010, 0.0, 0.0);
   const Er0 = pt(0.007, 0.012, -0.038, 0.25);
-  const Er1 = pt(0.016, 0.038, -0.030, 1.0);
+  const Er1 = pt(0.022, 0.046, -0.034, 1.0);
   const Er2 = pt(0.014, 0.012, -0.016, 0.35);
   const W0 = pt(0.014, 0.008, -0.022, 0.10, 0.15, 1, 0, 1);
   const W0b = pt(0.012, 0.002, 0.026, 0.10, 0.15, 1, 0.1, 1);
   const L1 = pt(0.056, 0.020, -0.040, 0.72, 0.72, 1, 0, 1);
   const S1 = pt(0.042, -0.004, 0.048, 0.90, 0.70, 1, 0.12, 1);
-  const L2 = pt(0.104, 0.028, -0.048, 0.88, 0.74, 1, 0.04, 1);
+  const L2 = pt(0.098, 0.041, -0.065, 0.88, 0.74, 1, 0.04, 1);
   const S2 = pt(0.082, 0.0, 0.032, 0.92, 0.72, 1, 0.16, 1);
-  const Tip = pt(0.148, 0.034, -0.014, 1.0, 0.76, 1, 0.08, 1);
-  const S3 = pt(0.114, 0.008, 0.022, 0.85, 0.74, 1, 0.18, 1);
+  const Tip = pt(0.163, 0.025, 0.009, 1.0, 0.76, 1, 0.08, 1);
   addSym(tris, [
     [Hn, Bm, Sr], [Bm, Bb, Sr],
     [Er0, Er1, Er2], [Hn, Er0, Er1],
-    [W0, L1, W0b], [W0b, L1, S1],
-    [L1, L2, S1], [S1, L2, S2],
-    [L2, Tip, S2], [S2, Tip, S3],
+    [W0, L1, W0b], [W0b,L1,pt(.025,.008,.013,.38,.46,1,.13,1)], [pt(.025,.008,.013,.38,.46,1,.13,1),L1,S1],
+    [L1, L2, S1], [S1,L2,pt(.063,.009,.009,.45,.72,1,.16,1)], [pt(.063,.009,.009,.45,.72,1,.16,1),L2,S2],
+    [L2,Tip,pt(.117,.014,-.006,.42,.74,1,.13,1)],
+    [L2,pt(.117,.014,-.006,.42,.74,1,.13,1),S2],
+    [Bb,W0b,pt(0,-.006,.069)],
   ]);
   return buildSheet(tris);
 }
@@ -302,15 +309,20 @@ function makeDragonflyGeo() {
   const At = pt(0, 0.002, 0.142, 1.0);
   const F0 = pt(0.010, 0.012, -0.036, 0.15, 0.15, 1, 0, 1);
   const F1 = pt(0.068, 0.018, -0.044, 0.75, 0.42, 1, 0, 1);
-  const F2 = pt(0.128, 0.015, -0.030, 1.0, 0.44, 1, 0, 1);
+  const F2 = pt(0.142, 0.032, -0.054, 1.0, 0.44, 1, 0, 1);
   const F3 = pt(0.064, 0.010, -0.020, 0.60, 0.42, 1, 0, 1);
   const B0 = pt(0.009, 0.010, -0.008, 0.15, 0.15, 1, 1.55, 1);
   const B1 = pt(0.060, 0.014, 0.002, 0.72, 0.40, 1, 1.55, 1);
-  const B2 = pt(0.114, 0.010, 0.022, 1.0, 0.42, 1, 1.55, 1);
+  const B2 = pt(0.12, 0.018, 0.049, 1.0, 0.42, 1, 1.55, 1);
   const B3 = pt(0.054, 0.006, 0.022, 0.58, 0.40, 1, 1.55, 1);
   addSym(tris, [
     [Hn, Th, Hw], [Hw, Th, Tw], [Th, Am, Tw], [Tw, Am, Aw], [Am, At, Aw],
-    [F0, F1, F3], [F1, F2, F3],
+    [F0,F1,F3], [F1,F2,F3],
+    [F1,pt(.111,.027,-.065,1,.44,1,0,1),F2],
+    [F2,pt(.117,.014,-.031,.78,.44,1,.08,1),F3],
+    [B1,pt(.106,.028,.014,1,.4,1,1.55,1),B2],
+    [B2,pt(.083,.009,.049,.76,.4,1,1.6,1),B3],
+    [Hn,Hw,pt(.026,.004,-.069,.86)],
     [B0, B1, B3], [B1, B2, B3],
   ]);
   return buildSheet(tris);
@@ -320,8 +332,8 @@ function makeJellyfishGeo() {
   const tris = [];
   const pleats = 8;
   const apex = pt(0, 0.072, 0, 0.90, 0.04, 0, 0, 3);
-  const rOut = 0.072, rIn = 0.046;
-  const rMidOut = 0.044, rMidIn = 0.029;
+  const rOut = .083, rIn = .055;
+  const rMidOut = .071, rMidIn = .046;
   for (let i = 0; i < pleats; i++) {
     const a0 = (i / pleats) * Math.PI * 2;
     const a1 = ((i + 0.5) / pleats) * Math.PI * 2;
@@ -332,6 +344,8 @@ function makeJellyfishGeo() {
     const e0 = pt(Math.cos(a0) * rOut, -0.004, Math.sin(a0) * rOut, 1.0, 0.22, a0, 0, 3);
     const e1 = pt(Math.cos(a1) * rIn, 0.004, Math.sin(a1) * rIn, 0.0, 0.18, a1, 0, 3);
     const e2 = pt(Math.cos(a2) * rOut, -0.004, Math.sin(a2) * rOut, 1.0, 0.22, a2, 0, 3);
+    const lip = pt(.069*Math.cos(a1),-.023,.069*Math.sin(a1),.85,.17,a1,0,3);
+    tris.push([e0,e1,lip],[e1,e2,lip]);
     tris.push([apex, m0, m1], [apex, m1, m2]);
     tris.push([m0, e0, m1], [m1, e0, e1], [m1, e1, e2], [m1, e2, m2]);
   }
@@ -341,13 +355,13 @@ function makeJellyfishGeo() {
     const rad = r === 0 ? 0.012 : 0.032;
     const bx = Math.cos(a) * rad, bz = Math.sin(a) * rad;
     const tx = -Math.sin(a), tz = Math.cos(a);
-    const segs = 4, len = r % 2 === 0 ? 0.145 : 0.115;
+    const segs = 7, len = .134 + .033*Math.cos(2.7*r);
     for (let s = 0; s < segs; s++) {
       const u0 = s / segs, u1 = (s + 1) / segs;
       const y0 = 0.006 - u0 * len, y1 = 0.006 - u1 * len;
-      const w0 = 0.009 * (1 - u0 * 0.65), w1 = 0.009 * (1 - u1 * 0.65);
+      const w0 = .012 * (1 - u0 * .87), w1 = .012 * (1 - u1 * .87);
       const amp0 = 0.004 + u0 * 0.024, amp1 = 0.004 + u1 * 0.024;
-      const lag0 = 0.8 + u0 * 2.4, lag1 = 0.8 + u1 * 2.4;
+      const lag0 = 0.8 + u0 * 5.1, lag1 = 0.8 + u1 * 5.1;
       const p0L = pt(bx - tx * w0, y0, bz - tz * w0, 0.95, amp0, a, lag0, 3);
       const p0C = pt(bx, y0, bz, 0.15, amp0, a, lag0, 3);
       const p0R = pt(bx + tx * w0, y0, bz + tz * w0, 0.95, amp0, a, lag0, 3);
@@ -363,7 +377,7 @@ function makeJellyfishGeo() {
 function makePterodactylGeo() {
   const tris = [];
   const Beak = pt(0, 0.008, -0.145, 1.0);
-  const Crest = pt(0, 0.052, -0.026, 1.0);
+  const Crest = pt(0, 0.073, -0.012, 1.0);
   const HeadR = pt(0.012, 0.018, -0.068, 0.35);
   const Jaw = pt(0, -0.004, -0.072, 0.05);
   const Nk = pt(0, 0.014, -0.044, 0.30);
@@ -373,15 +387,18 @@ function makePterodactylGeo() {
   const TailW = pt(0.018, 0.008, 0.074, 0.85);
   const W0 = pt(0.012, 0.014, -0.036, 0.15, 0.12, 1, 0, 1);
   const W0b = pt(0.010, 0.006, 0.032, 0.15, 0.12, 1, 0.08, 1);
-  const Wrist = pt(0.068, 0.022, -0.062, 0.82, 0.45, 1, 0, 1);
+  const Wrist = pt(0.068, 0.037, -0.071, 0.82, 0.45, 1, 0, 1);
   const MidB = pt(0.056, 0.004, 0.024, 0.45, 0.44, 1, 0.10, 1);
-  const Tip = pt(0.172, 0.028, 0.014, 1.0, 0.48, 1, 0.14, 1);
-  const MidF = pt(0.118, 0.026, -0.030, 0.85, 0.46, 1, 0.06, 1);
+  const Tip = pt(0.177, 0.004, 0.038, 1.0, 0.48, 1, 0.14, 1);
+  const MidF = pt(0.124, 0.029, -0.021, 0.85, 0.46, 1, 0.06, 1);
   addSym(tris, [
     [Beak, Crest, HeadR], [Beak, HeadR, Jaw], [Crest, Nk, HeadR], [Jaw, HeadR, Nk],
-    [Nk, Bk, Kl], [Bk, Tail, TailW], [Bk, TailW, Kl],
+    [Nk,Bk,pt(.017,.004,.002,.42)],[Nk,pt(.017,.004,.002,.42),Kl],
+    [Bk,Kl,pt(.017,.004,.002,.42)],[Bk, Tail, TailW], [Bk, TailW, Kl],
     [W0, Wrist, MidB], [W0, MidB, W0b],
     [Wrist, MidF, MidB], [MidF, Tip, MidB],
+    [Wrist,pt(.079,.056,-.084,1,.45,1,0,1),MidF],
+    [W0b,MidB,pt(.032,-.01,.054,.62,.33,1,.17,1)],
   ]);
   return buildSheet(tris);
 }
@@ -547,17 +564,20 @@ function makePhoenixSegGeo() {
 function makeHummingbirdGeo() {
   const tris = [];
   const B = pt(0, 0.012, -0.122, 1.0);
-  const Ht = pt(0, 0.026, -0.058, 0.9), Hs = pt(0.013, 0.010, -0.055, 0.45), Hc = pt(0, -0.005, -0.060, 0.3);
+  const Ht = pt(0, 0.034, -0.058, 0.9), Hs = pt(0.013, 0.010, -0.055, 0.45), Hc = pt(0, -0.005, -0.060, 0.3);
   const Bk = pt(0, 0.022, -0.010, 1.0), Bl = pt(0, -0.017, -0.005, 0.15), Sd = pt(0.017, 0.004, -0.012, 0.35);
-  const Tr = pt(0, 0.006, 0.040, 0.4), Tt1 = pt(0.032, 0.004, 0.092, 1.0), Tt0 = pt(0, 0.002, 0.084, 0.8);
+  const Tr = pt(0, 0.006, 0.040, 0.4), Tt1 = pt(0.045, -0.021, 0.106, 1.0), Tt0 = pt(0, -0.003, 0.071, 0.8);
   const Wr0 = pt(0.012, 0.016, -0.026, 0.15, 0.15, 1, 0, 1), Wr1 = pt(0.012, 0.014, 0.002, 0.15, 0.15, 1, 0, 1);
-  const Wm = pt(0.070, 0.026, -0.022, 0.8, 0.95, 1, 0.02, 1), Wt = pt(0.120, 0.030, 0.010, 1.0, 1.0, 1, 0.05, 1);
+  const Wm = pt(0.071, 0.058, -0.011, 0.8, 0.95, 1, 0.02, 1), Wt = pt(0.104, 0.074, 0.06, 1.0, 1.0, 1, 0.05, 1);
   addSym(tris, [
-    [B, Hs, Ht], [B, Hc, Hs],
+    [B,pt(.005,.017,-.064),pt(.005,.008,-.064)],
+    [Ht,Hs,pt(0,.012,-.073)],[Hs,Hc,pt(0,.012,-.073)],
     [Ht, Hs, Bk], [Hs, Sd, Bk], [Hc, Bl, Hs], [Hs, Bl, Sd],
     [Bk, Sd, Tr], [Sd, Bl, Tr],
     [Tr, Tt1, Tt0],
     [Wr0, Wm, Wr1], [Wm, Wt, Wr1],
+    [Wr1,Wt,pt(.054,.049,.04,.77,.84,1,.13,1)],
+    [Wr1,pt(.054,.049,.04,.77,.84,1,.13,1),pt(.042,.027,.04,.43,.79,1,.15,1)],
   ]);
   return buildSheet(tris);
 }
@@ -572,7 +592,7 @@ function makeBeeGeo() {
   const S = pt(0, 0.002, 0.076, 1.0);
   const A0 = pt(0.006, 0.024, -0.040, 0.5), A1 = pt(0.022, 0.060, -0.064, 1.0), A2 = pt(0.011, 0.026, -0.034, 0.5);
   const W0 = pt(0.010, 0.036, -0.012, 0.2, 0.2, 1, 0, 1), W1 = pt(0.010, 0.036, 0.016, 0.2, 0.2, 1, 0, 1);
-  const Wm = pt(0.052, 0.052, -0.010, 0.9, 0.7, 1, 0.02, 1), Wt = pt(0.072, 0.062, 0.022, 1.0, 0.75, 1, 0.05, 1);
+  const Wm = pt(0.063, 0.061, -0.038, 0.9, 0.7, 1, 0.02, 1), Wt = pt(0.086, 0.058, -0.008, 1.0, 0.75, 1, 0.05, 1);
   addSym(tris, [
     [N, Hs, Ht], [N, Hc, Hs],
     [Ht, Hs, Mt], [Hs, Ms, Mt], [Hc, Mb, Hs], [Hs, Mb, Ms],
@@ -580,29 +600,102 @@ function makeBeeGeo() {
     [Rt, Rs, S], [Rs, Rb, S],
     [A0, A1, A2],
     [W0, Wm, W1], [Wm, Wt, W1],
+    [W1,Wt,pt(.057,.043,.012,.55,.74,1,.09,1)],
+    [W1,pt(.063,.039,.015,.85,.68,1,.22,1),pt(.058,.034,.045,1,.64,1,.26,1)],
   ]);
   return buildSheet(tris);
 }
 
-// Goldfish: round body, big swishing fan tail and fins (mode 5: side-to-side
-// wag that grows towards the tail through the lag).
+// Pinch the spine and belly of a folded sheet. Each row is a cross-fold
+// [z, half width, ridge, chine, keel, sway, lag]. Both flanks share the folds.
+function foldedBody(tris, rows) {
+  let last;
+  for (const [z,x,top,mid,base,sway=0,lag=0] of rows) {
+    const point = (w,y,ao) => pt(w,y,z,ao,sway,0,lag,5);
+    const a = point(0,top,1), b = point(x,mid,.53), c = point(0,base,.25);
+    if (last) {
+      const [d,e,f] = last;
+      if (e[0]) addSym(tris, [[d,b,e],[e,b,f]]);
+      if (x) addSym(tris, [[d,a,b],[b,c,f]]);
+    }
+    last = [a,b,c];
+  }
+}
+
+// Two fluted, independently folded veils meet at the narrow tail root.
 function makeGoldfishGeo() {
   const tris = [];
-  const M = pt(0, 0.004, -0.076, 0.6, 0, 0, 0, 5);
-  const Ht = pt(0, 0.030, -0.048, 0.9, 0, 0, 0, 5), Hs = pt(0.021, 0.006, -0.046, 0.5, 0, 0, 0, 5), Hb = pt(0, -0.022, -0.046, 0.3, 0, 0, 0, 5);
-  const Bt = pt(0, 0.041, -0.002, 1.0, 0.004, 0, 0.3, 5), Bs = pt(0.027, 0.004, 0.0, 0.55, 0.004, 0, 0.3, 5), Bb = pt(0, -0.031, 0, 0.2, 0.004, 0, 0.3, 5);
-  const Tr = pt(0, 0.004, 0.046, 0.5, 0.012, 0, 0.9, 5);
-  const Tu = pt(0.004, 0.046, 0.100, 1.0, 0.030, 0, 1.6, 5), Tm = pt(0.002, 0.004, 0.082, 0.6, 0.024, 0, 1.4, 5), Td = pt(0.004, -0.038, 0.100, 1.0, 0.030, 0, 1.6, 5);
-  const D0 = pt(0, 0.039, -0.020, 0.6, 0.004, 0, 0.2, 5), D1 = pt(0, 0.066, 0.012, 1.0, 0.008, 0, 0.5, 5), D2 = pt(0, 0.037, 0.026, 0.6, 0.006, 0, 0.5, 5);
-  const P0 = pt(0.022, -0.008, -0.022, 0.4, 0, 0, 0, 5), P1 = pt(0.054, -0.022, -0.002, 1.0, 0.006, 0, 0.3, 5);
-  addSym(tris, [
-    [M, Hs, Ht], [M, Hb, Hs],
-    [Ht, Hs, Bt], [Hs, Bs, Bt], [Hb, Bb, Hs], [Hs, Bb, Bs],
-    [Bt, Bs, Tr], [Bs, Bb, Tr],
-    [Tr, Tu, Tm], [Tr, Tm, Td],
-    [D0, D1, D2],
-    [P0, P1, Bs],
+  foldedBody(tris, [
+    [-.103,0,.002,.002,.002],
+    [-.068,.024,.034,.004,-.025],
+    [-.023,.033,.045,-.002,-.041,.002,.25],
+    [.022,.019,.025,.001,-.022,.007,.56],
+    [.049,0,.003,.003,.003,.014,.91],
   ]);
+  const fan = (x,y,z,ao=1) => pt(x,y,z,ao,.014+(z-.049)*.35,0,.91+(z-.049)*12,5);
+  const root = fan(0,.003,.049,.3);
+  const edge = [fan(.033,.069,.129),fan(.036,.031,.116,.45),fan(.016,.005,.098),
+    fan(.044,-.023,.118,.4),fan(.029,-.056,.138)];
+  for (let i=1;i<edge.length;i++) addSym(tris,[[root,edge[i-1],edge[i]]]);
+  const shoulder = pt(.025,.001,-.049,.4);
+  const fin = pt(.064,-.024,.022,1,.01,0,1,5);
+  const pleat = pt(.045,-.012,.006,.5,.006,0,.6,5);
+  const crest = pt(0,.075,.018,1,.006,0,.62,5);
+  const ridge = pt(.006,.043,.01,.55,.005,0,.48,5);
+  const back = pt(0,.045,-.023,1,.002,0,.25,5);
+  const rear = pt(0,.025,.022,1,.007,0,.56,5);
+  addSym(tris,[
+    [shoulder,fin,pleat],[shoulder,pleat,pt(.026,-.018,-.004,.2)],
+    [back,crest,ridge],[ridge,crest,rear],[back,ridge,rear],
+  ]);
+  return buildSheet(tris);
+}
+
+// Long, low glider with accordion side fins and a scissor tail.
+function makeFlyingFishGeo() {
+  const tris = [];
+  foldedBody(tris,[
+    [-.134,0,0,0,0],[-.087,.02,.022,.004,-.018],[-.035,.026,.028,0,-.027],
+    [.046,.013,.013,0,-.013,.006,.58],[.096,0,0,0,0,.013,1.18],
+  ]);
+  const root = pt(.018,.006,-.061,.23);
+  const edges = [
+    pt(.143,.039,.036,1,.29,1,.2,1),pt(.116,.017,.049,.38,.27,1,.23,1),
+    pt(.099,.026,.07,1,.26,1,.26,1),pt(.065,.009,.066,.34,.21,1,.32,1),
+    pt(.046,.016,.069,.86,.17,1,.36,1),pt(.014,.001,.03,.21),
+  ];
+  for (let i=1;i<edges.length;i++) addSym(tris,[[root,edges[i-1],edges[i]]]);
+  const base = pt(0,0,.096,.25,.013,0,1.18,5);
+  const centre = pt(.006,.003,.129,.45,.026,0,1.5,5);
+  addSym(tris,[
+    [base,pt(0,.042,.148,1,.031,0,1.68,5),centre],
+    [base,centre,pt(0,-.059,.166,1,.039,0,1.86,5)],
+  ]);
+  return buildSheet(tris);
+}
+
+// A white-tailed tropicbird. The two paper streamers flex behind the wings.
+function makeTropicbirdGeo() {
+  const tris = [];
+  foldedBody(tris,[
+    [-.156,0,.012,.012,.012],[-.094,.014,.026,.018,.009],
+    [-.074,.023,.047,.021,-.004],[-.04,.021,.031,0,-.026],
+    [.008,.029,.024,-.004,-.032],[.079,0,.008,.008,.008],
+  ]);
+  const a = pt(.017,.017,-.036,.4), b = pt(.018,.008,.035,.3);
+  const elbow = pt(.10,.05,-.065,1,.57,1,.12,1);
+  const ridge = pt(.091,.035,-.016,.5,.53,1,.14,1);
+  const wrist = pt(.092,.028,.026,.86,.54,1,.2,1);
+  const knuckle = pt(.16,.039,-.029,.84,.66,1,.29,1);
+  const tips = [pt(.224,.021,.036,1,.73,1,.45,1),pt(.169,.014,.018,.51,.7,1,.4,1),
+    pt(.184,.013,.048,1,.71,1,.43,1),pt(.141,.015,.028,.45,.65,1,.4,1),pt(.135,.02,.048,.97,.63,1,.4,1)];
+  addSym(tris,[[a,elbow,ridge],[a,ridge,b],[b,ridge,wrist],[elbow,knuckle,ridge],
+    [ridge,knuckle,wrist],[knuckle,tips[0],tips[1]],[knuckle,tips[1],wrist],
+    [wrist,tips[1],tips[2]],[wrist,tips[2],tips[3]],[wrist,tips[3],tips[4]]]);
+  const quill=pt(.024,.014,.114,.9,.009,1,.58,2);
+  const shaft=pt(.011,.004,.11,.35,.009,1,.58,2);
+  addSym(tris,[[pt(.017,.006,.03,.4),pt(.045,.01,.094),quill],
+    [pt(0,.008,.058,.5),quill,shaft],[shaft,quill,pt(.041,-.016,.225,1,.026,1,1.65,2)]]);
   return buildSheet(tris);
 }
 
@@ -610,6 +703,8 @@ const GEO_BUILDERS = {
   hummingbird: makeHummingbirdGeo,
   bee: makeBeeGeo,
   goldfish: makeGoldfishGeo,
+  flyingfish: makeFlyingFishGeo,
+  tropicbird: makeTropicbirdGeo,
   plane: makePlaneGeo,
   butterfly: makeButterflyGeo,
   crane: makeCraneGeo,
@@ -682,7 +777,7 @@ function makePaperMaterial(bumpMap, occludable = false) {
     bumpMap,
     bumpScale: 0.0022,
   });
-  mat.customProgramCacheKey = () => occludable ? 'playwall-throw-origami-paper-v2-occ' : 'playwall-throw-origami-paper-v2';
+  mat.customProgramCacheKey = () => occludable ? 'playwall-throw-origami-paper-v3-occ' : 'playwall-throw-origami-paper-v3';
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.vertexShader = `
@@ -748,17 +843,44 @@ varying vec4 vPaint2;
 varying vec4 vHitPos;
 varying float vFlash;
 
+// Small side-printed eyes, in metres on the undeformed sheet. The ink
+// remains above both the pigment and the momentary contact flash.
+float paperEye(float id, vec3 p) {
+  vec3 mark;
+  if (id == 23.) mark = vec3(-.069,.012,.0058);
+  else if (id == 24.) mark = vec3(-.093,.008,.0044);
+  else if (id == 25.) mark = vec3(-.078,.026,.0045);
+  else if (id == 21.) mark = vec3(-.057,.016,.0038);
+  else if (id == 22.) mark = vec3(-.04,.01,.0037);
+  else if (id == 7.) mark = vec3(-.079,.019,.0038);
+  else if (id == 4.) mark = vec3(-.031,.009,.003);
+  else if (id == 2.) mark = vec3(-.096,.082,.0027);
+  else return 2.;
+  return length(p.zy-mark.xy)/mark.z;
+}
+
 // travel is the order in which the folds catch the light, independent
 // of the ink front. A negative value keeps the original prop treatment.
 float origamiPattern(float patId, vec3 p, out float travel) {
   travel = -1.;
   float ax = abs(p.x);
-  if (patId > 22.5) {
+  if (patId > 24.5) {
+    travel = smoothstep(.01,.23, max(ax,p.z));
+    float cuff = abs(ax+.32*p.z-.135);
+    return max(1.-smoothstep(.005,.011,abs(cuff-.015)),smoothstep(.13,.19,p.z));
+  } else if (patId > 23.5) {
+    travel = smoothstep(-.05,.165,p.z+ax*.63);
+    float rail = 1.-smoothstep(.002,.006,abs(p.y-.004));
+    float sails = 1.-smoothstep(.004,.009,abs(ax-.082-.44*p.z));
+    return mix(rail,sails,smoothstep(.023,.035,ax));
+  } else if (patId > 22.5) {
     // 23: Goldfish — overlapping scale rows + striped fan-tail rays
     travel = smoothstep(-.096,.13,p.z+.23*abs(p.y));
-    float scales = step(0.55, fract((p.z + abs(p.y) * 0.6) * 55.0)) * (1.0 - smoothstep(0.040, 0.050, p.z));
-    float tail = smoothstep(0.050, 0.064, p.z) * step(0.45, fract(p.y * 60.0));
-    return clamp(max(scales * 0.8, tail), 0.0, 1.0);
+    float band = abs(p.z+.022-.34*abs(p.y));
+    float scales = 1.-smoothstep(.004,.009,abs(band-.02));
+    float rays = abs(p.y-.003)-.47*(p.z-.049);
+    float tail = max(1.-smoothstep(.003,.007,abs(rays)),smoothstep(.107,.129,p.z));
+    return mix(scales,tail,smoothstep(.045,.055,p.z));
   } else if (patId > 21.5) {
     // 22: Bumblebee — bold body bands + bright wings
     travel = .22*floor(clamp((p.z+.075)*32.,0.,4.)) + .12*step(.04,ax);
@@ -867,6 +989,7 @@ float origamiPattern(float patId, vec3 p, out float travel) {
   float _creaseInk = mix(0.76, 1.0, smoothstep(0.42, 0.68, diffuseColor.r));
   vec3 _foldShade = mix(vec3(0.55, 0.58, 0.68), vec3(1.06, 1.02, 0.96), smoothstep(0.10, 0.90, _key)) * _creaseInk + vec3(_rim);
   vec3 _basePaper = diffuseColor.rgb * _foldShade;
+  float eyeDist = paperEye(vHitPos.w,vOrigPos);
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
   vec3 _paperLight = vec3(0.);
@@ -912,7 +1035,10 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     }
   } else {
     diffuseColor.rgb = _basePaper;
-  }`
+  }
+  vec3 eyeInk = mix(vec3(.009,.006,.019),vec3(.98,.91,.76),smoothstep(.68,.93,eyeDist));
+  float eyeMask = 1.-smoothstep(.98,1.21,eyeDist);
+  diffuseColor.rgb = mix(diffuseColor.rgb,eyeInk,eyeMask);`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -924,7 +1050,8 @@ float origamiPattern(float patId, vec3 p, out float travel) {
   }
   if (vFlash > 0.001) {
     totalEmissiveRadiance += mix(vPaint.rgb, vec3(1.0), 0.65) * vFlash * 0.95;
-  }`
+  }
+  totalEmissiveRadiance = mix(totalEmissiveRadiance,eyeInk*.22,eyeMask);`
       );
   };
   return { mat, uniforms };
@@ -1069,6 +1196,15 @@ export function createPaperRenderer(parent) {
 
 // ---- 2D sketchbook outline drawings for every species ----
 export const OUTLINES = {
+  flyingfish: {
+    fill: [[[1,0],[.66,.16],[-.53,.1],[-.93,.36],[-.79,0],[-1,-.43],[-.52,-.1],[.64,-.16]]],
+    extra: [[[.43,.07],[-.37,.86],[-.58,.56],[-.25,.07]],[[.43,-.07],[-.37,-.86],[-.58,-.56],[-.25,-.07]]],
+    creases: [[[.42,.07],[-.52,.68]],[[.42,-.07],[-.52,-.68]]],
+  },
+  tropicbird: {
+    fill: [[[0,.86],[.14,.5],[.12,.28],[.48,.48],[1,.02],[.81,.04],[.86,-.1],[.42,.08],[.1,.02],[.16,-.28],[.12,-.88],[0,-.28],[-.12,-.88],[-.16,-.28],[-.1,.02],[-.42,.08],[-.86,-.1],[-.81,.04],[-1,.02],[-.48,.48],[-.12,.28],[-.14,.5]]],
+    creases: [[[-.92,0],[-.44,.28],[0,.13],[.44,.28],[.92,0]],[[0,.68],[0,-.28]]],
+  },
   hummingbird: {
     fill: [
       [[1.0, 0.10], [0.46, 0.18], [0.30, 0.34], [0.10, 0.22], [-0.40, 0.08], [-0.92, 0.30], [-0.80, 0.02], [-0.96, -0.24], [-0.40, -0.08], [0.10, -0.12], [0.36, -0.06], [0.46, 0.04], [1.0, 0.10]],
@@ -1088,7 +1224,7 @@ export const OUTLINES = {
   },
   goldfish: {
     fill: [
-      [[0.96, 0.02], [0.62, 0.36], [0.10, 0.44], [-0.36, 0.18], [-0.92, 0.62], [-0.72, 0.0], [-0.92, -0.60], [-0.36, -0.18], [0.10, -0.40], [0.62, -0.30], [0.96, 0.02]],
+      [[0.96, 0.02], [0.62, 0.36], [0.10, 0.44], [-0.36, 0.18], [-.94,.64],[-.89,.27],[-.65,0],[-.86,-.23],[-1,-.57], [-0.36, -0.18], [0.10, -0.40], [0.62, -0.30], [0.96, 0.02]],
     ],
     extra: [[[0.24, 0.42], [-0.04, 0.78], [-0.20, 0.32]]],
     creases: [[[0.56, 0.32], [0.56, -0.26]], [[-0.36, 0.18], [-0.36, -0.18]], [[-0.50, 0.04], [-0.86, 0.40]], [[-0.50, -0.04], [-0.86, -0.40]]],
@@ -1252,17 +1388,6 @@ export const OUTLINES = {
       [[0.92, 0.58], [0.48, 0.58]], [[0.38, 0.62], [0.04, 0.24], [-0.34, 0.02], [-0.86, 0.06]], [[0.06, -0.16], [-0.04, -0.76]], [[-0.18, -0.16], [-0.32, -0.76]],
     ],
   },
-  mantis: {
-    sections: [
-      [[0, 0.96], [0.20, 0.74], [0.48, 0.52], [0.24, 0.38], [0.12, 0.58], [-0.12, 0.58], [-0.24, 0.38], [-0.48, 0.52], [-0.20, 0.74], [0, 0.96]],
-      [[-0.10, 0.62], [0.10, 0.62], [0.14, 0.12], [0.22, -0.26], [0, -0.42], [-0.22, -0.26], [-0.14, 0.12], [-0.10, 0.62]],
-      [[-0.14, 0.14], [-0.62, 0.36], [-0.98, -0.22], [-0.72, -0.88], [-0.54, -0.26], [-0.20, -0.06], [-0.14, 0.14]],
-      [[0.14, 0.14], [0.62, 0.36], [0.98, -0.22], [0.72, -0.88], [0.54, -0.26], [0.20, -0.06], [0.14, 0.14]],
-    ],
-    creases: [
-      [[0, 0.92], [0, -0.36]], [[-0.14, 0.66], [-0.42, 0.50]], [[0.14, 0.66], [0.42, 0.50]], [[-0.18, 0.04], [-0.70, -0.78]], [[0.18, 0.04], [0.70, -0.78]],
-    ],
-  },
   wolf: {
     sections: [
       [[0.52, 0.52], [0.72, 0.78], [0.76, 0.44], [1.0, 0.28], [0.66, 0.14], [0.42, 0.28], [0.52, 0.52]],
@@ -1272,17 +1397,6 @@ export const OUTLINES = {
     ],
     creases: [
       [[0.94, 0.30], [0.56, 0.34], [0.18, 0.24], [-0.34, 0.14], [-0.88, 0.18]], [[0.34, 0.12], [0.22, -0.68]], [[-0.36, 0.08], [-0.34, -0.68]],
-    ],
-  },
-  octopus: {
-    sections: [
-      [[0, 0.94], [0.34, 0.72], [0.38, 0.22], [-0.38, 0.22], [-0.34, 0.72], [0, 0.94]],
-      [[-0.22, 0.22], [0.22, 0.22], [0.28, -0.46], [0.14, -0.92], [0, -0.58], [-0.14, -0.92], [-0.28, -0.46], [-0.22, 0.22]],
-      [[-0.32, 0.24], [-0.22, -0.16], [-0.58, -0.78], [-0.94, -0.44], [-0.74, 0.04], [-0.32, 0.24]],
-      [[0.32, 0.24], [0.74, 0.04], [0.94, -0.44], [0.58, -0.78], [0.22, -0.16], [0.32, 0.24]],
-    ],
-    creases: [
-      [[0, 0.90], [0, 0.24]], [[-0.20, 0.44], [0.20, 0.44]], [[-0.30, 0.10], [-0.84, -0.38]], [[0.30, 0.10], [0.84, -0.38]], [[0, 0.12], [0, -0.54]],
     ],
   },
   wolfPup: {
