@@ -60,7 +60,7 @@ export function meadow(g, w, h) {
     oval(x, y + 0.007, 0.05, 0.05, '#29205c');
     oval(x, y, 0.048, 0.048, '#29205c');
     oval(x, y, 0.042, 0.042, '#fff9db');
-    oval(x, y, 0.036, 0.036, '#ffbf33');
+    oval(x, y, 0.036, 0.036, ring.colour);
     oval(x, y, 0.025, 0.025, '#322061');
   }
 }

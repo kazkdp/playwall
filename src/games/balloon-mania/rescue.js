@@ -119,7 +119,7 @@ export function createRescue() {
       a.scale = Math.min(1, age * 2.4);
       a.cool = Math.max(0, a.cool - dt);
       if (a.mode === 'held') {
-        carry(a, dt, hands, sockets, head, events, latched);
+        carry(a, dt, hands, sockets[a.id], events, latched);
         if (a.mode === 'return') continue;
       } else {
         drift(a, dt, t, age, s, head, eye, free.length, i);

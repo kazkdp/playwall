@@ -20,9 +20,11 @@ the agreed design, measurements, headset checklist and open sign-off.
   earlier than held animals. tether.js shares cord points between drawing
   and two grips. SDK rigid handles cannot follow two points on a flexible
   cord. Brief tracking loss holds the animal, longer loss drops it.
-- home.js defines the ten rings and reserves each once. Bring a held
-  string or grip near an open ring. From farther back, line up and push
-  9 cm. No release required. Body grip is an unadvertised fallback.
+- home.js assigns ring i to animal i. Loop and ring share a colour.
+  Only a held animal raises a pulsing target 12 cm in front of the board.
+  A tracked grip must enter that target from outside, still closed.
+  No distance push, loose-end trigger or release. Body grip still works.
+  After tracking loss the hand must start outside the target again.
   The end clicks onto its pin first. The animal stays above it.
 - meadow.js paints the flat scene. animals.js uses one body and one cord
   batch. panel.js and panel-geometry.js reuse cached digits and prompts.

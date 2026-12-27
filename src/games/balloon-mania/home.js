@@ -1,5 +1,10 @@
 // Board fractions shared by the painted rings and the grip test.
-export const rings = Array.from({ length: 10 }, (_, i) => ({
+const colours = [
+  '#ff4b92', '#9b60ff', '#ef762a', '#17c7f2', '#5bcc36',
+  '#3778ff', '#ffbf12', '#ee4ac7', '#00cba1', '#ff5040',
+];
+export const rings = colours.map((colour, i) => ({
+  colour,
   x: ((i % 5) - 2) * 0.17,
   y: i < 5 ? -0.105 : -0.373,
 }));
@@ -7,49 +12,25 @@ export const rings = Array.from({ length: 10 }, (_, i) => ({
 export function createSockets(s) {
   const w = s.width * 0.9,
     h = s.height * 0.88;
+  // Keep adjacent targets separate even on a small board. The lit ring
+  // sits in front of the meadow so a hand never has to touch a real wall.
+  const radius = Math.min(0.055, w * 0.07, h * 0.11);
   return rings.map(({ x, y }) => ({
     x: x * w,
     y: y * h,
     z: 0.012,
+    target: { x: x * w, y: y * h, z: 0.12, radius },
     lift: h * 0.136,
     scale: Math.min(w * 0.32, h * 0.37, 0.52),
     used: false,
   }));
 }
 
-// A nearby loop snaps straight in. From farther back the same gesture
-// can reach the ring along the line of sight after a deliberate push.
-export function aim(a, grip, p, sockets, head) {
-  if (p.z < -0.06) return;
-  const near = p.z <= 0.42;
-  const depth = head.z - p.z;
-  if (!near && depth < 0.19) return;
-  const ratio = near ? 1 : head.z / depth;
-  const x = head.x + (p.x - head.x) * ratio;
-  const y = head.y + (p.y - head.y) * ratio;
-  let socket,
-    best = Infinity,
-    direct,
-    closest = 0.133 ** 2;
-  for (const ring of sockets) {
-    if (ring.used) continue;
-    const hand = (p.x - ring.x) ** 2 + (p.y - ring.y) ** 2;
-    if (hand < closest) {
-      direct = ring;
-      closest = hand;
-    }
-    const d = (x - ring.x) ** 2 + (y - ring.y) ** 2;
-    if (d < best) {
-      best = d;
-      socket = ring;
-    }
-  }
-  const radius = near ? 0.133 : Math.min(0.34, 0.086 * ratio);
-  // A low, straight push also works at chest height.
-  if (best > radius * radius) socket = direct;
-  if (!socket) return;
-  a.aim = socket;
-  if (near || grip.startZ - p.z >= 0.09) return socket;
+export function touchingRing(p, target) {
+  return (
+    Math.abs(p.z - target.z) <= 0.04 &&
+    (p.x - target.x) ** 2 + (p.y - target.y) ** 2 <= target.radius ** 2
+  );
 }
 
 export function send(a, socket, events) {
