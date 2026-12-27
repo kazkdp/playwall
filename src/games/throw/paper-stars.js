@@ -7,15 +7,25 @@ function veil(panel, root, edge, depth) {
     root[1]+(y-root[1])*.86, root[2]+(z-root[2])*.86, i%2 ? 1 : .76,
   ]);
   const rim = edge.map(([y,z],i)=>[root[0]+(i%2 ? depth : -depth),y,z]);
+  // Rows across the pleats let the same curve bend both the body and
+  // the fan. One long triangle would pivot as a rigid panel at the root.
+  const rows=[.2,.4,.6,.8,1].map(t=>inner.map(p=>p.map((v,j)=>{
+    const start=root[j]??1;
+    return start+(v-start)*t;
+  })));
   for(let i=1;i<edge.length;i++){
-    panel(i%2 ? .84 : 1.27,root,inner[i-1],inner[i]);
+    const tone=i%2 ? .84 : 1.27;
+    panel(tone,root,rows[0][i-1],rows[0][i]);
+    for(let j=1;j<rows.length;j++){
+      panel(tone,rows[j-1][i-1],rows[j][i-1],rows[j][i],rows[j-1][i]);
+    }
     panel(.38,inner[i-1],rim[i-1],rim[i],inner[i]);
   }
 }
 
 function betta({ loft, pair, panel, part, eye }) {
   loft([[-17,0,0,0],[-13,.2,2.9,3.2],[-9,.5,3.8,4.5],[-2,1,3.35,4.2],
-    [5,1.4,1.9,2.5],[9,1.6,0,0]], [1.24,.87,1.08,.44]);
+    [3,1.34,2.46,3.25],[6,1.5,1.8,2.16],[9,1.6,0,0]], [1.24,.87,1.08,.44]);
   pair(.72,[0,0,-17],[3.01,.4,-13],[2.8,3,-9],[0,5,-9]);
   eye(3.33,.68,-11.8,.84,.2);
   pair(1.4,[3.88,.6,-9],[2.81,3.2,-9],[3,1,-5],[2.9,-2.4,-9]);
@@ -79,11 +89,16 @@ export const stars = {
     build:betta, flight:'goldfish', frequency:4.35, radius:.18, span:.45, washSeconds:.64,
     targets:[[0,-.075,.11],[0,.055,.125],[0,.173,.118]],
     pose:`
-      float tail = smoothstep(-.035,.25,position.z);
-      float wave = uPhase-position.z*12.-abs(position.y)*3.;
-      transformed.x += (.003+.077*tail)*sin(wave);
+      // Each section moves as a unit, including the fan attachment.
+      float along = clamp((position.z+.14)/.4,0.,1.);
+      float wave = uPhase-3.05*along;
+      float bend = .004+.061*along*along;
+      float slope = .305*along*sin(wave)-7.625*bend*cos(wave);
+      transformed.x += bend*sin(wave);
+      transformed.z -= position.x*slope;
+      float tail = smoothstep(.065,.25,position.z);
       if (joint == 1.) transformed.x += sign(position.x)*.021*sin(uPhase*1.7)*smoothstep(.036,.09,abs(position.x));
-      if (joint > 1.5) transformed.y *= 1.+tail*(.11*cos(wave)+.28*uReaction);`,
+      if (joint > 1.5) transformed.y += (position.y-.015)*tail*(.065*cos(wave)+.22*uReaction);`,
     detail:`
       float ray = length(p.zy-vec2(.06,.015));
       delay = .15*smoothstep(.0,.2,ray);

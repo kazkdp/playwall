@@ -5,6 +5,8 @@ import {
   MeshStandardMaterial, Matrix4, Vector3, Quaternion, Color,
 } from '@iwsdk/core';
 
+import { cutLongPaper, longPaper } from './long-paper.js';
+
 export const ribbonConfig = {
   id: 'dragon', rig: 'swim', zoneMode: 'spine4', scale: 1,
   flapHz: .58, shadowR: .16, audioFreq: 420, orbitPreset: 'ribbon',
@@ -17,11 +19,11 @@ const UP = new Vector3(0,1,0);
 const paper = new Color(0xfff7e5);
 
 // Local coordinates in centimetres. All panels are double-sided paper.
-function pattern() {
+function pattern(kind) {
   const vertices = [], panels = [];
-  const point = (i,x,y,z) => {
+  const point = (i,x,y,z,pose) => {
     const index = vertices.length;
-    vertices.push({i,x:x*.01,y:y*.01,z:z*.01});
+    vertices.push({i,x:x*.01,y:y*.01,z:z*.01,pose});
     return index;
   };
   const face = (a,b,c,shade=1,trim=0) => panels.push({a,b,c,shade,trim});
@@ -29,6 +31,11 @@ function pattern() {
     face(a,b,c,shade,trim);
     face(a,c,d,shade*.86,trim);
   };
+  if (kind!=='dragon') {
+    const sheet={vertices,panels,point,face,quad,wings:[]};
+    cutLongPaper(sheet,kind);
+    return sheet;
+  }
   let last;
   for (let i=0;i<=COUNT;i++) {
     const t=i/COUNT, w=5.3-3.8*t*t, h=w*1.05;
@@ -118,7 +125,13 @@ function pattern() {
 }
 
 export function createRibbonDragon(parent) {
-  const {vertices,panels}=pattern();
+  return createRibbon(parent,'dragon');
+}
+
+export function createRibbon(parent,kind) {
+  const {vertices,panels,wings}=pattern(kind);
+  const profile=longPaper[kind];
+  const ray=kind==='kiteRay';
   const geo=new BufferGeometry();
   const attribute=()=>new BufferAttribute(new Float32Array(panels.length*9),3).setUsage(DynamicDrawUsage);
   const position=attribute(), color=attribute();
@@ -131,7 +144,7 @@ export function createRibbonDragon(parent) {
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*.28;');
   };
   const mesh=new Mesh(geo,mat);
-  mesh.name='Paper ribbon dragon';
+  mesh.name='Paper ribbon '+kind;
   mesh.visible=false;
   mesh.frustumCulled=false;
   parent.add(mesh);
@@ -146,10 +159,21 @@ export function createRibbonDragon(parent) {
     rotQ:new Quaternion(), zoneOrigins:Array.from({length:4},()=>new Vector3()),
     hitSpheres: Array.from({length:17},(_,j)=>({pos:new Vector3(),r:0,zone:zoneAt(j*2)})),
   };
+  if (ray) {
+    // Nose and centre, independent left and right wings, then the train.
+    bounds.hitSpheres=[
+      ...[.34,.24,.14,.04].map(z=>({zone:0,pos:new Vector3(),z,r:.123})),
+      ...wings.flatMap(({s,indices})=>indices.map((vertex,j)=>({
+        zone:s<0?1:2, vertex,pos:new Vector3(),r:[.106,.11,.094,.082,.068][j],
+      }))),
+      ...Array.from({length:13},(_,j)=>({zone:3,pos:new Vector3(),station:Math.round(3+j*29/12),r:.075})),
+    ];
+    for(const sp of bounds.hitSpheres) sp.radius=sp.r;
+  }
   let started=false;
   function update(f,scale,time,dt,safe) {
     mesh.visible=true;
-    const step=.047*scale;
+    const step=(profile?.step ?? .047)*scale;
     const first=!started;
     if(first){
       direction.set(0,0,-1).applyQuaternion(f.quat);
@@ -168,11 +192,11 @@ export function createRibbonDragon(parent) {
       spine[i].copy(spine[i-1]).addScaledVector(direction,step);
     }
     for(let i=0;i<=COUNT;i++){
-      const t=i/COUNT, phase=time*3.15-t*8.6+f.phase;
+      const t=i/COUNT, phase=time*(profile?.beat ?? 3.15)-t*(kind==='stoat' ? 6 : 8.6)+f.phase;
       forward[i].subVectors(spine[Math.max(0,i-1)],spine[Math.min(COUNT,i+1)]).normalize();
       across[i].crossVectors(UP,forward[i]).normalize();
-      delta.copy(spine[i]).addScaledVector(across[i],scale*Math.sin(phase)*.128*Math.min(1,4*t));
-      delta.y+=scale*Math.sin(phase+.95)*.118*Math.min(1,5*t);
+      delta.copy(spine[i]).addScaledVector(across[i],scale*Math.sin(phase)*(profile?.sway ?? .128)*Math.min(1,4*t));
+      delta.y+=scale*Math.sin(phase+.95)*(profile?.lift ?? .118)*Math.min(1,5*t);
       // Increase damping down the tail to soften reversals at the room edge.
       const follow = first || !i || f.state==='return' ? 1 : 1-Math.exp(-dt/(.074*t));
       if (f.state==='fly' && !first && i) {
@@ -189,7 +213,7 @@ export function createRibbonDragon(parent) {
       z.normalize();
       x.crossVectors(UP,z);
       if(x.lengthSq()<.001) x.set(1,0,0);
-      x.normalize().applyAxisAngle(z,.23*Math.sin(time*2.1-i*.18)+f.hitPulse*.38);
+      x.normalize().applyAxisAngle(z,(profile?.twist ?? .23)*Math.sin(time*2.1-i*.18)+f.hitPulse*.38);
       y.crossVectors(z,x).normalize();
       // At a room boundary adjacent centres can briefly coincide. Limit
       // the turn of the local frame so the plumes never flip in one frame.
@@ -204,19 +228,43 @@ export function createRibbonDragon(parent) {
     // Feed the usual swept collision and aim-assist code local spheres,
     // including the plumes. No invisible straight proxy through a bend.
     inv.copy(f.quat).invert();
-    for(let j=0;j<bounds.hitSpheres.length;j++){
+    if (!ray) for(let j=0;j<bounds.hitSpheres.length;j++){
       const sp=bounds.hitSpheres[j], i=j*2;
       sp.pos.copy(centres[i]);
       if(i===0) sp.pos.addScaledVector(forward[i],.074*scale);
       if(i===COUNT) sp.pos.addScaledVector(forward[i],-.084*scale);
       sp.pos.sub(f.pos).applyQuaternion(inv).multiplyScalar(1/f.scale);
-      sp.r=(i===0 ? .155 : i===COUNT ? .14 : .103)*scale/f.scale;
+      sp.r=(profile ? (i===0 ? .116 : .09-.022*i/COUNT) : i===0 ? .155 : i===COUNT ? .14 : .103)*scale/f.scale;
       if(j%4===2) bounds.zoneOrigins[sp.zone].copy(sp.pos);
     }
+    const stride=Math.sin(time*4.4+f.phase);
     for(let k=0;k<vertices.length;k++){
-      const {i,x,y,z}=vertices[k];
+      const {i,pose}=vertices[k];
+      let {x,y,z}=vertices[k];
+      if(pose?.leg){
+        y+=pose.lever*stride*.033*pose.leg;
+        z-=pose.lever*(.5+.5*stride)*.056*pose.leg;
+      } else if (pose?.wing) {
+        const reach=Math.max(0,Math.abs(x)-.09);
+        const angle=.32+(.54+.19*f.hitPulse)*Math.sin(time*2.9+f.phase-reach*2.7);
+        x+=Math.sign(x)*reach*(Math.cos(angle)-1);
+        y+=reach*Math.sin(angle);
+      }
       world[k].copy(centres[i]).addScaledVector(across[i],x*scale)
         .addScaledVector(vertical[i],y*scale).addScaledVector(forward[i],z*scale);
+    }
+    if(ray){
+      for(const sp of bounds.hitSpheres) {
+        sp.r=sp.radius*scale/f.scale;
+        if(sp.vertex!==undefined) sp.pos.copy(world[sp.vertex]);
+        else if(sp.station!==undefined) {
+          sp.pos.copy(centres[sp.station]);
+          if(sp.station===COUNT) sp.pos.addScaledVector(forward[COUNT],-.071*scale);
+        }
+        else sp.pos.copy(centres[0]).addScaledVector(forward[0],sp.z*scale);
+        sp.pos.sub(f.pos).applyQuaternion(inv).multiplyScalar(1/f.scale);
+      }
+      for(const [zone,index] of [1,5,10,20].entries()) bounds.zoneOrigins[zone].copy(bounds.hitSpheres[index].pos);
     }
     const finale=f.reaction && f.state==='hit';
     // Carry the four independent washes from neck to tail.
@@ -237,7 +285,16 @@ export function createRibbonDragon(parent) {
     for(const panel of panels){
       const {a,b,c,trim}=panel, tone=panel.shade;
       if(tone<0) shade.setHex(tone===-1?0x171326:0xfff9db);
-      else shade.copy(ink[vertices[a].i]).lerp(paper,trim).multiplyScalar(tone);
+      else {
+        let pigment=vertices[a].i;
+        if(ray) {
+          const x=(vertices[a].x+vertices[b].x+vertices[c].x)/3;
+          if (vertices[a].pose?.wing) {
+            pigment=Math.abs(x)<.10 ? 2 : (x<0?8:16)+Math.min(7,Math.floor(Math.abs(x)*15));
+          } else pigment=24+Math.floor(pigment/4);
+        }
+        shade.copy(ink[pigment]).lerp(paper,trim).multiplyScalar(tone);
+      }
       for(let k=0;k<3;k++){
         const v=world[k===0?a:k===1?b:c];
         position.setXYZ(n,v.x,v.y,v.z);

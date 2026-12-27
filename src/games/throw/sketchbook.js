@@ -150,14 +150,6 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     // Shining throat patch + wingtip
     g.beginPath(); g.arc(r * 0.30, r * 0.02, r * 0.16, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.arc(-r * 0.30, -r * 0.80, r * 0.14, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'tropicbird') {
-    g.lineWidth = r*.064;
-    for (const side of [-1,1]) {
-      g.beginPath();
-      g.moveTo(side*r*.45,-r*.5); g.lineTo(side*r*.67,r*.15);
-      g.moveTo(side*r*.106,r*.52); g.lineTo(side*r*.12,r*.85);
-      g.stroke();
-    }
   } else if (kind === 'goldfish') {
     // Overlapping scales and striped fan tail
     for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
@@ -175,7 +167,8 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 }
 
 const faceDots = {
-  goldfish: [[.59,.1]], tropicbird: [[.055,.45],[-.055,.45]],
+  oarfish:[[.74,.12]], stoat:[[.77,.16]], kiteRay:[[.065,.69],[-.065,.69]],
+  goldfish: [[.59,.1]],
   hummingbird: [[.31,.15]], wolfPup: [[.67,.41]],
   trex: [[.65,.64]], wolf: [[.65,.39]], turtle: [[.085,.64],[-.085,.64]],
   dragon: [[.699,.412]], phoenix: [[.8,.27]], owl: [[.108,.39],[-.108,.39]],

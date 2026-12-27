@@ -6,11 +6,15 @@ const wings = ['flutter','bloom','freeze'];
 const air = ['loop','glide','ribbon'];
 const water = ['ribbon','glide','skip'];
 const moves = {
+  oarfish:[fins,['ribbon','glide']], kiteRay:[fins,['glide','ribbon']],
+  stoat:[['dive','shake','ripple'],['leap','ribbon']],
+  glider:[['pop','bloom','tumble'],air], hare:[['pop','shake','freeze'],['leap','skip']],
+  seahorse:[['ripple','bloom','freeze'],water],
   betta:[fins,water], comet:[birds,air], orchid:[wings,air],
   crane:[['flutter','pop','freeze'],air], swallow:[birds,air], toucan:[birds,air],
   luna:[wings,air], angelfish:[fins,water], hatchling:[['pop','freeze','dive'],water],
   squid:[['ripple','shake','dive'],water], fox:[['shake','pop','freeze'],['leap','skip']],
-  manta:[fins,['glide','ribbon']], tropicbird:[birds,air], goldfish:[fins,water],
+  manta:[fins,['glide','ribbon']], goldfish:[fins,water],
   bat:[birds,air], dragonfly:[wings,air], hummingbird:[wings,air],
   jellyfish:[['bloom','pop','ripple'],water], butterfly:[wings,air], pterodactyl:[birds,air],
   dragon:[['ripple','dive','shake'],['ribbon','glide']],
@@ -138,7 +142,12 @@ export function flourish(f,k) {
 
 export function celebrate(f) {
   const k = f.t/f.dragonShimmer, lift = Math.sin(PI*k)**2;
-  if(f.kind==='whale') {
+  if(f.kind==='stoat') {
+    f.pos.y+=.26*lift*Math.cos(k*4*PI);
+  } else if(f.kind==='kiteRay') {
+    f.pos.y+=.21*lift;
+    f.pos.x+=.24*lift*f.retRollDir;
+  } else if(f.kind==='whale') {
     // Breach once, then settle with a tail kick.
     f.pos.y+=.32*lift;
     f.pos.x+=.13*f.retRollDir*lift;

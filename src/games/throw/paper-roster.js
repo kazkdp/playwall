@@ -4,6 +4,7 @@
 // GPU vertex-shader animation, duo-tone procedural species patterns revealed by
 // radial paint-wash hits, instanced ground contact shadows, and IWSDK
 // DepthOccludable integration for real-hand / furniture passthrough occlusion.
+import { longPaper } from './long-paper.js';
 import {
   Group, InstancedMesh, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, RepeatWrapping, DoubleSide,
@@ -13,7 +14,7 @@ import {
 export const SPECIES = [
   'plane', 'butterfly', 'crane', 'manta', 'bat',
   'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken',
-  'hummingbird', 'goldfish', 'tropicbird',
+  'hummingbird', 'goldfish',
 ];
 // The plane and shuriken keep their original two-colour ink treatment.
 export const isPaperAnimal = kind => kind !== 'plane' && kind !== 'shuriken' && SPECIES.includes(kind);
@@ -21,7 +22,7 @@ export const HERO_SPECIES = ['dragon', 'koi', 'phoenix'];
 export const GLB_HERO_SPECIES = [
   'dragon', 'trex', 'koi', 'phoenix', 'wolf', 'hammerhead', 'whale', 'owl', 'turtle',
 ];
-export const isHero = kind => GLB_HERO_SPECIES.includes(kind);
+export const isHero = kind => GLB_HERO_SPECIES.includes(kind) || Object.hasOwn(longPaper,kind);
 export const ALL_MESH_KEYS = [
   ...SPECIES,
   'dragonHead', 'dragonSeg',
@@ -57,7 +58,7 @@ export const SPECIES_PAT_ID = {
   wolf: 18,
   wolfPup: 20,
   hummingbird: 21,
-  goldfish: 23, tropicbird: 25,
+  goldfish: 23,
 };
 
 // Vibrant random paint ball palette for Throw!
@@ -94,7 +95,7 @@ export function accentColorFor(hex) {
 const CAPACITY = {
   plane: 32, butterfly: 32, crane: 24, manta: 16, bat: 24,
   dragonfly: 24, jellyfish: 20, pterodactyl: 16, shuriken: 24,
-  hummingbird: 24, goldfish: 24, tropicbird: 24,
+  hummingbird: 24, goldfish: 24,
   dragonHead: 4, dragonSeg: 96,
   koiHead: 4, koiSeg: 96,
   phoenixHead: 4, phoenixSeg: 96,
@@ -105,7 +106,7 @@ const MAX_SHADOWS = 140;
 export const BASE_RADIUS = {
   plane: 0.11, butterfly: 0.10, crane: 0.125, manta: 0.145, bat: 0.13,
   dragonfly: 0.12, jellyfish: 0.115, pterodactyl: 0.15, shuriken: 0.095,
-  hummingbird: 0.105, goldfish: 0.126, tropicbird: .158,
+  hummingbird: 0.105, goldfish: 0.126,
   dragon: 0.14, koi: 0.14, phoenix: 0.145,
   hammerhead: 0.14, whale: 0.15, owl: 0.145, turtle: 0.14,
   trex: 0.15, wolf: 0.14,
@@ -626,35 +627,9 @@ function makeGoldfishGeo() {
   return buildSheet(tris);
 }
 
-// A white-tailed tropicbird. The two paper streamers flex behind the wings.
-function makeTropicbirdGeo() {
-  const tris = [];
-  foldedBody(tris,[
-    [-.156,0,.012,.012,.012],[-.094,.014,.026,.018,.009],
-    [-.074,.023,.047,.021,-.004],[-.04,.021,.031,0,-.026],
-    [.008,.029,.024,-.004,-.032],[.079,0,.008,.008,.008],
-  ]);
-  const a = pt(.017,.017,-.036,.4), b = pt(.018,.008,.035,.3);
-  const elbow = pt(.10,.05,-.065,1,.57,1,.12,1);
-  const ridge = pt(.091,.035,-.016,.5,.53,1,.14,1);
-  const wrist = pt(.092,.028,.026,.86,.54,1,.2,1);
-  const knuckle = pt(.16,.039,-.029,.84,.66,1,.29,1);
-  const tips = [pt(.224,.021,.036,1,.73,1,.45,1),pt(.169,.014,.018,.51,.7,1,.4,1),
-    pt(.184,.013,.048,1,.71,1,.43,1),pt(.141,.015,.028,.45,.65,1,.4,1),pt(.135,.02,.048,.97,.63,1,.4,1)];
-  addSym(tris,[[a,elbow,ridge],[a,ridge,b],[b,ridge,wrist],[elbow,knuckle,ridge],
-    [ridge,knuckle,wrist],[knuckle,tips[0],tips[1]],[knuckle,tips[1],wrist],
-    [wrist,tips[1],tips[2]],[wrist,tips[2],tips[3]],[wrist,tips[3],tips[4]]]);
-  const quill=pt(.024,.014,.114,.9,.009,1,.58,2);
-  const shaft=pt(.011,.004,.11,.35,.009,1,.58,2);
-  addSym(tris,[[pt(.017,.006,.03,.4),pt(.045,.01,.094),quill],
-    [pt(0,.008,.058,.5),quill,shaft],[shaft,quill,pt(.041,-.016,.225,1,.026,1,1.65,2)]]);
-  return buildSheet(tris);
-}
-
 const GEO_BUILDERS = {
   hummingbird: makeHummingbirdGeo,
   goldfish: makeGoldfishGeo,
-  tropicbird: makeTropicbirdGeo,
   plane: makePlaneGeo,
   butterfly: makeButterflyGeo,
   crane: makeCraneGeo,
@@ -798,7 +773,6 @@ varying float vFlash;
 float paperEye(float id, vec3 p) {
   vec3 mark;
   if (id == 23.) mark = vec3(-.069,.012,.0058);
-  else if (id == 25.) mark = vec3(-.078,.026,.0045);
   else if (id == 21.) mark = vec3(-.057,.016,.0038);
   else if (id == 7.) mark = vec3(-.079,.019,.0038);
   else if (id == 4.) mark = vec3(-.031,.009,.003);
@@ -812,11 +786,7 @@ float paperEye(float id, vec3 p) {
 float origamiPattern(float patId, vec3 p, out float travel) {
   travel = -1.;
   float ax = abs(p.x);
-  if (patId > 24.5) {
-    travel = smoothstep(.01,.23, max(ax,p.z));
-    float cuff = abs(ax+.32*p.z-.135);
-    return max(1.-smoothstep(.005,.011,abs(cuff-.015)),smoothstep(.13,.19,p.z));
-  } else if (patId > 22.5) {
+  if (patId > 22.5) {
     // 23: Goldfish — overlapping scale rows + striped fan-tail rays
     travel = smoothstep(-.096,.13,p.z+.23*abs(p.y));
     float band = abs(p.z+.022-.34*abs(p.y));
@@ -1133,10 +1103,6 @@ export function createPaperRenderer(parent) {
 
 // ---- 2D sketchbook outline drawings for every species ----
 export const OUTLINES = {
-  tropicbird: {
-    fill: [[[0,.86],[.14,.5],[.12,.28],[.48,.48],[1,.02],[.81,.04],[.86,-.1],[.42,.08],[.1,.02],[.16,-.28],[.12,-.88],[0,-.28],[-.12,-.88],[-.16,-.28],[-.1,.02],[-.42,.08],[-.86,-.1],[-.81,.04],[-1,.02],[-.48,.48],[-.12,.28],[-.14,.5]]],
-    creases: [[[-.92,0],[-.44,.28],[0,.13],[.44,.28],[.92,0]],[[0,.68],[0,-.28]]],
-  },
   hummingbird: {
     fill: [
       [[1.0, 0.10], [0.46, 0.18], [0.30, 0.34], [0.10, 0.22], [-0.40, 0.08], [-0.92, 0.30], [-0.80, 0.02], [-0.96, -0.24], [-0.40, -0.08], [0.10, -0.12], [0.36, -0.06], [0.46, 0.04], [1.0, 0.10]],

@@ -1,6 +1,7 @@
 // Optional page-one visitors. Independent of the living storybook finale.
 // Flockmates share a folded sheet but keep independent poses and paint.
 import { paperLight } from './paper-light.js';
+import { smallPaper } from './small-paper.js';
 import { stars } from './paper-stars.js';
 import { seaVisitors } from './paper-sea.js';
 import {
@@ -325,6 +326,7 @@ const FOX_POSE = `
 
 export const visitors = {
   ...stars,
+  ...smallPaper,
   ...seaVisitors,
   crane: { build: crane, flight: 'crane', radius: .2, span: .64, washSeconds: .56, pose: CRANE_POSE, frequency: 5.35 },
   toucan: { ...seaVisitors.toucan, pose: wings(.03,.68,true) },
@@ -338,13 +340,19 @@ export const visitors = {
   angelfish: { build: angelfish, flight: 'goldfish', radius: 0.15, span: 0.32, washSeconds: 0.6, pose: FISH_POSE, frequency: 5.3 },
 };
 
-// One of each design. The first four peel in order, then fill openings
+// One of each design. The first six peel in order, then fill openings
 // in the room from the remaining illustrations, one at a time.
+const opening = [
+  ['oarfish',.94], ['glider',1.1], ['kiteRay',.95],
+  ['seahorse',1.24], ['stoat',1], ['hare',1.12],
+];
+export const OPENING_COUNT = opening.length;
 export const firstPageVisitors = [
+  ...opening,
   ['betta',1.08], ['comet',1], ['orchid',1.04], ['dragon',1],
   ['hatchling',1.09], ['crane',1], ['angelfish',1], ['fox',.46],
   ['whale',.88], ['luna',1.05], ['toucan',1], ['squid',1], ['swallow',1],
-  ['manta',1.32], ['tropicbird',1.22], ['goldfish',1.22], ['bat',1.22],
+  ['manta',1.32], ['goldfish',1.22], ['bat',1.22],
   ['dragonfly',1.22], ['hummingbird',1.22], ['jellyfish',1.22],
   ['butterfly',1.22], ['pterodactyl',1.22],
 ].map(([kind, scale], flock) => ({kind, scale, flock, showcase:true}));
@@ -394,6 +402,20 @@ export function sampleVisitor(fl, f, out) {
   f.animPhase = t*f.visitor.frequency - rank*.64;
   f.flightBank = -.23*fl.turn;
   switch (f.kind) {
+    case 'glider':
+      rise=.16*Math.cos(t*1.8);
+      lateral=.19*Math.sin(t*1.4);
+      f.flightBank+=.21*Math.sin(t*1.4);
+      break;
+    case 'seahorse':
+      rise=.069*Math.cos(f.animPhase);
+      lateral=.058*Math.sin(t*1.6);
+      f.flightBank*=.31;
+      break;
+    case 'hare':
+      rise=.155*Math.sin(f.animPhase);
+      lateral=.065*Math.sin(t*1.65);
+      break;
     case 'betta':
       lateral=.145*Math.sin(t*1.8);
       rise=.08*Math.sin(t*2.3);
@@ -742,6 +764,51 @@ function symmetric(points) {
   return [...points, ...points.slice(1,-1).reverse().map(([x,y]) => [-x,y])];
 }
 export const visitorArt = {
+  oarfish:{
+    sections:[
+      [[.98,.08],[.72,.32],[.42,.47],[.55,.27],[.39,.18],[.5,-.25],[.65,-.05],[.78,-.08]],
+      [[.39,.18],[.35,.32],[.26,.18],[.18,.25],[.08,.06],[-.04,.05],[-.04,-.24],[.19,-.18],[.5,-.25]],
+      [[-.04,.05],[-.14,.13],[-.22,.04],[-.36,.2],[-.47,.15],[-.47,-.09],[-.22,-.26],[-.04,-.24]],
+      [[-.47,.15],[-.61,.3],[-.7,.21],[-.84,.25],[-1,.07],[-.69,.1],[-.47,-.09]],
+    ],
+    creases:[[[.96,.08],[.62,.14],[.31,.03],[-.11,-.13],[-.34,-.03],[-.64,.16],[-.97,.08]]],
+  },
+  kiteRay:{
+    sections:[
+      [[0,.87],[.21,.51],[.16,.18],[0,-.02],[-.16,.18],[-.21,.51]],
+      [[-.21,.51],[-.68,.4],[-.98,-.01],[-.46,.09],[-.16,.18]],
+      [[.21,.51],[.68,.4],[.98,-.01],[.46,.09],[.16,.18]],
+      [[-.05,.06],[.05,.06],[.23,-.23],[.08,-.56],[.03,-.69],[.2,-.8],[.07,-.99],[-.08,-.81],[-.05,-.58],[.11,-.23]],
+    ],
+    creases:[[[0,.83],[0,.01]],[[-.96,.01],[-.21,.41],[0,.1],[.21,.41],[.96,.01]]],
+  },
+  stoat:{
+    sections:[
+      [[1,.08],[.8,.26],[.62,.43],[.64,.21],[.42,.09],[.42,-.1],[.69,-.08]],
+      [[.42,.09],[.16,.21],[-.08,.18],[-.08,-.05],[.26,-.15],[.71,-.31],[.42,-.1]],
+      [[-.08,.18],[-.34,.09],[-.48,.03],[-.48,-.08],[-.64,-.28],[-.26,-.11],[-.08,-.05]],
+      [[-.48,.03],[-.69,.24],[-.86,.17],[-1,-.04],[-.72,.08],[-.48,-.08]],
+    ],
+    creases:[[[.96,.08],[.61,.05],[.27,-.07],[.04,.1],[-.24,.01],[-.51,-.04]]],
+  },
+  glider:{
+    fill:[symmetric([[0,.78],[.21,.9],[.25,.56],[.96,.68],[.59,.05],[.79,-.6],[.14,-.31],[0,-.93]])],
+    creases:[[[0,.37],[-.96,.68],[-.13,-.24],[0,.37],[.96,.68],[.13,-.24],[0,.37]]],
+    eyes:[[-.11,.58,.06],[.11,.58,.06]],
+  },
+  seahorse:{
+    fill:[[[.83,.4],[.48,.39],[.32,.23],[.41,-.08],[.02,-.44],[.09,-.69],[.4,-.65],[.35,-.49],[.24,-.54],
+      [.36,-.38],[.58,-.5],[.47,-.83],[.05,-.92],[-.28,-.67],[-.25,-.33],[-.11,-.17],[-.57,-.28],[-.65,.13],
+      [-.36,.34],[-.31,.59],[-.08,.97],[.18,.83],[.42,.61],[.83,.51]]],
+    creases:[[[.38,.39],[-.24,.54],[.39,-.08],[-.23,-.28]],[[-.56,-.21],[-.13,.08],[-.6,.11]]],
+    eyes:[[.21,.57,.08]],
+  },
+  hare:{
+    fill:[[[.96,.13],[.68,.41],[.35,.94],[.32,.4],[-.1,.8],[.19,.32],[-.32,.24],[-.7,.32],[-.83,.51],[-.84,.12],
+      [-.66,.04],[-.93,-.44],[-.53,-.28],[-.18,-.2],[.32,-.18],[.82,-.38],[.55,-.05]]],
+    creases:[[[.96,.13],[.43,.14],[.18,.32],[-.16,-.2],[-.61,.24],[-.54,-.26]]],
+    eyes:[[.61,.19,.064]],
+  },
   betta: {
     fill: [[[-.97,.61],[-.65,.68],[-.33,.34],[-.44,.7],[-.18,.78],[.19,.42],[.68,.34],[.96,.06],
       [.71,-.14],[.82,-.61],[.47,-.25],[.17,-.46],[-.04,-.82],[-.39,-.79],[-.72,-.62],[-1,-.23],[-.92,.02]]],

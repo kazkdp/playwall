@@ -10,9 +10,10 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, SPECIES, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
-import { PAPER_SHOWCASE, visitors, firstPageVisitors, releaseVisitor, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
+import { OPENING_COUNT, PAPER_SHOWCASE, visitors, firstPageVisitors, releaseVisitor, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
 import { createMotionPicker, react, flourish, celebrate } from './paper-motion.js';
-import { createRibbonDragon, ribbonConfig } from './ribbon-dragon.js';
+import { longPaper } from './long-paper.js';
+import { createRibbon, ribbonConfig } from './ribbon-dragon.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head (flyers)
@@ -207,7 +208,6 @@ const ANIM_CFG = {
   dragonfly: { freq: 26.0, amp: 0.9 },
   hummingbird: { freq: 34.0, amp: 1.0 },
   goldfish: { freq: 5.2, amp: 1.0 },
-  tropicbird: { freq: 4.1, amp: 1.0 },
   jellyfish: { freq: 2.6, amp: 1.0 },
   pterodactyl: { freq: 3.5, amp: 0.95 },
   shuriken: { freq: 9.2, amp: 1.0 },
@@ -233,17 +233,17 @@ function layoutPage(items, PW, PH) {
 
   for (const it of sorted) {
     const featured = isHero(it.kind) && !it.miniature && !it.showcase;
-    const r = it.showcase ? (isHero(it.kind) ? Math.min(PW*.061,PH*.097) : Math.min(PW*.056,PH*.084)) : featured
+    const r = it.showcase ? (isHero(it.kind) ? Math.min(PW*.051,PH*.077) : Math.min(PW*.049,PH*.069)) : featured
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     if (it.showcase) {
-      // Two stamps at the top clear the timer and folio, then three rows
+      // Two stamps at the top clear the timer and folio, then four rows
       // of three per side.
       const col = Math.floor(it.idx/2);
-      const x = col < 2 ? .095 + .121*col : .123 + .127*((col-2)%3);
-      const y = col < 2 ? .304 : .106 - .205*Math.floor((col-2)/3);
+      const x = col < 2 ? .098 + .112*col : .123 + .127*((col-2)%3);
+      const y = col < 2 ? .326 : .163 - .163*Math.floor((col-2)/3);
       best = { x: PW*x*(it.idx % 2 ? 1 : -1), y: PH*y };
     }
     for (let tries = 0; !it.showcase && tries < 180; tries++) {
@@ -434,7 +434,11 @@ export function createFlyers({
 }) {
   const renderer = createPaperRenderer(parent, { world, parentEntity });
   const heroPool = createHeroPool(parent);
-  let ribbon = null;
+  const ribbons = new Set();
+  function clearRibbons() {
+    for (const ribbon of ribbons) ribbon.dispose();
+    ribbons.clear();
+  }
   const visitorRenderer = createVisitorRenderer(parent);
   const spatial = createSpatialPool(parent, listener);
   const list = [];
@@ -714,7 +718,7 @@ export function createFlyers({
       // Shurikens skim low & bank across the lower room
       minFloor = 0.16;
       y = fy + rand(0.18, 0.72);
-    } else if (kind === 'pterodactyl' || kind === 'tropicbird' || kind === 'crane') {
+    } else if (kind === 'pterodactyl' || kind === 'crane') {
       // High ceiling soarers!
       y = fy + rand(ceilH * 0.72, ceilH - 0.14);
     } else if (kind === 'jellyfish') {
@@ -783,6 +787,13 @@ export function createFlyers({
       minAlt = 1.20;
       maxAlt = Math.min(2.05, ceilH - 0.18);
       w = 0.34 * dir;
+    } else if (preset === 'kite') {
+      // A high pass shows the folded wings and leaves the lower lane
+      // free for the oarfish. Give the wingtips extra head clearance.
+      minAlt = Math.min(1.83,ceilH-.55);
+      maxAlt = Math.min(2.44,ceilH-.15);
+      w = .29 * dir;
+      ax *= .86;
     } else if (preset === 'highSoar') {
       // Royal Phoenix: radiant overhead arcs + dramatic mid-room dips
       minAlt = 1.22;
@@ -828,14 +839,14 @@ export function createFlyers({
     } else {
       y = L.cy + Math.sin(a * 1.5 + 0.3) * L.ay * 0.78 + Math.cos(a * 0.75) * L.ay * 0.22;
     }
-    return safe(out.set(x, y, z), 0.14, L.minAlt ?? 1.15);
+    return safe(out.set(x, y, z), L.preset==='kite' ? .54 : .14, L.minAlt ?? 1.15);
   }
 
   function makeFlockState(id, kind, startPos, visitorKind) {
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
       crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
-      hummingbird: 1.30, goldfish: 0.78, tropicbird: 1.17,
+      hummingbird: 1.30, goldfish: 0.78,
     };
     const wp0 = pickRoomWaypoint(kind, id, new Vector3(), id);
     const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3(), id);
@@ -917,11 +928,11 @@ export function createFlyers({
   function peelSlot(slot) {
     const target = list.find(f => f.slot === slot && f.state === 'wait');
     if (!target) return false;
-    if (showcase && pageAge < 4.8) {
+    if (showcase && pageAge < openingEnd) {
       // A tap during the introduction can request the very next visitor.
-      if (slot.id<4) return false;
+      if (slot.id<OPENING_COUNT) return false;
       target.queued = false;
-      target.t = pageAge-4.8;
+      target.t = pageAge-openingEnd;
       return true;
     }
     target.queued = false;
@@ -936,6 +947,8 @@ export function createFlyers({
     return true;
   }
 
+  const openingDelay=.55, openingGap=1.32;
+  const openingEnd=openingDelay+OPENING_COUNT*openingGap;
   const pickMotion = createMotionPicker();
   let showcase = false, nextVisitor = 0;
   let wave1Released = false;
@@ -948,11 +961,10 @@ export function createFlyers({
     wave1Released = false;
     pageAge = 0;
 
-    ribbon?.dispose();
-    ribbon = null;
+    clearRibbons();
     visitorRenderer.dispose();
     showcase = PAPER_SHOWCASE && pageNum === 1;
-    nextVisitor = 8;
+    nextVisitor = openingEnd+1.2;
     const spec = makeSpread(pageNum);
     const slots = layoutPage(spec, PW, PH);
     sketchbook.setPage(slots, pageNum);
@@ -981,13 +993,16 @@ export function createFlyers({
       members.forEach((slot, rank) => {
         const isGlbHero = isHero(slot.kind);
         const isPackPup = slot.kind === 'wolfPup';
-        const baseCfg = slot.kind === 'dragon' ? ribbonConfig : isGlbHero ? getHeroConfig(slot.kind) : null;
+        const profile = longPaper[slot.kind];
+        const baseCfg = profile ? { ...ribbonConfig, ...profile, id:slot.kind }
+          : slot.kind === 'dragon' ? ribbonConfig : isGlbHero ? getHeroConfig(slot.kind) : null;
         // Keep the first-page miniature at its original 40 cm height and stride.
         const heroCfg = slot.miniature ? { ...baseCfg, scale: .576, shadowR: .408, walkSpeed: .43 } : baseCfg;
         const isWalkerHero = Boolean(heroCfg?.isWalker);
-        let paperBounds = null;
-        if (slot.kind === 'dragon') {
-          ribbon = createRibbonDragon(parent);
+        let paperBounds = null, ribbon = null;
+        if (slot.kind === 'dragon' || profile) {
+          ribbon = createRibbon(parent, slot.kind);
+          ribbons.add(ribbon);
           paperBounds = ribbon.bounds;
         } else if (visitor?.zones) {
           const { min, max } = visitorRenderer.bounds(slot.kind);
@@ -999,7 +1014,7 @@ export function createFlyers({
         } else if (isGlbHero) heroPool.ensureLoaded(slot.kind);
         if (isPackPup) heroPool.ensureLoaded('wolf');
         const from = new Vector3(slot.x, slot.y, 0.014);
-        const peelAt = showcase ? .55+flockId*1.05
+        const peelAt = showcase ? openingDelay+flockId*openingGap
           : flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
         // Land on opposite sides of the book when both walkers enter.
@@ -1013,7 +1028,7 @@ export function createFlyers({
           rank,
           formOffset: new Vector3(off[0], off[1], off[2]).multiplyScalar(0.85 + 0.25 * lead.scale),
           orbit: isGlbHero && !isWalkerHero ? makeHeroOrbit(heroCfg) : null,
-          visitor, paperBounds,
+          visitor, paperBounds, ribbon,
           walker: isWalkerHero || visitor?.walkSpeed
             ? makeWalkerState(heroCfg ?? visitor, otherWalker ? -otherWalker.walker.dir : undefined)
             : null,
@@ -1021,7 +1036,7 @@ export function createFlyers({
           angle: rand(0, Math.PI * 2),
           phase: rand(0, Math.PI * 2),
           state: 'wait',
-          queued: showcase && flockId >= 4,
+          queued: showcase && flockId >= OPENING_COUNT,
           t: -peelAt,
           from,
           pos: from.clone(),
@@ -1131,9 +1146,6 @@ export function createFlyers({
     } else if (motion === 'bat') {
       // Deep swooping dive arcs
       out.y += Math.cos(time * 2.3 + ph) * 0.22;
-    } else if (motion === 'tropicbird') {
-      out.addScaledVector(_right, .14*Math.sin(time*1.25+ph));
-      out.y += .09*Math.cos(time*1.25+ph);
     } else if (motion === 'goldfish') {
       // Drift across the swimming direction, with a slight lag for the fry.
       out.addScaledVector(_right, Math.sin(time * 1.3 + ph) * .07);
@@ -1400,7 +1412,7 @@ export function createFlyers({
     updateFlockStates(dt, unpaintedNow);
     renderer.beginFrame(time);
     visitorRenderer.hide();
-    ribbon?.hide();
+    for (const ribbon of ribbons) ribbon.hide();
 
     const fy = floor();
     const hp = head();
@@ -1648,7 +1660,7 @@ export function createFlyers({
           sampleHeroOrbit(f, f.pos);
           if (showcase) {
             celebrate(f);
-            safe(f.pos,.14,1.05);
+            safe(f.pos,f.kind==='kiteRay' ? .54 : .14,1.05);
           }
           if ((f.trailTimer += dt) > 0.040) {
             f.trailTimer = 0;
@@ -1780,7 +1792,11 @@ export function createFlyers({
       // Velocity & facing orientation (+Z nose forward for GLB Heroes & Pack Wolves, -Z forward for swarm flyers)
       if (dt > 0) f.vel.subVectors(f.pos, f.prevPos).divideScalar(dt);
       if (f.state !== 'knock' && !((smallWalker || (showcase && !isGlbHero)) && f.state === 'hit')) {
-        if (f.kind === 'jellyfish') {
+        if (f.kind === 'seahorse') {
+          // Turn to face the swim direction while keeping the coil underneath.
+          _eul.set(.1*Math.sin(f.animPhase),Math.atan2(-f.vel.x,-f.vel.z),f.flightBank ?? 0);
+          f.quat.slerp(_q.setFromEuler(_eul),Math.min(1,dt*6));
+        } else if (f.kind === 'jellyfish') {
           _eul.set(
             clamp01(Math.abs(f.vel.z)) * Math.sign(f.vel.z) * 0.16,
             Math.atan2(f.vel.x, f.vel.z) * 0.25,
@@ -1891,7 +1907,7 @@ export function createFlyers({
         const beatHz = (baseHz + 0.22 * f.wakeAmount + (f.state === 'hit' ? 0.45 : 0)) * (1 + f.hitPulse * 1.2);
         f.animPhase += dt * Math.PI * 2 * beatHz;
 
-        if (f.heroCfg === ribbonConfig) ribbon.update(f, renderScale, time, dt, safe);
+        if (f.ribbon) f.ribbon.update(f, renderScale, time, dt, safe);
         else if (f.paperBounds) visitorRenderer.show(f, renderScale, dt);
         else heroPool.sync(f.kind, {
           visible: renderScale > 0.01,
@@ -1924,9 +1940,10 @@ export function createFlyers({
             const tailColor = f.zoneTint[3] !== 0xffffff ? f.zoneTint[3] : f.paintColor;
             const wingRb = !!(f.zoneRainbow[1] || f.rainbow);
             const tailRb = !!(f.zoneRainbow[3] || f.rainbow);
-            if (f.heroCfg === ribbonConfig) {
+            if (f.ribbon) {
               const index = f.sectionPainted.findIndex(Boolean);
-              onReturnTrail(ribbon.centres[4+index*8], f.vel, f.zoneTint[index], !!f.zoneRainbow[index]);
+              _a.copy(f.paperBounds.zoneOrigins[index]).multiplyScalar(f.scale).applyQuaternion(f.quat).add(f.pos);
+              onReturnTrail(_a, f.vel, f.zoneTint[index], !!f.zoneRainbow[index]);
             } else if (isWalkerHero) {
               const { bboxMax } = heroPool.getBounds(f.kind);
               _a.set(0, (bboxMax.y * 0.65) * renderScale, 0).applyQuaternion(f.quat).add(f.pos);
@@ -1977,7 +1994,7 @@ export function createFlyers({
     spatial.update(list, hp);
   }
 
-  function clear() { ribbon?.dispose(); ribbon = null; list.length = 0; flocks.clear(); visitorRenderer.dispose(); spatial.silence(); heroPool.hideAll(); }
+  function clear() { clearRibbons(); list.length = 0; flocks.clear(); visitorRenderer.dispose(); spatial.silence(); heroPool.hideAll(); }
   function dispose() { clear(); spatial.dispose(); heroPool.dispose(); renderer.dispose(); }
 
   const activeCount = () => list.filter(f => f.state !== 'done').length;
