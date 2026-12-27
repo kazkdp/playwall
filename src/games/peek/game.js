@@ -1,6 +1,7 @@
+import { nest, sealGeometry } from './nest.js';
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, round, tag } from './hunt.js';
+import { choose, crossing, deal, ease, finite, headingOf, layout, opening, round, tag } from './hunt.js';
 import { roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
@@ -30,8 +31,8 @@ export default {
     const stage=new T.Group(),hall=new T.Group(),seams=new T.Group();
     group.add(stage);stage.add(hall,seams);
     const backdrop=new T.Group();
-    hall.add(backdrop);
-    const toy=earFlyer(stage),flyer=toy.mesh,land=landscape(backdrop);
+    const outdoors=new T.Group();hall.add(backdrop);backdrop.add(outdoors);
+    const toy=earFlyer(stage),flyer=toy.mesh,land=landscape(outdoors);
     function sample(){
       if(!head)return false;
       group.worldToLocal(head.getWorldPosition(eye));
@@ -45,12 +46,21 @@ export default {
     const valid=sample();
     if(!valid)eye.set(0,.18,.8);
     const heading=headingOf(forward);
-    const gates=layout(eye,valid?space?.():null,furniture(group,room),heading,roomEdges(world,group));
-    const {list,clock}=fractures(seams,gates);
+    function scan(yaw,count){
+      return layout(eye,valid?space?.():null,furniture(group,room),yaw,roomEdges(world,group)).slice(0,count);
+    }
+    const gates=scan(heading,5);
+    const loft=nest(backdrop);
+    const bend=new T.Vector3(),departure=new T.Vector3(),arrival=new T.Vector3();
+    let source=-1,homeAge=0,homeReady=false,released=false;
+
+    const {list,clock,place}=fractures(seams,gates,sealGeometry());
     const trail=tracks(backdrop),drift=drifts(seams,gates),getaway=runAway(stage);
     const cross=crossing();
+    const souvenirs=new Set();
     const state={phase:'hello',round:1,active:-1,inside:false,
-      gates,search:round(gates.length),found:0};
+      gates,search:round(gates,deal(gates.length,souvenirs)),found:0,expedition:1,completed:0,
+      souvenirs,sealed:0};
     let elapsed=0,visit=0,wait=0,nextHint=5,time=0,last=0;
     let handClose=0, hintTime=-10;
     let voiceBox, prepared=1,wasSeen=false;
@@ -83,7 +93,15 @@ export default {
     function celebrate(hand){
       getaway.hat.visible=false;
       from.copy(flyer.position);
-      state.found++;state.phase='caught';elapsed=0;
+      if(state.phase==='gold'){
+        state.phase='depart';
+      }else{
+        source=state.search.target;
+        gates[source].sealed=true;state.sealed++;
+        state.souvenirs.add(state.search.themes[source]);
+        state.found++;state.phase='caught';
+      }
+      elapsed=0;seams.visible=false;
       state.inside=false;change(-1);unmask();
       hand.buzz?.(.27,68);
       stars.burst(from);
@@ -96,7 +114,16 @@ export default {
       const t=elapsed, end=intro?3.54:1.98;
       const u=ease(t/(intro ? .79 : .56));
       const vanish=ease((t-end+.43)/.43);
-      unmask();seams.visible=false;flyer.visible=true;
+      unmask();seams.visible=state.phase==='caught';flyer.visible=true;
+      if(seams.visible){
+        drift(0,null);
+        for(let i=0;i<gates.length;i++){
+          const l=list[i];
+          l.root.visible=eye.distanceTo(l.root.position)>.32;
+          if(gates[i].sealed)showSeal(l,i,i===source?ease(t/.36):1);
+          else l.film.visible=true;
+        }
+      }
       flyer.position.lerpVectors(intro?start:from,home,u);
       flyer.position.y+=Math.sin(u*Math.PI)*.17+.017*Math.sin(time*5)+vanish*.14;
       flyer.rotation.y=Math.atan2(eye.x-flyer.position.x,eye.z-flyer.position.z);
@@ -110,15 +137,120 @@ export default {
       if(t>=end){
         stars.burst(flyer.position);
         sfx.noise({type:'highpass',f:2100,f2:6900,d:.26,peak:.029});
-        if(!intro){state.search=round(gates.length,state.search);state.round++;}
-        state.phase='search';elapsed=wait=0;nextHint=5;hintTime=-10;lastEye.copy(eye);
+        if(intro)begin('search');
+        else if(state.phase==='depart')nextTrip();
+        else if(state.sealed===gates.length){
+          state.completed++;
+          begin('finale');
+        }else{
+          const themes=state.search.themes;
+          state.search=round(gates,themes,state.search);
+          state.round++;
+          if(state.sealed%2===0)launch();
+          else begin('search');
+        }
         flyer.visible=false;
         for(const l of list)l.uniforms.spread.value=0;
       }
     }
-    function checkTag(hands,tips,remote){
+    function begin(phase){
+      state.phase=phase;elapsed=wait=0;nextHint=5;hintTime=-10;
+      lastEye.copy(eye);handClose=visit=0;
+    }
+    function nextTrip(){
+      state.expedition++;state.sealed=0;state.round++;
+      const turn=state.expedition%2 ? -.34 : .34;
+      gates.splice(0,gates.length,...scan(headingOf(forward)+turn,Math.min(10,state.expedition+4)));
+      place();outdoors.visible=true;loft.mesh.visible=false;
+      const themes=deal(gates.length,souvenirs);
+      state.search=round(gates,themes,state.search);
+      begin('search');
+    }
+    function showSeal(l,i,size){
+      l.mask.visible=l.film.visible=l.border.visible=false;
+      l.seal.visible=true;l.seal.position.set(0,.025*Math.sin(time*2+i),0);
+      l.seal.rotation.set(0,.35*Math.sin(time*3+i),.13*Math.sin(time*4+i));
+      l.seal.scale.setScalar(size*(.11+.011*Math.sin(time*5+i)));
+    }
+    function finale(){
+      seams.visible=true;drift(0,null);
+      for(let i=0;i<gates.length;i++){
+        const l=list[i],u=ease((elapsed-.42-i*.067)/.62);
+        l.root.visible=eye.distanceTo(l.root.position)>.32 && u<1;
+        showSeal(l,i,(1-u)*(1+.6*Math.sin(Math.PI*u)));
+        l.seal.rotation.y+=u*Math.PI*2;
+        l.seal.position.y+=u*.42;
+      }
+      if(elapsed<1.18+gates.length*.067)return;
+      gates.splice(0,gates.length,...scan(headingOf(forward),1));
+      place();loft.collect(state.souvenirs);loft.mesh.visible=true;outdoors.visible=false;
+      homeAge=0;homeReady=released=false;
+      state.search={target:0,themes:[0],seen:new Set()};
+      begin('gold');
+      voiceBox.call(gates[0],true);
+      stars.guide(eye,headingOf(forward),gates[0]);
+    }
+    // The player can watch the whole crossing from one spot. Both ends
+    // are fixed in room space, and the flight never needs a midair tag.
+    function launch(){
+      begin('flight');
+      departure.copy(gates[source]);arrival.copy(gates[state.search.target]);
+      const yaw=headingOf(forward),s=Math.sin(yaw),c=Math.cos(yaw);
+      const sign=(arrival.x-eye.x)*c-(arrival.z-eye.z)*s<0?-1:1;
+      bend.set(eye.x-.89*s+.66*c*sign,eye.y+.69,eye.z-.89*c-.66*s*sign);
+      voiceBox.call(departure);
+    }
+    function fly(){
+      const t=ease((elapsed-.32)/2.42),i=state.search.target;
+      seams.visible=true;drift(0,null);
+      for(let k=0;k<gates.length;k++){
+        const l=list[k],u=l.uniforms;
+        l.root.visible=eye.distanceTo(l.root.position)>.32;
+        if(gates[k].sealed && (k!==source || t>.22)){showSeal(l,k,1);continue;}
+        l.mask.visible=l.seal.visible=false;l.film.visible=l.border.visible=true;
+        u.birth.value=1;u.checked.value=0;
+        u.ink.value.setHex(paints[state.search.themes[k]][0]);
+        u.hint.value=k===i?ease(t):0;
+        u.spread.value=k===source?1-ease(t/.22):k===i?ease((t-.68)/.32):0;
+      }
+      point.copy(departure).multiplyScalar((1-t)**2).addScaledVector(bend,2*t*(1-t))
+        .addScaledVector(arrival,t*t);
+      const d=eye.distanceTo(point);
+      flyer.visible=true;flyer.position.copy(point);
+      flyer.rotation.set(-.1,Math.atan2(eye.x-point.x,eye.z-point.z)+.36*Math.sin(6*t),.37*Math.sin(7*t));
+      flyer.scale.setScalar(.001+ease(elapsed/.55)*(1-ease((t-.91)/.09))*ease((d-.16)/.31));
+      toy.pose(time,0,.14,0,0,.14,0,false,1,0,{flight:1});
+      if(t<1){stars.wake(departure,bend,arrival,t,eye);return;}
+      flyer.visible=false;stars.burst(arrival);voiceBox.call(arrival,true);
+      begin('search');elapsed=1.1;hintTime=time;
+      if(aim.copy(arrival).sub(eye).normalize().dot(forward)<.42)
+        stars.guide(eye,headingOf(forward),arrival);
+      list[i].uniforms.spread.value=0;
+    }
+    function visitHome(dt,hands,tips,gate){
+      windowed(loft.mesh.material,state.inside);
+      homeAge+=dt;
+      const offer=ease((homeAge-1.8)/.66);
+      point.set(.22*Math.sin(homeAge*1.5)*(1-offer),-.13+.045*Math.sin(3*homeAge)*(1-offer),
+        backdrop.position.z-.47+.19*offer).applyAxisAngle(T.Object3D.DEFAULT_UP,gate.yaw).add(hall.position);
+      flyer.visible=true;flyer.position.copy(point);flyer.scale.setScalar(1);
+      flyer.rotation.set(0,Math.atan2(eye.x-point.x,eye.z-point.z),.1*Math.sin(homeAge*3));
+      windowed(flyer.material,state.inside);
+      toy.pose(time,0,.24,0,.83+.17*Math.sin(time*5),.45*(1-offer),0,false,1,offer);
+      if(!homeReady && offer===1){voiceBox.call(point,true);homeReady=true;}
+      // A held reach used to open a compact door must not dismiss the reward.
+      if(offer===1){
+        const hand=contact(hands,tips,gate.windowOnly);
+        if(!hand)released=true;
+        else if(released && aim.copy(point).sub(eye).normalize().dot(forward)>.6)celebrate(hand);
+      }
+    }
+    function contact(hands,tips,remote){
       paw.copy(toy.paw).multiply(flyer.scale).applyQuaternion(flyer.quaternion).add(point);
-      const hit=tag(point,eye,hands,tips,remote) || tag(paw,eye,hands,tips,remote);
+      return tag(point,eye,hands,tips,remote) || tag(paw,eye,hands,tips,remote);
+    }
+    function checkTag(hands,tips,remote){
+      const hit=contact(hands,tips,remote);
       if(hit)celebrate(hit);
     }
     function inRoom(dt,hands,tips){
@@ -137,6 +269,7 @@ export default {
     }
     function animateSearch(dt,hands,tips){
       const search=state.search;
+      const gold=state.phase==='gold';
       const old=state.active;
       if(old>=0){
         local.copy(eye).sub(hall.position).applyAxisAngle(T.Object3D.DEFAULT_UP,-hall.rotation.y);
@@ -152,18 +285,26 @@ export default {
       seams.visible=!state.inside;
       hall.visible=flyer.visible=trail.mesh.visible=false;
       let opened=false;
-      for(let i=0;i<list.length;i++){
+      for(let i=0;i<gates.length;i++){
         const l=list[i],u=l.uniforms;
         const born=ease((elapsed-.049*i)/.53);
         const dist=eye.distanceTo(l.root.position);
         // Don't respawn a dormant seam over the face after a close tag.
         l.root.visible=born>.005 && (i===active || dist>.32);
+        if(gates[i].sealed){showSeal(l,i,born);continue;}
+        l.seal.visible=false;l.border.visible=true;
         u.birth.value=born;
         u.ink.value.setHex(paints[search.themes[i]][0]);
         u.checked.value=search.seen.has(i)&&i!==active&&i!==search.target?1:0;
         const since=time-hintTime;
         u.hint.value=i===search.target && since<2.5
           ? Math.sin(Math.PI*since/2.5)**2 : 0;
+        u.golden.value=gold?1:0;
+        if(gold){
+          u.ink.value.setHex(0xffb514);u.hint.value=.74+.24*Math.sin(time*3);
+          l.seal.visible=i!==active;l.seal.position.set(0,.032*Math.sin(time*3),.03);
+          l.seal.scale.setScalar(born*.16);l.seal.rotation.set(0,.4*Math.sin(time*2),time*.24);
+        }
         const target=i===active?opening(gates[i],eye):0;
         // A quick lean must still arm before the eye reaches the plane.
         if(i===active && !gates[i].windowOnly)u.spread.value=target;
@@ -173,7 +314,7 @@ export default {
         l.film.visible=!showing;
         if(showing)opened=true;
       }
-      if(!state.inside)drift(elapsed,search,eye,active);
+      if(!state.inside)drift(elapsed,gold?null:search,eye,active);
       wait+=dt;
       if(wait>nextHint && !state.inside && active!==search.target){
         nextHint=wait+6;
@@ -187,6 +328,7 @@ export default {
       if(!opened)return;
       hall.visible=true;
       const gate=gates[active],theme=search.themes[active];
+      if(gold){visitHome(dt,hands,tips,gate);return;}
       land.show(theme,time,state.inside);
       visit+=dt;
       if(visit>.85)search.seen.add(active);
@@ -279,7 +421,9 @@ export default {
         // Budget one compact geometry per intro tick. Never start audio or
         // advance the hunt during PlayWall prewarm.
         if(prepared<paints.length)land.prepare(prepared++);
-        if(state.phase==='search')animateSearch(dt,hands,tips);
+        if(state.phase==='search'||state.phase==='gold')animateSearch(dt,hands,tips);
+        else if(state.phase==='flight')fly();
+        else if(state.phase==='finale')finale();
         else if(state.phase==='room')inRoom(dt,hands,tips);
         else interlude();
         stars.update(dt,state.inside);
