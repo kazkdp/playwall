@@ -14,7 +14,7 @@ export function windowed(material,inside=false) {
 }
 
 const deform=`
-  uniform float spread, clock, seed, birth;
+  uniform float spread, clock, seed, birth, hint;
   varying vec2 v;
   void main(){
     float t=position.y;
@@ -24,6 +24,7 @@ const deform=`
     float width=(.018+.004*sin(4.*clock+seed+t*8.))*pow(h,.64)
        +spread*.325*pow(h,.37);
     width+=abs(zig)*.44*h;
+    width+=hint*.056*h*(.7+.3*cos(t*16.-clock*6.));
     float side=position.x;
     float lip=position.z;
     float x=dx+side*(width+lip*pow(h,.29));
@@ -72,30 +73,32 @@ export function fractures(parent,gates) {
   const list=gates.map((gate,i)=>{
     const root=new T.Group();parent.add(root);
     root.position.copy(gate);root.rotation.y=gate.yaw;
-    const uniforms={clock,seed:{value:i*7.2},birth:{value:0},spread:{value:0},
+    const uniforms={clock,hint:{value:0},seed:{value:i*7.2},birth:{value:0},spread:{value:0},
       ink:{value:new T.Color()},checked:{value:0}};
     const mask=add(root,sheet,{uniforms,defines:{OPENING:1},colorWrite:false,
       depthTest:false,stencilWrite:true,stencilRef:BIT,stencilWriteMask:BIT,
       stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp,
       fragmentShader:'void main(){gl_FragColor=vec4(1.);}'},-90);
     const film=add(root,sheet,{uniforms,fragmentShader:`
-      varying vec2 v; uniform vec3 ink; uniform float clock,seed,checked;
+      varying vec2 v; uniform vec3 ink; uniform float clock,seed,checked,hint;
       void main(){
         float k=sin(8.*v.y+clock*1.4+seed+v.x*4.);
         float thread=pow(max(0.,cos(v.y*15.+v.x*2.-clock*2.)),14.);
         vec3 c=mix(vec3(.012,.009,.054),ink,.28+.19*k+.28*thread);
-        gl_FragColor=vec4(c*(1.-checked*.61),1.);
+        gl_FragColor=vec4(mix(c,vec3(1.,.68,.22),hint*.84)*(1.-checked*.61),1.);
         #include <colorspace_fragment>
       }`},1);
     const border=add(root,rim,{uniforms,transparent:true,fragmentShader:`
-      varying vec2 v; uniform vec3 ink; uniform float clock,seed,checked;
+      varying vec2 v; uniform vec3 ink; uniform float clock,seed,checked,hint;
       void main(){
         float wave=.5+.5*sin(8.*v.y+seed-clock*2.6);
         float beam=1.-smoothstep(.055,.153,v.x);
         float hot=pow(wave,6.)*.76;
+        float flare=1.-smoothstep(.01,.14,abs(v.y-(mod(clock*.56+seed,2.5)-1.25)));
         vec3 c=mix(ink,vec3(1.),beam*(.56+hot*.44));
         float a=max(beam,pow(max(0.,1.-v.x),3.)*(.49+hot));
-        gl_FragColor=vec4(c,a*(1.-checked*.52));
+        c=mix(c,vec3(1.,.89,.64),.85*hint+.15*flare);
+        gl_FragColor=vec4(c,min(1.,a*(1.+flare+hint))*(1.-checked*.52));
         #include <colorspace_fragment>
       }`},5);
     return {root,mask,film,border,uniforms};

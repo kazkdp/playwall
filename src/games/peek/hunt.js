@@ -18,9 +18,10 @@ function blocked(eye, x, z, boxes) {
   return false;
 }
 
-export function layout(eye, space, boxes=[]) {
+export function layout(eye, space, boxes=[], heading=0) {
   const gates=[];
   function place(a,r,close=false) {
+    a+=heading;
     const dx=-Math.sin(a), dz=-Math.cos(a);
     const x=eye.x+dx*r, z=eye.z+dz*r;
     if (!close) {
@@ -45,6 +46,11 @@ export function layout(eye, space, boxes=[]) {
     gates.length=0;
     for(const a of [0,1.27,-1.27]) place(a,.62,true);
   }
+  // The player may have just reached for a hex at the edge of the wall.
+  // If every safe approach is out of view, add a stationary front window
+  // so the opening trick works without asking them to turn or move.
+  if (!gates.some(g=>Math.cos(g.yaw-heading)>.78)) place(0,.62,true);
+  gates.sort((a,b)=>Math.cos(b.yaw-heading)-Math.cos(a.yaw-heading));
   return gates;
 }
 
@@ -88,9 +94,16 @@ export function choose(gates,eye,forward,current) {
   return best;
 }
 
+export function headingOf(forward) {
+  return finite(forward) && Math.hypot(forward.x,forward.z)>.18
+    ? Math.atan2(-forward.x,-forward.z) : 0;
+}
+
 export function round(n,previous,random=Math.random) {
   const count=THEMES.length;
-  const target=previous ? (previous.target+1+Math.floor(random()*(n-1)))%n : Math.floor(random()*n);
+  // Palm Cay is the first, wordless demonstration. After that, shuffle
+  // the hiding place. Don't repeat a spot on consecutive rounds.
+  const target=previous ? (previous.target+1+Math.floor(random()*(n-1)))%n : 0;
   // A smaller room still sees the whole set over successive rounds.
   const start=previous ? (previous.start+n)%count : 0;
   return {target,start,themes:Array.from({length:n},(_,i)=>(start+i)%count),

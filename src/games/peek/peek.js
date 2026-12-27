@@ -27,6 +27,7 @@ export function plush(parent) {
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   parent.add(mesh);
   const local=new T.Object3D(),pivot=new T.Object3D(),m=new T.Matrix4(),col=new T.Color();
+  const paw=new T.Vector3();
   let count=0;
   const fur=0xff873a,apricot=0xffac59,milk=0xffedc1,rose=0xff7275,ink=0x291733,
     plum=0x682a42,honey=0xffca52;
@@ -36,7 +37,7 @@ export function plush(parent) {
     mesh.setMatrixAt(count,base?m.multiplyMatrices(base,local.matrix):local.matrix);
     mesh.setColorAt(count++,col.setHex(c));
   }
-  function pose(t,lookX,lookY,cover,wave,joy,fold,night=false) {
+  function pose(t,lookX,lookY,cover,wave,joy,fold,night=false,side=1,invite=0) {
     count=0;
     const breath=Math.sin(t*4), laugh=Math.sin(t*17)*joy;
     const blink=1-.955*ease((Math.sin(t*2.38)-.97)/.03);
@@ -84,18 +85,33 @@ export function plush(parent) {
     part(0x2dddd0,-.055,-.023,.041,.012,.027,.009,-.69);
     part(honey,0,-.012,.06,.012,.012,.006);
     for(const s of [-1,1]){
-      const hello=s===1?wave:0;
-      const x=s*(.079-.045*cover+.029*hello+.018*joy+.013*hello*Math.sin(t*16));
-      const y=-.028+.084*cover+.104*hello+.072*joy+breath*.005;
-      const z=.033+.058*cover+.015*hello;
+      const hello=s===side?wave:0;
+      const shy=s===side?cover*(1-invite):cover;
+      const highFive=invite*hello;
+      const x=s*(.079-.045*shy+.029*hello+.018*joy+.013*hello*Math.sin(t*16)-.027*highFive);
+      const y=-.028+.084*shy+.104*hello+.072*joy+breath*.005;
+      const z=.033+.058*shy+.015*hello+.048*highFive;
+      if(s===side)paw.set(x,y,z+.016);
       part(coat,(s*.05+x)*.5,(y-.02)*.5,z*.55,.018,.022+Math.abs(y+.02)*.37,.022,-s*.34);
       part(night?0xb36377:apricot,x,y,z,.026,.027,.022);
       part(night?rose:milk,x,y,z+.016,.018,.017,.008);
+      part(rose,x,y-.004,z+.023,.009,.006,.003);
+      for(const finger of [-1,0,1]){
+        part(rose,x+finger*.009,y+.007-.003*Math.abs(finger),z+.023,.0035,.004,.002);
+      }
       part(coat,x-s*.018,y+.008,z+.006,.012,.014,.012);
+    }
+    // A tiny gold star asks for a high five, following the open paw.
+    if(invite>.7){
+      const k=ease((invite-.7)/.3)*(.85+.15*Math.sin(t*9));
+      for(const a of [0,Math.PI/2]){
+        part(0xffdf60,paw.x,paw.y+.043,paw.z,
+          .003*k+.0001,.014*k+.0001,.004,a+.27*Math.sin(t*3));
+      }
     }
     mesh.count=count;
     mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
   }
   pose(0,0,0,0,0,0,0);
-  return {mesh,pose};
+  return {mesh,pose,paw};
 }

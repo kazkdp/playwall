@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group } from 'three';
-import { choose, crossing, layout, round, tag } from './hunt.js';
+import { headingOf, choose, crossing, layout, round, tag } from './hunt.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
 
@@ -22,6 +22,17 @@ test('ten spaced openings when clear, and no entrance through furniture',()=>{
     assert.equal(small.length,3);
     assert.ok(small.every(g=>g.windowOnly));
   }
+});
+
+test('the first hunt teaches the game in front even when the open area is behind',()=>{
+  const forward={x:-1,y:0,z:0};
+  const gates=layout(eye,{...space,x0:-.2},[],headingOf(forward));
+  assert.ok(gates.length<=10);
+  assert.ok(gates[0].windowOnly);
+  assert.equal(choose(gates,eye,forward,-1),0);
+  const first=round(gates.length,null,()=>.92);
+  assert.equal(first.target,0);
+  assert.equal(first.themes[first.target],0);
 });
 
 test('turning most of the way to a neighbour transfers attention, compact windows close near the face',()=>{

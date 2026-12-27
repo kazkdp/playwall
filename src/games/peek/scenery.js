@@ -125,6 +125,29 @@ export function scenery(id) {
       }
     }
     for(let i=0;i<3;i++)ball(0x894222,.125+i*.065,.425-Math.sin(i*3)*.03,z+.085,.049);
+    // A conch, two tiny starfish and a pair of distant sailboats.
+    for(const s of [-1,1]){
+      for(let i=0;i<5;i++){
+        const a=i*tau/5+.47*s;
+        const px=s*.29;
+        vertex([px-.012*Math.cos(a),Y+.008,-.57-.012*Math.sin(a)],0xff754a,.89);
+        vertex([px+.012*Math.cos(a),Y+.008,-.57+.012*Math.sin(a)],0xff754a,1.1);
+        vertex([px-.063*Math.sin(a),Y+.004,-.57+.063*Math.cos(a)],0xff754a,1);
+      }
+      const x=s*1.43,b=-3.6+.69*s;
+      lathe(0x93412f,x,Y+.016,b,.249,.057,.095);
+      post(0x83473b,x,Y,b,.012,.58);
+      for(const dir of [-1,1]){
+        const sail=dir===s?0xff7652:0xfffae5;
+        vertex([x+.02*dir,Y+.112,b],sail,.9);
+        vertex([x+.02*dir,Y+(dir<0 ? .55 : .39),b],sail,1.1);
+        vertex([x+.194*dir,Y+.114,b+.037],sail,.96);
+      }
+    }
+    for(let i=0;i<7;i++){
+      const r=.021-i*.002;
+      lathe(i%2?0xffc4a5:0xffefd7,.156+i*.011,Y+.012,-.66,r,r,r*1.35);
+    }
     // Tide line around the sandbar.
     for(let i=0;i<26;i++)lathe(0xfffeed,Math.cos(i*tau/26)*1.18,Y+.003,Math.sin(i*tau/26)*1.18,.16,.009,.077);
   } else if(id===1 || id===2){
@@ -217,10 +240,13 @@ export function landscape(parent) {
           float r=length(q);
           float stripe=sin(q.y*11.+2.4*sin(3.*q.x))*.5+.5;
           vec3 ground=mix(sand,shade,.11*stripe+.19*smoothstep(.4,3.,r));
-          if(theme==0. && r>1.17){
+          float coast=1.17+.042*sin(8.*q.x+2.*q.y)+.029*sin(14.*q.y+time);
+          if(theme==0. && r>coast){
             float ripple=sin(26.*q.y+2.*sin(6.*q.x+time)+time*1.7);
             ground=mix(vec3(.019,.84,.68),vec3(.015,.25,.68),smoothstep(1.,7.,r));
             ground+=.36*smoothstep(.93,1.,ripple)*max(0.,sin(q.x*14.-time));
+            float foam=1.-smoothstep(.01,.08+.022*ripple,r-coast);
+            ground=mix(ground,vec3(.93,1.,.94),foam*.91);
           }
           if(theme==8.)ground+=.14*pow(stripe,3.);
           col=mix(ground,col,smoothstep(6.,16.,r));
@@ -238,14 +264,27 @@ export function landscape(parent) {
   }
   const surround={value:false};
   const props=new T.Mesh(get(0),windowed(new T.ShaderMaterial({
-    vertexColors:true,side:T.DoubleSide,uniforms:{surround},
+    vertexColors:true,side:T.DoubleSide,uniforms:{surround,time:u.time,theme:u.theme},
     vertexShader:`
       varying vec3 ink;
       varying float z;
+      uniform float theme,time;
       void main(){
-        z=position.z;
+        vec3 p=position;
         ink=color;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        if(theme==0. && p.y>.28 && p.y<.76 && color.g>color.r){
+          p.x+=.021*sin(time*1.6+p.z*5.)*smoothstep(.28,.58,p.y);
+        }
+        if(theme==8. && p.z< -1.35 && p.y>-.24){
+          p.x+=.27*sin(time*.8);
+          p.y+=.036*cos(time*1.4);
+        }
+        if(theme==1. && color.r>.86 && color.g>.6){
+          p.xy+=.042*vec2(cos(time+position.z*9.),sin(time+position.x*8.));
+          ink*=.74+.36*sin(time*3.+position.z*9.);
+        }
+        z=p.z;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform bool surround;
