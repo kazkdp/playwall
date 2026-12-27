@@ -2,8 +2,12 @@
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
+## Level 2 · Mochi
+- [Play Mochi](https://kazkdp.github.io/playwall/?skyLevel=2) by opening Sky Noodle from this link. The ordinary launch keeps Pip. Kas likes Claude’s hand flight. Both use the same fly.js, loop.js, starting course and scoring point.
+- mochi.js draws the short lavender hatchling. The ring crest folds the wings and feet into the gold slipstream. Seeds grow the little tail and horns. Only the renderer changes. Check the silhouette, wing tuck and depth cues on Quest.
+
 ## Round 3 · the hand is the engine (Claude, Kas 2026-12-27: "you leave your hands and it plays on auto mode")
-- Quest feel is NOT confirmed yet. The old race stays inactive until Kas approves. Never bring back automatic forward flight or help for a still hand.
+- The old race stays inactive until Kas approves. Never bring back automatic forward flight or help for a still hand.
 - `fly.js`: sideways and up/down places Pip on the plane of the glass (gain 2.3). Forward/back is the throttle: push flies in, pull flies home, centred hovers. Centre slides at full reach (10.5 cm). Tune gain, dead, full, roomSpeed, skySpeed first.
 - Hidden help, only while the hand is flying him: a nearly good line bends into the gold ring in the last .65 s (help .6, out to 2 radii), rings count 12% wider, seeds jump to him from 10 cm. A ring kicks speed (push .35), which has no effect when the throttle is centred.
 - `loop.js`: ten rings a lap, six sky and four room, along the circle a hand draws (push in, sweep, pull out, sweep back). Four laps mirror or flip it, one per world. Passing a ring never blocks: any of the next three count. Rings, seeds and ribbon stream ahead. Three star seeds per leg show the line and play rising notes; a full trail chimes. Seeds grow his rainbow tail, then a crown.

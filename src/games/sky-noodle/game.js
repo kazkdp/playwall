@@ -1,6 +1,7 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { fly } from './fly.js';
 import { makePip } from './pip.js';
+import { makeMochi } from './mochi.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
 import { roomScan } from './room.js';
@@ -24,7 +25,8 @@ export default {
     uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
-    const pip = makePip(root,uniforms,effects.tailSpark);
+    const baby=new URLSearchParams(globalThis.location?.search).get('skyLevel')==='2';
+    const character=(baby?makeMochi:makePip)(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);
     const scan = roomScan(space,room);
     let opened = false;
@@ -41,7 +43,7 @@ export default {
         uniforms.burst.value=state.burst;
         uniforms.limit.value=state.ceiling+.054;
         sky(state,dt);
-        const spine = pip(state,dt,eye);
+        const spine = character(state,dt,eye);
         effects.update(state,dt,spine);
         audio.update(state);
         if(state.events.includes('ring')) {
