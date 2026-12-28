@@ -21,7 +21,7 @@
 - A private fixed 120 Hz world owns static geometry, moving gate and hand colliders and 60 pooled bodies. `dynamics.js` handles damage, cracks, secondary chunks, nail hits and off-axis cola thrust.
 - Each bounce uses the strongest contact normal and combined impulse, with a 70 ms per-body cooldown. Standard glass accumulates fatigue against 0.72–1.45 strength. Only primary breaks emit bursts. Mass × normal speed squared controls size and sound. Cola thrust lasts 0.55–0.95 s.
 - `marbles-sim.js` uses a 180 Hz typed-array spatial grid with 1,000 slots and 216 loose spheres per jar. Sleeping beads remain queryable. Moving bodies use a coarse XZ grid for radius-based kicks. Rinse resets the dense slot cursor. Resting beads are recycled first.
-- `slosh.js` integrates a damped free surface for held and rolling paint, jug and cola. The volume lookup integrates each lathed profile at 65 angles. The liquid side and rippling cap share a draw in `objects.js`. This is visual only and leaves Havok mass and fatigue unchanged.
+- `slosh.js` integrates a damped free surface for held and rolling paint, jug and cola. The volume lookup integrates each lathed profile at 65 angles. The liquid side and rippling cap share a draw in `objects.js`. Keep liquid mass in the same body, with the nominal value at 76% fill.
 - `remains.js` builds complementary panels per parent from the intact profile plus a matching closure or broken mug handle. `palette.js` registers the parts. Box proxies use the mesh bounds and extra damping, reset on each launch. An unsealed cola already shed its cap. Preserve the 60-body pool.
 - `objects.js` and `fracture.js` build the glass, contents and rind. `debris.js` and `optics.js` own opaque flakes, droplets, eggs, foam, crowns and shadows. These are ballistic and surface approximations.
 - `liquids.js` keeps 216 spills and 288 tracks in stable slots. Their offset, depth-write settings and XZ-only shader growth protect against flicker. Rivulets bridge the tread and riser. Liquid kind travels with the pigment in the high byte.
@@ -45,7 +45,8 @@
 - 2A packets carry contact motion, fill and slosh into flight. Only landing starts a stain and crown. 5 m/s rail strike 49.5 cm up stayed dry at 100 ms. 35/35 passed, 4.60/6.97.
 - 2B added 16 pooled ribbons in one opaque batch. Paint holds longest, water spreads widest and cola tears into mist. 35/35 passed, 5.04/7.87. Chromium WebGL2 compiled 40 programs with no GL error.
 - 2C reserves sheet volume, debits each tear and deposits once at the receiving height. 36/36 passed, 4.62/6.51. Ledger check follows 86% fill across a chip and final break.
+- 3a uses per-slot fill mass, COM, specific inertia and dissipative torque. 37/37 passed including matched free fall and different angular response, 5.07/7.11.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 3, per-body mass and bounded slosh reaction.
+1. Continue [Pass 5](PASS-5.md) with liquid resistance and residual film.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

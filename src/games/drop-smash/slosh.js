@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { clamp } from './layout.js';
 
 // A free surface follows effective gravity, lagging when the bottle
@@ -25,6 +26,24 @@ export function slosh(b,dt){
   b.tiltZ=clamp(b.tiltZ+b.rateZ*dt,-.63,.63);
   b.ripple=clamp(b.ripple*(1-dt*damping*.54)+.22*landing+.18*(Math.abs(dx)+Math.abs(dz)));
   b.phase=(b.phase+dt*frequency*1.4)%(2*Math.PI);
+}
+
+// A small part of the existing liquid mass moves with the free
+// surface. Couple it to the shell through drag at the displaced centre.
+// Only transfer opposing torque, with a conservative energy bound.
+const arm=new Vector3(), slip=new Vector3(), impulse=new Vector3();
+export function reactLiquid(b,dt,engine){
+  if(b.w.lengthSq()<.04)return;
+  const r=b.m.r*.52;
+  arm.set(-r*b.tiltX,-r,-r*b.tiltZ);
+  slip.crossVectors(b.w,arm);
+  slip.x+=r*b.rateX;slip.z+=r*b.rateZ;
+  impulse.crossVectors(arm,slip).multiplyScalar(-b.mobileMass*dt*5);
+  const work=-impulse.dot(b.w);
+  if(work<=1e-9)return;
+  const inertia=b.mass*Math.min(...b.properties[2]);
+  impulse.multiplyScalar(Math.min(1,inertia*work/impulse.lengthSq()));
+  engine.react(b,impulse);
 }
 
 // Quantiles of the interior volume for each inclination. A horizontal

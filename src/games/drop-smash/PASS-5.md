@@ -28,7 +28,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 3. Two-way slosh · 15%
 
-- [ ] Retain the existing profile volume table and free surface. Give each body fill-dependent mass and inertia without changing shared templates. Start with a damped internal moving mass, apply bounded reaction impulses and avoid adding energy or counting liquid mass twice.
+- [x] Retain the existing profile volume table and free surface. Give each body fill-dependent mass and inertia without changing shared templates. Start with a damped internal moving mass, apply bounded reaction impulses and avoid adding energy or counting liquid mass twice.
 - [ ] Tune resistance, settling and a thin residual wet film separately for each liquid. Feed the reacted motion into the breach logic.
 
 **Check** matched bottles, tilted holds, inversion, edge hesitation, stair rolling and long settling. Compare angular response and spill amount. Free-fall acceleration should remain equal.

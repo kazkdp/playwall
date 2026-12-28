@@ -152,14 +152,40 @@ export function physics(H,L,pool,contact) {
     p.x=x;p.z=z;
     return true;
   }
+  function weigh(a){
+    const source=models[a.type].mass;
+    let mass=source;
+    if(a.liquid){
+      // Nominal mass already includes 76% fill. Only replace that
+      // portion, preserving Havok's principal frame and specific inertia.
+      const liquid=a.type==='jug'?.87:a.type==='cola'?.78:.64;
+      const delta=a.fill-.76;
+      mass=a.properties;
+      mass[0][1]=source[0][1]+a.m.half*liquid*delta*.52;
+      mass[1]=a.m.mass*(1+liquid*delta/.76);
+      for(let i=0;i<3;i++){
+        mass[2][i]=source[2][i]*(1+liquid*delta*(i===1?.14:.72));
+        mass[3][i]=source[3][i];
+      }
+      mass[3][3]=source[3][3];
+      a.mobileMass=a.m.mass*liquid*a.fill/.76*.16;
+    }
+    a.mass=mass[1];a.localCOM.fromArray(mass[0]);
+    H.HP_Body_SetMassProperties(a.id,mass);
+  }
+  function react(a,torque){
+    torque.toArray(H.HEAPF32,base);
+    H._HP_Body_ApplyAngularImpulse(a.id[0],ptr);
+    H._HP_Body_GetAngularVelocity(a.id[0],ptr);
+    a.w.fromArray(H.HEAPF32,base);
+  }
   function launch(a,asleep=false) {
     contain(a);
     const model=models[a.type];
     a.rest=0;
-    a.localCOM.fromArray(model.mass[0]);
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
-    H.HP_Body_SetMassProperties(a.id,model.mass);
+    weigh(a);
     // Pooled IDs can return as intact bottles on the next wave.
     H.HP_Body_SetAngularDamping(a.id,a.m.part?3.4:.055);
     H.HP_Body_SetLinearDamping(a.id,a.m.part?.48:.025);
@@ -207,8 +233,8 @@ export function physics(H,L,pool,contact) {
       // Broad flat proxies can chatter at the edge of Havok's sleep
       // threshold. Sleep only sustained near-rest, still wake on impact.
       if(a.m.part){
-        if(a.v.lengthSq()>.0001 || a.w.lengthSq()>.0625)a.rest=0;
-        else if(++a.rest===36){
+        if(a.v.lengthSq()>.0004 || a.w.lengthSq()>.16)a.rest=0;
+        else if(++a.rest>=36 && (a.w.lengthSq()>.001||a.v.lengthSq()>.00001)){
           a.v.setScalar(0);a.w.setScalar(0);velocity(a);
           H.HP_Body_SetActivationState(a.id,H.ActivationState.INACTIVE);
         }
@@ -235,5 +261,5 @@ export function physics(H,L,pool,contact) {
     p.toArray(H.HEAPF32,base); v.toArray(H.HEAPF32,base+4);
     H._HP_Body_ApplyImpulse(a.id[0],ptr,ptr+16);
   }
-  return {launch,velocity,impulse,hand,remove,step,dispose};
+  return {launch,weigh,react,velocity,impulse,hand,remove,step,dispose};
 }

@@ -273,6 +273,24 @@ test('liquid height follows volume through a roll and acceleration settles witho
   assert.ok(s.pool.some(b=>b.live&&b.liquid&&Math.abs(b.tiltZ)>.01&&b.ripple>.05));
 });
 
+test('fill changes individual Havok mass and angular response without changing free fall',t=>{
+  const s=rig(t),pair=[.67,.86].map((fill,i)=>{
+    const b=s.spawn('paint-bottle',s.L.pit.mid+(i-.5)*.4,.3,-aim);
+    b.fill=fill;s.launch(b);return b;
+  });
+  const [a,b]=pair;
+  assert.equal(a.m.mass,.87);assert.ok(a.mass<b.mass);
+  for(const item of pair){
+    const props=H.HP_Body_GetMassProperties(item.id)[1];
+    assert.ok(Math.abs(props[1]-item.mass)<1e-5);
+    s.engine.impulse(item,item.p.clone().add(new Vector3(0,.1+item.localCOM.y,0)),new Vector3(.18,0,0));
+  }
+  run(s,.05);assert.ok(a.w.length()>b.w.length());
+  const before=a.w.length();run(s,.35);
+  assert.ok(a.w.length()<before);
+  assert.ok(Math.abs(a.v.y-b.v.y)<1e-5);
+});
+
 test('ten released bottles accumulate fatigue and break across the stair flight',t=>{
   const s=rig(t),depths=[],breaks=[];
   let clinks=0;
@@ -335,7 +353,7 @@ test('a spinning heel closes faster than its centre while a tangential roll stay
     b.w.z=spin;b.w.x=18;b.v.y=-.45;s.launch(b);
     for(let i=0;i<10&&!b.impulse;i++)s.update(tick);
     assert.ok(b.impulse>0);
-    assert.ok(Math.abs(b.com.x-s.L.pit.mid-.21*b.m.half)<.001);
+    assert.ok(Math.abs(b.com.x-s.L.pit.mid+b.localCOM.y)<.001);
     const expected=new Vector3().crossVectors(b.spin,b.hit.clone().sub(b.com)).add(b.incoming);
     assert.ok(Math.abs(b.normalSpeed-expected.dot(b.normal))<1e-6);
     if(spin)assert.ok(b.damage>0 && b.normalSpeed>1.7);

@@ -4,12 +4,12 @@ import { brittle, matter, pieces, rainbow, secondary } from './palette.js';
 import { cutAt, cuts, sector } from './remains.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
-import { slosh, resetLiquid } from './slosh.js';
+import { slosh, resetLiquid, reactLiquid } from './slosh.js';
 import { debrisField } from './debris.js';
 
 function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
-    localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
+    properties:[[0,0,0],0,[0,0,0],[0,0,0,1]],localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
     hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
@@ -47,7 +47,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(!b) return null;
     if(b.live) retire(b);
     if(stepping)b.changedAt=s.clock;
-    b.type=type; b.m=matter[type]; b.material=b.m.material; b.piece=secondary(type);
+    b.type=type; b.m=matter[type]; b.mass=b.m.mass; b.material=b.m.material; b.piece=secondary(type);
     b.role=role; b.serial=++serial; b.mode='free'; b.age=0;
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
     resetLiquid(b);
@@ -180,7 +180,7 @@ export function simulation(L,play=mute,random=Math.random) {
   function rupture(b,nail=false) {
     if(b.broken||b.piece)return;
     b.broken=true;
-    const E=b.energy=impactEnergy(b.m.mass,b.impactSpeed);
+    const E=b.energy=impactEnergy(b.mass,b.impactSpeed);
     if(!brittle(b.m)){b.breakAt=s.clock+.033; b.squash=.27*E;}
     s.stats.breaks++;
     s.engine.remove(b);
@@ -201,7 +201,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(brittle(b.m))fragment(b);
   }
   function damage(b) {
-    const mat=b.hitMaterial, impulseSpeed=b.impulse/b.m.mass;
+    const mat=b.hitMaterial, impulseSpeed=b.impulse/b.mass;
     if(b.normalSpeed<.15 || impulseSpeed<.12 || b.p.z>.09 || b.broken || s.clock-b.lastImpactTime<impactInterval)return;
     // Static stacks exert persistent impulses. Bound prop-on-prop damage
     // by transferred momentum so light contacts cannot break a heavy body.
@@ -247,7 +247,8 @@ export function simulation(L,play=mute,random=Math.random) {
         const index=2+b.cut*2+(cuts[b.cut]>0?1:0);
         if(detach(b,index,b.seam)){
           b.chip=index;s.stats.chips++;
-          s.fx.breach(b,false,impactEnergy(b.m.mass,speed),true);
+          s.fx.breach(b,false,impactEnergy(b.mass,speed),true);
+          s.engine.weigh(b);
         }
       }
       if(!brittle(b.m))b.squash=Math.min(.17,stress*.055);
@@ -326,7 +327,10 @@ export function simulation(L,play=mute,random=Math.random) {
       return;
     }
     b.age+=tick; b.squash*=.82;
-    if(b.liquid)slosh(b,tick);
+    if(b.liquid){
+      slosh(b,tick);
+      reactLiquid(b,tick,s.engine);
+    }
     if(b.p.y<-drop-1){retire(b);return;}
     // Only the left spring plank supplies carry across the blind strip.
     // The stair lane has no launch velocity or downhill correction.
@@ -344,7 +348,7 @@ export function simulation(L,play=mute,random=Math.random) {
       b.axis.set(0,1,0).applyQuaternion(b.q);
       point.copy(b.p).addScaledVector(b.axis,b.m.half);
       point.x+=.016;point.z+=.01;
-      force.copy(b.axis).multiplyScalar(-b.m.mass*14*tick);
+      force.copy(b.axis).multiplyScalar(-b.mass*14*tick);
       s.engine.impulse(b,point,force);s.stats.thrusts++;
       if((b.jet-=tick)<=0){s.fx.jet(b);b.jet=.014;}
       if((b.rocket-=tick)<=0){b.hit.copy(b.p);b.normal.copy(b.axis);b.strike.copy(b.v);rupture(b);return;}
