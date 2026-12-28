@@ -1,84 +1,4 @@
 import * as T from 'three';
-import { windowed } from './fracture.js';
-import { ease } from './hunt.js';
-
-// Paw pads are drawn on the ground in the same coordinate system as the
-// hiding places. A raised edge and a shaded hollow read from both eyes.
-const inks=[0xb55e2b,0xffdf57,0x655a99,0x347b42,0xb659a5,
-  0x5386bb,0x175236,0x9a3931,0x086197,0x255b60];
-const rims=[0xffedb1,0xffffd5,0xf2deff,0xffdf59,0xfff8ed,
-  0xffffff,0xb6f566,0xffce6a,0x8cfff9,0xffcd65];
-
-export function tracks(parent){
-  const count=13, pos=new T.BufferAttribute(new Float32Array(count*12),3);
-  const g=new T.BufferGeometry(),uv=[],indices=[];
-  for(let i=0;i<count;i++){
-    uv.push(-1,-1,1,-1,1,1,-1,1);
-    const j=i*4;
-    indices.push(j,j+1,j+2,j,j+2,j+3);
-  }
-  g.setAttribute('position',pos.setUsage(T.DynamicDrawUsage));
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setIndex(indices);
-  const ink={value:new T.Color()},rim={value:new T.Color()};
-  const m=windowed(new T.ShaderMaterial({
-    uniforms:{ink,rim},side:T.DoubleSide,
-    vertexShader:`
-      varying vec2 p;
-      void main(){
-        p=uv;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 p;
-      uniform vec3 ink,rim;
-      float paw(vec2 q){
-        q.x=abs(q.x);
-        float pad=length((q-vec2(0.,-.21))*vec2(.92,1.15))-.44;
-        float toe=length((q-vec2(.47,.29))*vec2(1.,.8))-.18;
-        float middle=length((q-vec2(0.,.50))*vec2(1.,.88))-.195;
-        return min(pad,min(toe,middle));
-      }
-      void main(){
-        float d=paw(p);
-        if(d>.092)discard;
-        float lip=smoothstep(-.045,.082,d);
-        float light=smoothstep(-.16,.04,paw(p+vec2(.035,-.075)));
-        gl_FragColor=vec4(mix(ink*(.74+.43*light),rim,lip),1.);
-        #include <colorspace_fragment>
-      }`
-  }));
-  const mesh=new T.Mesh(g,m);
-  mesh.name='Peek paw trail';mesh.visible=false;mesh.frustumCulled=false;
-  parent.add(mesh);
-  function print(i,x,z,angle,size){
-    const c=Math.cos(angle),s=Math.sin(angle);
-    for(let j=0;j<4;j++){
-      const a=size*uv[8*i+2*j],b=size*uv[8*i+2*j+1];
-      pos.setXYZ(4*i+j,x+a*c+b*s,-.338,z+a*s-b*c);
-    }
-  }
-  function update(theme,inside,side,age,run){
-    mesh.visible=true;
-    windowed(m,inside);
-    ink.value.setHex(inks[theme]);rim.value.setHex(rims[theme]);
-    for(let i=0;i<7;i++){
-      const u=i/6,step=i%2?1:-1;
-      const x=side*(-.154+.382*Math.sin(u*1.74))+.022*step;
-      print(i,x,-.035-.332*u*u+.013*step,side*(1.29-1.48*u),
-        .037*ease((age-i*.076)/.125));
-    }
-    // The second set only appears as Peek actually runs to the other cover.
-    for(let j=0;j<6;j++){
-      const u=j/5;
-      print(7+j,-side*(.045+.307*u),-.115-.25*u*u+.021*(j%2?1:-1),
-        -side*(1.42-u),.033*ease((run-u*.81)/.19));
-    }
-    pos.needsUpdate=true;
-    g.setDrawRange(0,run>0?count*6:42);
-  }
-  return {mesh,update};
-}
 
 // A single batch of world-space flecks for the entire room. Each burst
 // originates on its own seam and travels toward the room, with gravity
@@ -146,7 +66,7 @@ export function drifts(parent,gates){
     let n=0;
     for(let i=0;i<gates.length;i++){
       const gate=gates[i],id=search.themes[i];
-      if(gate.sealed || i===active || eye.distanceTo(gate)<.63 || t<.6+i*.049)continue;
+      if(i===active || eye.distanceTo(gate)<.63 || t<.6+i*.049)continue;
       const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
       const falls=id===0 || id===5 || id===7;
       for(let j=0;j<9;j++){

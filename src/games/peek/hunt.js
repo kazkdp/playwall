@@ -47,7 +47,6 @@ export function choose(gates,eye,forward,current,hands=[]){
   if(!finite(eye) || !finite(forward))return -1;
   let choice=-1,score=Infinity;
   for(let i=0;i<gates.length;i++){
-    if(gates[i].sealed)continue;
     const g=gates[i],x=eye.x-g.x,z=eye.z-g.z,y=eye.y-g.y;
     const s=Math.sin(g.yaw),c=Math.cos(g.yaw);
     const front=x*s+z*c,side=x*c-z*s;
@@ -81,28 +80,29 @@ export function headingOf(forward) {
 
 export const stashSide=theme=>theme%2?1:-1;
 
-// Prioritise worlds missing from the loft. Each expedition keeps its
-// assignments until every gate has been sealed, including in compact rooms.
-export function deal(n,souvenirs,random=Math.random){
-  const unseen=[],known=[];
-  for(let i=0;i<THEMES.length;i++)(souvenirs.has(i)?known:unseen).push(i);
-  for(let i=known.length-1;i>0;i--){
-    const j=Math.floor(random()*(i+1));
-    [known[i],known[j]]=[known[j],known[i]];
-  }
-  return unseen.concat(known).slice(0,n);
-}
+// How many portals to search: three to learn the game, then one more each
+// time he is caught.
+export const portals=found=>Math.min(8,3+found);
 
-export function round(gates,themes,previous,random=Math.random){
-  const open=gates.flatMap((gate,i)=>gate.sealed?[]:[i]);
-  const target=previous?open[Math.floor(random()*open.length)]:open[0];
+// A fresh round. Peek takes a world he has not hidden in yet, and the other
+// portals get any of the rest. `used` starts over once he has been in all ten.
+export function round(n,used,previous,random=Math.random){
+  const order=THEMES.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+  if(used.size>=THEMES.length)used.clear();
+  const last=previous?.themes[previous.target];
+  const hideout=order.find(i=>!used.has(i) && i!==last);
+  used.add(hideout);
+  const target=Math.floor(random()*n);
+  const themes=order.filter(i=>i!==hideout).slice(0,n-1);
+  themes.splice(target,0,hideout);
   const number=(previous?.number??0)+1;
-  // One room visit in each group of five or six hunts, never two in a row.
-  const escape=number===previous?.escapeAt;
-  const escapeAt=escape ? number+5+Math.floor(random()*2) : (previous?.escapeAt??4);
-  const dash=!escape && number%2===0;
-  const side=dash ? -stashSide(themes[target]) : (random()<.5?-1:1);
-  return {target,themes,number,side,dash,escape,escapeAt,
+  const dash=number%2===0;
+  const side=dash ? -stashSide(hideout) : (random()<.5?-1:1);
+  return {target,themes,number,side,dash,
     trick:['ears','tongue','sneeze'][(number-1)%3],
     age:0,noticed:false,since:0,sneezed:false,revealed:false,seen:new Set()};
 }
