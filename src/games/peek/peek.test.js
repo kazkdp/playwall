@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Box3, BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
-import { PALM, CORAL, SNOW, HOLLOW, WOOD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
+import { PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
 import { inRoom,spots,pushes } from './search.js';
 import { scenery } from './scenery.js';
@@ -198,8 +198,8 @@ test('four then five choices, all distinct, with independent spot, world and esc
     for(let i=0;i<60;i++){
       const hunt=round(n,()=>(i+.5)/60);
       assert.equal(new Set(hunt.themes).size,n);
-      assert.ok(hunt.themes.includes(HOLLOW) || hunt.themes.includes(WOOD));
-      if(n>=2)assert.ok(hunt.themes.includes(HOLLOW) && hunt.themes.includes(WOOD));
+      assert.ok(hunt.themes.includes(MOON) || hunt.themes.includes(CLOUD));
+      if(n>=2)assert.ok(hunt.themes.includes(MOON) && hunt.themes.includes(CLOUD));
       if(n>=3)assert.ok(hunt.themes.includes(SNOW));
       targets.add(hunt.target);hiding.add(hunt.spot);
       if(hunt.bolt)bolts++;
@@ -223,9 +223,9 @@ test('the full reach path fits the lean limit at every bearing, including the de
   }
 });
 
-test('each coastal and woodland cover surrounds its push target and stays within its lane and lean clearance',()=>{
+test('each coastal, woodland and sky cover surrounds its push target and stays within its lane and lean clearance',()=>{
   const p=new Vector3();
-  for(const theme of [PALM,CORAL,HOLLOW,WOOD]){
+  for(const theme of [PALM,CORAL,HOLLOW,WOOD,MOON,CLOUD]){
     const g=scenery(theme);
     const {position,coverId}=g.attributes;
     const bounds=spots.map(()=>new Box3());
@@ -245,6 +245,7 @@ test('each coastal and woodland cover surrounds its push target and stays within
 
 for(const [region,pair] of [
   ['coastal',[[PALM,'Palm Cay crabs'],[CORAL,'Coral Garden fish']]],
+  ['sky',[[MOON,'Moonrise planets'],[CLOUD,'Cloud Sea planes']]],
   ['woodland',[[HOLLOW,'Firefly Hollow swarm'],[WOOD,'Toadstool Wood mushrooms']]]
 ])test(region+' portals keep the same hidden spot on return and remove room visitors on close',()=>{
   const floorY=-1.14;
@@ -265,8 +266,10 @@ for(const [region,pair] of [
     approach(i);ticks(90);
     const variant=hunt.visits[i].variant;
     assert.ok(!toy.visible && !other.visible && animal.visible);
+    const spill=group.getObjectByName('World spill');
+    assert.ok(spill.visible);
     push(1);approach(i,.62);ticks(4);
-    assert.ok(!animal.visible && !other.visible);
+    assert.ok(!animal.visible && !other.visible && !spill.visible);
     approach(i);ticks(18);
     assert.notEqual(hunt.visits[i].variant,variant);
     assert.deepEqual(hunt.visits[i].moves,[0,1,0]);
@@ -413,12 +416,12 @@ test('a searched target dims like an empty portal, retains pushed props and clea
 
 test('compact reach and pinch can open, search and tag without walking or auto-pushing',()=>{
   const {head,group,state,ticks,close,untilSearch}=fixture(null);
-  for(let n=1;n<=3;n++){
+  for(let n=1;n<=6;n++){
     untilSearch();
     const hunt=state.search;
-    hunt.target=hunt.themes.indexOf(n===2?WOOD:HOLLOW);
+    hunt.target=hunt.themes.indexOf(n<=3?MOON:CLOUD);
     const gate=state.gates[hunt.target];
-    hunt.bolt=false;hunt.spot=n-1;
+    hunt.bolt=false;hunt.spot=(n-1)%3;
     assert.ok(gate.windowOnly);
     head.rotation.y=gate.yaw;ticks(2);
     assert.equal(state.active,-1);
@@ -428,10 +431,10 @@ test('compact reach and pinch can open, search and tag without walking or auto-p
     assert.equal(state.active,hunt.target);
     assert.deepEqual(hunt.visits[hunt.target].moves,[0,0,0]);
     const p=inRoom(new Vector3(),gate,spots[hunt.spot]);
-    ticks(1,[n===2?pinch(p):reach(p)]);ticks(35);
+    ticks(1,[n%2===0?pinch(p):reach(p)]);ticks(35);
     const toy=group.getObjectByName('Peek');
     assert.ok(toy.visible && hunt.revealed);
-    ticks(1,[n===2?pinch(toy.position):reach(toy.position)]);
+    ticks(1,[n%2===0?pinch(toy.position):reach(toy.position)]);
     assert.equal(state.found,n);
   }
   close();

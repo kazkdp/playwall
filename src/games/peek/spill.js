@@ -1,9 +1,11 @@
 import * as T from 'three';
-import { PALM, CORAL, HOLLOW, WOOD, ease } from './hunt.js';
+import { PALM, CORAL, HOLLOW, WOOD, MOON, CLOUD, ease } from './hunt.js';
 import { shapes } from './shapes.js';
 import { firefly } from './hollow.js';
 import { button } from './wood.js';
 import { crab } from './palm.js';
+import { planet } from './moon.js';
+import { glider } from './cloud.js';
 import { reefFish } from './coral.js';
 
 // Only the open world can submit a wildlife draw. PlayWall
@@ -23,7 +25,39 @@ function wildlife(parent){
   const crabs=pool(art=>crab(art,true),3,'Palm Cay crabs');
   const flies=pool(firefly,9,'Firefly Hollow swarm');
   const caps=pool(button,6,'Toadstool Wood mushrooms');
+  const planets=pool(planet,4,'Moonrise planets');
+  const planes=pool(glider,5,'Cloud Sea planes');
   const pose=new T.Object3D();
+  function sky(t,gate,id,eye,floor,variant){
+    const orbit=id===MOON,batch=orbit?planets:planes;
+    const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
+    const period=orbit?5.8:3.9;
+    let n=0;
+    for(let i=0;i<batch.instanceMatrix.count;i++){
+      const age=t-i*(orbit?.83:.52);
+      if(age<=0)break;
+      const u=(age%period)/period,side=(i+variant)%2?1:-1;
+      const a=Math.PI*u,wave=2*a+i*2.4+variant;
+      // The planets rise in a lazy arc. Planes bank outwards and
+      // level off, aiming along their curved path below the opening.
+      const x=side*(.165+.66*u+(orbit?.102*Math.sin(wave):-.12*Math.sin(a)));
+      const z=.025+(orbit?.38*Math.sin(a)+.17*u:.35*u+.19*Math.sin(a));
+      const y=Math.max(floor+.15,gate.y-.425+(orbit?.174*Math.sin(a)+.084*Math.cos(wave):
+        .105*Math.cos(a)+.049*Math.sin(wave)));
+      pose.position.set(gate.x+c*x+s*z,y,gate.z-s*x+c*z);
+      const fade=ease((pose.position.distanceTo(eye)-.44)/.14)*ease(u*9)*ease((1-u)*5);
+      if(fade<=0)continue;
+      pose.scale.setScalar(fade*(.75+.18*Math.sin(i*3.6+variant)));
+      if(orbit)pose.rotation.set(.24*Math.sin(wave),gate.yaw+.36*Math.cos(wave),.39*Math.sin(wave),'YXZ');
+      else{
+        const yaw=Math.atan2(side*(.66-.12*Math.PI*Math.cos(a)),.35+.19*Math.PI*Math.cos(a));
+        pose.rotation.set(.19*Math.sin(a)-.15*Math.cos(wave),gate.yaw+yaw,side*.62*Math.sin(a),'YXZ');
+      }
+      pose.updateMatrix();batch.setMatrixAt(n++,pose.matrix);
+    }
+    batch.count=n;batch.visible=n>0;
+    if(n)batch.instanceMatrix.needsUpdate=true;
+  }
   function forest(t,gate,id,eye,floor,variant,fleck){
     const flying=id===HOLLOW,batch=flying?flies:caps;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
@@ -60,7 +94,8 @@ function wildlife(parent){
     if(n)batch.instanceMatrix.needsUpdate=true;
   }
   return function update(t,gate,id,eye,floor,variant,fleck){
-    fish.visible=crabs.visible=flies.visible=caps.visible=false;
+    fish.visible=crabs.visible=flies.visible=caps.visible=planets.visible=planes.visible=false;
+    if(gate && (id===MOON || id===CLOUD))return sky(t,gate,id,eye,floor,variant);
     if(gate && (id===HOLLOW || id===WOOD))return forest(t,gate,id,eye,floor,variant,fleck);
     if(!gate || (id!==PALM && id!==CORAL))return;
     const swim=id===CORAL,school=swim?fish:crabs;
@@ -152,11 +187,19 @@ export function spill(parent){
           alpha=1.-smoothstep(.49,.57,edge);
           col=mix(vec3(.96,.23,.024),vec3(1.,.73,.102),.5+.5*p.y);
           if(abs(p.x)<.044)col=vec3(1.,.91,.36);
-        }else if(id==3. || id==4.){
-          col=id==3.?vec3(1.,.65,.06):vec3(1.,.48,.75);
+        }else if(id==4.){
+          float shaft=p.x-.23*p.y*p.y;
+          float edge=abs(shaft)+.44*p.y*p.y;
+          alpha=1.-smoothstep(.34,.41,edge);
+          col=abs(shaft)<.046?vec3(1.,.64,.37):vec3(1.,.95,.89);
+        }else if(id==2.){
+          alpha=1.-smoothstep(.68,.79,max(abs(p.x),.5*abs(p.x)+.866*abs(p.y)));
+          col=mix(vec3(.14,.16,.33),vec3(.79,.81,1.),.5+.5*p.y-.32*p.x);
+        }else if(id==3.){
+          col=vec3(1.,.65,.06);
           alpha=1.-smoothstep(.65,.83,length(p*vec2(1.85,1.)));
-        }else if(id==2. || id==9.){
-          col=id==2.?vec3(.72,.79,1.):vec3(1.,.7,.22);
+        }else if(id==9.){
+          col=vec3(1.,.7,.22);
         }
         gl_FragColor=vec4(col,clamp(alpha,0.,1.));
         #include <colorspace_fragment>
@@ -179,8 +222,9 @@ export function spill(parent){
     if(!gate){mesh.visible=false;return;}
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
     const falls=id===0 || id===5 || id===7 || id===WOOD;
-    const count=id===HOLLOW?0:id===5?max:22;
-    const cycle=id===5 || id===WOOD?3.8:2.5;
+    const sky=id===MOON || id===CLOUD;
+    const count=sky?13:id===HOLLOW?0:id===5?max:22;
+    const cycle=sky || id===5 || id===WOOD?3.8:2.5;
     for(let j=0;j<count;j++){
       const seed=j*7.7,age=t-cycle*j/count;
       if(age<0)continue;
@@ -189,14 +233,16 @@ export function spill(parent){
       const dx=side*(.21+.19*u)+.046*Math.cos(6*u+seed);
       const front=.018+u*(.48+.14*Math.sin(seed*3));
       const x=gate.x+c*dx+s*front,z=gate.z-s*dx+c*front;
-      const start=gate.y+.28*Math.sin(seed*1.7);
-      const y=falls?Math.max(floor+.009,start-(start-floor)*u*1.25):
+      const start=sky?gate.y-.46-.155*Math.cos(seed*1.7):gate.y+.28*Math.sin(seed*1.7);
+      const y=sky?Math.max(floor+.05,start+(id===MOON?.17:-.16)*u+.068*Math.sin(6*u+seed)):
+        falls?Math.max(floor+.009,start-(start-floor)*u*1.25):
         start-.27+.67*u+.025*Math.sin(8*u+seed);
       const dist=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
-      if(dist<.34)continue;
-      const fade=Math.min(1,(dist-.34)*8,12*u,8*(1-u));
+      const clearance=sky?.44:.34;
+      if(dist<clearance)continue;
+      const fade=Math.min(1,(dist-clearance)*8,12*u,8*(1-u));
       const radius=(id===0||id===7 ? .008:.014+.006*Math.sin(seed))*fade;
-      fleck(x,y,z,id===WOOD?radius*1.55:radius,seed+u*3,id);
+      fleck(x,y,z,id===WOOD || id===CLOUD?radius*1.55:radius,seed+u*3,id);
     }
     mesh.visible=n>0;
     if(n){
