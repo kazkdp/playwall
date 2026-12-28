@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW, WOOD } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { exposed, inRoom, pushes, spots } from './search.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
 import { earFlyer } from './peek.js';
+import { woodlandSound } from './woodland.js';
 import { seaSound } from './tide.js';
 import { spill } from './spill.js';
 import { voice } from './sound.js';
@@ -225,6 +226,7 @@ export default {
       if(theme===SNOW && visit%5.4<.83 && visit%5.4+dt>=.83)
         sfx.noise({type:'highpass',f:3800,f2:810,d:.21,peak:.026});
       if(theme===PALM || theme===CORAL)seaSound(theme,visit,dt);
+      if(theme===HOLLOW || theme===WOOD)woodlandSound(theme,visit,dt);
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
       drift(visit,gate,theme,eye,scan.floor,here.variant);
@@ -246,7 +248,7 @@ export default {
       flyer.visible=true;flyer.scale.setScalar(.001+.93*u);
       flyer.rotation.set(0,gate.yaw+Math.atan2(local.x-spot.x,local.z-point.z-backdrop.position.z),.09*Math.sin(time*4));
       windowed(flyer.material,state.inside);
-      toy.pose(time,0,.16,u,0,1-u,theme===1,spot.x>0?-1:1,u,{talk:voiceBox.talk()});
+      toy.pose(time,0,.16,u,0,1-u,theme===HOLLOW,spot.x>0?-1:1,u,{talk:voiceBox.talk()});
       if(u<1)return;
       if(!search.revealed){
         search.revealed=true;

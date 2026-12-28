@@ -1,17 +1,20 @@
 import * as T from 'three';
-import { ease, PALM, CORAL, SNOW } from './hunt.js';
+import { ease, PALM, CORAL, SNOW, HOLLOW, WOOD } from './hunt.js';
 import { spots } from './search.js';
 import { shapes } from './shapes.js';
 import { palmCay } from './palm.js';
 import { coralGarden } from './coral.js';
 import { seaVisitor, seaMotion } from './tide.js';
+import { fireflyHollow } from './hollow.js';
+import { toadstoolWood } from './wood.js';
+import { woodlandVisitor, woodlandMotion } from './woodland.js';
 import { snow } from './snow.js';
 import { windowed } from './fracture.js';
 
 // Rim, zenith, horizon, ground, shade, distant hills, sun.
 export const paints=[
   [0x39ffe3,0x067bcf,0xfff1be,0xffd597,0xca834b,0x087c83,0xffef92],
-  [0xa795ff,0x07082a,0x351d58,0x231844,0x0b0924,0x120d31,0xadeeff],
+  [0xa795ff,0x101054,0x763a87,0x154267,0x10183d,0x201548,0xadeeff],
   [0x8abfff,0x080b36,0x614891,0xafaac8,0x66608c,0x474472,0x46d7ef],
   [0xffdd45,0x319ddb,0xfff6cf,0x9ad55a,0x3c914f,0x338868,0xffec84],
   [0xff99da,0x755bd0,0xffaf99,0xffdde5,0xe68ebc,0xbc79b8,0xffea94],
@@ -37,16 +40,12 @@ export function scenery(id) {
   }
   function pine(x,y,z,s){
     post(0x70423c,x,y,z,.06*s,s*.68);
+    const leaves=id===HOLLOW?[0x131446,0x173869,0x21528a]:[0x103e52,0x096262,0x189279];
     for(let i=0;i<3;i++){
       const r=(.34-i*.066)*s;
-      post([0x103e52,0x096262,0x189279][i],x,y+s*(.21+.23*i),z,r,.54*s,0);
+      post(leaves[i],x,y+s*(.21+.23*i),z,r,.54*s,0);
       if(id===5)post(0xeaffff,x,y+s*(.32+.23*i),z,r*.86,.44*s,0);
     }
-  }
-  function cap(x,y,z,s){
-    post(0xffdeb1,x,y,z,.105*s,.38*s,.066*s);
-    lathe(0xe63c55,x,y+.38*s,z,.231*s,.177*s,.221*s,0,[[-.22,0],[-.17,.97],[0,1],[.62,.71],[1,.18],[1,0]],14);
-    for(let i=0;i<8;i++)ball(0xffedc5,x+.18*s*Math.sin(i*tau/8),y+.454*s,z+.179*s*Math.cos(i*tau/8),.025*s);
   }
   function tower(x,y,z,s){
     post(0xeec6a1,x,y,z,.115*s,.49*s,.1*s,12);
@@ -70,19 +69,19 @@ export function scenery(id) {
     const a=i*tau/19,d=2+random()*3.8,x=Math.sin(a)*d,z=Math.cos(a)*d,s=.45+random()*1.24;
     if(id===0 || id===4)cloud(x, id===4?Y+random()*1.9:1.35+random()*1.6,z,s*(id===PALM?.32:.53));
     if(id===2 || id===7)post(palette[4],x,Y,z,.48*s,s*(id===7?1.1:.25),.19*s,7);
-    if(id===1 || id===5 || id===6)pine(x,Y,z,1.2*s);
-    if(id===6 && i%2)cap(x*.66,Y,z*.66,s);
+    if(id===HOLLOW || id===SNOW || id===WOOD)pine(x,Y,z,1.2*s);
     if(id===3)blossom(x,Y+.1,z,.92*s);
     if(id===9 && i%2)pine(x,Y,z,s);
   }
   if(id===9){
     for(let j=-4;j<=4;j++) tower(j*.72-1.1,Y,-5.1+Math.cos(j),3.2-Math.abs(j)*.46);
   }
-  for(let i=0;i<45;i++){
+  const scatter=id===HOLLOW?0:id===WOOD?23:45;
+  for(let i=0;i<scatter;i++){
     const a=random()*tau,d=.43+random()*1.55,x=d*Math.sin(a),z=d*Math.cos(a);
     if(id===0 && d>1.03)continue;
     const r=.009+random()*.027;
-    if(id===1 || id===8)ball(id===8?0x96fcff:0xffed86,x,Y+random()*1.55,z,r*.36);
+    if(id===CORAL)ball(0x96fcff,x,Y+random()*1.55,z,r*.36);
     else lathe(i%3?palette[4]:0xffefc3,x,Y+r*.3,z,r*1.6,r*.75,r);
     if(id===3 || id===6){
       ball(i%2?0xff95ba:0xfffbdf,x,Y+r*1.7,z,r);
@@ -91,11 +90,14 @@ export function scenery(id) {
   }
   // Former hiding props are landmarks behind the play area.
   const z=-1.52;
-  if(id!==PALM && id!==CORAL)spot(.01,z,.24,.126);
+  const forest=id===HOLLOW || id===WOOD;
+  if(id!==PALM && id!==CORAL && !forest)spot(.01,z,.24,.126);
   if(id===PALM){
     palmCay(art,spots,spot);
-  } else if(id===1 || id===2){
-    lathe(id===1?0x17132f:0x777499,0,Y+.126,z,.132,.195,.09,-.18);
+  } else if(id===HOLLOW){
+    fireflyHollow(art,spots);
+  } else if(id===2){
+    lathe(0x777499,0,Y+.126,z,.132,.195,.09,-.18);
     for(let j=0;j<4;j++)lathe(palette[4],Math.sin(j*3.5)*.07,Y+.075+j*.055,z+.077,.024,.019,.015);
   } else if(id===3){
     post(0x42933b,0,Y,z,.049,.51,.027);
@@ -106,8 +108,9 @@ export function scenery(id) {
     for(let i=0;i<22;i++)cloud(Math.cos(i*2.4)*1.8,Y-.025,Math.sin(i*2.4)*1.8,.54);
   } else if(id===SNOW){
     snow({lathe,ball,post,box,part,spot,pine},spots);
-  } else if(id===6) cap(0,Y,z,1);
-  else if(id===7){
+  } else if(id===WOOD){
+    toadstoolWood(art,spots,spot);
+  } else if(id===7){
     lathe(0x2d9772,0,Y+.178,z,.104,.27,.079);
     for(const s of [-1,1]){
       lathe(0x218462,.105*s,Y+.184,z,.094,.041,.051,s*.45);
@@ -119,7 +122,7 @@ export function scenery(id) {
     coralGarden(art,spots);
   } else tower(0,Y,z,.91);
   for(const {x,z} of spots)spot(x,z,.11,.097);
-  if(id!==SNOW && id!==PALM && id!==CORAL){
+  if(!forest && id!==SNOW && id!==PALM && id!==CORAL){
     // Simple, shared search props for the remaining worlds.
     spots.forEach(({x,z},i)=>{
       part(i+1);
@@ -213,6 +216,15 @@ export function landscape(parent) {
             float foam=1.-smoothstep(.01,.08+.022*ripple,r-coast);
             ground=mix(ground,vec3(.93,1.,.94),foam*.91);
           }
+          if(theme==1.){
+            // Moonlight on the pond fades onto the near bank.
+            float ripple=sin(37.*q.y+sin(15.*q.x+time)+time*1.7);
+            float band=1.-smoothstep(.0,.74,abs(q.x-.55*q.y+.074*ripple));
+            vec3 water=mix(vec3(.014,.024,.112),vec3(.033,.24,.31),.47+.18*ripple);
+            water+=vec3(.23,.58,.75)*band*smoothstep(.79,1.,ripple);
+            ground=mix(ground,water,smoothstep(.44,.61,r));
+          }
+          if(theme==6.)ground+=vec3(.19,.09,.018)*smoothstep(.52,.94,stripe*sin(8.*q.x));
           if(theme==8.)ground+=.14*pow(stripe,3.);
           col=mix(ground,col,smoothstep(6.,16.,r));
         }
@@ -246,6 +258,7 @@ export function landscape(parent) {
       attribute float coverId;
       void main(){
         vec3 p=position;
+        ink=color;
         if(coverId>=1. && coverId<=3.){
           float s=coverId-2.,u=moves[int(coverId)-1];
           vec3 pivot=vec3(s*.225,-.195,-.215);
@@ -257,6 +270,8 @@ export function landscape(parent) {
           p=ear.y< -1.?vec3(0.):p+ear;
         }else if(theme==0. || theme==8.){
           ${seaMotion}
+        }else if(theme==1. || theme==6.){
+          ${woodlandMotion}
         }else if(coverId==4.){
           p.xy=turn(visitor.w)*p.xy;
           p+=visitor.xyz;
@@ -266,14 +281,9 @@ export function landscape(parent) {
           p.xy=turn(visitor.w)*p.xy;
           p+=centre+visitor.xyz;
         }
-        ink=color;
         if(theme==8.){
           if(coverId==1.)p.x+=.008*sin(3.*time+31.*p.z)*smoothstep(-.24,-.06,p.y);
           ink*=.94+.12*sin(14.*p.x+6.*p.z+time)*sin(11.*p.z-time);
-        }
-        if(coverId==0. && theme==1. && color.r>.86 && color.g>.6){
-          p.xy+=.042*vec2(cos(time+position.z*9.),sin(time+position.x*8.));
-          ink*=.74+.36*sin(time*3.+position.z*9.);
         }
         z=p.z;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -298,11 +308,15 @@ export function landscape(parent) {
       const p=spots[hidden];
       // Clear the pineapple leaves and the highest anemone tentacle.
       const high=(i===PALM && hidden===2) || (i===CORAL && hidden===0);
-      ear.value.set(p.x+.019,p.y+(high?.182:.147),p.z-.022);
+      // The taller fiddlehead curls to the left of the push target.
+      if(i===HOLLOW && hidden===2)ear.value.set(p.x-.055,-.066,p.z-.022);
+      else ear.value.set(p.x+.019,p.y+(high?.182:.147),p.z-.022);
     }
     const v=visit.variant,sign=v===1?-1:1;
     if(i===PALM || i===CORAL){
       seaVisitor(i,age,v,visitor.value,trick.value);
+    }else if(i===HOLLOW || i===WOOD){
+      woodlandVisitor(i,age,v,visitor.value,trick.value);
     }else if(i===SNOW){
       // A shudder, a sneeze, then a soft bouncing landing. Sometimes
       // the head makes a complete turn, sometimes a little double hop.

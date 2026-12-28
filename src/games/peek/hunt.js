@@ -80,7 +80,7 @@ export function headingOf(forward) {
 
 // Keep the two worlds on Quest review in the rotation. Shuffle their
 // positions before drawing the target, so neither predicts where Peek is.
-export const PALM=0,SNOW=5,CORAL=8;
+export const PALM=0,HOLLOW=1,SNOW=5,WOOD=6,CORAL=8;
 export const portals=found=>found===0?4:5;
 function shuffle(a,random){
   for(let i=a.length-1;i>0;i--){
@@ -90,7 +90,7 @@ function shuffle(a,random){
   return a;
 }
 export function round(n,random=Math.random){
-  const featured=shuffle([PALM,CORAL],random);
+  const featured=shuffle([HOLLOW,WOOD],random);
   featured.push(SNOW);
   const rest=THEMES.map((_,i)=>i).filter(i=>!featured.includes(i));
   const themes=shuffle(featured.concat(shuffle(rest,random)).slice(0,n),random);

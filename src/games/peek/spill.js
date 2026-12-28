@@ -1,10 +1,12 @@
 import * as T from 'three';
-import { PALM, CORAL, ease } from './hunt.js';
+import { PALM, CORAL, HOLLOW, WOOD, ease } from './hunt.js';
 import { shapes } from './shapes.js';
+import { firefly } from './hollow.js';
+import { button } from './wood.js';
 import { crab } from './palm.js';
 import { reefFish } from './coral.js';
 
-// Two small pools. Only the open coast can submit a draw. PlayWall
+// Only the open world can submit a wildlife draw. PlayWall
 // disposes the instance buffers with the rest of the game tree.
 function wildlife(parent){
   function pool(build,count,name){
@@ -19,9 +21,47 @@ function wildlife(parent){
   }
   const fish=pool(reefFish,5,'Coral Garden fish');
   const crabs=pool(art=>crab(art,true),3,'Palm Cay crabs');
+  const flies=pool(firefly,9,'Firefly Hollow swarm');
+  const caps=pool(button,6,'Toadstool Wood mushrooms');
   const pose=new T.Object3D();
-  return function update(t,gate,id,eye,floor,variant){
-    fish.visible=crabs.visible=false;
+  function forest(t,gate,id,eye,floor,variant,fleck){
+    const flying=id===HOLLOW,batch=flying?flies:caps;
+    const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
+    const period=flying?5.2:4.4;
+    let n=0;
+    for(let i=0;i<batch.instanceMatrix.count;i++){
+      const age=t-i*(flying?.27:.34);
+      if(age<=0)break;
+      const u=(age%period)/period,side=(i+variant)%2?1:-1;
+      const phase=i*2.4+variant;
+      const wave=phase+u*Math.PI*4;
+      // The swarm fans out below eye level. Mushrooms stay anchored
+      // at the floor and fold back down before growing somewhere new.
+      const ring=phase+Math.floor(age/period)*1.3;
+      const x=side*(flying?.19+.47*u+.096*Math.sin(wave):.47+.17*Math.sin(ring));
+      const z=flying?.026+.52*u+.088*Math.sin(wave):.28+.21*Math.cos(ring);
+      const y=flying?Math.max(floor+.15,gate.y-.36+.114*Math.cos(wave)+.16*Math.sin(phase)):floor;
+      pose.position.set(gate.x+c*x+s*z,y,gate.z-s*x+c*z);
+      const fade=ease((pose.position.distanceTo(eye)-.44)/.14)*ease(u*9)*ease((1-u)*5);
+      if(fade<=0)continue;
+      if(flying){
+        pose.scale.setScalar(fade*(.73+.16*Math.cos(phase)));
+        pose.rotation.set(.12*Math.sin(wave),gate.yaw+.41*Math.cos(wave),.32*Math.sin(wave*2),'YXZ');
+        const pulse=.5+.5*Math.sin(phase+age*3.8);
+        fleck(pose.position.x,y-.01,pose.position.z+.001,fade*(.041+.029*pulse),wave,HOLLOW);
+      }else{
+        const size=fade*(.72+.23*Math.sin(phase)),bounce=Math.sin(Math.PI*ease((u-.084)/.22));
+        pose.scale.set(size*(1-.1*bounce),size*(1+.27*bounce),size*(1-.1*bounce));
+        pose.rotation.set(0,gate.yaw,.085*Math.sin(wave),'YXZ');
+      }
+      pose.updateMatrix();batch.setMatrixAt(n++,pose.matrix);
+    }
+    batch.count=n;batch.visible=n>0;
+    if(n)batch.instanceMatrix.needsUpdate=true;
+  }
+  return function update(t,gate,id,eye,floor,variant,fleck){
+    fish.visible=crabs.visible=flies.visible=caps.visible=false;
+    if(gate && (id===HOLLOW || id===WOOD))return forest(t,gate,id,eye,floor,variant,fleck);
     if(!gate || (id!==PALM && id!==CORAL))return;
     const swim=id===CORAL,school=swim?fish:crabs;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
@@ -104,9 +144,14 @@ export function spill(parent){
           col=vec3(.33,.91,1.);
           alpha=.18*alpha+.77*(1.-smoothstep(.045,.13,abs(r-.71)));
           if(length(p-vec2(-.3,.34))<.145){col=vec3(1.);alpha=1.;}
-        }else if(id==1. || id==6.){
+        }else if(id==1.){
           col=mix(vec3(1.,1.,.73),vec3(.52,1.,.035),smoothstep(.1,.41,r));
           alpha=1.-smoothstep(.09,.31,r)+.35*(1.-smoothstep(.18,1.,r));
+        }else if(id==6.){
+          float edge=abs(p.x)+.64*p.y*p.y;
+          alpha=1.-smoothstep(.49,.57,edge);
+          col=mix(vec3(.96,.23,.024),vec3(1.,.73,.102),.5+.5*p.y);
+          if(abs(p.x)<.044)col=vec3(1.,.91,.36);
         }else if(id==3. || id==4.){
           col=id==3.?vec3(1.,.65,.06):vec3(1.,.48,.75);
           alpha=1.-smoothstep(.65,.83,length(p*vec2(1.85,1.)));
@@ -120,14 +165,22 @@ export function spill(parent){
   const mesh=new T.Mesh(geo,mat);
   mesh.frustumCulled=false;mesh.renderOrder=6;mesh.visible=false;parent.add(mesh);
   mesh.name='World spill';
+  let n=0;
+  function fleck(x,y,z,radius,angle,id){
+    for(let v=0;v<4;v++){
+      positions.setXYZ(n*4+v,x,y,z);
+      data.setXYZ(n*4+v,radius,angle,id);
+    }
+    n++;
+  }
   return function update(t,gate,id,eye,floor,variant){
-    animals(t,gate,id,eye,floor,variant);
+    n=0;
+    animals(t,gate,id,eye,floor,variant,fleck);
     if(!gate){mesh.visible=false;return;}
-    let n=0;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
-    const falls=id===0 || id===5 || id===7;
-    const count=id===5?max:22;
-    const cycle=id===5?3.8:2.5;
+    const falls=id===0 || id===5 || id===7 || id===WOOD;
+    const count=id===HOLLOW?0:id===5?max:22;
+    const cycle=id===5 || id===WOOD?3.8:2.5;
     for(let j=0;j<count;j++){
       const seed=j*7.7,age=t-cycle*j/count;
       if(age<0)continue;
@@ -143,11 +196,7 @@ export function spill(parent){
       if(dist<.34)continue;
       const fade=Math.min(1,(dist-.34)*8,12*u,8*(1-u));
       const radius=(id===0||id===7 ? .008:.014+.006*Math.sin(seed))*fade;
-      for(let v=0;v<4;v++){
-        positions.setXYZ(n*4+v,x,y,z);
-        data.setXYZ(n*4+v,radius,seed+u*3,id);
-      }
-      n++;
+      fleck(x,y,z,id===WOOD?radius*1.55:radius,seed+u*3,id);
     }
     mesh.visible=n>0;
     if(n){
