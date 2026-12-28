@@ -96,7 +96,7 @@ export default {
           }
         }
         root.worldToLocal(head.getWorldPosition(eye));
-        sound.ensure();input.update(dt,tracked);hands.update();s.update(dt);draw();
+        sound.ensure();input.update(dt,tracked);hands.update();s.update(dt);sound.roll(s.pool);draw();
         timing.record(hz||0,dt,performance.now()-start);
       },
       dispose(){

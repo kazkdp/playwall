@@ -5,6 +5,9 @@ import { matter } from './palette.js';
 import { aim, drop, far, gateZ, railStart, railY, slope, tread, wall, clamp } from './layout.js';
 
 export const tick=1/120, capacity=60;
+// Real outdoor steps shed water with a slight fall. It is invisible at
+// this scale and lets a slow bottle find the next edge.
+const treadFall=.02;
 const zero=[0,0,0], identity=[0,0,0,1], unit=[1,1,1];
 const child=[zero,identity,unit];
 
@@ -67,22 +70,24 @@ export function physics(H,L,pool,contact) {
       // Keep an analytically round rolling surface. Short stepped
       // bands follow the same heel, shoulder and lip as the lathe.
       const path=profiles[type], jar=type==='marble-jar';
-      const friction=type==='cola'?.082:jar?.106:type==='jug'?.115:.09;
+      // Glass on stone grips. Slippery bands made bottles skate off the
+      // plank with a third of their rolling spin.
+      const friction=.3;
       function band(lo,hi,radius,f=friction,rebound=b){
         const cylinder=shape(H.HP_Shape_CreateCylinder([0,h*lo,0],[0,h*hi,0],radius),f,rebound);
         H.HP_Shape_AddChild(id,cylinder,child);
       }
       const heel=path[1][1],shoulder=jar?.64:type==='cola'?.37:type==='jug'?.29:.31;
       const taper=jar?.77:type==='cola'?.57:type==='jug'?.56:.48;
-      band(-1,heel,r*(.5+.5*path[0][0]),friction*1.25,b*.96);
+      band(-1,heel,r*(.5+.5*path[0][0]),friction,b*.96);
       band(heel,shoulder,r);
       band(shoulder,taper,r*(jar?.91:.82));
       band(taper,.9,m.neck);
       band(.9,1,r*(jar?.95:type==='cola'?.48:type==='jug'?.51:.56),.14,b*.91);
     } else if(type==='melon')id=sphere(r,.66,b);
-    else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
+    else if(type==='egg-carton') id=box(.292,.102,.216,.1,b);
     else if(type==='mug')
-      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.4,b);
+      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.1,b);
     else id=sphere(r,.43,b);
     const mass=H.HP_Shape_BuildMassProperties(id)[1];
     // The pinned API stores *specific* inertia. Keep its principal axes.
@@ -120,7 +125,7 @@ export function physics(H,L,pool,contact) {
   }
   const {pit,stairs,landing:land,edge}=L;
   fixed(box(pit.width,.24,far),'concrete',pit.mid,-drop-.12,-far/2);
-  for(const step of L.steps)fixed(box(stairs.width,.42,tread,.08,.22),'concrete',stairs.mid,step.y-.21,-step.near-tread/2);
+  for(const step of L.steps)fixed(box(stairs.width,.42,tread,.2,.22),'concrete',stairs.mid,step.y-.21,-step.near-tread/2,-treadFall);
   fixed(box(stairs.width,.35,land.grass-land.near,.21,.2),'concrete',stairs.mid,land.y-.175,-(land.near+land.grass)/2);
   fixed(box(stairs.width,.35,far-land.grass,.74,.08),'grass',stairs.mid,land.y-.175,-(land.grass+far)/2);
   // Extend the cheek faces above the coping for high throws and jets.
@@ -138,7 +143,7 @@ export function physics(H,L,pool,contact) {
     }
   }
   const depth=L.front, pitch=-Math.atan(slope);
-  fixed(box(2*edge,.052,depth*Math.hypot(1,slope),.041,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
+  fixed(box(2*edge,.052,depth*Math.hypot(1,slope),.12,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
   fixed(box(.026,.14,depth*Math.hypot(1,slope)),'wood_ramp',L.split,slope*depth/2+.055,depth/2,pitch);
   const gates=[pit,stairs].map(section=>fixed(box(section.width-.055,.085,.036),'wood_ramp',section.mid,.047,gateZ,0,KINEMATIC));
   const nails=compound();
@@ -214,8 +219,10 @@ export function physics(H,L,pool,contact) {
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
     weigh(a);
     // Pooled IDs can return as intact bottles on the next wave.
-    H.HP_Body_SetAngularDamping(a.id,a.type==='fruit'?6.8:a.m.part?5.5:.055);
-    H.HP_Body_SetLinearDamping(a.id,a.type==='fruit'?2.1:a.m.part?1.65:.025);
+    // Broken pieces fall like everything else. Drag starts on contact.
+    a.landed=false;
+    H.HP_Body_SetAngularDamping(a.id,.055);
+    H.HP_Body_SetLinearDamping(a.id,.025);
     pose(a); velocity(a);
     add(a,asleep);
   }
@@ -227,6 +234,11 @@ export function physics(H,L,pool,contact) {
       if(!a.live) add(a);
     }
     a.p.copy(p);
+  }
+  function settle(a){
+    a.landed=true;
+    H.HP_Body_SetAngularDamping(a.id,a.type==='fruit'?6.8:5.5);
+    H.HP_Body_SetLinearDamping(a.id,a.type==='fruit'?2.1:2.3);
   }
   const point=new Vector3(), normal=new Vector3();
   function step(bars,nailHeight) {
@@ -273,6 +285,8 @@ export function physics(H,L,pool,contact) {
     const u=H.HEAPU32, f=H.HEAPF32;
     for(let e=H.HP_World_GetCollisionEvents(world)[1];e;e=H.HP_World_GetNextCollisionEvent(world,e)){
       const k=e>>2, a=lookup.get(u[k+2]), b=lookup.get(u[k+18]);
+      if(a.piece&&!a.landed&&!b.piece)settle(a);
+      if(b.piece&&!b.landed&&!a.piece)settle(b);
       if(a.m) contact(a,b,point.fromArray(f,k+10),f[k+34],normal.fromArray(f,k+13));
       if(b.m) contact(b,a,point.fromArray(f,k+26),f[k+34],normal.fromArray(f,k+29));
     }

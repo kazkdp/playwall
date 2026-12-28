@@ -171,7 +171,7 @@ export function liquidView(court,s,instances){
     }
   }
   return ()=>{
-    clock.value=s.clock;syncFilms();
+    clock.value=s.clock-s.lag;syncFilms();
     streams.m.count=0;
     for(const a of fx.flows)if(a.active)runoff(a);
     streams.finish();

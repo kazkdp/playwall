@@ -141,11 +141,11 @@ export function debrisField(s) {
     if(r.amount>0){
       const a=flights[flight++%flights.length];
       a.active=true;a.zone=r.zone;a.age=0;a.p.copy(r.p);a.v.copy(r.v);
-      a.amount=r.amount;a.kind=r.kind;a.color=r.color;a.chip=true;a.r=.04;a.energy=.15;
+      a.amount=r.amount;a.kind=r.kind;a.color=r.color;a.speed=0;a.chip=true;a.r=.04;a.energy=.15;
       r.amount=0;
     }
     if(r.kind===liquidKind.cola && s.budget>.7)
-      s.spray?.burst(r.p,floor,r.color,32,s.clock,true);
+      s.spray?.burst(r.p,r.color,32,s.clock,true);
   }
   function land(a,g){
     const {x,z}=a.p, {color,kind,energy:E}=a;
@@ -157,10 +157,10 @@ export function debrisField(s) {
     if(!a.chip){
       const c=crowns[crown++%16];
       paint(c,x,z,g,color,(a.small?.21:.56)*Math.sqrt(E),kind);
-      c.zone=a.zone;c.p.copy(a.p);c.v.copy(a.v);c.heavy=a.jet;c.energy=E;
+      c.zone=a.zone;c.p.copy(a.p);c.v.copy(a.v);c.heavy=a.jet;c.energy=E;c.speed=a.speed;
       c.fingers=c.geyser=0;
       s.play('splash',a.p,.7*E,(kind===liquidKind.water?1.15:.98)*(1.14-.27*a.amount));
-      if(a.jet)s.spray?.burst(a.p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
+      if(a.jet)s.spray?.burst(a.p,color,128+Math.floor(80*s.budget*E),s.clock,false,clamp(a.speed/8.3,.3,1.1));
     }
     if(g.id>=0&&excess>.001){
       const width=Math.min(.014+.013*E,a.r*.16),f=flows[flow++%flows.length];
@@ -180,14 +180,14 @@ export function debrisField(s) {
     volume.released+=amount;
     const size=small?.35:water?.77:b.type==='jug'?1.18:fizzy?.97:.78;
     a.active=true;a.zone=zone;a.color=color;a.kind=kind;a.age=0;
-    a.amount=amount;a.chip=chip;a.small=small;a.energy=E;
+    a.amount=amount;a.speed=b.impactSpeed||b.strike.length();a.chip=chip;a.small=small;a.energy=E;
     a.r=size*(.19+.81*E)*Math.sqrt(amount/.76);
     a.p.copy(b.hit);
     a.p.x=clamp(a.p.x,zone.min+.01,zone.max-.01);
     a.p.z=clamp(a.p.z,-far+.01,-.01);
     const g=surface(L,a.p.x,-a.p.z);
     const flat=b.normal.y<-.78 && b.strike.y< -2;
-    a.jet=!water&&!chip && E>=.75 && (flat||nail);
+    a.jet=!water&&!chip && E>=.6 && (flat||nail);
     a.v.copy(b.strike).multiplyScalar(.68).addScaledVector(b.incoming,.17);
     // Retain tangential momentum. Deflect the blocked component back
     // into the lane, with the free surface trailing shell acceleration.
@@ -354,7 +354,8 @@ export function debrisField(s) {
       if(a.heavy && t>=.04 && t<.24 && t>=a.geyser){
         a.geyser=t+.012;
         for(let j=0;j<Math.round(6*a.energy*s.budget);j++){
-          v.set(random()-.5,5.46+random()*1.09,random()-.5);
+          // The column rises with the blow, up to a fifth of the fall.
+          v.set(random()-.5,a.speed*(.16+random()*.26),random()-.5);
           drops.emit(a.zone,a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87);
         }
       }

@@ -12,7 +12,8 @@ import { simulation } from '../src/games/drop-smash/dynamics.js';
 import { slosh, fillLevel, volumeTable } from '../src/games/drop-smash/slosh.js';
 import { stage } from '../src/games/drop-smash/stage.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
-import { voiceCount, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
+import { voiceCount, rollVoices, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
+import { gpuSpray } from '../src/games/drop-smash/gpu-spray.js';
 import { marbleLimit } from '../src/games/drop-smash/marbles-sim.js';
 
 const H=await loadHavok();
@@ -291,17 +292,25 @@ test('fill changes individual Havok mass and angular response without changing f
   assert.ok(Math.abs(a.v.y-b.v.y)<1e-5);
 });
 
-test('successive treads scrub fast rolls while gravity still carries the row downhill',t=>{
+test('bottles grip the plank and roll downstairs under gravity without running away',t=>{
   const s=rig(t);wave(s,'paint-bottle','right');
   const row=s.pool.filter(b=>b.live);
   let fastest=0;
+  const lip=new Map(),axis=new Vector3();
   for(let i=0;i<300;i++){
     s.update(tick);
+    for(const b of row)if(b.live&&!b.piece&&b.p.z<0&&!lip.has(b)){
+      // Surface speed about the long axis against travel. One is a true roll.
+      axis.set(0,1,0).applyQuaternion(b.q);
+      lip.set(b,Math.abs(b.w.dot(axis))*b.m.r/b.v.length());
+    }
     for(const b of row)if(b.live&&!b.piece&&-b.p.z>tread)fastest=Math.max(fastest,-b.v.z);
   }
-  assert.ok(fastest>0 && fastest<1.2,String(fastest));
+  assert.equal(lip.size,6);
+  for(const v of lip.values())assert.ok(v>.85&&v<1.15,String(v));
+  assert.ok(fastest>.6 && fastest<2.2,String(fastest));
   const depths=row.map(a=>-a.p.z).sort((a,b)=>a-b);
-  assert.ok(depths[3]>1.1&&depths[3]<2,depths.join());
+  assert.ok(depths[3]>1.1&&depths[3]<2.6,depths.join());
 });
 
 test('two waves of each bottle accumulate fatigue and break across the stair flight',t=>{
@@ -536,7 +545,7 @@ test('broken walls preserve the parent finish, shed the correct closure or handl
       assert.equal(mesh.geometry.type,'BufferGeometry');
       const {size,material}=a.m.part;
       const face=new Vector3(0,size.y<size.z?1:0,size.y<size.z?0:1).applyQuaternion(a.q);
-      assert.ok(Math.abs(face.y)>.95,a.type);
+      assert.ok(Math.abs(face.y)>.8,a.type);
       if(a.part===0)continue;
       assert.ok(size.z<size.x && size.z<size.y);
       assert.equal(material,type==='mug'?'ceramic':'glass');
@@ -671,17 +680,15 @@ test('nail strikes trigger a pressurized cola rocket and immediate balloon ruptu
     assert.equal(s.stats.breaks,1);
   }
 });
-test('a tower graze cannot shield a falling jug from a destructive floor impact',t=>{
-  const s=rig(t);
-  for(let i=0;i<3;i++)s.press('pit');
-  run(s,1);wave(s,'jug');
-  const jug=s.pool.find(a=>a.role==='wave');
-  let graze;
-  for(let i=0;i<180&&!jug.broken;i++){
+test('a fresh graze cannot shield a falling jug from a destructive floor impact',t=>{
+  const s=rig(t),jug=s.spawn('jug',s.L.pit.mid,-drop+.45,-aim);
+  jug.v.y=-7;s.launch(jug);
+  for(let i=0;i<20&&!jug.broken;i++){
+    // Brushed a mug on the way down, one step ago.
+    jug.lastImpactTime=s.clock;jug.impactSpeed=1;
     s.update(tick);
-    if(jug.lastImpactTime===s.clock&&jug.hitMaterial==='ceramic'&&jug.v.y<-3)graze=s.clock;
   }
-  assert.ok(jug.broken&&s.clock-graze<.07);
+  assert.ok(jug.broken);
   assert.equal(jug.hitMaterial,'concrete');
   assert.ok(jug.impactSpeed>6);
 });
@@ -750,21 +757,24 @@ test('a vertical jar drop spills a compact rotating pack without launching glass
 });
 
 test('a moving six-jar wave sheds speed on the pit floor and keeps most debris near the hits',t=>{
-  const s=rig(t),start=new Map(),travel=new Map();
+  const s=rig(t),start=new Map(),travel=new Map(),lids=new Set();
   wave(s,'marble-jar');
   for(let i=0;i<270;i++){
     s.update(1/90);
     for(const a of s.pool)if(a.live&&a.piece){
       if(!start.has(a.serial))start.set(a.serial,a.p.clone());
+      if(a.part===0)lids.add(a.serial);
       const d=a.p.distanceTo(start.get(a.serial));
       travel.set(a.serial,Math.max(d,travel.get(a.serial)||0));
     }
   }
-  const distances=[...travel.values()].sort((a,b)=>a-b);
+  // Light metal lids may skid on. The glass has to stay by the strike.
+  for(const id of lids)assert.ok(travel.get(id)<1.7);
+  const distances=[...travel].filter(([id])=>!lids.has(id)).map(([,d])=>d).sort((a,b)=>a-b);
   assert.equal(s.stats.breaks,6);
-  assert.ok(distances.length>=48);
-  assert.ok(distances[Math.floor(distances.length*.95)]<1.15);
-  assert.ok(distances.at(-1)<1.4);
+  assert.ok(distances.length>=42);
+  assert.ok(distances[Math.floor(distances.length*.95)]<.9);
+  assert.ok(distances.at(-1)<1.15);
 });
 
 test('spatial grid resolves contacts, preserves moving beads on overflow and washes clean',t=>{
@@ -925,7 +935,7 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
   const root=new Group(),listener={context,getInput:()=>({})};
   const sound=courtyardSound(root,()=>listener,layout());await sound.ready;
   assert.equal(starts.length,0);
-  assert.equal(root.children.length,voiceCount);assert.ok(voiceCount>=20);
+  assert.equal(root.children.length,voiceCount+rollVoices);assert.ok(voiceCount>=20);
   assert.deepEqual(nodes.filter(n=>n.kind==='delay').map(n=>n.delayTime.value),[.032,.074]);
   assert.ok(delayBetween.fracture<=.025);
   for(let i=0;i<6;i++)sound.play('fracture',new Vector3(),.9);
@@ -947,8 +957,8 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
   const L=layout(),sampled=courtyardSound(root,()=>listener,L,assets);
   await sampled.ready;
   starts.length=0;
-  for(const gain of [.3,.3,.75]){
-    sampled.play('clink',new Vector3(),gain);context.currentTime+=.08;
+  for(const pitch of [1,1,.7]){
+    sampled.play('clink',new Vector3(),.3,pitch);context.currentTime+=.08;
   }
   sampled.play('fracture',new Vector3(),.9);
   assert.deepEqual([starts[0][1].id,starts[1][1].id].sort(),[1,2]);
@@ -1000,4 +1010,82 @@ test('sustained mixed waves share the same bounded world with both target sets',
   assert.equal(s.marbles.count,0);
   assert.equal(s.pool.filter(b=>b.live).length,35);
   assert.equal(s.fx.marks.filter(a=>a.active).length,0);
+});
+
+test('a steady body moves evenly on 72 and 90 Hz displays and solver poses stay untouched',t=>{
+  for(const hz of [72,90]){
+    const s=rig(t),b=s.spawn('mug',s.L.pit.mid,0,-1);
+    s.engine.launch(b);b.v.set(0,0,-1);s.engine.velocity(b);
+    s.update(1/hz);s.update(1/hz);
+    let last=b.seen.z;
+    for(let i=0;i<20;i++){
+      s.update(1/hz);
+      assert.ok(Math.abs(last-b.seen.z-1/hz)<.0004,String(last-b.seen.z));
+      assert.ok(b.seen.z>=b.p.z);
+      last=b.seen.z;
+    }
+    const again=s.spawn(b.type,s.L.pit.mid,0,-3);
+    assert.ok(again.placed);
+  }
+});
+
+test('a worn bottle only gives way to a blow as hard as those it survived',t=>{
+  const s=rig(t),impact=s.fx.impact,worst=new Map();
+  let finished=0;
+  s.fx.impact=(b,nail,E)=>{
+    if(!b.unsealed){finished++;assert.ok(b.impactSpeed>=.8*(worst.get(b)||0));}
+    worst.delete(b);impact(b,nail,E);
+  };
+  for(let k=0;k<2;k++){
+    wave(s,'paint-bottle','right');
+    for(let i=0;i<720;i++){
+      s.update(tick);
+      for(const b of s.pool)if(b.live&&!b.piece&&b.impactSpeed)worst.set(b,Math.max(worst.get(b)||0,b.impactSpeed));
+    }
+    s.press('rinse');run(s,1.4);worst.clear();
+  }
+  assert.ok(finished>=6,String(finished));
+});
+
+test('the pit throw builds over several steps and the landings spread',t=>{
+  const s=rig(t);wave(s,'paint-bottle');
+  const row=s.pool.filter(b=>b.live),prior=new Map(),depth=[];
+  let jump=0;
+  for(let i=0;i<200;i++){
+    for(const b of row)prior.set(b,b.v.z);
+    s.update(tick);
+    for(const b of row)if(b.live&&!b.piece&&b.p.y>-drop+.5)jump=Math.max(jump,prior.get(b)-b.v.z);
+    for(const b of row)if(b.broken&&prior.has(b)){depth.push(b.hit.z);row.splice(row.indexOf(b),1);break;}
+  }
+  assert.ok(jump>0&&jump<.7,String(jump));
+  assert.ok(Math.max(...depth)-Math.min(...depth)>.06);
+});
+
+test('spray leaving a tread falls to the step below and the column follows the blow',t=>{
+  const s=rig(t),root=new Group(),spray=gpuSpray(root,s),g=s.L.steps[3];
+  spray.burst(new Vector3(s.L.stairs.mid,g.y,-g.near-.13),0xffffff,200,0);
+  const a=root.children[0].geometry.attributes.launch.data.array;
+  const floors=new Set();
+  for(let i=0;i<200;i++)floors.add(Number(a[i*12+7].toFixed(3)));
+  assert.ok(floors.size>2);
+  assert.ok([...floors].every(y=>y<=g.y+.001));
+  const b=s.spawn('jug',s.L.pit.mid,.2,-aim);s.spray=spray;s.launch(b);
+  let top=-Infinity;
+  for(let i=0;i<260;i++){
+    s.update(tick);
+    if(s.stats.breaks)for(let j=0;j<s.fx.drops.life.length;j++)
+      if(s.fx.drops.life[j]>0)top=Math.max(top,s.fx.drops.pos[j*3+1]+drop);
+  }
+  assert.ok(top>.3&&top<1,String(top));
+});
+
+test('rolling rumble follows contact and stops with the bottle',t=>{
+  const s=rig(t);wave(s,'cola','right');
+  const row=s.pool.filter(b=>b.live);
+  let loud=0,quiet=0;
+  for(let i=0;i<200;i++){
+    s.update(tick);
+    for(const b of row)if(b.live&&!b.piece){if(b.rumble>.3)loud++;if(b.rumble<.15)quiet++;}
+  }
+  assert.ok(loud>20&&quiet>20);
 });

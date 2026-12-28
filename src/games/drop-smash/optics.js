@@ -215,12 +215,15 @@ export function fluidsView(court,s){
     for(let i=0;i<life.length;i++) if(life[i]>0){
       const k=3*i, r=rad[i]*clamp(life[i]*4.5);
       pos.fromArray(xyz,k);dir.fromArray(vel,k);
+      pos.addScaledVector(dir,-s.lag);
       const speed=dir.length();
       spin.setFromUnitVectors(up,dir.normalize());
       if(pool===fx.shards)draw.put(pos,spin,r*.72,r,.28*r,color[i],pool.stamp[i]);
       else draw.put(pos,spin,r,pool===fx.drops?r*(1+speed*.9):r,r,color[i]);
     }
   }
+  // Droplets step with the solver. Draw them at the same display time.
+  const shown=a=>pos.copy(a.p).addScaledVector(a.v,-s.lag);
   return ()=>{
     for(const a of batches)a.m.count=0;
     particles(fx.drops,drops);particles(fx.shards,shards);particles(fx.foam,foam);
@@ -230,7 +233,7 @@ export function fluidsView(court,s){
     const matrices=beads.m.instanceMatrix.array;
     for(let i=0;i<marbles.count;i++){
       const r=marbles.rad[i];
-      pos.fromArray(marbles.pos,i*3);
+      marbles.seen(pos,i);
       const k=i*16;
       if(matrices[k]!==r || matrices[k+12]!==pos.x || matrices[k+13]!==pos.y || matrices[k+14]!==pos.z){
         beads.m.count=i;
@@ -243,12 +246,12 @@ export function fluidsView(court,s){
     beads.m.count=marbles.count;beads.finish(start,end);
     for(const a of fx.flights)if(a.active){
       const r=Math.sqrt(a.amount)*.074;
-      drops.put(a.p,null,r,r*(1+.12*Math.abs(a.v.y)),r,a.color);
+      drops.put(shown(a),null,r,r*(1+.12*Math.abs(a.v.y)),r,a.color);
     }
     for(const a of fx.sheets)if(a.active){
       const t=a.age/a.life;
       spin.setFromAxisAngle(up,a.yaw);
-      ribbons.put(a.p,spin,a.width,a.rise,a.reach,a.color,t,a.kind,0,a.seed);
+      ribbons.put(shown(a),spin,a.width,a.rise,a.reach,a.color,t,a.kind,0,a.seed);
     }
     for(const a of fx.flows)if(a.active&&a.g.id>=0){
       const t=(a.age-(a.g.far+a.p.z)/a.speed)/a.hang;
@@ -258,14 +261,15 @@ export function fluidsView(court,s){
         drops.put(pos,null,r,r*(1+t),r,a.color);
       }
     }
-    for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
+    for(const a of fx.eggs)if(a.active)eggs.put(shown(a),null,.029,.039,.029,a.color);
     films();
     for(const b of s.pool)if(b.mode==='free'){
-      const g=surface(L,b.p.x,-b.p.z);
+      const moving=b.live&&!b.placed,at=moving?b.seen:b.p,q=moving?b.seenQ:b.q;
+      const g=surface(L,at.x,-at.z);
       if(!g)continue;
-      const upright=Math.abs(1-2*(b.q.x*b.q.x+b.q.z*b.q.z));
+      const upright=Math.abs(1-2*(q.x*q.x+q.z*q.z));
       const bottom=b.m.r+(b.m.half-b.m.r)*upright;
-      contact(b.p,g,b.m.r,Math.max(0,b.p.y-g.y-bottom));
+      contact(at,g,b.m.r,Math.max(0,at.y-g.y-bottom));
     }
     for(const a of fx.crowns)if(a.active&&a.age>.02){
       const t=clamp((a.age-.02)/.33),r=a.r*(.21+.95*Math.sqrt(t));
