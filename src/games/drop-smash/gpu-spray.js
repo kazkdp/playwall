@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { containmentGLSL } from './layout.js';
+import { containmentGLSL, surface } from './layout.js';
 import { pane } from './stage.js';
 
 export const sprayLimit=1920;
@@ -56,16 +56,30 @@ export function gpuSpray(root,s) {
   mesh.name='Ballistic spray';mesh.frustumCulled=false;mesh.visible=false;root.add(mesh);
   const tint=new T.Color(),rnd=s.random;
   let cursor=0,until=-1;
-  function burst(p,floor,color,n,clock,mist=false) {
+  // Find the tread each droplet will really reach, so that spray leaving
+  // an edge falls to the next step. A riser behind it turns it back.
+  function landing(x,y,z,i){
+    const a=data.array;
+    let g=surface(s.L,x,-z);
+    for(let k=0;k<4&&g;k++){
+      const vy=a[i+5], t=(vy+Math.sqrt(Math.max(0,vy*vy+19.62*(y-g.y))))/9.81;
+      const next=surface(s.L,x,Math.max(0,-z-a[i+6]*t));
+      if(!next||next===g)break;
+      if(next.y>g.y){a[i+6]*=-.35;continue;}
+      g=next;
+    }
+    return g?.y??-4;
+  }
+  function burst(p,color,n,clock,mist=false,power=1) {
     tint.set(color);
     const start=cursor, a=data.array;
     for(let j=0;j<n;j++){
       const i=12*cursor, ring=j<128;
       const theta=6.283185*((ring?j:j-128)+rnd())/(mist?n:ring?128:n-128);
-      const speed=mist?.4+rnd()*.9:ring?6+rnd()*5:1+rnd()*4;
+      const speed=power*(mist?.4+rnd()*.9:ring?6+rnd()*5:1+rnd()*4);
       a[i]=p.x;a[i+1]=p.y+.024;a[i+2]=p.z;a[i+3]=clock+(ring?rnd()*.012:.026);
-      a[i+4]=Math.sin(theta)*speed;a[i+5]=ring?.15+rnd()*.87:rnd()*5;
-      a[i+6]=Math.cos(theta)*speed;a[i+7]=floor;
+      a[i+4]=Math.sin(theta)*speed;a[i+5]=power*(ring?.15+rnd()*.87:rnd()*3.4);
+      a[i+6]=Math.cos(theta)*speed;a[i+7]=landing(p.x,p.y+.024,p.z,i);
       a[i+8]=tint.r;a[i+9]=tint.g;a[i+10]=tint.b;a[i+11]=.002+.009*rnd();
       cursor=(cursor+1)%sprayLimit;
     }
@@ -74,5 +88,5 @@ export function gpuSpray(root,s) {
     data.needsUpdate=true;until=clock+.98;
   }
   function clear(){data.array.fill(0);data.clearUpdateRanges();data.addUpdateRange(0,data.array.length);data.needsUpdate=true;until=-1;}
-  return {burst,clear,update(){time.value=s.clock;mesh.visible=s.clock<until;}};
+  return {burst,clear,update(){time.value=s.clock-s.lag;mesh.visible=s.clock<until;}};
 }

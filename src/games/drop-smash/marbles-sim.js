@@ -7,7 +7,7 @@ function hash(x,y,z) {return (x*73856093 ^ y*19349663 ^ z*83492791)&(cells-1);}
 
 export function marbles(s) {
   const {L,random}=s, n=marbleLimit;
-  const pos=new Float32Array(3*n), vel=new Float32Array(3*n);
+  const pos=new Float32Array(3*n), from=new Float32Array(3*n), vel=new Float32Array(3*n);
   const rad=new Float32Array(n), color=new Float32Array(n), sleep=new Float32Array(n);
   const head=new Int32Array(cells), next=new Int32Array(n), birth=new Uint32Array(n);
   // A coarse XZ index for large body kicks, separate from the fine 3D
@@ -53,6 +53,7 @@ export function marbles(s) {
       pos[k+2]=clamp(b.p.z+offset.z,-far+.013,-.013);
       const floor=surface(L,pos[k],-pos[k+2]);
       pos[k+1]=Math.max(floor.y+rad[i],b.p.y+offset.y);
+      from[k]=pos[k];from[k+1]=pos[k+1];from[k+2]=pos[k+2];
       // Loose contents keep their travel and some rotation. Lose the
       // normal component against the struck surface before rolling out.
       drift.crossVectors(spin,offset).multiplyScalar(.32).addScaledVector(motion,keep)
@@ -110,6 +111,7 @@ export function marbles(s) {
     pos[k]=x;pos[k+2]=z;
   }
   function step(dt) {
+    from.set(pos);
     head.fill(-1);
     // Insert sleepers first without testing resting pairs. A rolling
     // neighbour still finds and wakes them via the same linked lists.
@@ -139,8 +141,11 @@ export function marbles(s) {
       if(pos[k+1]<g.y+r){
         pos[k+1]=g.y+r;
         const speed=-vel[k+1];
-        if(speed>1.32 && s.clock>=noise) {
-          s.play('skitter',p.fromArray(pos,k),.32); noise=s.clock+.038;
+        // Individual ticks, thinned at random so that a spill patters
+        // unevenly and dies away one marble at a time.
+        if(speed>.42 && s.clock>=noise) {
+          s.play('marble',p.fromArray(pos,k),clamp(.13*speed,.05,.5),.8+random()*.5);
+          noise=s.clock+.012+random()*.026;
         }
         vel[k+1]=speed>.25 ? speed*(i%4?.57:.78):0;
         vel[k]*=.991; vel[k+2]*=.991;
@@ -187,6 +192,11 @@ export function marbles(s) {
     debt+=dt;
     while(debt+1e-10>=marbleStep){step(marbleStep);debt-=marbleStep;}
   }
+  // Position between the last two steps, matching the display time.
+  function seen(out,i){
+    const k=i*3,t=clamp(debt/marbleStep);
+    return out.set(from[k]+(pos[k]-from[k])*t,from[k+1]+(pos[k+1]-from[k+1])*t,from[k+2]+(pos[k+2]-from[k+2])*t);
+  }
   function clear(){rad.fill(0);cursor=count=debt=0;}
-  return {pos,vel,rad,color,sleep,spill,update,clear,get count(){return count;}};
+  return {seen,pos,vel,rad,color,sleep,spill,update,clear,get count(){return count;}};
 }

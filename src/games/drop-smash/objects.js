@@ -183,8 +183,13 @@ export function objectView(root,court,s) {
     for(const a of rack)if(a.scale>.001)room.draw(a,a.scale*L.rackScale,true);
     for(const b of s.pool)if(b.mode!=='idle'){
       b.pop=s.pop;
+      // Borrow the smoothed pose for drawing, then hand the solver's back.
+      const p=b.p,turn=b.q;
+      if(b.live&&!b.placed){b.p=b.seen;b.q=b.seenQ;}
+      // A prop leaves the hand at rack size. Ease it to court size.
+      const near=1+(b.grown||0)*(L.rackScale/L.size-1);
       if(b.mode==='held')room.draw(b,L.rackScale);
-      else if(b.p.z<-.105||b.piece||b.role==='pit'||b.role==='bowling')world.draw(b);
+      else if(b.p.z<-.105||b.piece||b.role==='pit'||b.role==='bowling')world.draw(b,near);
       else{
         // Rotate the crossing pose about the shared hinge. Switch to
         // stencilled instances only after passing through the opening.
@@ -192,9 +197,10 @@ export function objectView(root,court,s) {
         pose.p.copy(b.p);pose.q.copy(b.q);
         b.p.applyQuaternion(tilt).applyMatrix4(L.dock);b.q.premultiply(tilt);
         b.p.x+=L.size*frameOffset(L,pose.p.x,pose.p.y,pose.p.z)*clamp(-pose.p.z/.105);
-        room.draw(b,L.size);
+        room.draw(b,L.size*near);
         b.p.copy(pose.p);b.q.copy(pose.q);
       }
+      b.p=p;b.q=turn;
     }
     room.end();world.end();
   };

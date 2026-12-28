@@ -11,10 +11,11 @@ import { debrisField } from './debris.js';
 function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
     properties:[[0,0,0],0,[0,0,0],[0,0,0,1]],localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
+    from:new Vector3(),fromQ:new Quaternion(),seen:new Vector3(),seenQ:new Quaternion(),
     compression:new Vector3(),hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
-const impactInterval=.070;
+const impactInterval=.070, carryTime=.16;
 const vertical=new Vector3(0,1,0);
 const sideways=new Quaternion(0,0,Math.SQRT1_2,Math.SQRT1_2);
 const standard=type=>type==='paint-bottle'||type==='cola';
@@ -23,13 +24,15 @@ const standard=type=>type==='paint-bottle'||type==='cola';
 export function contactVelocity(out,b,p){
   return out.subVectors(p,b.com).cross(b.spin).negate().add(b.incoming);
 }
+// Ease toward full energy so a mug, a bottle and a jug still differ after
+// the same fall instead of all reaching the ceiling.
 export function impactEnergy(mass,speed){
-  return clamp(mass*speed*speed/58,.15,1);
+  return clamp(1-Math.exp(-mass*speed*speed/45),.15,1);
 }
 export function simulation(L,play=mute,random=Math.random) {
   const pool=Array.from({length:capacity},body);
   const bars=new Float32Array(2), opening=new Float32Array(2);
-  const s={L,pool,play,random,bars,clock:0,budget:1,wash:-1,waveType:'paint-bottle',
+  const s={L,pool,play,random,bars,clock:0,lag:0,budget:1,wash:-1,waveType:'paint-bottle',
     pitTarget:'bare',stairMode:'open',pop:0,stats:{sent:0,breaks:0,stepHits:0,clangs:0,washed:0,
       spilled:0,thrusts:0,rockets:0,sweeps:0,chips:0,splits:0,cracks:0,eggs:0,impacts:0},engine:null};
   const turn=new Quaternion(),inv=new Quaternion(), point=new Vector3(), force=new Vector3();
@@ -57,14 +60,20 @@ export function simulation(L,play=mute,random=Math.random) {
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
     b.normal.setScalar(0);b.strike.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
-    b.strength=.72+.73*random();
-    b.rollAt=b.sloshAt=0;b.supported=false;
+    // Some shells carry a flaw and go early, others reach the lawn.
+    b.strength=.45+1.05*random();
+    b.sloshAt=0;b.supported=false;
     b.sweepAfter=0;b.lastImpactTime=-Infinity; b.broken=false; b.impactSpeed=b.energy=0;
+    // Every vessel keeps its own note from the first knock to the last.
+    b.voice=.88+.26*random();b.rumble=0;
+    b.hardest=b.boost=b.grown=0;b.placed=true;
     b.damage=b.impulse=b.breakAt=b.rocket=b.jet=b.wet=0;
     b.nextTrail=0; b.carry=false; b.unsealed=false; b.neckChecked=false; b.hitMaterial=''; b.squash=b.recoil=0; b.compression.set(0,-1,0); b.fill=.67+random()*.19;
     return b;
   }
   function launch(b) {
+    b.placed=true;
+    if(b.mode==='held')b.grown=1;
     b.zone=sectionAt(L,b.p.x);
     if(b.m.neck && b.zone===L.stairs && b.p.x<L.edge && b.p.z>=0 && b.p.z<=L.front){
       if(b.mode==='held' && b.v.lengthSq()<1.1 && b.p.y<=slope*b.p.z+b.m.half+.09){
@@ -83,6 +92,11 @@ export function simulation(L,play=mute,random=Math.random) {
       }
     }
     if(b.mode==='held' && b.p.z>=0 && Math.abs(b.p.x)<=L.edge)press(b.zone===L.pit?'leftBar':'rightBar');
+    if(b.mode==='row'){
+      // A row never lets go perfectly together. The stagger also separates
+      // the knocks on the first steps.
+      b.v.z-=.2*random();b.v.x+=.08*(random()-.5);
+    }
     b.mode='free'; b.carry=b.p.z>-.03;
     s.engine.launch(b); s.stats.sent++;
   }
@@ -159,7 +173,7 @@ export function simulation(L,play=mute,random=Math.random) {
     play('wood',point.copy(L.handles[key]).sub(L.origin).divideScalar(L.size),.56);
   }
   function contact(b,other,p,impulse,normal) {
-    if(impulse&&b.liquid&&!other.m&&other.material!=='hand'&&normal.y<-.7)b.supported=true;
+    if(impulse&&!b.piece&&!other.m&&other.material!=='hand'&&normal.y<-.7)b.supported=true;
     if(!impulse || b.broken || other.piece || other.material==='hand')return;
     // A falling vessel can graze the upper tier before the main blow.
     // Still collect a fast descent during the contact cooldown.
@@ -187,6 +201,12 @@ export function simulation(L,play=mute,random=Math.random) {
   function rupture(b,nail=false) {
     if(b.broken||b.piece)return;
     b.broken=true;
+    if(b.hitMaterial==='concrete'&&b.normal.y<-.7&&b.type!=='egg-carton'){
+      // The solver reports a fast contact up to a step early. Close the
+      // gap so the shell bursts on the stone, not just above it.
+      const g=surface(L,b.hit.x,-b.hit.z), gap=g?clamp(b.hit.y-g.y,0,.08):0;
+      b.p.y-=gap;b.hit.y-=gap;
+    }
     const E=b.energy=impactEnergy(b.mass,b.impactSpeed);
     if(b.material==='balloon'){b.breakAt=s.clock+.033; b.squash=.27*E;}
     s.stats.breaks++;
@@ -194,7 +214,7 @@ export function simulation(L,play=mute,random=Math.random) {
     s.fx.impact(b,nail,E);
     const key=b.type==='melon'?'split':b.type==='egg-carton'?'egg':b.material==='balloon'?'pop':
       b.type==='mug'?'ceramic':'fracture';
-    play(key,b.hit,Math.sqrt(E)*.98,b.type==='jug'?.74:1);
+    play(key,b.hit,.42+.56*Math.sqrt(E),(b.type==='jug'?.78:b.type==='marble-jar'?.93:1)*(.94+.12*random()));
     if(E>.45&&b.material!=='balloon')play('thud',b.hit,.94*E);
     if(b.type==='cola')play('fizz',b.hit,.89*E);
 
@@ -224,11 +244,13 @@ export function simulation(L,play=mute,random=Math.random) {
       if((mat!=='concrete'&&mat!=='nail')||speed<Math.max(3,threshold)||speed<=b.impactSpeed)return;
     }
     if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
-    // A yielding pad tears first. If it arrests the fall, evaluate the
-    // actual transferred impulse. Otherwise let the floor take the blow.
+    // A yielding pad tears and spends some of the fall. The solver treats
+    // it as solid for one step, so hand back what the latex cannot stop.
     if(mat==='cluster'&&!b.piece&&b.role!=='pit'&&b.incoming.y<-3){
       popTargets(-b.incoming.y);
-      if(b.v.y<-3)return;
+      b.v.copy(b.incoming).multiplyScalar(.8);
+      s.engine.velocity(b);
+      return;
     }
     b.lastImpactTime=s.clock;
     if(b.piece){
@@ -236,7 +258,7 @@ export function simulation(L,play=mute,random=Math.random) {
         if(speed>.8)play('thud',b.hit,clamp(speed*.055,.07,.26),.75);
         return;
       }
-      play('skitter',b.hit,clamp(speed*.062,.065,.25),b.m.part?.whole?.8:b.material==='lid'?1.32:1.1);
+      play('skitter',b.hit,clamp(.05*speed**1.25,.03,.32),(b.m.part?.whole?.78:b.material==='lid'?1.32:1.12)*(.85+.3*random()));
       // Keep the connected panel instead of adding secondary bodies
       // when the host is already missing its display deadline.
       if(b.m.part?.whole && b.age>.07 && speed>3.3 && s.budget>=.8)splitPanel(b);
@@ -250,7 +272,12 @@ export function simulation(L,play=mute,random=Math.random) {
     if(mat==='steel_rail'){s.stats.clangs++;play('clang',b.hit,clamp(speed*.28,.2,.85));}
     if(b.rocket)return;
     b.impactSpeed=speed;
-    const nail=mat==='nail', stress=speed*(neck?1.08:1)*(mat==='steel_rail'?1.08:1);
+    const nail=mat==='nail', stress=speed*(neck?1.08:1)*(mat==='steel_rail'?1.08:mat==='cluster'?.4:1);
+    // Wear weakens a shell. The blow that finishes it must still be about
+    // as hard as any it has already survived.
+    const telling=stress>=.95*b.hardest;
+    b.hardest=Math.max(b.hardest,stress);
+    const worn=()=>telling&&b.damage>=b.strength;
     if(b.type==='melon'){
       // A heavy rind bruises on a step and fails through a deep split.
       // A spike concentrates the load even on a short drop.
@@ -258,7 +285,7 @@ export function simulation(L,play=mute,random=Math.random) {
         b.crack.copy(point);
         b.damage+=.06*(stress-.55)**2;
       }
-      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      if(nail||stress>=b.m.strength*b.strength||worn())rupture(b,nail);
       else play('thud',b.hit,clamp(speed*.22,.1,.7),.69);
       return;
     }
@@ -267,7 +294,7 @@ export function simulation(L,play=mute,random=Math.random) {
       // elastic deformation without leaving permanent glass cracks.
       b.compression.copy(b.normal);
       b.damage+=.12*Math.max(0,stress-1.05)**2;
-      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      if(nail||stress>=b.m.strength*b.strength||worn())rupture(b,nail);
       else{
         b.squash=Math.min(.21,stress*.086);
         b.recoil=Math.min(5,stress*2.4);
@@ -278,7 +305,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.type==='egg-carton'){
       // The fibre tray creases on a soft landing and opens under load.
       b.damage+=.16*Math.max(0,stress-.6);
-      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      if(nail||stress>=b.m.strength*b.strength||worn())rupture(b,nail);
       else{
         b.squash=Math.min(.12,stress*.06);
         play('thud',b.hit,clamp(speed*.15,.06,.32),1.25);
@@ -287,10 +314,10 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     const bottle=standard(b.type);
     if(stress>.68){
-      b.damage+=bottle ? .028*stress*stress : .17*stress/b.m.strength;
+      b.damage+=(.55+.9*random())*(bottle ? .028*stress*stress : .17*stress/b.m.strength);
       b.crack.copy(point);s.stats.cracks++;
     }
-    const fatal=stress>=(bottle?6.3:b.m.strength*b.strength)||b.damage>=b.strength;
+    const fatal=stress>=(bottle?6.3:b.m.strength*b.strength)||worn();
     const neckCrack=neck&&stress>.68&&!fatal&&g?.id>=2&&g.id<=13;
     const firstNeckCrack=b.type==='cola'&&neckCrack&&!b.neckChecked;
     if(firstNeckCrack)b.neckChecked=true;
@@ -314,8 +341,13 @@ export function simulation(L,play=mute,random=Math.random) {
           s.engine.weigh(b);
         }
       }
-      if(mat!=='steel_rail')play('clink',b.hit,clamp(speed*.21,.1,.7),
-        (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
+      if(mat!=='steel_rail'){
+        // Loudness follows the blow. A full bottle rings lower than an
+        // empty one, the neck higher than the belly. Stone adds a thump.
+        play('clink',b.hit,clamp(.16*speed**1.4,.05,.9),
+          b.voice*(neck?1.2:1)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
+        if(speed>1.2&&mat==='concrete')play('knock',b.hit,clamp(.1*speed**1.4,.05,.5),b.voice*(b.type==='jug'?.7:.95));
+      }
     }
   }
   function chooseSeam(b){
@@ -343,7 +375,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }else{
       // Fracture absorbs much of the solver's rebound. Keep travel along
       // the striking surface, with only a small part of the parent's spin.
-      a.v.multiplyScalar(.38).addScaledVector(b.v,.69);
+      a.v.multiplyScalar(.38).addScaledVector(b.v,.56);
       const normalSpeed=a.v.dot(b.normal);
       if(b.hitMaterial==='concrete'||b.hitMaterial==='nail'){
         // Predictive contacts can still be closing. Remove the blocked
@@ -353,6 +385,10 @@ export function simulation(L,play=mute,random=Math.random) {
         a.v.multiplyScalar(1-skid).addScaledVector(b.normal,.28*Math.min(0,normalSpeed));
       }else a.v.addScaledVector(b.normal,-.72*Math.min(0,normalSpeed));
       a.w.multiplyScalar(.46);
+      // Hard ground throws light chips and the stopper a little way back
+      // up. The heavy panels mostly topple where they broke.
+      const light=index!==1, hop=Math.min(1.15,b.impactSpeed*(light?.04+.1*random():.01+.05*random()));
+      a.v.addScaledVector(b.normal,-hop);
       if(!part.wall&&parent==='mug'){
         // The handle projects through the wall proxy at its attachments.
         // Let the lower joint peel away and tip onto the broad face.
@@ -364,11 +400,12 @@ export function simulation(L,play=mute,random=Math.random) {
       if(part.wall){
         const axis=a.axis.set(0,0,1).applyQuaternion(a.q);
         // Give cut faces space to separate without a second launch.
-        const release=b.piece?.04:.13+Math.min(.54,b.impactSpeed*.073);
+        // No two walls leave alike, or the pieces settle in a neat star.
+        const release=b.piece?.04:(.13+Math.min(.54,b.impactSpeed*.073))*(.45+1.15*random());
         a.v.addScaledVector(axis,release);
         a.p.addScaledVector(axis,b.piece?.002:b.broken?.012:.042);
         if(index>1)a.v.addScaledVector(axis.set(0,1,0).applyQuaternion(a.q),index%2?.09:-.09);
-        a.w.x+=random()*4-2;a.w.z+=random()*4-2;
+        a.w.x+=random()*8-4;a.w.y+=random()*5-2.5;a.w.z+=random()*8-4;
       }
     }
     s.engine.launch(a);
@@ -417,6 +454,11 @@ export function simulation(L,play=mute,random=Math.random) {
       return;
     }
     b.age+=tick;
+    if(!b.piece){
+      // Surface speed while touching, silent in the air.
+      const speed=b.supported&&b.material!=='balloon'&&b.type!=='egg-carton'?Math.min(b.w.length()*b.m.r,b.v.length()*1.2):0;
+      b.rumble+=(speed-b.rumble)*(speed>b.rumble?.3:.14);
+    }
     if(b.material==='balloon'){
       // Damped spring, in the direction of the last contact.
       b.recoil-=(1150*b.squash+18*b.recoil)*tick;
@@ -429,37 +471,27 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.p.y<-drop-1){retire(b);return;}
     // Only the left spring plank supplies carry across the blind strip.
     // The stair lane has no launch velocity or downhill correction.
-    if(b.carry && b.p.z<.012){
+    if(b.carry && b.p.z<.03){
       b.carry=false;
       if(b.zone===L.pit){
-        const t=(b.v.y+Math.sqrt(b.v.y*b.v.y+19.62*Math.max(.1,b.p.y+drop)))/9.81;
-        b.v.z=Math.min(b.v.z,-(aim+b.p.z)/t);
-        s.engine.velocity(b);
+        // The stacked tower needs a truer throw than the wide pads.
+        const spread=s.pitTarget==='tower'?.03:.11;
+        b.boost=carryTime;b.reach=aim+(random()*2-1)*spread;
       }
     }
-    // Scrubbing across a tread edge dissipates roll and translation
-    // together. Ignore slow approaches, free fall, rails and rocket thrust.
-    if(b.impulse){
-      if(b.zone===L.stairs && !b.piece && !b.rocket && b.hitMaterial==='concrete' &&
-         b.normal.y<-.7 && b.normalSpeed>.45 && -b.p.z<L.landing.near){
-        const speed=Math.hypot(b.v.x,b.v.z);
-        const rolling=b.m.neck||b.type==='melon'||b.type==='balloon';
-        const threshold=rolling?.61:1.3;
-        if(speed>threshold){
-          const retain=1-Math.min(.32,.37*(speed-threshold))/speed;
-          b.v.x*=retain;b.v.z*=retain;b.w.multiplyScalar(retain);
-          s.engine.velocity(b);
-        }
-      }
-      damage(b);
+    if(b.boost>0){
+      // Build the throw over a short push. A one-tick change of speed
+      // reads as an invisible shove.
+      const t=(b.v.y+Math.sqrt(b.v.y*b.v.y+19.62*Math.max(.1,b.p.y+drop)))/9.81;
+      const need=Math.min(b.v.z,-(b.reach+b.p.z)/t);
+      b.v.z+=(need-b.v.z)*Math.min(1,tick/b.boost);
+      b.boost-=tick;
+      s.engine.velocity(b);
     }
+    if(b.impulse)damage(b);
     if(b.broken) return;
     if(b.liquid){
       const pitch=(b.type==='jug'?.71:1.08)*(1.19-.29*b.fill);
-      if(b.supported&&b.age>b.rollAt&&b.v.lengthSq()>.08&&b.w.lengthSq()>12){
-        play('roll',b.p,clamp(b.w.length()*.009,.05,.21),pitch);
-        b.rollAt=b.age+.32;
-      }
       if(b.ripple>.31 && b.age>b.sloshAt && b.rateX*b.rateX+b.rateZ*b.rateZ>12){
         play('slosh',b.p,.22*b.ripple,pitch);
         b.sloshAt=b.age+.48;
@@ -488,6 +520,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     s.pop=clamp(s.pop+tick*4);
     for(const b of pool) if(b.live){
+      b.from.copy(b.p);b.fromQ.copy(b.q);b.placed=false;
       b.supported=false;b.peak=b.impulse=b.normalSpeed=0;
       b.incoming.copy(b.v);b.spin.copy(b.w);
       b.com.copy(b.localCOM).applyQuaternion(b.q).add(b.p);
@@ -510,10 +543,22 @@ export function simulation(L,play=mute,random=Math.random) {
       s.marbles.clear();s.fx.clear();targets('pit');targets('bowling');
     }
   }
+  // Draw between the last two solver states. 120 Hz steps on a 72 or 90 Hz
+  // display otherwise alternate short and long moves. Solver poses are
+  // never written back. A fresh or handled body shows its actual pose.
+  function present(dt){
+    s.lag=clamp(tick-debt,0,tick);
+    const t=1-s.lag/tick;
+    for(const b of pool)if(b.grown>0)b.grown=Math.max(0,b.grown-dt*5);
+    for(const b of pool)if(b.live&&!b.placed){
+      b.seen.lerpVectors(b.from,b.p,t);b.seenQ.slerpQuaternions(b.fromQ,b.q,t);
+    }
+  }
   function update(dt){
     const delta=Math.min(6*tick,dt);
     debt+=delta;
     while(debt+1e-10>=tick){debt-=tick;step();}
+    present(dt);
     // Independent 180 Hz accumulator: two steps per 90 Hz frame.
     if(s.marbles.count)s.marbles.update(delta);
   }
