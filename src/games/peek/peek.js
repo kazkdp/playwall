@@ -10,7 +10,7 @@ export function earFlyer(parent){
   const paw=new T.Vector3(),wrist=new T.Vector3();
   const {face,night}=mesh.material.uniforms;
   function pose(t,lookX,lookY,wave,joy,fold,dark=false,side=1,invite=0,mood={}){
-    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0,talk=null}=mood;
+    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0,talk=null,hiding=0}=mood;
     const breath=Math.sin(t*4),laugh=Math.sin(t*17)*joy;
     const blink=ease((Math.sin(t*2.38)-.967)/.033);
     const surprise=inhale>.35;
@@ -36,10 +36,10 @@ export function earFlyer(parent){
         const twitch=ease((Math.sin(2.1*t+s*1.52)-.88)/.12);
         const reach=j===0?1:.18;
         bones[ear[j]].rotation.set(
-          reach*(.42*tuck+.086*beat+.17*achoo),
-          s*reach*(.62*tuck+.06*beat+.09*flight),
+          reach*(.42*tuck-(.69+(s<0?.42:0))*hiding+.086*beat+.17*achoo),
+          s*reach*(.62*tuck-.44*hiding+.06*beat+.09*flight),
           s*reach*(.057*Math.sin(t*3-.31*j+s)+beat*(.27*flight+.15*joy)
-            +.119*twitch-.71*tug+.21*fold+.18*inhale-.33*achoo));
+            +.119*twitch-.71*tug+.21*fold+.35*hiding+.18*inhale-.33*achoo));
       }
       bones[foot].rotation.set(.16*joy*s+.63*flight+.061*Math.sin(t*4+s),.17*s,s*(.12*joy-.05));
       const hello=s===side?wave:0;

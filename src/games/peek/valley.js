@@ -1,3 +1,4 @@
+import { WOOD } from './hunt.js';
 import { landscapeKit, layers } from './terrain.js';
 import { grove } from './grove.js';
 
@@ -111,7 +112,7 @@ const valleyVertex=air+`
 `;
 
 const valleyFragment=air+`
-  uniform vec3 moves;
+  uniform vec3 moves,roots[3];
   uniform bool surround;
   varying vec3 pigment,local;
   varying float ground;
@@ -128,7 +129,7 @@ const valleyFragment=air+`
       c*=.68+.56*grain.b+.27*brush.b;
       float contact=0.;
       for(int i=0;i<3;i++){
-        vec2 p=local.xz-vec2(float(i-1)*.225,-.215);
+        vec2 p=(local.xz-roots[i].xz)*(.114/roots[i].y);
         float base=1.-smoothstep(.048,.124,length(p));
         float shade=1.-smoothstep(.037,.16,length((p+vec2(.03,-.038))*vec2(1.,.74)));
         contact=max(contact,(base*.44+shade*.44)*(1.-moves[i]));
@@ -160,7 +161,7 @@ export function mushroomValley(parent,time,moves,surround){
   const lip=(x,y,c)=>kit.point(x,y,-.001,c,1,5);
   kit.quad(lip(-.61,-.345,0x627e32),lip(.61,-.345,0x627e32),
     lip(.61,-1.7,0x211831),lip(-.61,-1.7,0x211831));
-  return layers(parent,kit,time,moves,surround,{
+  return layers(parent,kit,time,moves,surround,WOOD,{
     name:'Toadstool Wood valley',skyFragment,vertexShader:valleyVertex,fragmentShader:valleyFragment
   });
 }

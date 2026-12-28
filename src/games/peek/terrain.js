@@ -1,3 +1,4 @@
+import { nooks } from './nooks.js';
 // An indexed vertex-colour batch for static terrain and wind-blown foliage.
 // Tags select the world's own vertex animation. Keep the search props separate.
 import * as T from 'three';
@@ -73,10 +74,12 @@ export function weatherMap(random){
 
 // Only the active backdrop draws. Both meshes follow the same portal mask,
 // and PlayWall frees their geometry, materials and texture on game exit.
-export function layers(parent,kit,time,moves,surround,{
+export function layers(parent,kit,time,moves,surround,id,{
   name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(kit.random),params={}
 }){
-  const uniforms={time,moves,surround,weather:{value:weather},...params};
+  const roots=nooks[id].map(p=>new T.Vector3(p.x,p.width,p.z));
+  if(roots.length<3)roots.push(new T.Vector3(100,.1,0));
+  const uniforms={time,moves,surround,roots:{value:roots},weather:{value:weather},...params};
   const sky=new T.Mesh(new T.SphereGeometry(12,24,16),windowed(new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`

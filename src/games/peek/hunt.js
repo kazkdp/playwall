@@ -1,3 +1,4 @@
+import { nooks } from './nooks.js';
 import { MAX_LEAN } from './placement.js';
 
 // Wall-local metres. The adult's wall faces +z. Keep the openings stationary
@@ -103,7 +104,8 @@ export function round(n,random=Math.random,previous=null){
   order.push(...next);
   // The gate positions and Pip's hiding place are independent of the tour.
   const themes=shuffle(next,random);
-  return {themes,order,visited,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
+  const target=n?Math.floor(random()*n):-1;
+  return {themes,order,visited,target,spot:n?Math.floor(random()*nooks[themes[target]].length):-1,
     bolt:random()<.25,revealed:false,seen:new Set(),
     visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};
 }

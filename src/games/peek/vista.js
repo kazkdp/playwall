@@ -118,7 +118,7 @@ const vertexShader=surface+`
 `;
 
 const fragmentShader=surface+`
-  uniform vec3 moves;
+  uniform vec3 moves,roots[3];
   void main(){
     if(!surround && local.z>0.)discard;
     float r=length(ray);
@@ -139,7 +139,7 @@ const fragmentShader=surface+`
     if(abs(tag-1.)<.1){
       float contact=0.;
       for(int i=0;i<3;i++){
-        vec2 p=local.xz-vec2(float(i-1)*.225,-.215);
+        vec2 p=(local.xz-roots[i].xz)*(.114/roots[i].y);
         float s=1.-smoothstep(.033,.121,length(p));
         s+=.7*(1.-smoothstep(.03,.159,length((p-vec2(.048,.03))*vec2(.88,1.))));
         contact=max(contact,s*(1.-moves[i]));
@@ -188,5 +188,5 @@ export function vista(parent,time,moves,surround,id,weather){
   const color=hex=>({value:new T.Color(hex)});
   const params={theme:{value:id},zenith:color(top),horizon:color(rim),haze:color(fog),
     sun:{value:new T.Vector3(...dir).normalize()}};
-  return layers(parent,kit,time,moves,surround,{name:THEMES[id],weather,params,skyFragment,vertexShader,fragmentShader});
+  return layers(parent,kit,time,moves,surround,id,{name:THEMES[id],weather,params,skyFragment,vertexShader,fragmentShader});
 }

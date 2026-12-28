@@ -5,7 +5,8 @@ import { Box3, BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
 import { THEMES, HILL, MESA, KEEP, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
-import { inRoom,spots,pushes } from './search.js';
+import { nooks,tucked } from './nooks.js';
+import { inRoom,pushes } from './search.js';
 import { scenery } from './scenery.js';
 import { earFlyer } from './peek.js';
 import game from './game.js';
@@ -169,7 +170,7 @@ function fixture(scan=space,extra={}){
     for(let j=steps;j>0;j--){head.position.lerp(to,1/j);ticks(4);}
   }
   function push(i){
-    const p=inRoom(new Vector3(),state.gates[state.active],spots[i]);
+    const p=inRoom(new Vector3(),state.gates[state.active],nooks[state.search.themes[state.active]][i]);
     ticks(2,[p]);ticks(24);
   }
   return {head,group,ticks,state,close,approach,untilSearch,push};
@@ -196,10 +197,13 @@ test('four then five choices, all distinct, with independent spot, world and esc
     const targets=new Set(),hiding=new Set();
     let bolts=0;
     for(let i=0;i<60;i++){
-      const hunt=round(n,()=>(i+.5)/60);
+      // A constant RNG would always pick the last world shuffled into place.
+      const draws=[...Array(n-1).fill(.5),(i+.5)/60,(i%3+.5)/3,(i+.5)/60];
+      const hunt=round(n,()=>draws.shift()??.5);
       assert.equal(new Set(hunt.themes).size,n);
       assert.ok(hunt.themes.includes(WOOD));
       if(n>=3)assert.ok(hunt.themes.includes(MOON) && hunt.themes.includes(CLOUD));
+      assert.ok(nooks[hunt.themes[hunt.target]][hunt.spot]);
       targets.add(hunt.target);hiding.add(hunt.spot);
       if(hunt.bolt)bolts++;
     }
@@ -246,7 +250,7 @@ test('the full reach path fits the lean limit at every bearing, including the de
     centre.copy(gate);
     // 14 cm below eye level, allowing a forward reach of just 35 cm.
     shoulder.set(0,-.14,-MAX_LEAN+.02).applyAxisAngle(new Vector3(0,1,0),gate.yaw).add(centre);
-    for(const spot of spots){
+    for(const spot of nooks.flat()){
       assert.ok(inRoom(tip,gate,spot).distanceTo(shoulder)<.35);
       const p=spot.clone().setY(-.09).setZ(-TAG_DEPTH);
       assert.ok(inRoom(tip,gate,p).distanceTo(shoulder)<.38);
@@ -260,6 +264,7 @@ test('each cover surrounds its push target and stays within its lane and lean cl
   for(const theme of [PALM,CORAL,HOLLOW,WOOD,MOON,CLOUD,SNOW,HILL,MESA,KEEP]){
     const g=scenery(theme);
     const {position,coverId}=g.attributes;
+    const spots=nooks[theme];
     const bounds=spots.map(()=>new Box3());
     for(let i=0;i<position.count;i++){
       const part=coverId.getX(i);
@@ -268,7 +273,9 @@ test('each cover surrounds its push target and stays within its lane and lean cl
     bounds.forEach((box,i)=>{
       const at=spots[i];
       assert.ok(box.containsPoint(at));
-      assert.ok(box.min.x>=at.x-.1125 && box.max.x<=at.x+.1125);
+      assert.ok(box.min.x>=at.x-at.width-.018 && box.max.x<=at.x+at.width+.018,at.style);
+      assert.ok(tucked(p,at).z+.06<box.min.z,at.style);
+      for(const other of spots)if(other!==at)assert.ok(!box.containsPoint(other));
       assert.ok(RECESS-box.max.z>MAX_LEAN+.07);
     });
     g.dispose();
@@ -291,13 +298,13 @@ for(const [region,pair] of [
     const [otherTheme,otherName]=pair.find(([id])=>id!==theme);
     const i=0,j=1;
     hunt.themes[i]=theme;hunt.themes[j]=otherTheme;
-    Object.assign(hunt,{target:i,spot:2,bolt:false});
+    Object.assign(hunt,{target:i,spot:0,bolt:false});
     const animal=group.getObjectByName(name),other=group.getObjectByName(otherName);
     approach(j);ticks(90);
     assert.ok(!toy.visible && other.visible && !animal.visible);
     approach(i);ticks(90);
     const variant=hunt.visits[i].variant;
-    assert.ok(!toy.visible && !other.visible && animal.visible);
+    assert.ok(toy.visible && !other.visible && animal.visible);
     const spill=group.getObjectByName('World spill');
     assert.ok(spill.visible);
     push(1);approach(i,.62);ticks(4);
@@ -315,8 +322,8 @@ for(const [region,pair] of [
         if(theme===WOOD)assert.ok(Math.abs(pos.y-floorY)<1e-5);
       }
     }
-    assert.ok(!hunt.revealed && !toy.visible);
-    push(2);
+    assert.ok(!hunt.revealed && toy.visible);
+    push(0);
     assert.ok(hunt.revealed && toy.visible);
     ticks(1,[toy.position.clone()]);
     assert.equal(state.phase,'caught');
@@ -328,19 +335,48 @@ for(const [region,pair] of [
 test('gentle fingertip pushes and slow compact reaches work across the release threshold',()=>{
   for(const scan of [space,null]){
     const pick=pushes(),gate=layout(eye,scan)[0];
-    for(let i=0;i<3;i++){
+    for(const spots of nooks)for(let i=0;i<spots.length;i++){
       const to=inRoom(new Vector3(),gate,spots[i]);
       const v=to.clone().sub(eye);
       const hits=[];
       for(let step=0;step<=100;step++){
         const p=new Vector3().copy(eye).addScaledVector(v,step/100);
-        const index=gate.windowOnly?pick(gate,eye,[p],[],true):
-          pick(gate,eye,[],[{x:p.x,y:p.y,d:p.z}],true);
+        const index=gate.windowOnly?pick(gate,eye,[p],[],true,spots):
+          pick(gate,eye,[],[{x:p.x,y:p.y,d:p.z}],true,spots);
         if(index>=0)hits.push(index);
       }
       assert.deepEqual(hits,[i]);
     }
   }
+});
+
+test('early contact waits for the aperture, ignores spent covers and resets across portals',()=>{
+  const pick=pushes(),gate=layout(eye,space)[0],spots=nooks[WOOD];
+  const hand={id:'right',shape:{palm:inRoom(new Vector3(),gate,spots[0])}};
+  const press=(ready,mask)=>pick(gate,eye,[hand],[],ready,spots,mask);
+  assert.equal(press(false,7),-1);
+  assert.equal(pick.held,false);
+  assert.equal(press(true,6),-1);
+  assert.equal(pick.held,false);
+  assert.equal(press(true,7),0);
+  assert.equal(press(true,7),-1);
+  pick.reset();
+  assert.equal(press(true,7),0);
+  const other={id:'left',shape:{palm:inRoom(new Vector3(),gate,spots[1])}};
+  assert.equal(pick(gate,eye,[hand,other],[],true,spots,6),1);
+});
+
+test('a light brush between samples hits once and a tracking jump cannot push',()=>{
+  const pick=pushes(),gate=layout(eye,space)[0],spots=nooks[WOOD];
+  const tip=dx=>{
+    const pos=inRoom(new Vector3(),gate,spots[0].clone().add(new Vector3(dx,0,.081)));
+    return pick(gate,eye,[],[{id:'left',x:pos.x,y:pos.y,d:pos.z}],true,spots,1);
+  };
+  assert.equal(tip(-.14),-1);
+  assert.equal(tip(.14),0);
+  assert.equal(tip(.02),-1);
+  assert.equal(tip(-.25),-1);
+  assert.equal(tip(.25),-1);
 });
 
 test('a boxed in player gets no unsafe fallback, and flight rejects a blocked arm path',()=>{
@@ -402,18 +438,25 @@ test('only an actual push reveals Peek, a separate tag scores and new gates keep
     if(n===1)assert.deepEqual(new Set(search.themes),new Set([MOON,CLOUD,HOLLOW,WOOD]));
     if(n===2)assert.deepEqual(new Set(search.themes),new Set([SNOW,PALM,CORAL,HILL,MESA]));
     if(n===3)assert.ok(search.themes.includes(KEEP));
-    search.spot=n-1;search.bolt=false;
+    const spots=nooks[search.themes[search.target]];
+    search.spot=(n-1)%spots.length;search.bolt=false;
     const empty=(search.target+1)%before.length;
     approach(empty);ticks(60);
     assert.ok(search.seen.has(empty) && !toy.visible);
-    push(0);push(1);push(2);
-    assert.deepEqual(search.visits[empty].moves,[1,1,1]);
+    const count=nooks[search.themes[empty]].length;
+    for(let i=0;i<count;i++)push(i);
+    assert.ok(search.visits[empty].moves.slice(0,count).every(m=>m===1));
     assert.equal(state.found,n-1);
     approach(search.target);ticks(200);
-    assert.ok(!toy.visible && !search.revealed);
-    push(n%3);assert.ok(!toy.visible);
+    const hidden=inRoom(new Vector3(),before[search.target],tucked(new Vector3(),spots[search.spot]));
+    assert.ok(toy.visible && !search.revealed && toy.position.distanceTo(hidden)<.01);
+    push((search.spot+1)%spots.length);
+    assert.ok(toy.visible && !search.revealed && toy.position.distanceTo(hidden)<.01);
+    const size=toy.scale.x;
     const p=inRoom(new Vector3(),before[search.target],spots[search.spot]);
-    ticks(60,[p]);assert.ok(toy.visible && search.revealed);
+    ticks(10,[p]);assert.ok(toy.visible && !search.revealed && toy.scale.x===size);
+    ticks(50,[p]);assert.ok(toy.visible && search.revealed);
+    assert.ok(toy.position.distanceTo(hidden)>.06 && toy.scale.x===size);
     assert.equal(state.found,n-1);
     ticks(10);ticks(1,[toy.position.clone()]);
     assert.equal(state.found,n);assert.equal(state.phase,'caught');
@@ -449,17 +492,18 @@ test('a searched target dims like an empty portal, retains pushed props and clea
   close();
 });
 
-test('compact reach and pinch can reveal and tag at all 30 hiding places without auto-pushing',()=>{
+test('compact reach and pinch can reveal and tag at every hiding place without auto-pushing',()=>{
   const {head,group,state,ticks,close,untilSearch}=fixture(null);
-  for(let n=1;n<=THEMES.length*3;n++){
+  let n=0;
+  for(const [theme,spots] of nooks.entries())for(let i=0;i<spots.length;i++){
+    n++;
     untilSearch();
     const hunt=state.search;
     // Force each cover in turn, independently of the shuffled locations.
-    const theme=Math.floor((n-1)/3);
     hunt.target=Math.max(0,hunt.themes.indexOf(theme));
     hunt.themes[hunt.target]=theme;
     const gate=state.gates[hunt.target];
-    hunt.bolt=false;hunt.spot=(n-1)%3;
+    hunt.bolt=false;hunt.spot=i;
     assert.ok(gate.windowOnly);
     head.rotation.y=gate.yaw;ticks(2);
     assert.equal(state.active,-1);

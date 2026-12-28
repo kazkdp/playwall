@@ -1,5 +1,5 @@
 // Two distant skies share a small texture and the same portal-aware renderer.
-// Only the close bank or crater floor receives contact from the three props.
+// Only the close bank or crater floor receives contact from the hiding places.
 import { CLOUD } from './hunt.js';
 import { landscapeKit, layers } from './terrain.js';
 import { cloudBanks, sunset, flight } from './banks.js';
@@ -33,7 +33,7 @@ function vertex(cloud){
 }
 function fragment(cloud){
   return surface+`
-    uniform vec3 moves;
+    uniform vec3 moves,roots[3];
     void main(){
       if(!surround && local.z>0.)discard;
       float r=length(ray);
@@ -63,7 +63,7 @@ function fragment(cloud){
       if(abs(tag-1.)<.1){
         float shadow=0.;
         for(int i=0;i<3;i++){
-          vec2 p=local.xz-vec2(float(i-1)*.225,-.215);
+          vec2 p=(local.xz-roots[i].xz)*(.114/roots[i].y);
           float s=1.-smoothstep(.022,.12,length(p));
           s+=.77*(1.-smoothstep(.035,.153,length((p-vec2(.048,.036))*vec2(.86,1.))));
           shadow=max(shadow,s*(1.-moves[i]));
@@ -84,7 +84,7 @@ export function skyWorld(parent,time,moves,surround,id){
   const lip=cloud?0xffe0c9:0x827cab;
   kit.quad(edge(-.65,-.345,lip),edge(.65,-.345,lip),
     edge(.65,-1.6,0x433770),edge(-.65,-1.6,0x433770));
-  return layers(parent,kit,time,moves,surround,{
+  return layers(parent,kit,time,moves,surround,id,{
     name:cloud?'Cloud Sea islands':'Moonrise basin',
     skyFragment:air+(cloud?sunset:orbit),vertexShader:vertex(cloud),fragmentShader:fragment(cloud)
   });

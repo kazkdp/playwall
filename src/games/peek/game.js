@@ -2,7 +2,8 @@ import * as T from 'three';
 import { sfx } from '../kit.js';
 import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, THEMES, HOLLOW } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
-import { exposed, inRoom, pushes, spots } from './search.js';
+import { nooks, tucked } from './nooks.js';
+import { exposed, inRoom, pushes } from './search.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape } from './scenery.js';
 import { earFlyer } from './peek.js';
@@ -67,7 +68,7 @@ export default {
     }
     function change(index){
       if(state.active===index)return;
-      cross(null,false);
+      cross(null,false);pick.reset();
       state.active=index;state.inside=false;
       visit=0;drift(0,null);
       if(index>=0){
@@ -218,7 +219,7 @@ export default {
         if(showing)opened=true;
       }
       if(!ready && elapsed>.55){ready=true;if(!search.revealed)say('ready');}
-      if(!opened){drift(0,null);visit=0;return;}
+      if(!opened){drift(0,null);visit=0;pick.reset();return;}
       hall.visible=true;
       const gate=gates[active],theme=search.themes[active],here=search.visits[active];
       const target=active===search.target,spread=list[active].uniforms.spread.value;
@@ -226,25 +227,33 @@ export default {
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
       drift(visit,gate,theme,eye,scan.floor,here.variant);
-      const index=pick(gate,eye,hands,tips,visit>.18 && spread>.65);
-      const {moves}=here;
-      if(index>=0 && !moves[index] && exposed(local,spots[index],gate,spread,state.inside)){
+      const {moves}=here,spots=nooks[theme];
+      let available=0;
+      for(let i=0;i<spots.length;i++){
+        if(!moves[i] && exposed(local,spots[i],gate,spread,state.inside))available|=1<<i;
+      }
+      const index=pick(gate,eye,hands,tips,visit>.18 && spread>.65,spots,available);
+      if(index>=0){
         moves[index]=.001;
-        if(!target && moves.every(Boolean))say('nope');
+        if(!target && spots.every((_,i)=>moves[i]))say('nope');
         if(target && index===search.spot)armed=false;
       }
-      for(let i=0;i<moves.length;i++)if(moves[i])moves[i]=Math.min(1,moves[i]+dt/.39);
-      const progress=target?moves[search.spot]:0;
-      land.show(theme,time,state.inside,here,target && !progress?search.spot:-1);
-      if(!progress)return;
+      for(let i=0;i<spots.length;i++)if(moves[i])moves[i]=Math.min(1,moves[i]+dt/.45);
+      land.show(theme,time,state.inside,here);
+      if(!target)return;
 
-      const spot=spots[search.spot],u=ease((progress-.13)/.87);
-      point.set(spot.x,-.185+.095*u+.012*Math.sin(time*4),-TAG_DEPTH);
+      // The same skinned character is tucked behind the cover before
+      // contact. Let the cover move first, then rise and lean forward.
+      const spot=spots[search.spot],progress=moves[search.spot],u=ease((progress-.22)/.78);
+      tucked(point,spot);
+      point.x+=(spot.x-point.x)*u;
+      point.y+=(-.09-point.y)*u+.005*Math.sin(time*4)+.019*Math.sin(Math.PI*u);
+      point.z+=(-TAG_DEPTH-point.z)*u;
       inRoom(flyer.position,gate,point);
-      flyer.visible=true;flyer.scale.setScalar(.001+.93*u);
-      flyer.rotation.set(0,gate.yaw+Math.atan2(local.x-spot.x,local.z-point.z-backdrop.position.z),.09*Math.sin(time*4));
+      flyer.visible=true;flyer.scale.setScalar(.93);
+      flyer.rotation.set(0,gate.yaw+Math.atan2(local.x-point.x,local.z-point.z-backdrop.position.z)*(.22+.78*u),.09*Math.sin(time*4)*u);
       windowed(flyer.material,state.inside);
-      toy.pose(time,0,.16,u,0,1-u,theme===HOLLOW,spot.x>0?-1:1,u,{talk:voiceBox.talk()});
+      toy.pose(time,0,.16,u,0,1-u,theme===HOLLOW,spot.x>0?-1:1,u,{hiding:1-u,talk:voiceBox.talk()});
       if(u<1)return;
       if(!search.revealed){
         search.revealed=true;
