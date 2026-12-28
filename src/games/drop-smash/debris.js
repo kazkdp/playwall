@@ -9,16 +9,22 @@ export const lift=slot=>.003+(slot%40)*.00018;
 function particles(n,L) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
   const color=new Uint32Array(n),life=new Float32Array(n),stamp=new Uint8Array(n);
-  const right=new Uint8Array(n);
+  const right=new Uint8Array(n),amount=new Float64Array(n);
   let cursor=0;
-  function emit(zone,p,v,r,c,duration,dot=false){
-    const i=cursor++%n;
+  function emit(zone,p,v,r,c,duration,dot=false,volume=0){
+    // Cosmetic spray can recycle other mist, never a pending deposit.
+    let i=cursor++%n;
+    for(let j=0;amount[i]>0;j++){
+      if(j===n)return false;
+      i=cursor++%n;
+    }
+    amount[i]=volume;
     right[i]=zone===L.stairs;
     pos[3*i]=clamp(p.x,zone.min+r,zone.max-r);pos[3*i+1]=p.y;
     pos[3*i+2]=clamp(p.z,-far+r,-r);v.toArray(vel,i*3);
-    rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=dot;
+    rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=dot;return true;
   }
-  return {pos,vel,rad,color,life,stamp,right,emit};
+  return {pos,vel,rad,color,life,stamp,right,amount,emit};
 }
 function rings(n,start=0) {
   return Array.from({length:n},(_,i)=>({slot:i+start,active:false,p:new Vector3(),v:new Vector3()}));
@@ -28,9 +34,12 @@ export function debrisField(s) {
   const minX=L.rails[0]+.028,maxX=L.rails[1]-.028;
   const shards=particles(capacities.shards,L),drops=particles(capacities.drops,L),foam=particles(capacities.foam,L);
   const marks=rings(capacities.marks),trails=rings(capacities.trails,capacities.marks),crowns=rings(16),membranes=rings(16);
-  const sheets=rings(capacities.sheets), flights=rings(48), eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs,flights,sheets];
+  const sheets=rings(capacities.sheets), flights=rings(120), eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs,flights,sheets];
   const p=new Vector3(), v=new Vector3(), axis=new Vector3();
   let sheet=0,flight=0,eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
+  // Units are fractions of a vessel. Only the core, sheet and
+  // volume-bearing drops can spend them. Mist and glitter are visual.
+  const volume={released:0,deposited:0};
   function paint(a,x,z,g,c,r,kind=liquidKind.paint){
     const stair=g.id>=0;
     if(stair)x=clamp(x,minX+.004,maxX-.004);
@@ -70,6 +79,8 @@ export function debrisField(s) {
   // into droplets. Fast, aerated cola tears first, viscous paint last.
   function ribbon(a){
     const r=sheets[sheet++%sheets.length];
+    if(r.active&&r.amount>0)return;
+    r.amount=a.amount*.14;a.amount-=r.amount;
     r.active=true;r.age=0;r.zone=a.zone;r.kind=a.kind;r.color=a.color;
     r.p.copy(a.p);r.v.copy(a.v);
     r.life=[.265,.18,.124][a.kind];
@@ -94,7 +105,15 @@ export function debrisField(s) {
       const u=j/3, w=u*r.width*t, d=r.reach*t*(1-.4*u*u);
       p.set(r.p.x+dz*w+dx*d,r.p.y+r.rise*t,r.p.z-dx*w+dz*d);
       v.set(r.v.x+dz*u*.85+dx*.48,r.v.y+.48+.5*Math.cos(j*3),r.v.z-dx*u*.85+dz*.48);
-      drops.emit(r.zone,p,v,r.kind===0?.021:.013,r.color|(r.kind<<24),1.55);
+      const amount=r.amount/(4-j);
+      if(drops.emit(r.zone,p,v,r.kind===0?.021:.013,r.color|(r.kind<<24),3,true,amount))r.amount-=amount;
+    }
+    // Under saturation keep the remainder travelling as a core.
+    if(r.amount>0){
+      const a=flights[flight++%flights.length];
+      a.active=true;a.zone=r.zone;a.age=0;a.p.copy(r.p);a.v.copy(r.v);
+      a.amount=r.amount;a.kind=r.kind;a.color=r.color;a.chip=true;a.r=.04;a.energy=.15;
+      r.amount=0;
     }
     if(r.kind===liquidKind.cola && s.budget>.7)
       s.spray?.burst(r.p,floor,r.color,32,s.clock,true);
@@ -103,6 +122,7 @@ export function debrisField(s) {
     const {x,z}=a.p, {color,kind,energy:E}=a;
     a.active=false;
     a.p.y=g.y+.01;
+    volume.deposited+=a.amount;
     if(a.chip)trail(x,z,g,color|(kind<<24),a.r);
     else paint(marks[mark++%marks.length],x,z,g,color,a.r,kind);
     if(!a.chip){
@@ -126,6 +146,7 @@ export function debrisField(s) {
     const a=flights[flight++%flights.length],zone=b.zone;
     const amount=b.liquid?b.fill*(chip?.075:1):.76;
     if(b.liquid)b.fill-=amount;
+    volume.released+=amount;
     const size=small?.35:b.type==='jug'||water?1.18:fizzy?.97:.78;
     a.active=true;a.zone=zone;a.color=color;a.kind=kind;a.age=0;
     a.amount=amount;a.chip=chip;a.small=small;a.energy=E;
@@ -191,7 +212,7 @@ export function debrisField(s) {
           axis.multiplyScalar(.52).add(packet.v);
           axis.y=Math.min(axis.y,1.2);
         }
-        drops.emit(b.zone,p,axis,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
+        drops.emit(b.zone,p,axis,(random()*.014+.008)*scale,color|(kind<<24),1.76);
       }
       if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
         type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
@@ -217,6 +238,8 @@ export function debrisField(s) {
       if(!g){life[i]=0;continue;}
       if(y<g.y){
         if(batch===drops){
+          volume.deposited+=batch.amount[i];
+          batch.amount[i]=0;
           if(stamp[i]) trail(x,z,g,color[i],.032+random()*.041);
           life[i]=0;
         } else {
@@ -268,7 +291,7 @@ export function debrisField(s) {
         a.geyser=t+.012;
         for(let j=0;j<Math.round(6*a.energy);j++){
           v.set(random()-.5,5.46+random()*1.09,random()-.5);
-          drops.emit(a.zone,a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87,j%2===0);
+          drops.emit(a.zone,a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87);
         }
       }
     }
@@ -300,8 +323,8 @@ export function debrisField(s) {
   function clear(){
     for(const list of lists) for(const a of list){a.active=false;a.dirty=true;}
     for(const a of flows)a.active=false;
-    mark=trailIndex=0;
+    mark=trailIndex=0;volume.released=volume.deposited=0;drops.amount.fill(0);
     drops.life.fill(0);foam.life.fill(0);shards.life.fill(0);s.spray?.clear();
   }
-  return {shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,flights,sheets,breach,impact,jet,update,clear,pigment,trail};
+  return {volume,shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,flights,sheets,breach,impact,jet,update,clear,pigment,trail};
 }

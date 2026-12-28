@@ -391,6 +391,25 @@ test('a lateral rail strike leaves the tread dry until arrival and fill sets spr
   assert.ok(radii[1]>radii[0]);
 });
 
+test('bulk, ribbon and separated drops spend a finite fill only once across steps',t=>{
+  const s=rig(t),g=s.L.steps[4],b=s.spawn('jug',.43,g.y+.48,-g.near-.23);
+  b.fill=.86;b.strike.set(0,0,-3);b.normal.set(-1,0,0);
+  s.fx.breach(b,false,.4,true);
+  s.fx.impact(b,false,.91);
+  const {flights,sheets,drops,volume}=s.fx;
+  assert.equal(b.fill,0);
+  assert.ok(Math.abs(volume.released-.86)<1e-8);
+  for(let i=0;i<300;i++){
+    s.update(tick);
+    const active=(v,a)=>v+(a.active?a.amount:0);
+    const pending=flights.reduce(active,0)+sheets.reduce(active,0)+drops.amount.reduce((a,b)=>a+b,0);
+    assert.ok(Math.abs(volume.deposited+pending-.86)<1e-8);
+  }
+  assert.ok(Math.abs(volume.deposited-.86)<1e-8);
+  assert.ok(s.fx.marks.some(a=>a.active&&a.g.id>4));
+  s.fx.clear();assert.equal(volume.deposited,0);
+});
+
 test('overlapping wet marks keep fixed slots, tread bounds and depth bias through wraparound',t=>{
   const s=rig(t),court=new Group(),draw=liquidView(court,s,instances);
   const films=court.getObjectByName('Wet spills and tracks'),streams=court.getObjectByName('Stair rivulets');
