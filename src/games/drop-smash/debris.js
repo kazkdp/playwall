@@ -98,7 +98,7 @@ export function debrisField(s) {
     for(let j=0;j<(cap?38:5);j++){
       v.copy(axis).multiplyScalar(3+random()*5);
       v.x+=random()*2-1;v.y+=random();v.z+=random()*2-1;
-      foam.emit(b.zone,p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
+      foam.emit(b.zone,p,v,.005+.011*random(),j%3?0xffedcf:0x985332,.21+random()*.29);
     }
   }
   // A packet owns its launch data even after the shell slot is reused.
@@ -276,7 +276,7 @@ export function debrisField(s) {
     }
     if(fizzy)for(let j=0;j<118*E*s.budget;j++){
       v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);
-      foam.emit(b.zone,p,v,(.027+.068*random())*scale,0xfffbf1,.69+random()*1.58);
+      foam.emit(b.zone,p,v,(.008+.014*random())*scale,0xffedcf,.42+random()*.68);
     }
   }
   function move(batch,dt){
@@ -284,7 +284,12 @@ export function debrisField(s) {
     for(let i=0;i<life.length;i++) if(life[i]>0){
       life[i]-=dt;
       const k=i*3;
-      vel[k+1]-=dt*(batch===foam?7:9.81);
+      // Light froth loses speed quickly after leaving the pressurised jet.
+      if(batch===foam){
+        const drag=1-3.8*dt;
+        vel[k]*=drag;vel[k+1]*=drag;vel[k+2]*=drag;
+      }
+      vel[k+1]-=dt*9.81;
       const zone=right[i]?L.stairs:L.pit, r=rad[i];
       const tx=pos[k]+vel[k]*dt,tz=pos[k+2]+vel[k+2]*dt;
       const x=pos[k]=clamp(tx,zone.min+r,zone.max-r);

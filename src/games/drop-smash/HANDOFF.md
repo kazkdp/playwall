@@ -34,25 +34,24 @@
 - Kas reported flawless Quest 3 frame pacing for Pass 4. No measured timing margin is available. All 12 original clips matched the documented CC0 sources in the audio audit.
 - Geometry checks cover seated and standing views, both eyes, side peeks and wall widths from 0.6 to 2.8 m. Seeded Havok checks cover flat resting pieces, single cola cap and opposing waves with 1,000 beads. No Quest verification of the new framing or leftovers yet.
 
-## Shipped Pass 5
 - The intact shell vanishes on the contact tick. A deep crack can shed a section. Panels can split once. Damage uses velocity at the contact point including spin about the centre of mass.
 - The five-band bottle proxy follows the shoulder and neck. Fill changes mass, balance and inertia. Slosh feeds a damped torque back into the shell.
 - A breach releases a finite moving core and sheet. Only landing deposits pigment. Same-surface pools merge and excess runs downstairs. The 900-sample performance window and secondary detail control live in `game.js`.
-- Full implementation history and timings are in the handoff at 4bb4442 and [PASS-5.md](PASS-5.md).
 
-## Quest feedback fixes
 - Pass 5 shipped on main at 4bb4442. See [PASS-5.md](PASS-5.md) for local measurements and remaining Quest 3 performance checks. Kas reported exploding marbles, runaway pieces, fast stair motion and bottle-like melons and balloons.
 - Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 1.89 m/s after both jar changes. 39/39 game tests passed.
 - Reduced fragment rebound, spin and flake travel. Secondary cuts open locally. No high-speed dry shockwave. Five isolated rigid drops rested within 55 cm. 39/39 passed.
 - Fast rolls lose horizontal speed and spin on tread contact. Gravity and launch motion remain unchanged. Across 54 seeded bottle and jar releases one cola rested on a tread at 9 s. 40/40 passed.
 - Melons bruise, thump and split into seven independently colliding hulls with striped rind, seeded flesh and pulp. No juice geyser. 41/41 passed and all 18 seeded stair melons split.
 - Water balloons deform along the hit normal, rebound and tear into a low water ring with coloured latex. Median downhill speed was 0.83 m/s for 18 seeded releases. 42/42 tests passed. Chromium compiled 10 impact programs. Build emitted separate Havok loader and WASM.
-- Local 90 Hz benchmark, simulation and instance prep only. Warm p95/p99 4.52/8.04 ms. 11 of 1,620 warm frames and 3 of 540 cold frames exceeded 11.11 ms. Quest 3 timing pending.
+
+## Quest feedback and gameplay audit
 - Hard impacts now dissipate slip in packed marbles and fragments. A six-jar wave at 120 Hz (seed 17203) reduced maximum part travel from 2.11 m to 0.99 m. Added 90 Hz regression. 43/43 passed.
 - A destructive floor strike during fast descent can override a lighter graze within the 70 ms cooldown. Seeded tower jug previously survived a 7.26 m/s concrete hit 25 ms after brushing a mug. 44/44 passed.
 - Egg trays thud and crease on light contact, then release 12 paint eggs from the moving cups. Removed the glass clink, crack count and coloured chip burst. 45/45 passed.
 - Balloon targets pop under load without automatically breaking the incoming vessel. Heavy jars hit the paving before spilling. All 25 targets popped for each prop at 72 and 90 Hz. 46/46 passed.
+- Ran eight props across bare pit, nails, balloon pad, tower, stairs and bowling at simulated 72/90 Hz. 468 wave props, 96 rinses, no lane escapes or missing wave props. 2 mugs stopped on open stairs. Bowling stopped 6 mugs, 1 paint bottle and 1 cola at 9 s.
 ## Next
 1. On Quest 3, compare upright and tilted marble spills, mug and jar scatter, light and heavy melon hits, balloon rebound on the steps and rupture on nails.
-2. Check stair pace and stalls, especially cola. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.
+2. Check stair pace, mug stops, cola foam size, egg tray releases and the tower and balloon pad chain reactions. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.
 3. Check leaning views at both jambs and rear wall, rack and ring, left targets and caps, rail spray, runoff and sound direction.
