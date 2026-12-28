@@ -5,7 +5,8 @@ Game folder only, order 224. Kas approved First Snow, Palm Cay, Coral Garden, Fi
 ## The game
 - After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
 - game.js runs one 120 s game. The clock pauses for voice, lost tracking, and when no safe opening fits. A tag scores one, then Peek talks and hides again.
-- hunt.js asks for four gates, then five after the first tag. For this Quest test Moonrise and Cloud Sea appear whenever two gates fit. A single gate gets one of the pair. First Snow joins when three fit. The target portal and one of three spots are picked independently each hide. Worlds can repeat.
+- hunt.js asks for four gates, then five after the first tag. The first 120 s game cycles Moonrise, Cloud Sea, Firefly Hollow, Toadstool Wood, First Snow, Palm Cay and Coral Garden. Advance by the number of gates that fit each hide. Shuffle gate positions and pick the target and spot independently.
+- With four then five gates, all seven finished worlds are available across the first two hides. Tagging to replay restores the previous mix with Moonrise, Cloud Sea and First Snow first in line. Reopening PEEK! starts the seven-world cycle again.
 - Only a small ear tip appears in the open world. Push a cover, withdraw and tag him. The covers and reveal persist across visits. Closed visited gates dim equally.
 - A quarter of reveals attempt a short flutter in the room. Skip it if the scanned reach is blocked. No need to chase. After 6 s or if out of reach he giggles and hides again without changing the score.
 - watch.js places one pocket watch to the right at each hide. Time up brings it under Peek with finds and best (localStorage, session fallback). Tag him to play again.

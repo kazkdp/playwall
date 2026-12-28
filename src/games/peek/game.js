@@ -30,6 +30,7 @@ export default {
     const state={phase:'hello',round:0,active:-1,inside:false,
       gates,search:null,found:0,remaining:120,best:bestScore()};
     let elapsed=0,visit=0,time=0,last=null,speech=0,prepared=1;
+    let firstGameOffset=0;
     let shown=false,met=false,voiceBox,scan,ready=false,centred=false,armed=false;
     let flightYaw=0;
     const start=new T.Vector3().copy(origin||{x:0,y:0,z:0});
@@ -95,7 +96,9 @@ export default {
         return;
       }
       gates.splice(0,gates.length,...next);
-      state.search=round(gates.length);state.round++;
+      state.search=round(gates.length,Math.random,firstGameOffset);
+      if(firstGameOffset!==null)firstGameOffset+=gates.length;
+      state.round++;
       place();state.phase='search';
       clockFace.place(ahead(aim,.64,.32,-.27),headingOf(forward)-.46);
     }
@@ -152,6 +155,7 @@ export default {
       flyer.scale.setScalar(u);face();flyer.rotation.z=.14*Math.sin(time*5);
       toy.pose(time,0,.17,1,.78,0,false,1,1,{flight:1-u});
       if(elapsed<.65 || !contact(hands,tips,false))return;
+      firstGameOffset=null;
       state.found=state.round=0;state.remaining=120;
       begun.copy(eye);hide();
     }

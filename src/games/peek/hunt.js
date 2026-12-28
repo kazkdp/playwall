@@ -78,8 +78,6 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
-// Keep the two worlds on Quest review in the rotation. Shuffle their
-// positions before drawing the target, so neither predicts where Peek is.
 export const PALM=0,HOLLOW=1,MOON=2,CLOUD=4,SNOW=5,WOOD=6,CORAL=8;
 export const portals=found=>found===0?4:5;
 function shuffle(a,random){
@@ -89,11 +87,20 @@ function shuffle(a,random){
   }
   return a;
 }
-export function round(n,random=Math.random){
+// Deal the seven completed worlds in order during the first game. Count
+// only gates that actually fit, so even a one-window room skips nothing.
+const firstGame=[MOON,CLOUD,HOLLOW,WOOD,SNOW,PALM,CORAL];
+function worlds(n,random,offset){
+  if(offset!==null)return Array.from({length:n},(_,i)=>firstGame[(offset+i)%firstGame.length]);
+  // Tagging Peek for a replay restores the regular Quest review mix.
   const featured=shuffle([MOON,CLOUD],random);
   featured.push(SNOW);
   const rest=THEMES.map((_,i)=>i).filter(i=>!featured.includes(i));
-  const themes=shuffle(featured.concat(shuffle(rest,random)).slice(0,n),random);
+  return featured.concat(shuffle(rest,random)).slice(0,n);
+}
+export function round(n,random=Math.random,offset=null){
+  // Shuffle the gates independently of the hiding spot and target.
+  const themes=shuffle(worlds(n,random,offset),random);
   return {themes,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
     bolt:random()<.25,revealed:false,seen:new Set(),
     visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};

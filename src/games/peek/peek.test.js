@@ -208,6 +208,23 @@ test('four then five choices, all distinct, with independent spot, world and esc
   }
 });
 
+test('the first game deals all seven finished worlds even when the room changes size',()=>{
+  const order=[MOON,CLOUD,HOLLOW,WOOD,SNOW,PALM,CORAL];
+  for(const sizes of [[4,5],[1,1,1,1,1,1,1],[2,0,3,2],[3,1,5]]){
+    const offered=new Set();
+    let offset=0;
+    for(const n of sizes){
+      const {themes}=round(n,Math.random,offset);
+      const expected=Array.from({length:n},(_,i)=>order[(offset+i)%order.length]);
+      assert.equal(themes.length,n);
+      assert.deepEqual(new Set(themes),new Set(expected));
+      for(const theme of themes)offered.add(theme);
+      offset+=n;
+    }
+    assert.deepEqual(offered,new Set(order));
+  }
+});
+
 test('the full reach path fits the lean limit at every bearing, including the deepest tag',()=>{
   const centre=new Vector3(),shoulder=new Vector3(),tip=new Vector3();
   for(const gate of layout(eye,space)){
@@ -367,6 +384,8 @@ test('only an actual push reveals Peek, a separate tag scores and new gates keep
     assert.equal(state.round,n);
     assert.equal(state.gates.length,n===1?4:5);
     const before=state.gates.slice(),search=state.search;
+    if(n===1)assert.deepEqual(new Set(search.themes),new Set([MOON,CLOUD,HOLLOW,WOOD]));
+    if(n===2)assert.deepEqual(new Set(search.themes),new Set([SNOW,PALM,CORAL,MOON,CLOUD]));
     search.spot=n-1;search.bolt=false;
     const empty=(search.target+1)%before.length;
     approach(empty);ticks(60);
@@ -419,7 +438,10 @@ test('compact reach and pinch can open, search and tag without walking or auto-p
   for(let n=1;n<=6;n++){
     untilSearch();
     const hunt=state.search;
-    hunt.target=hunt.themes.indexOf(n<=3?MOON:CLOUD);
+    // Exercise all six sky covers even when a sky world rotates out.
+    const theme=n<=3?MOON:CLOUD;
+    hunt.target=Math.max(0,hunt.themes.indexOf(theme));
+    hunt.themes[hunt.target]=theme;
     const gate=state.gates[hunt.target];
     hunt.bolt=false;hunt.spot=(n-1)%3;
     assert.ok(gate.windowOnly);
@@ -487,6 +509,7 @@ test('one 120 second clock pauses during speech and tracking loss, then shows th
   ticks(1,[toy.position.clone()]);
   assert.equal(state.phase,'search');assert.equal(state.round,1);
   assert.equal(state.found,0);assert.equal(state.remaining,120);
+  for(const theme of [MOON,CLOUD,SNOW])assert.ok(state.search.themes.includes(theme));
   assert.ok(state.best>=3);
   close();
 });
