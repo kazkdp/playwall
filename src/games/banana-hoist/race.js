@@ -148,4 +148,3 @@ export function climbY(race,r) {
   const summit=smooth((race.lead-84)/16);
   return -.132+.102*rise+.086*summit-.175*Math.tanh((race.lead-r.s)/6.7);
 }
-export const basketY = climbY;
