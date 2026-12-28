@@ -2,7 +2,7 @@ import * as T from 'three';
 import { containmentGLSL, surface } from './layout.js';
 import { pane } from './stage.js';
 
-export const sprayLimit=1920;
+export const sprayLimit=640;
 // One interleaved ring. Only dirty spans are submitted on a burst, including
 // a second span if it straddles the wrap. No per-particle simulation in JS.
 export function gpuSpray(root,s) {
@@ -33,19 +33,18 @@ export function gpuSpray(root,s) {
           vel.y=up-9.81*u;
           vel.xz*=.55;
         }
-        vec3 boundary=contain(p,launch.x);
+        vec3 boundary=contain(p);
         vec3 overshoot=p-boundary;
         p=boundary-.38*overshoot;
         if(overshoot.x!=0.)vel.x*=-.38;
         if(overshoot.z!=0.)vel.z*=-.38;
-        vec3 lateral=vec3(frameOffset(p),0.,0.);
-        vec3 center=(modelViewMatrix*vec4(p+lateral,1.)).xyz;
+        vec3 center=(modelViewMatrix*vec4(p,1.)).xyz;
         float r=pigment.a*(1.-smoothstep(.24,.94,t))*smoothstep(.16,.55,length(center));
         if(p.y<motion.w)r=0.;
         vec3 dir=normalize(vel+vec3(.0001));
         vec3 off=position+dir*dot(position,dir)*length(vel)*.91;
         rgb=pigment.rgb+vec3(pow(max(0.,normal.y),6.));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(framed(contain(p+off*r,launch.x),launch.x,lateral.x),1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(contain(p+off*r),1.);
       }`,
     fragmentShader:`varying vec3 rgb;
       void main(){
@@ -60,27 +59,26 @@ export function gpuSpray(root,s) {
   // an edge falls to the next step. A riser behind it turns it back.
   function landing(x,y,z,i){
     const a=data.array;
-    let g=surface(s.L,x,-z);
+    let g=surface(s.L,-z);
     for(let k=0;k<4&&g;k++){
       const vy=a[i+5], t=(vy+Math.sqrt(Math.max(0,vy*vy+19.62*(y-g.y))))/9.81;
-      const next=surface(s.L,x,Math.max(0,-z-a[i+6]*t));
+      const next=surface(s.L,Math.max(0,-z-a[i+6]*t));
       if(!next||next===g)break;
       if(next.y>g.y){a[i+6]*=-.35;continue;}
       g=next;
     }
     return g?.y??-4;
   }
-  function burst(p,color,n,clock,mist=false,power=1) {
+  // Fine mist from a break. It stays under half a metre and under a second.
+  function burst(p,color,n,clock,power=1) {
     tint.set(color);
     const start=cursor, a=data.array;
     for(let j=0;j<n;j++){
-      const i=12*cursor, ring=j<128;
-      const theta=6.283185*((ring?j:j-128)+rnd())/(mist?n:ring?128:n-128);
-      const speed=power*(mist?.4+rnd()*.9:ring?6+rnd()*5:1+rnd()*4);
-      a[i]=p.x;a[i+1]=p.y+.024;a[i+2]=p.z;a[i+3]=clock+(ring?rnd()*.012:.026);
-      a[i+4]=Math.sin(theta)*speed;a[i+5]=power*(ring?.15+rnd()*.87:rnd()*3.4);
-      a[i+6]=Math.cos(theta)*speed;a[i+7]=landing(p.x,p.y+.024,p.z,i);
-      a[i+8]=tint.r;a[i+9]=tint.g;a[i+10]=tint.b;a[i+11]=.002+.009*rnd();
+      const i=12*cursor, theta=6.283185*(j+rnd())/n, speed=power*(.4+rnd()*1.5);
+      a[i]=p.x;a[i+1]=p.y+.016;a[i+2]=p.z;a[i+3]=clock+rnd()*.012;
+      a[i+4]=Math.sin(theta)*speed;a[i+5]=power*(.2+rnd()*rnd()*2.4);
+      a[i+6]=Math.cos(theta)*speed*.8-.5*power*rnd();a[i+7]=landing(p.x,p.y+.016,p.z,i);
+      a[i+8]=tint.r;a[i+9]=tint.g;a[i+10]=tint.b;a[i+11]=.0016+.005*rnd();
       cursor=(cursor+1)%sprayLimit;
     }
     data.addUpdateRange(start*12,Math.min(n,sprayLimit-start)*12);

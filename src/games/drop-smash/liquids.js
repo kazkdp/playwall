@@ -1,33 +1,35 @@
 import * as T from 'three';
 import { pane } from './stage.js';
-import { clamp, frameGLSL, rise } from './layout.js';
-import { lift } from './debris.js';
+import { clamp, rise } from './layout.js';
+import { dry, lift } from './debris.js';
 
 // Decals and runoff share the same liquid response. Geometry never writes
 // depth. In particular the growth animation changes only the footprint.
-function material(L,clock,runoff=false) {
+function material(clock,runoff=false) {
   return new T.ShaderMaterial({
     ...pane, uniforms:{clock}, defines:runoff?{RUNOFF:1}:{},
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
     side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
-      ${frameGLSL(L)}
       uniform float clock;
       attribute vec4 params,aux;
       varying vec4 info,bounds;
       varying vec3 tint,V,N;
       varying vec2 uvLocal,hit;
+      varying float left;
       void main(){
+        left=1.;
         if(instanceMatrix[3].w==0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         info=params; bounds=aux; tint=instanceColor; uvLocal=uv*2.-1.;
         vec3 p=position;
         #ifndef RUNOFF
           float t=clamp((clock-params.z)/(params.y>1.5?.56:.22),0.,1.);
           p.xz*=1.-.86*pow(1.-t,3.);
+          // Drying: params.w is the moment a puddle is gone.
+          left=params.w>0.?clamp((params.w-clock)/${dry.fade.toFixed(1)},0.,1.):1.;
         #endif
         vec4 local=instanceMatrix*vec4(p,1.);
         hit=local.xz;
-        local.x+=frameOffset(local.xyz);
         vec4 mv=modelViewMatrix*local;
         V=-mv.xyz;
         N=normalMatrix*mat3(instanceMatrix)*normal;
@@ -37,6 +39,7 @@ function material(L,clock,runoff=false) {
       varying vec4 info,bounds;
       varying vec3 tint,V,N;
       varying vec2 uvLocal,hit;
+      varying float left;
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
         q+=dot(q,q.yzx+19.19);
@@ -106,10 +109,8 @@ function material(L,clock,runoff=false) {
         // Local streak of courtyard sky in the wet rim.
         float window=1.-smoothstep(.02,.08,abs(reflected.x+.27+.08*mineral));
         c+=sheen*window*(.09+.18*fres)*smoothstep(.02,.44,reflected.y);
-        vec2 seam=abs(fract(hit/.45)-.5);
-        if(bounds.y<0.)c*=1.-.24*smoothstep(.481,.5,max(seam.x,seam.y));
         c+=vec3(1.,.98,.92)*(1.45*spec+.12*rim*fres);
-        gl_FragColor=vec4(c,coverage*alpha);
+        gl_FragColor=vec4(c,coverage*alpha*left);
         #include <colorspace_fragment>
       }`,
   });
@@ -118,17 +119,16 @@ function material(L,clock,runoff=false) {
 export function liquidView(court,s,instances){
   const {L,fx}=s, clock={value:0};
   const plane=()=>new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-  const films=instances(court,plane(),material(L,clock),fx.marks.length+fx.trails.length,'Wet spills and tracks',2);
-  const streams=instances(court,plane(),material(L,clock,true),fx.flows.length*3,'Stair rivulets',3);
+  const films=instances(court,plane(),material(clock),fx.marks.length,'Wet spills',2);
+  const streams=instances(court,plane(),material(clock,true),fx.flows.length*3,'Stair rivulets',3);
   const {m}=films, p=new T.Vector3();
   const down=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
-  const layers=[fx.marks,fx.trails];
   m.instanceMatrix.array.fill(0);
   // Slot identity is independent of how many earlier marks have been
   // washed away. Never compact or sort by view distance or age.
   function syncFilms(){
     let start=m.instanceMatrix.count,end=0,count=0;
-    for(const list of layers)for(const a of list){
+    for(const a of fx.marks){
       if(a.active)count=a.slot+1;
       if(!a.dirty)continue;
       start=Math.min(start,a.slot);end=a.slot+1;a.dirty=false;
@@ -136,10 +136,10 @@ export function liquidView(court,s,instances){
         m.instanceMatrix.array.fill(0,a.slot*16,(a.slot+1)*16);
         continue;
       }
-      const g=a.g, zone=g===L.deck?L.pit:L.stairs;
+      const g=a.g;
       m.count=a.slot;
-      films.put(a.p,null,a.r,1,a.rz,a.color,a.seed,a.kind,a.birth,0,
-        g.id>=0?L.rails[0]+.028:zone.min,g.id>=0?L.rails[1]-.028:zone.max,g.near,g.far);
+      films.put(a.p,null,a.r,1,a.rz,a.color,a.seed,a.kind,a.birth,a.fading?a.end:0,
+        L.min,L.max,g.near,g.far);
     }
     m.count=count;films.finish(start,end);
   }
@@ -157,7 +157,7 @@ export function liquidView(court,s,instances){
       p.set(a.p.x,y+h/2,-d-lift(a.slot));
       streams.put(p,down,a.r,1,h/2,a.color,a.seed,a.kind,0,0,d+rise-h,d+rise);
     }
-    if(a.g.id<0)return;
+    if(a.g===L.landing)return;
     const length=Math.min(lip-d,a.speed*a.age);
     if(length>.001){
       p.set(a.p.x,y,-d-length/2);

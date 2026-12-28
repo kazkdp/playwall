@@ -2,12 +2,12 @@ import { Quaternion, Vector3 } from 'three';
 import { wedges } from './fracture.js';
 import { profiles } from './remains.js';
 import { matter } from './palette.js';
-import { aim, drop, far, gateZ, railStart, railY, slope, tread, wall, clamp } from './layout.js';
+import { clamp, far, near, slope, tread } from './layout.js';
 
-export const tick=1/120, capacity=60;
+export const tick=1/120, capacity=72;
 // Real outdoor steps shed water with a slight fall. It is invisible at
 // this scale and lets a slow bottle find the next edge.
-const treadFall=.02;
+const treadFall=.03;
 const zero=[0,0,0], identity=[0,0,0,1], unit=[1,1,1];
 const child=[zero,identity,unit];
 
@@ -29,10 +29,10 @@ export async function loadHavok() {
 // its clocks and collision masks without enabling physics on the wall.
 export function physics(H,L,pool,contact) {
   const world=H.HP_World_Create()[1], shapes=[], bodies=[], lookup=new Map(), models={};
-  const {STATIC,KINEMATIC,DYNAMIC}=H.MotionType;
+  const {STATIC,DYNAMIC}=H.MotionType;
   H.HP_World_SetGravity(world,[0,-9.81,0]);
   H.HP_World_SetIdealStepTime(world,tick);
-  H.HP_World_SetSpeedLimit(world,19,84);
+  H.HP_World_SetSpeedLimit(world,9,40);
   function shape(result,friction=.42,bounce=.24) {
     const id=result[1];
     shapes.push(id);
@@ -61,18 +61,12 @@ export function physics(H,L,pool,contact) {
     }
     if(m.part){
       const {x,y,z}=m.part.size;
-      // Keep the curved envelope for rendering. Inset the proxy to
-      // avoid interlocking adjacent panels around the narrow neck.
-      id=m.part.wall
-        ?box(x*.84,y*.96,Math.min(z,x*.24),.77,b):box(x,y,z,.77,b);
+      id=box(x*.86,y*.9,z*.86,.77,b);
     } else if(m.neck) {
       id=compound();
-      // Keep an analytically round rolling surface. Short stepped
-      // bands follow the same heel, shoulder and lip as the lathe.
-      const path=profiles[type], jar=type==='marble-jar';
-      // Glass on stone grips. Slippery bands made bottles skate off the
-      // plank with a third of their rolling spin.
-      const friction=.3;
+      // An analytically round rolling surface. Short stepped bands follow
+      // the same heel, shoulder and lip as the lathe.
+      const path=profiles[type], jar=type==='marble-jar', friction=.3;
       function band(lo,hi,radius,f=friction,rebound=b){
         const cylinder=shape(H.HP_Shape_CreateCylinder([0,h*lo,0],[0,h*hi,0],radius),f,rebound);
         H.HP_Shape_AddChild(id,cylinder,child);
@@ -84,11 +78,9 @@ export function physics(H,L,pool,contact) {
       band(shoulder,taper,r*(jar?.91:.82));
       band(taper,.9,m.neck);
       band(.9,1,r*(jar?.95:type==='cola'?.48:type==='jug'?.51:.56),.14,b*.91);
-    } else if(type==='melon')id=sphere(r,.66,b);
-    else if(type==='egg-carton') id=box(.292,.102,.216,.1,b);
-    else if(type==='mug')
-      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.1,b);
-    else id=sphere(r,.43,b);
+    } else if(type==='mug')
+      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.24,b);
+    else id=sphere(r,.5,b);
     const mass=H.HP_Shape_BuildMassProperties(id)[1];
     // The pinned API stores *specific* inertia. Keep its principal axes.
     mass[1]=m.mass;
@@ -103,8 +95,8 @@ export function physics(H,L,pool,contact) {
     a.live=false;
     return a;
   }
-  function add(a,asleep=false) {
-    H.HP_World_AddBody(world,a.id,asleep);
+  function add(a) {
+    H.HP_World_AddBody(world,a.id,false);
     a.live=true;
   }
   function remove(a) {
@@ -115,54 +107,31 @@ export function physics(H,L,pool,contact) {
     register(a);
     H.HP_Body_SetEventMask(a.id,H.EventType.COLLISION_STARTED.value|H.EventType.COLLISION_CONTINUED.value);
   }
-  function fixed(id,material,x,y,z,rx=0,motion=STATIC,visible=true) {
-    const a=register({material,p:new Vector3(x,y,z),q:new Quaternion(Math.sin(rx/2),0,0,Math.cos(rx/2))});
+  function fixed(id,material,x,y,z,rx=0) {
+    const a=register({material});
     H.HP_Body_SetShape(a.id,id);
-    H.HP_Body_SetMotionType(a.id,motion);
-    H.HP_Body_SetQTransform(a.id,[a.p.toArray(),a.q.toArray()]);
-    if(visible) add(a);
-    return a;
+    H.HP_Body_SetMotionType(a.id,STATIC);
+    H.HP_Body_SetQTransform(a.id,[[x,y,z],[Math.sin(rx/2),0,0,Math.cos(rx/2)]]);
+    add(a);
   }
-  const {pit,stairs,landing:land,edge}=L;
-  fixed(box(pit.width,.24,far),'concrete',pit.mid,-drop-.12,-far/2);
-  for(const step of L.steps)fixed(box(stairs.width,.42,tread,.2,.22),'concrete',stairs.mid,step.y-.21,-step.near-tread/2,-treadFall);
-  fixed(box(stairs.width,.35,land.grass-land.near,.21,.2),'concrete',stairs.mid,land.y-.175,-(land.near+land.grass)/2);
-  fixed(box(stairs.width,.35,far-land.grass,.74,.08),'grass',stairs.mid,land.y-.175,-(land.grass+far)/2);
-  // Extend the cheek faces above the coping for high throws and jets.
-  // Single uninterrupted planes avoid seams at every tread.
-  for(const x of [-edge,L.split,edge])
-    fixed(box(2*wall,10,far),'concrete',x,0,-far/2);
-  fixed(box(2*edge,10,.2),'concrete',0,0,-far-.1);
-  fixed(box(2*edge,drop-.23,.07),'concrete',0,(-drop-.23)/2,.035);
-  for(const x of L.rails) {
-    const id=shape(H.HP_Shape_CreateCapsule([0,railY(railStart),-railStart],[0,railY(land.near),-land.near],.027),.12,.42);
-    fixed(id,'steel_rail',x,0,0);
-    for(let i=0;i<=16;i+=4) {
-      const d=i?i*tread:railStart, foot=L.steps[i||1]?.y??land.y;
-      fixed(box(.042,railY(d)-foot,.042,.12,.42),'steel_rail',x,(railY(d)+foot)/2,-d);
-    }
-  }
-  const depth=L.front, pitch=-Math.atan(slope);
-  fixed(box(2*edge,.052,depth*Math.hypot(1,slope),.12,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
-  fixed(box(.026,.14,depth*Math.hypot(1,slope)),'wood_ramp',L.split,slope*depth/2+.055,depth/2,pitch);
-  const gates=[pit,stairs].map(section=>fixed(box(section.width-.055,.085,.036),'wood_ramp',section.mid,.047,gateZ,0,KINEMATIC));
-  const nails=compound();
-  const spike=shape(H.HP_Shape_CreateCylinder([0,0,0],[0,.116,0],.016));
-  for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)
-    H.HP_Shape_AddChild(nails,spike,[[i*L.boardWidth/16,0,j*.102],identity,unit]);
-  H.HP_Shape_AddChild(nails,box(L.boardWidth,.063,1.56),[[0,-.032,0],identity,unit]);
-  const board=fixed(nails,'nail',pit.mid,-drop+.064,-aim,0,KINEMATIC,false);
-  board.incoming=new Vector3();
-  const hands=Array.from({length:4},(_,i)=>fixed(sphere((i%2?.026:.052)/L.size,.63,.03),'hand',0,0,0,0,KINEMATIC,false));
+  // Nothing here moves. Sixteen treads, a landing, two side walls, a low end
+  // wall and the ledge. Handrails are scenery against the side walls.
+  const {steps,landing}=L, width=2*L.half, high=6;
+  for(const g of steps)fixed(box(width,.5,tread,.2,.2),'concrete',0,g.y-.25,-g.near-tread/2,-treadFall);
+  fixed(box(width,.4,far-near,.24,.2),'concrete',0,landing.y-.2,-(near+far)/2);
+  for(const side of [-1,1])
+    fixed(box(.2,2*high,far,.12,.2),'wall',side*(L.max+.1),0,-far/2);
+  fixed(box(width,2*high,.2,.2,.2),'wall',0,0,-far-.1);
+  const run=L.front*Math.hypot(1,slope);
+  fixed(box(width,.06,run,.3,.08),'ledge',0,slope*L.front/2-.03,L.front/2,-Math.atan(slope));
 
   // Havok 1.3.14's public Embind pose getters allocate nested arrays on
   // every read. Reuse a single QTransform (xyz + xyzw) in WASM instead.
   const ptr=H._malloc(48), base=ptr>>2;
-  function pose(a,target=false) {
+  function pose(a) {
     a.p.toArray(H.HEAPF32,base);
     a.q.toArray(H.HEAPF32,base+3);
-    if(target) H._HP_Body_SetTargetQTransform(a.id[0],ptr);
-    else H._HP_Body_SetQTransform(a.id[0],ptr);
+    H._HP_Body_SetQTransform(a.id[0],ptr);
   }
   function velocity(a) {
     a.v.toArray(H.HEAPF32,base);
@@ -170,14 +139,13 @@ export function physics(H,L,pool,contact) {
     a.w.toArray(H.HEAPF32,base);
     H._HP_Body_SetAngularVelocity(a.id[0],ptr);
   }
-  // The solver can tunnel through a thin divider at high speed. Preserve
-  // the launch side even for off-axis kicks, hand overlap or new fragments
-  // born inside a wall. Ordinary collisions stay entirely in Havok.
+  // Havok can still tunnel at high speed. Keep every body inside the flight.
   function contain(a){
-    const {p,v,zone,m}=a, margin=m.part?Math.min(m.half,m.r,m.part.size.z/2):Math.min(m.half,m.r);
-    const x=clamp(p.x,zone.min+margin,zone.max-margin);
+    const {p,v,m}=a, margin=Math.min(m.half,m.r);
     if(p.z<=-margin)a.entered=true;
-    const z=clamp(p.z,-far+margin,a.entered?-margin:L.front);
+    // A throw from across the room is not in the flight yet.
+    const x=a.entered||p.z<0?clamp(p.x,L.min+margin,L.max-margin):p.x;
+    const z=a.entered?clamp(p.z,-far+margin,-margin):p.z;
     if(x===p.x && z===p.z)return false;
     if((p.x-x)*v.x>0)v.x*=-m.bounce;
     if((p.z-z)*v.z>0)v.z*=-m.bounce;
@@ -211,7 +179,7 @@ export function physics(H,L,pool,contact) {
     H._HP_Body_GetAngularVelocity(a.id[0],ptr);
     a.w.fromArray(H.HEAPF32,base);
   }
-  function launch(a,asleep=false) {
+  function launch(a) {
     contain(a);
     const model=a.model=a.type==='fruit'?models.fruit[a.part]:models[a.type];
     a.rest=0;
@@ -224,16 +192,7 @@ export function physics(H,L,pool,contact) {
     H.HP_Body_SetAngularDamping(a.id,.055);
     H.HP_Body_SetLinearDamping(a.id,.025);
     pose(a); velocity(a);
-    add(a,asleep);
-  }
-  function hand(i,p) {
-    const a=hands[i];
-    if(!p) {remove(a);return;}
-    if(!a.live || a.p.distanceToSquared(p)>.45**2) {
-      a.p.copy(p); pose(a);
-      if(!a.live) add(a);
-    }
-    a.p.copy(p);
+    add(a);
   }
   function settle(a){
     a.landed=true;
@@ -241,24 +200,7 @@ export function physics(H,L,pool,contact) {
     H.HP_Body_SetLinearDamping(a.id,a.type==='fruit'?2.1:2.3);
   }
   const point=new Vector3(), normal=new Vector3();
-  function step(bars,nailHeight) {
-    for(let i=0;i<2;i++){
-      const a=gates[i], u=bars[i]*Math.PI*.5;
-      a.p.set(a.p.x,.005+.042*Math.cos(u),gateZ-.042*Math.sin(u));
-      a.q.set(-Math.sin(u/2),0,0,Math.cos(u/2));
-      if(bars[i]>=.99) remove(a);
-      else if(!a.live){pose(a); add(a);}
-      else pose(a,true);
-    }
-    if(nailHeight<=0) remove(board);
-    else {
-      const y=-drop+.064-.2*(1-nailHeight);
-      board.incoming.y=board.live?(y-board.p.y)/tick:0;
-      board.p.y=y;
-      if(!board.live){pose(board);add(board);}
-      else pose(board,true);
-    }
-    for(const h of hands) if(h.live) pose(h,true);
+  function step() {
     H.HP_World_Step(world,tick);
     for(const a of pool) if(a.live) {
       H._HP_Body_GetQTransform(a.id[0],ptr);
@@ -298,9 +240,5 @@ export function physics(H,L,pool,contact) {
     H._free(ptr);
     lookup.clear();
   }
-  function impulse(a,p,v) {
-    p.toArray(H.HEAPF32,base); v.toArray(H.HEAPF32,base+4);
-    H._HP_Body_ApplyImpulse(a.id[0],ptr,ptr+16);
-  }
-  return {launch,weigh,react,velocity,impulse,hand,remove,step,dispose};
+  return {launch,weigh,react,velocity,remove,step,dispose};
 }

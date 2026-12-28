@@ -1,59 +1,43 @@
 # Drop & Smash
 
-## Entry and space
-- Main wall pod `drop-smash`, order 193, room mode, no tool. The host owns passthrough, eye transforms, wall placement, pull ring and final geometry/material cleanup.
-- `game.js` closes the home portal and attaches every render pool synchronously. Await `app.ready` for sound and WASM. PlaySystem checks only for literal false, so updates also wait for initialization. Exit during loading is safe.
-- `layout.js` samples eye and floor once. +Y is up and depth is −Z from the lip, 24 mm behind the glass. The plank reaches 234 mm into the room. Fixed pitch and a depth-dependent horizontal flare keep both lanes in view. The 3.56 m drop and 16 × 185 mm rises are simulation dimensions.
-- `stage.js` uses stencil 0x80 at order −90. The rack, ramp, controls and held items are separate from the recessed batches. The pitch is blended at the hinge. The left plank aims at the pit centre at depth 2.86 m. The board and target stacks share that centre. The staircase runs on gravity.
-- `machinery.js` and `controls.js` own the raised 20° rack, gates and five spring caps. Left to right are drop wave, pit choice, rinse, stair wave and bottle dominoes. All aim points clear the 220 mm pull-ring cylinder.
+One narrow outdoor staircase beside a rack. Take something, put it on the ledge, push it, watch it clatter down 16 steps and smash. Main wall pod, order 193, room mode, no tool.
 
-## Play and simulation
-- Pinch, curl or use the controller trigger at the rack. A distant pinch aims along the eye-to-fingers line. The last item selected sets both waves. Slots refill in 0.6 s. Tracking loss over 135 ms cancels a hold.
-- The eight props are paint bottle, jug, cola, balloon, marble jar, melon, egg carton and mug. Both wave pads stage six items, two jugs or one egg carton. Sweep with a bare palm or fingertip, or flip the stopper.
-- The stair gate stages cylinders horizontally. A gentle set-down also catches behind it. Opening adds 6–12° of yaw either way. The left row stays upright.
-- `layout.js` sets the 31/69 split once. Use `L.pit` and `L.stairs` for gate and spawn centres, inner faces and bounds. The solid cheeks and backstop enclose a 1.89 m landing with a higher-friction lawn.
-- The minimum simulation width is 3.32 m. The 31% pit fits the five-wide balloon grid. The 69% stair flight takes six horizontal bottles. Ramp trim, waves, target centres and gate spans share the same bounds.
-- Keep simulation coordinates unflared. Apply `frameOffset` at the rigid pivot (aux.z) or per surface vertex for the static court, marks and runoff. The matching GLSL applies to spray and beads. The camera keeps normal stereo parallax. The outer apron sits below both lanes.
-- Fragments inherit the launch side. Havok walls extend above the coping with a post-step guard against tunnelling. Beads get a final boundary pass after pair and body pushes. The vertex shaders use the source side to contain stretched particles and projecting parts.
-- IWSDK provides OneHandGrabbable, PokeInteractable, RayInteractable and Pressed. Only rack items are grabbable. Both gates and all five caps support poke and ray input. The game borrows SDK hand skins for passthrough cutouts and disposes only its own copies and material.
-- Pit modes cycle through bare, nails, 25 balloons and a 12-piece tower. The stair switch places ten upright bottles on alternate treads (internal mode `bowling`). Rinse removes spills, loose bodies and beads and restores the selected targets.
-- `physics.js` lazy-loads IWSDK's transitive @babylonjs/havok 1.3.14 ESM files directly. The production SDK aliases the bare package to a stub with global physics off. Keep Vite's ?url for the WASM. Recheck raw QTransform and CollisionEvent layouts on any package upgrade.
-- A private fixed 120 Hz world owns static geometry, moving gate and hand colliders and 60 pooled bodies. `dynamics.js` handles damage, cracks, secondary chunks, nail hits and off-axis cola thrust.
-- Each bounce uses the strongest contact normal and combined impulse, with a 70 ms per-body cooldown. Glass accumulates fatigue against 0.45–1.5 strength, but only a blow at least 95% as hard as any it survived can finish it. Only primary breaks emit bursts. Mass × normal speed squared controls size and sound. Cola thrust lasts 0.55–0.95 s.
-- `marbles-sim.js` uses a 180 Hz typed-array spatial grid with 1,000 slots and 216 loose spheres per jar. Sleeping beads remain queryable. Moving bodies use a coarse XZ grid for radius-based kicks. Rinse resets the dense slot cursor. Resting beads are recycled first.
-- `slosh.js` integrates a damped free surface for held and rolling paint, jug and cola. The volume lookup integrates each lathed profile at 65 angles. The liquid side and rippling cap share a draw in `objects.js`. The shared mass template represents 76% fill.
-- `remains.js` builds complementary panels per parent from the intact profile plus a matching closure or broken mug handle. `palette.js` registers the parts. Box proxies use the mesh bounds and extra damping, reset on each launch. An unsealed cola already shed its cap. Preserve the 60-body pool.
-- `objects.js` and `fracture.js` build the glass, contents and rind. `debris.js` and `optics.js` own opaque flakes, droplets, eggs, foam, crowns and shadows. These are ballistic and surface approximations.
-- `liquids.js` keeps 216 spills and 288 tracks in stable slots. Their offset, depth-write settings and XZ-only shader growth protect against flicker. Rivulets bridge the tread and riser. Liquid kind travels with the pigment in the high byte.
-- `gpu-spray.js` runs flight, bounce and expiry in the vertex shader for 1,920 micro-instances. Sub-frame impulses and plate contacts are aggregated. `game.js` trims secondary emissions after 4 late frames in 30, recovering gradually. Late means over 1.25 times the XR refresh interval, or 14 ms when the rate is unknown.
-- `optics.js` welds the 80-face bead and droplet spheres to 42 vertices, reuses settled bead transforms and uploads changed instance ranges. Hidden dirty ranges must survive a rinse.
-- `audio.js` uses 28 one-shot voices plus 4 continuous rolling loops, a low-pass per voice (soft hits are dull, hard hits bright), a short courtyard reverb and two echoes. Each vessel keeps its own pitch (`b.voice`). `b.rumble` is the surface speed while touching and drives the loops. Clips are layered CC0 recordings, see `sfx/SOURCES.md`.
+## Who does what (Kas, 2026-12-28)
+- Claude owns movement, breaking, sound and layout: `layout.js`, `physics.js`, `dynamics.js`, `marbles-sim.js`, `debris.js`, `slosh.js`, `controls.js`, `audio.js`, `palette.js`, `remains.js`, `game.js`.
+- ChatGPT owns the artwork: `stage.js` (stairs, walls, garden, sky), `machinery.js` (frame, rack, ledge, buttons) and the shaders and meshes in `objects.js`, `liquids.js`, `optics.js`.
+- If something does not behave on the stairs, take it out. Already gone: pit, nails, balloon pad, tower, bowling, cola rocket, egg carton, handrail collisions, rinse, liquid sheets and crowns.
+
+## Layout contract (`layout.js`)
+- The unit is centred on the wall and split 50/50: rack from x = -unit to 0, opening from 0 to +unit. `L.size` is the ONE scale for the rack, the hand, the ledge and the flight. Never add a second scale or a flare: that made the melon look bigger at the back.
+- Staircase space: x across the lane, +Y up, -Z down the flight, metres. 16 steps, rise .175, tread .27, then a 1.75 m landing. The lane runs from `L.min` to `L.max`, at most .82 m wide.
+- `L.angle` tips the flight toward the player just enough to see the landing. More tilt makes falls look wrong. Cap .52.
+- `L.slots` are the eight grab spots (two per shelf), `L.handles` the five buttons, colours in `colors`.
+- Mask: stencil 0x80, order -90, mesh name `Staircase opening`. Everything in the flight uses `pane`.
+
+## How a prop moves
+- `drop()` decides what a release means: laid on the ledge (`perch`), dropped into the flight, thrown from the room (bent gently through the opening) or returned to the rack.
+- A perched prop has no body. An open hand moving forward sends it at the speed of the hand (`hand()`, `roll()`), or it goes by itself after 5 s. No moving colliders exist, so nothing can be kicked.
+- Havok, private world, 120 Hz, only static boxes. `steady()` runs on each knock: speed above `pace` is partly lost, one end lands first, small hops and slews. This is what a real edge does to a real bottle. `top` is the hard limit (2.1 m/s).
+- Typical trip: 3.5 to 5 s, 12 to 20 knocks. A prop resting on a tread for .55 s is tipped over the edge.
+- Drawing is interpolated between solver steps (`b.seen`, `marbles.seen`, `s.lag`). Never write that back.
+
+## How things break
+- Each prop is born with a `fate`: the step where the next firm knock (over .9 m/s) breaks it. Ranges are in `palette.js`. About 6% have none and arrive whole, for suspense. A blow over `limit` breaks it at once.
+- Cola is plastic. It never shatters. At its fate the cap pops, it foams for 2.4 s, empties and tumbles on. No thrust.
+- Glass leaves a cap, a ragged neck, a base and 7 to 9 curved shards under 12 cm (`remains.js`), plus grit. Pieces fade after 13 to 15 s, survivors after 12 s, paint dries after 26 s, water after 9 s. There is no cleaning button.
+- A jar holds 96 marbles of 15 mm radius, the same inside and out. They bounce at .42 to .58 and are held to 1.7 m/s.
+
+## Sound (`audio.js`)
+- 28 voices and 4 rolling loops. Louder and brighter with the blow, each vessel has its own note (`b.voice`), rolling follows `b.rumble`. Sources in `sfx/SOURCES.md`. Nobody but Kas has heard the mix.
+
+## Quest rules
+- No shadow maps, transmission, bloom or post-processing. All instanced batches exist before `ready`. Detail drops after repeated late frames (`s.budget`).
 
 ## Verification
-- Run `node --test tests/drop-smash.test.js` and `npm run build`. For a full check run `npm test && npm run build`. Check the separate emitted Havok loader and WASM asset.
-- Kas reported flawless Quest 3 frame pacing for Pass 4. No measured timing margin is available.
-- Geometry checks cover seated and standing views, both eyes, side peeks and wall widths from 0.6 to 2.8 m. Seeded Havok checks cover flat resting pieces, single cola cap and opposing waves with 1,000 beads. No Quest verification of the new framing or leftovers yet.
+- `node --test tests/drop-smash.test.js` (22 tests), then `npm run build`.
+- 2026-12-28: all tests and the build pass, the game opens in the emulator without page errors. The emulated hand does not reach the buttons there. No Quest check of this version yet.
 
-- The intact shell vanishes on the contact tick. A deep crack can shed a section. Panels can split once. Damage uses velocity at the contact point including spin about the centre of mass.
-- The five-band bottle proxy follows the shoulder and neck. Fill changes mass, balance and inertia. Slosh feeds a damped torque back into the shell.
-- A breach releases a finite moving core and sheet. Only landing deposits pigment. Same-surface pools merge and excess runs downstairs. The 900-sample performance window and secondary detail control live in `game.js`.
-
-- Pass 5 shipped on main at 4bb4442. See [PASS-5.md](PASS-5.md) for local measurements and remaining Quest 3 performance checks. Kas reported exploding marbles, runaway pieces, fast stair motion and bottle-like melons and balloons.
-- Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 1.89 m/s after both jar changes. 39/39 game tests passed.
-- Real friction (bottles .3, treads .2, plank .12) gives true rolling, so the stair brake is gone. Do not add it back. Treads have a 1.1° fall in the solver only. Fragments fall freely and get drag after first contact.
-- Claude physics and sound pass (Kas, 2026-12-28: realism of motion and sound is everything). `b.seen`/`b.seenQ` and `marbles.seen` interpolate drawing between solver steps, `s.lag` does it for particles. Never write them back to Havok. Bodies with `b.placed` draw their actual pose.
-- Melons bruise, thump and split into seven independently colliding hulls with striped rind, seeded flesh and pulp. No juice geyser. 41/41 passed and all 18 seeded stair melons split.
-- Water balloons deform along the hit normal, rebound and tear into a low water ring with coloured latex. Median downhill speed was 0.83 m/s for 18 seeded releases. 42/42 tests passed. Chromium compiled 10 impact programs. Build emitted separate Havok loader and WASM.
-
-## Quest feedback and gameplay audit
-- The pit throw builds over 0.16 s and lands within ±11 cm (±3 cm for the tower). The liquid column rises with impact speed. `gpu-spray.js` finds the tread each droplet reaches.
-- A destructive floor strike during fast descent can override a lighter graze within the 70 ms cooldown. Seeded tower jug previously survived a 7.26 m/s concrete hit 25 ms after brushing a mug. 44/44 passed.
-- Egg trays thud and crease on light contact, then release 12 paint eggs from the moving cups. Removed the glass clink, crack count and coloured chip burst. 45/45 passed.
-- Balloon targets pop under load without automatically breaking the incoming vessel. Heavy jars hit the paving before spilling. All 25 targets popped for each prop at 72 and 90 Hz. 46/46 passed.
-- Ran eight props across bare pit, nails, balloon pad, tower, stairs and bowling at simulated 72/90 Hz. 468 wave props, 96 rinses, no lane escapes or missing wave props. 2 mugs stopped on open stairs. Bowling stopped 6 mugs, 1 paint bottle and 1 cola at 9 s.
-- Cola jet foam is at most 3.2 cm wide with air drag.
-- Node CPU only, 90 Hz warm p95/p99 3.3/4.6 ms after the physics pass. Verify on Quest 3.
 ## Next
-1. On Quest 3, judge rolling, knock and smash sound levels, and whether falls feel slow (the court is drawn at PW/3.32 scale with full-size timing).
-2. Check stair pace, mug stops, cola foam size, egg tray releases and the tower and balloon pad chain reactions. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.
-3. Check leaning views at both jambs and rear wall, rack and ring, left targets and caps, rail spray, runoff and sound direction.
+1. Kas on Quest: ledge height, pushing, pace, how often things break, sound levels, clean-up times.
+2. ChatGPT artwork pass (rack dressing, labels, stone, garden).
+3. Add a new prop only if it rolls or tumbles well on stairs.
