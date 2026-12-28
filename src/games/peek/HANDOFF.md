@@ -1,12 +1,12 @@
-# PEEK! · Cloud Sea and Moonrise development
+# PEEK! · Quest review of Wood, Moonrise and Cloud Sea
 
-Game folder only, order 224. Wood is on main. Keep the new Cloud Sea and Moonrise separate during the Wood test. Ask before baking any GLB.
+Game folder only, order 224. Test Wood, Moonrise and Cloud Sea together. Ask before baking any GLB.
 
 ## The game
 - After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
 - game.js runs one 120 s game. The clock pauses for voice, lost tracking, and when no safe opening fits. A tag scores one, then Peek talks and hides again.
 - hunt.js asks for four gates, then five after the first tag. The first 120 s game cycles Toadstool Wood, Moonrise, Cloud Sea, Firefly Hollow, First Snow, Palm Cay and Coral Garden. Advance by the number of gates that fit each hide. Shuffle gate positions and pick the target and spot independently.
-- With four then five gates, all seven finished worlds are available across the first two hides. Every opening round includes Wood, even one-window replays. Later replay hides use the usual Moonrise, Cloud Sea and First Snow mix. Reopening PEEK! starts the seven-world cycle again.
+- With four then five gates, all seven finished worlds are available across the first two hides. Every opening round includes Wood, Moonrise and Cloud Sea when at least three gates fit, including replays. Wood gets priority in smaller spaces. Later replay hides use the usual Moonrise, Cloud Sea and First Snow mix. Reopening PEEK! starts the seven-world cycle again.
 - Only a small ear tip appears in the open world. Push a cover, withdraw and tag him. The covers and reveal persist across visits. Closed visited gates dim equally.
 - A quarter of reveals attempt a short flutter in the room. Skip it if the scanned reach is blocked. No need to chase. After 6 s or if out of reach he giggles and hides again without changing the score.
 - watch.js places one pocket watch to the right at each hide. Time up brings it under Peek with finds and best (localStorage, session fallback). Tag him to play again.
@@ -41,5 +41,5 @@ Keep both numbers on the watch. No spoken number bank is needed.
 
 ## Checks and next steps
 - Run node --test src/games/peek/*.test.js, npm run build and npm test before publishing. portal.test.js uses IWER stereo and an emulated fingertip.
-- Check Wood on Quest 3 from both heights, all three ears and pushes, compact pinch, stereo at the threshold, side turns, repeated portal swaps and frame time.
+- Check all three worlds on Quest 3 from both heights, all nine ears and pushes, compact pinch, stereo at the threshold, side turns, repeated portal swaps and frame time.
 - After approval only, finish the remaining three worlds (Buttercup Hill, Painted Mesa and Crown Keep).

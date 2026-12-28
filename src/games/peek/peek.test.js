@@ -211,8 +211,10 @@ test('four then five choices, all distinct, with independent spot, world and esc
 test('the first game deals all seven finished worlds even when the room changes size',()=>{
   const order=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL];
   for(let n=1;n<=4;n++){
-    assert.ok(round(n,Math.random,0).themes.includes(WOOD));
-    assert.ok(round(n,Math.random,null,true).themes.includes(WOOD));
+    for(const draw of [round(n,Math.random,0),round(n,Math.random,null,true)]){
+      assert.ok(draw.themes.includes(WOOD));
+      if(n>=3)assert.ok(draw.themes.includes(MOON) && draw.themes.includes(CLOUD));
+    }
   }
   for(const sizes of [[4,5],[1,1,1,1,1,1,1],[2,0,3,2],[3,1,5]]){
     const offered=new Set();
