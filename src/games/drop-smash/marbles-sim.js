@@ -1,0 +1,134 @@
+import { Vector3 } from 'three';
+import { clamp, colors, far, railX, railY, railSlope, surface } from './layout.js';
+
+export const marbleLimit=1000, marbleStep=1/180;
+const cells=8192, invCell=20;
+function hash(x,y,z) {return (x*73856093 ^ y*19349663 ^ z*83492791)&(cells-1);}
+
+export function marbles(s) {
+  const {L,random}=s, n=marbleLimit;
+  const pos=new Float32Array(3*n), vel=new Float32Array(3*n);
+  const rad=new Float32Array(n), color=new Float32Array(n), sleep=new Float32Array(n);
+  const head=new Int32Array(cells), next=new Int32Array(n), birth=new Uint32Array(n);
+  const wet=new Float32Array(n), ink=new Uint32Array(n);
+  const p=new Vector3(), kick=new Vector3();
+  let serial=0, cursor=0, count=0, debt=0, noise=0;
+  function acquire() {
+    let oldest=-1, settled=-1;
+    for(let k=0;k<n;k++){
+      const i=(cursor+k)%n;
+      if(!rad[i]) {count++; cursor=(i+1)%n; return i;}
+      if(oldest<0 || birth[i]<birth[oldest]) oldest=i;
+      if(sleep[i]>.35 && (settled<0 || birth[i]<birth[settled])) settled=i;
+    }
+    return settled<0 ? oldest:settled;
+  }
+  function spill(b,total) {
+    for(let j=0;j<total;j++){
+      const i=acquire(), k=i*3;
+      const x=(j%6-2.5)*.035, z=(Math.floor(j/6)%6-2.5)*.035, y=Math.floor(j/36)*.036;
+      rad[i]=.012+random()*.005;
+      pos[k]=clamp(b.p.x+x,b.p.x<0?-L.lane+.025:.05,b.p.x<0?-.05:L.lane-.025);
+      pos[k+1]=b.p.y+y+.01;
+      pos[k+2]=Math.min(-.03,b.p.z+z);
+      vel[k]=b.v.x+x*17+random()-.5;
+      vel[k+1]=.36+random()*2.4;
+      vel[k+2]=b.v.z+z*18+random()-.5;
+      color[i]=colors[j%colors.length];
+      birth[i]=++serial; sleep[i]=wet[i]=0;
+    }
+    s.stats.spilled+=total;
+  }
+  // Resolve only against earlier insertions. Reject hash aliases with
+  // the actual separation test. The largest diameter is below cell size.
+  function pairs(i,k) {
+    const x=pos[k],y=pos[k+1],z=pos[k+2];
+    const X=Math.floor(x*invCell),Y=Math.floor(y*invCell),Z=Math.floor(z*invCell);
+    for(let a=X-1;a<=X+1;a++)for(let b=Y-1;b<=Y+1;b++)for(let c=Z-1;c<=Z+1;c++)
+      for(let j=head[hash(a,b,c)];j!==-1;j=next[j]){
+        if(sleep[i]>.35 && sleep[j]>.35) continue;
+        const l=j*3, dx=x-pos[l],dy=y-pos[l+1],dz=z-pos[l+2];
+        const rr=rad[i]+rad[j], d2=dx*dx+dy*dy+dz*dz;
+        if(d2>=rr*rr || !d2) continue;
+        const d=Math.sqrt(d2), correction=.48*(rr-d)/d;
+        const dv=dx*(vel[k]-vel[l])+dy*(vel[k+1]-vel[l+1])+dz*(vel[k+2]-vel[l+2]);
+        const impulse=Math.max(0,-.78*dv/d2);
+        if(impulse*d>.09) sleep[i]=sleep[j]=0;
+        pos[k]+=dx*correction; pos[k+1]+=dy*correction; pos[k+2]+=dz*correction;
+        pos[l]-=dx*correction; pos[l+1]-=dy*correction; pos[l+2]-=dz*correction;
+        vel[k]+=dx*impulse; vel[k+1]+=dy*impulse; vel[k+2]+=dz*impulse;
+        vel[l]-=dx*impulse; vel[l+1]-=dy*impulse; vel[l+2]-=dz*impulse;
+      }
+    const h=hash(X,Y,Z); next[i]=head[h]; head[h]=i;
+  }
+  function bounce(i,k,dx,dy,dz,r,vx,vy,vz) {
+    const d2=dx*dx+dy*dy+dz*dz;
+    if(d2>=r*r||!d2) return 0;
+    const d=Math.sqrt(d2), c=(r-d)/d;
+    const imp=Math.max(0,-1.47*((vel[k]-vx)*dx+(vel[k+1]-vy)*dy+(vel[k+2]-vz)*dz)/d2);
+    pos[k]+=dx*c;pos[k+1]+=dy*c;pos[k+2]+=dz*c;
+    vel[k]+=dx*imp;vel[k+1]+=dy*imp;vel[k+2]+=dz*imp;
+    if(imp*d>.08) sleep[i]=0;
+    return imp;
+  }
+  function step(dt) {
+    head.fill(-1);
+    for(let i=0;i<n;i++){
+      const r=rad[i],k=i*3;
+      if(!r) continue;
+      if(sleep[i]<=.35){
+        const old=surface(L,pos[k],-pos[k+2]);
+        vel[k+1]-=9.81*dt;
+        pos[k]+=vel[k]*dt; pos[k+1]+=vel[k+1]*dt; pos[k+2]+=vel[k+2]*dt;
+        const side=pos[k]-vel[k]*dt<0?-1:1;
+        const xx=side*clamp(side*pos[k],r+.022,L.lane-r);
+        if(xx!==pos[k]) {pos[k]=xx;vel[k]*=-.7;}
+        const zz=clamp(pos[k+2],-far+r,-r);
+        if(zz!==pos[k+2]) {pos[k+2]=zz;vel[k+2]*=-.68;}
+        let g=surface(L,xx,-zz);
+        if(old && g.y>old.y && pos[k+1]<g.y-r) {
+          pos[k+2]=-old.near-r; vel[k+2]*=-.6; g=old;
+        }
+        if(side>0 && -zz<L.landing.near) {
+          const dx=xx-(xx<L.lane*.5?railX:L.lane-railX);
+          for(let j=0;j<2;j++){
+            const dy=(pos[k+1]-railY(-zz)+j*.31)/(1+railSlope*railSlope);
+            bounce(i,k,dx,dy,-railSlope*dy,r+.027,0,0,0);
+          }
+        }
+        if(pos[k+1]<g.y+r){
+          pos[k+1]=g.y+r;
+          const speed=-vel[k+1];
+          if(speed>1.32 && s.clock>=noise) {
+            s.play('skitter',p.fromArray(pos,k),.32); noise=s.clock+.038;
+          }
+          vel[k+1]=speed>.25 ? speed*(i%4?.57:.78):0;
+          vel[k]*=.991; vel[k+2]*=.991;
+          sleep[i]=vel[k]**2+vel[k+1]**2+vel[k+2]**2<.002?sleep[i]+dt:0;
+          if((i+serial)%5===0){
+            if(!wet[i]) { ink[i]=s.fx.pigment(xx,zz,g); if(ink[i]) wet[i]=.3; }
+            else if((wet[i]-=dt)<=.24){s.fx.trail(xx,zz,g,ink[i]);wet[i]=0;}
+          }
+        }
+      }
+      pairs(i,k);
+    }
+    // Cheap broad phase for the small number of moving hero colliders.
+    for(const b of s.pool) if(b.live && b.p.z<0 && (b.piece||b.v.lengthSq()>.015)) {
+      const rr=b.m.r+.018;
+      for(let i=0;i<n;i++) if(rad[i]){
+        const k=i*3, dx=pos[k]-b.p.x;
+        if(Math.abs(dx)>rr) continue;
+        const dy=pos[k+1]-b.p.y,dz=pos[k+2]-b.p.z;
+        const imp=bounce(i,k,dx,dy,dz,b.m.r+rad[i],b.v.x,b.v.y,b.v.z);
+        if(imp>.6 && b.piece) s.engine.impulse(b,p.fromArray(pos,k),kick.set(dx,dy,dz).multiplyScalar(-imp*.009));
+      }
+    }
+  }
+  function update(dt){
+    debt+=dt;
+    while(debt+1e-10>=marbleStep){step(marbleStep);debt-=marbleStep;}
+  }
+  function clear(){rad.fill(0);count=debt=0;}
+  return {pos,vel,rad,color,sleep,spill,update,clear,get count(){return count;}};
+}

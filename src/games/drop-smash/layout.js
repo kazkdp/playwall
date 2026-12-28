@@ -1,99 +1,55 @@
 import { Matrix4, Vector3 } from 'three';
 
-// Both transforms are fixed to the glass. Court depth d increases along -z.
-export const clamp = (x, low = 0, high = 1) => Math.max(low, Math.min(high, x));
-export const stock = [
-  'marbles', 'soda', 'dice', 'spring',
-  'egg', 'beads', 'ice', 'honey',
-  'paint', 'melon', 'water', 'bottle',
-  'cake', 'jelly', 'dye', 'flask',
-];
-export const shelfY = row => -.055 - row * .226;
-export const limits = { near:.72, far:3.52 };
-export const upper = -.68;
-export const floorY = (L,lift) => L.low+(upper-L.low)*lift;
-export const batchSize = 10;
+export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+export const stock=['paint-bottle','jug','cola','balloon','marble-jar','melon','egg-carton','mug'];
+export const colors=[0xff067d,0x01dfff,0x96fa12,0xffdf00,0xff5900,0x923aff];
+export const pits=['bare','nails','balloons','tower'];
+export const controls=['slow','leftWave','pit','rinse','rightWave','stairs'];
+export const slope=.38, rise=.185, tread=.26, drop=3.56, far=5.55, aim=2.86;
+export const railX=.045, railHeight=.41;
+export const railSlope=rise/tread;
+export const railY=d=>railHeight-railSlope*d;
+export const rackAngle=Math.PI/9;
+export const gateZ=.025;
 
-// The lanes widen equally into the distance. The surfaces continue right
-// to the window edges, including behind the trim when viewed off-axis.
-export function span(L,d) {
-  return L.half+L.flare*clamp(d-limits.near,0,limits.far-limits.near);
+// The origin is the discharge edge. Positive Z is the real plank, -Z the
+// courtyard. Pitch the entire rigid diorama about that edge ONCE at entry.
+// This keeps stereo and the aspect of the paving intact, without moving
+// either camera or tracking the player's head with the fixtures.
+export function plan({PW,PH,eye,glassZ,space={}}) {
+  const floor=space.floorY??-1.35, h=clamp(eye.y-floor,.84,2.1);
+  const half=PW/2, size=Math.min(1,PW/2.12), lane=half/size;
+  const y=floor+clamp(h*.65-.115,.47,1.12);
+  const origin=new Vector3(0,y,glassZ-.024);
+  const front=.258/size, rackScale=clamp(h*.54,.65,.91);
+  const angle=clamp(.949-Math.atan2(eye.y-y,Math.max(1.04,eye.z-glassZ)+.024)*.71,.39,.65);
+  const dock=new Matrix4().makeScale(size,size,size).setPosition(origin);
+  const matrix=new Matrix4().makeRotationX(angle).scale(new Vector3(size,size,size)).setPosition(origin);
+  const steps=Array.from({length:16},(_,id)=>({id,near:id*tread,far:(id+1)*tread,y:-.055-id*rise}));
+  const deck={id:-2,y:-drop,near:0,far};
+  const landing={id:-1,y:-.055-16*rise,near:16*tread,far};
+  const post=-half-.018;
+  const rack=new Matrix4().makeRotationY(rackAngle).scale(new Vector3(rackScale,rackScale,rackScale))
+    .setPosition(post,y+.47*rackScale,glassZ+.012);
+  const slots=stock.map((type,i)=>new Vector3(i%2?-.158:-.464,.423-.392*(i>>1),.15).applyMatrix4(rack));
+  const handles={}, inset=.23, pad=clamp((PW-.28)/12,.027,.053);
+  for(let i=0;i<controls.length;i++){
+    const x=-half+.061+i*(PW-inset-.061)/5;
+    handles[controls[i]]=new Vector3(x,y+.039,glassZ+.234);
+  }
+  const barX=Math.min(half*.52,half-.216);
+  handles.leftBar=new Vector3(-half*.52,y+.046,origin.z+gateZ*size);
+  handles.rightBar=new Vector3(barX,y+.046,origin.z+gateZ*size);
+  const bottom=y-.01, top=y+clamp(h*.76,.87,1.42);
+  return {PW,PH,half,lane,size,origin,glassZ,eye,front,angle,dock,matrix,steps,landing,deck,
+    bottom,top,post,rack,rackScale,slots,handles,pad};
 }
-
-export function plan({ PW, PH, eye, glassZ, space = {}, boxes = [] }) {
-  const floor=space.floorY ?? -1.4, height=clamp(eye.y-floor,.83,2.05);
-  const scale=clamp(.43+height*.245,.67,.86);
-  const width=PW-.009, half=width/2;
-  const shelfTop=floor+clamp(height*.81,.82,1.38);
-  const origin={x:0,y:shelfTop,z:glassZ+.71*scale};
-  const edge=(half+.022)/scale;
-  const columns=Array.from({length:4},(_,i)=>[-edge-.092-i*.176,-.54]);
-
-  // The two large sockets share one carriage. Keep the home ring clear
-  // in x/y, since the host reserves its cylinder at every depth.
-  const slotX=edge+.31/scale;
-  const slotLevel=-.666;
-  const slots=[-1,1].map((side,i)=>({
-    side,x:slotX+i*.346,y:slotLevel,z:-.444,half:.154
-  }));
-  const handles={
-    gate:[slotX+.37,slotLevel+.39,-.394],
-    tip:[slotX+.37,slotLevel+.64,-.394],
-    slow:[columns[3][0],-.845,-.478],
-    lift:[columns[0][0],-.845,-.478], rinse:[columns[0][0]-.264,-.845,-.478]
-  };
-  const blocked=boxes.some(b=>b.max.y>shelfTop-.95*scale && b.min.y<shelfTop+.16*scale &&
-    b.max.x>-half-.74*scale && b.min.x<half+.74*scale && b.min.z<origin.z && b.max.z>glassZ);
-
-  const start=limits.near, count=9, top=-.94, tread=.214;
-  const size=clamp(PW*.68,.70,.99);
-  const lip=clamp(height*.13-.037,.08,.20);
-  const rise=clamp((height-lip)*.062,.044,.094);
-  const steps=Array.from({length:count},(_,i)=>({
-    id:i, near:start+i*tread, far:start+(i+1)*tread, y:top-i*rise,
-  }));
-  const landing={id:-1,y:top-rise*count,near:steps.at(-1).far,far:limits.far};
-  const low=top-(lip-.04)/size;
-  const deck={id:-2,y:low,near:start,far:limits.far};
-  const sill=floor+.025, lintel=floor+height*.87+.09;
-  const sections=[[0,lintel,-glassZ,half],[0,sill,-glassZ,half]];
-  const matrix=new Matrix4().makeScale(size,size,size)
-    .setPosition(0,floor+lip-top*size,glassZ-.024+start*size);
-  const toCourt=matrix.clone().invert().multiply(new Matrix4().makeScale(scale,scale,scale)
-    .setPosition(origin.x,origin.y,origin.z));
-
-  // Ten visible places on two tilting shelves. On narrow walls use
-  // extra rows so the bottles stay full-size and on their own half.
-  const n=clamp(Math.floor(half/(scale*.182)),2,5);
-  const rows=Math.ceil(batchSize/n), spacing=.182;
-  const tray={x:Math.max(half/2/scale,n*spacing/2+.012), y:(lintel-shelfTop)/scale+.068,
-    half:n*spacing/2+.015,cols:n,rows,pivot:.7,front:.46};
-  return {origin,eye:{...eye},scale,sections,steps,handles,landing,deck,tread,rise,top,
-    low,bottom:landing.y,end:landing.near,glassZ,matrix,size,toCourt,columns,slots,tray,blocked,
-    half:(half+.012)/size,flare:half/1.15};
+export function surface(L,x,d) {
+  if(d<0 || d>far || Math.abs(x)>L.lane) return null;
+  return x<0 ? L.deck : L.steps[Math.floor(d/tread)]??L.landing;
 }
-
-export function seat(tray,index) {
-  const row=Math.floor(index/tray.cols);
-  const count=Math.min(tray.cols,batchSize-row*tray.cols);
-  return {row,offset:(index%tray.cols-(count-1)*.5)*.182};
-}
-
 export function project(L,eye,x,y,d) {
   const p=new Vector3(x,y,-d).applyMatrix4(L.matrix);
   const t=(eye.z-L.glassZ)/(eye.z-p.z);
   return {x:eye.x+t*(p.x-eye.x),y:eye.y+t*(p.y-eye.y),t};
-}
-export function through(L,eye,target) {
-  const p=project(L,eye,...target);
-  return p.t>0 && Math.abs(p.x)<L.sections[0][3] && p.y<L.sections[0][1] && p.y>L.sections[1][1];
-}
-
-export function surface(L,x,d,lift) {
-  if (d<limits.near || d>limits.far || Math.abs(x)>span(L,d)) return null;
-  if(x<0) {
-    L.deck.y=floorY(L,lift);
-    return L.deck;
-  }
-  return L.steps[Math.floor((d-limits.near)/L.tread)] ?? L.landing;
 }

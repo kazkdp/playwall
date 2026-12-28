@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { limits, floorY, span } from './layout.js';
+import { aim, drop, far, railX, railY, tread } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -13,20 +13,13 @@ export function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
 }
 
 function opening(root, L) {
-  const verts = [], indices = [];
-  for (const [x, y, d, w] of L.sections) {
-    const i = verts.length / 3;
-    verts.push(x - w, y, -d, x + w, y, -d);
-    if (i) indices.push(i - 2, i, i + 1, i + 1, i - 1, i - 2);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
-  g.setIndex(indices);
+  const g=new T.PlaneGeometry(L.PW,L.top-L.bottom);
   const mask = mesh(root, g, new T.MeshBasicMaterial({
     colorWrite: false, depthWrite: false, depthTest: false, side: T.DoubleSide,
     stencilWrite: true, stencilWriteMask: 0x80, stencilRef: 0x80,
     stencilFunc: T.AlwaysStencilFunc, stencilZPass: T.ReplaceStencilOp,
   }));
+  mask.position.set(0,(L.top+L.bottom)/2,L.glassZ);
   mask.renderOrder = -90;
   mask.name = 'Balcony aperture';
   return mask;
@@ -91,18 +84,18 @@ export function finish(inside = true) {
       }
       void main(){
         vec3 N=normalize(n), V=normalize(eye);
-        vec3 sun=mat3(viewMatrix)*normalize(vec3(-.54,.83,.29));
+        vec3 sun=mat3(viewMatrix)*normalize(vec3(-.45,.85,.35));
         vec3 c=paint.rgb;
         float spec=.035, power=16., k=paint.w;
         vec2 uv=p.xz+p.y*vec2(.542,1.);
         if(k<.5){
-          c*=.81+.14*grain(uv*13.)+.08*grain(uv*187.);
-          float shade=smoothstep(-.06,.16,p.z+p.x*.62+3.05);
-          c*=mix(vec3(.61,.69,.85),vec3(1.),shade);
-          float archShade=smoothstep(.11,.42,p.x-.49*p.z+.21*sin(4.*p.z)-1.09);
-          c*=mix(vec3(1.),vec3(.7,.77,.93),archShade*.63);
-          float joints=smoothstep(.485,.5,abs(fract((p.z+.025)*2.87)-.5));
-          if(abs(p.x)>1.52) c*=1.-.18*joints;
+          c*=.94+.07*grain(uv*11.)+.104*grain(uv*296.);
+          vec2 joint=abs(fract(p.xz/.45)-.5);
+          float seam=smoothstep(.484,.499,max(joint.x,joint.y));
+          if(p.x<0. && N.y>.45)c*=1.-.49*seam;
+          float contact=min(abs(p.x),abs(p.z+5.55));
+          c*=mix(vec3(.62,.69,.83),vec3(1.),smoothstep(.0,.18,contact));
+          if(p.x>0. && p.z<0.) c*=.82+.2*smoothstep(.0,.2,fract(-p.z/.26));
         }else if(k<1.5){
           spec=.49; power=52.;
           c*=.9+.16*grain(uv*30.);
@@ -116,19 +109,7 @@ export function finish(inside = true) {
           c*=.62+.58*smoothstep(-.4,.7,reflect(-V,N).y);
         }
         if(k>4.5){
-          // Satin slate. Mineral streaks break up the broad sky reflection.
-          float vein=grain(uv*vec2(4.,17.)+grain(uv*6.)*.74);
-          c*=.79+.23*vein+.12*grain(uv*145.);
-          float shade=smoothstep(-.1,.2,p.z+p.x*.62+3.05);
-          c*=mix(vec3(.6,.7,.83),vec3(1.),shade);
-          // A dark contact strip just behind each pale lip makes the
-          // height change visible from above, even with the lift raised.
-          if(k>5.5){
-            float run=fract((-p.z-.72)/.214);
-            c*=.71+.34*smoothstep(.025,.52,run);
-          }
-          spec=.072+.052*vein;
-          power=23.;
+          c*=.78+.27*grain(uv*105.)+.15*grain(uv*16.);
         }
         float a=max(0.,dot(N,sun));
         float rim=pow(1.-abs(dot(N,V)),3.);
@@ -141,102 +122,78 @@ export function finish(inside = true) {
   });
 }
 
-export const stone = 0xffedc8, ivory = 0xfff6dd, cobalt = 0x1855a4, gold = 0xe5a04b;
-const tread=0x435d70, landing=0x354d60, nosing=0x90acb7, slate=5;
-// Form two equal, uninterrupted floors. The two sides share their x=0
-// seam and use the same near/far extents and side geometry as collision.
-function lane(b,L,side,y,near,far,step=false) {
-  const depth=far-near, mid=-(near+far)/2;
-  function slab(colour,top,height,width=1,k=5,bevel=0,z=mid,d=depth) {
-    const geo=new RoundedBoxGeometry(width,height,d,1,bevel);
-    const v=geo.attributes.position;
-    for(let i=0;i<v.count;i++){
-      const x=v.getX(i)+side*.5;
-      v.setX(i,x*span(L,-v.getZ(i)-z));
+// Handrail runs and posts use the same centre lines as the capsule shapes.
+export function stage(root,court,s){
+  const {L}=s, w=L.lane, b=batch(), material=finish();
+  opening(root,L);
+  const sky=mesh(root,new T.PlaneGeometry(48,32),new T.ShaderMaterial({...pane,
+    vertexShader:`varying vec3 ray;
+      void main(){ray=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 ray;
+      void main(){
+        vec3 u=normalize(ray);
+        vec3 c=mix(vec3(.99,.94,.77),vec3(.068,.52,.99),smoothstep(-.4,.25,u.y));
+        c+=.16*pow(max(0.,dot(u,normalize(vec3(-.48,.35,-1.)))),12.);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`}),0,0,-9);
+  sky.name='Summer sky';
+  b.box(0xd8d1c5,-w*1.5,-drop-.12,-far/2,3*w,.24,far);
+  const end=L.landing.near;
+  for(const g of L.steps){
+    b.box(0xdad4c9,w/2,g.y-.21,-g.near-tread/2,w,.42,tread);
+    b.box(0xf9efdb,w/2,g.y-.009,-g.far+.012,w,.023,.027,1,.004);
+    b.box(0x9e8d7b,w/2,g.y-.003,-g.far+.037,w,.008,.007,1);
+    b.box(0xf0dec2,0,(g.y+.18-drop)/2,-g.near-tread/2,.042,g.y+.18+drop,tread);
+    b.box(0xffefd2,0,g.y+.179,-g.near-tread/2,.057,.023,tread,1,.005);
+  }
+  b.box(0xdbd7c9,w/2,L.landing.y-.175,-(end+far)/2,w,.35,far-end);
+  b.box(0x82c537,w/2,L.landing.y+.003,-far+.389,w,.012,.778,5);
+  b.box(0xeddabd,0,-drop+.39,-(end+far)/2,.042,.78,far-end);
+  for(const x of [railX,w-railX]){
+    const slope=Math.atan2(end,railY(0)-railY(end)),length=Math.hypot(end,railY(0)-railY(end));
+    for(const dy of [0,-.31]){
+      b.pin(0xd2e6ed,x,railY(end/2)+dy,-end/2,.027,length,3,slope);
+      for(const d of [0,end]) b.ball(0xd2e6ed,x,railY(d)+dy,-d,.028,3);
     }
-    geo.computeVertexNormals();
-    b.add(geo,colour,0,top-height/2,z,k);
-  }
-  slab(landing,y-.021,.23,1,5,.006);
-  slab(step?tread:0x3b586d,y,.032,1,step?6:5,.006);
-  // Brass corner markers and paired side rails follow the true outer edge.
-  for(const inset of [.023,.057]) {
-    const a=span(L,near)-inset, c=span(L,far)-inset;
-    b.box(inset<.03?gold:0x2789a9,side*(a+c)/2,y+.0006,mid,.012,.001,
-      Math.hypot(c-a,depth)-.006,3,0,0,-side*Math.atan(L.flare));
-  }
-  b.box(0x58a7c6,side*.013,y+.0006,mid,.015,.001,depth-.004,1);
-  if(step){
-    slab(nosing,y+.001,.001,.975,5,0,-far+.017,.013);
-    slab(0x263e51,y+.0007,.001,.965,5,0,-near-.012,.016);
-    for(const x of [.048,span(L,far)-.077])
-      b.box(gold,x,y+.0014,-far+.017,.048,.001,.018,3);
-  }
-}
-export function stage(root, L, wall, frame) {
-  const trim=batch();
-  // The stencil and trim stay on the wall, independent of the court tilt.
-  const edge=(row,sign)=>new T.Vector3(row[0]+sign*row[3],row[1],-row[2]);
-  function rail(a,b) {
-    const dir=b.clone().sub(a);
-    const geo=new T.CylinderGeometry(.012,.012,dir.length(),12);
-    geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()));
-    trim.add(geo,cobalt,...a.clone().lerp(b,.5).toArray(),1);
-  }
-  for(const side of [-1,1]) {
-    for(let i=0;i<L.sections.length;i++) {
-      const a=edge(L.sections[i],side);
-      trim.ball(gold,...a.toArray(),.018,3);
-      if(i) rail(edge(L.sections[i-1],side),a);
+    for(let i=0;i<=16;i+=4){
+      b.pin(0xbacfd5,x,railY(i*tread)-.23,-i*tread,.021,.46);
+      b.pin(0x788c8f,x,railY(i*tread)-.392,-i*tread,.042,.022);
     }
   }
-  for(const row of [L.sections[0],L.sections.at(-1)]) rail(edge(row,-1),edge(row,1));
-  const border=trim.finish(frame,finish(false));
-  border.name='Cobalt window surround';
-  const mask = opening(frame,L), run = batch(), lift = batch();
-  for(const step of L.steps) lane(run,L,1,step.y,step.near,step.far,true);
-  lane(run,L,1,L.bottom,L.end,limits.far);
-  lane(lift,L,-1,0,L.deck.near,limits.far);
-  // Flush tile joints and two thin guide lines run into the distance.
-  // The platform stays flat, including beneath the joints.
-  for(let i=1;i<=6;i++) {
-    const d=limits.near+.40*i, w=span(L,d);
-    lift.box(0x263e51,-w/2,.00045,-d,w-.08,.0008,.008,5);
+  // A low sandstone parapet encloses the far garden. Layered hedges
+  // leave the upper window open and hide the ends of the paving.
+  // Continue the tile field and grass outside the guards. High walls
+  // alongside the steps would hide the court at oblique viewing angles.
+  b.box(0xe4d1b6,-w-.032,-drop+.068,-far/2,.064,.136,far,1,.009);
+  b.box(0xedd7b1,-3*w,-drop+.58,-far/2,.12,1.16,far);
+  for(const g of L.steps){
+    b.box(0x84b735,w+1.52,g.y-.22,-g.near-tread/2,3.04,.36,tread,5);
+    b.box(0xf3ddba,w+.028,g.y-.034,-g.near-tread/2,.056,.21,tread,1);
   }
-  for(const ratio of [.36,.7]) {
-    const x=-L.half*ratio;
-    lift.box(0x324e65,x,.0005,-2.12,.008,.0008,2.78,5);
-  }
-  // The edge of the lift is solid throughout its travel.
-  lift.box(0x21394d,-.016,-.47,-2.12,.03,.85,2.79,5);
-  for(let j=0;j<8;j++) {
-    const d=limits.near+.174+j*.35;
-    for(const x of [-.055,-span(L,d)+.13])
-      lift.box(gold,x,.001,-d,.035,.001,.012,3);
-  }
-  // Wrap the inside of the window in slate. No scenery, third lane or
-  // background picture competes with the two playing surfaces.
-  const w=span(L,limits.far);
-  for(const side of [-1,1]) {
-    run.box(side<0 ? 0x233d51:0x243749,side*(w/2+.2),L.bottom,-limits.far-.09,w+.4,9,.16,5);
-    const y=side<0 ? L.low:L.bottom;
-    for(let j=0;j<4;j++) {
-      const c=side<0 ? 0x159e9a:0xe89a36;
-      run.box(c,side*w/2,y+.12+j*.15,-limits.far-.008,w-.03,.013,.012,1);
+  b.box(0x7fae34,w+1.52,L.landing.y-.052,-(end+far)/2,3.04,.1,far-end,5);
+  b.box(0xecd4b6,0,-2.38,-far-.09,16,3.24,.18);
+  b.box(0xffedc9,0,-.73,-far-.09,16,.08,.25,1,.012);
+  for(let i=-12;i<=12;i++){
+    const x=i*.48;
+    b.box(0xdfbe9c,x,-1.81,-far-.002,.018,2.04,.014);
+    if(i%4===0)b.box(0xffdec1,x,-1.85,-far-.01,.156,2.32,.19,1,.01);
+    for(let j=0;j<3;j++){
+      const h=.23+.09*Math.sin(i*7+j);
+      b.add(new T.IcosahedronGeometry(h,0),[0x628a27,0x86b736,0xb5d54c][j],
+        x+j*.14,-.6+.12*Math.sin(i)+j*.06,-far-.5,5);
     }
   }
-  for(const side of [-1,1]) {
-    const a=span(L,limits.near), c=span(L,limits.far);
-    run.box(0x243d50,side*((a+c)/2+.045),L.bottom,-2.12,.076,8,
-      Math.hypot(c-a,2.8)+.22,5,0,0,-side*Math.atan(L.flare));
-
-  }
-  run.box(0x223449,0,L.bottom-.54,-2.1,2*w,.8,4,5);
-  run.finish(root,wall).name='Nine slate treads';
-  const deck = lift.finish(root,wall);
-  deck.name='Receiving platform';
-  return { update(level, eye) {
-    deck.position.y = floorY(L,level);
-    border.visible = mask.visible = eye.z > L.glassZ+.05;
-  } };
+  b.finish(court,material).name='Terrazzo stair and court';
+  const spikes=batch();
+  spikes.box(0xba642c,0,-.032,0,.92*w,.063,1.56,2,.014);
+  for(let i=-5;i<=5;i++) for(let j=-7;j<=7;j++)
+    spikes.add(new T.ConeGeometry(.028,.125,8),0xd6e9fa,i*.082*w,.062,j*.102,3);
+  const board=spikes.finish(court,material);
+  board.position.set(-w/2,-drop+.064,-aim);
+  return ()=>{
+    board.visible=s.pitTarget==='nails';
+    board.position.y=-drop+.064-.2*(1-s.pop);
+  };
 }

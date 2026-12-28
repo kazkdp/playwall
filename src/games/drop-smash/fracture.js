@@ -1,40 +1,14 @@
 import * as T from 'three';
 
-import { profiles, sectors, shardCentre } from './bottles.js';
-
 export const lathe=(path,steps=28)=>new T.LatheGeometry(path.map(([r,h])=>new T.Vector2(r,h)),steps);
-export function bottleShape(i) {
-  const a=profiles[i];
-  return lathe([[0,a[0][1]+.04],...a,...a.slice(0,-4).reverse().map(([r,y])=>[r-.079,y+.102]),[0,a[0][1]+.16]]);
-}
-export function glassPatch(i) {
-  const shape=Math.floor(i/2), upper=i%2, path=profiles[shape];
-  const j=path.findIndex(([,y])=>y>-.39);
-  const [r,y]=path[j-1], [top,h]=path[j];
-  const cut=-.39;
-  const seam=[r+(top-r)*(cut-y)/(h-y),cut];
-  const part=upper ? [seam,...path.slice(j)]:[...path.slice(0,j),seam];
-  const g=lathe(part,8);
-  const v=g.attributes.position;
-  for(let k=0;k<v.count;k++) {
-    const ring=k%part.length, u=Math.floor(k/part.length)/8;
-    const [radius,height]=part[ring];
-    const z=height===cut ? .217*Math.sin(u*Math.PI*4)+.126*Math.sin(u*Math.PI*6):0;
-    const a=(u-.5)*2*Math.PI/sectors+.12*Math.sin(height*6+shape)+.05*Math.sin(height*17);
-    const rho=radius+z*(top-r)/(h-y);
-    v.setXYZ(k,rho*Math.sin(a),height+z-shardCentre(shape,upper),rho*Math.cos(a)-.72);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 // Voronoi cells on an ellipsoid, constructed by clipping the unit sphere
 // against the bisectors of an asymmetric constellation of impact directions.
 // Every face has an outer rind, a band of pale pith and an uneven red core.
-export function fruitPatch(k,egg=false) {
+export function fruitPatch(k) {
   const sites=[
     [.23,.91,.31],[.26,-.94,-.26],[.88,.12,.41],[-.66,.36,.8],
     [-.95,-.27,-.18],[-.27,.13,-.95],[.75,.05,-.77],
-  ].slice(0,egg?6:7).map(a=>new T.Vector3(...a).normalize());
+  ].map(a=>new T.Vector3(...a).normalize());
   const centre=sites[k], vertices=[];
   const basis=new T.Vector3(0,1,0).cross(centre).normalize();
   const tangent=centre.clone().cross(basis);
@@ -51,7 +25,7 @@ export function fruitPatch(k,egg=false) {
   const lower=new T.Vector3(.06,-.09,.025);
   const tri=(a,b,c,shade)=>{
     for(const p of [a,b,c]) {
-      coords.push(p.x,p.y*(egg?1.34:.96),p.z);
+      coords.push(p.x,p.y*.96,p.z);
       shades.push(...new T.Color(shade).toArray());
     }
   };
@@ -66,9 +40,9 @@ export function fruitPatch(k,egg=false) {
   }
   for(let i=0;i<ring.length;i++) {
     const a=ring[i], b=ring[(i+1)%ring.length];
-    const p=a.clone().multiplyScalar(egg ? .96:.865);
-    const q=b.clone().multiplyScalar(egg ? .96:.865);
-    const shell=egg?0xfff2df:0x438e31;
+    const p=a.clone().multiplyScalar(.865);
+    const q=b.clone().multiplyScalar(.865);
+    const shell=0x438e31;
     const middle=(v,t)=>v.clone().lerp(centre,t).normalize();
     for(let j=0;j<4;j++) {
       const c=middle(a,j/4),d=middle(b,j/4);
@@ -76,8 +50,7 @@ export function fruitPatch(k,egg=false) {
       tri(c,d,e,shell); tri(e,d,f,shell);
     }
     tri(a,p,b,0xe8efbb); tri(b,p,q,0xfff5ce);
-    if(egg) tri(p,centre.clone().multiplyScalar(.955),q,0xffedcf);
-    else {
+    {
       const mid=v=>v.clone().lerp(lower,.48).addScaledVector(centre,.072*Math.sin(v.x*37+v.z*25));
       const c=mid(p),d=mid(q);
       tri(p,c,q,0xf04350); tri(c,d,q,0xe93440); tri(c,lower,d,0xd92238);

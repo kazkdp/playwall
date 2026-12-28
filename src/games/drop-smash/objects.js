@@ -1,346 +1,140 @@
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { lathe, bottleShape, glassPatch, fruitPatch } from './fracture.js';
-import { wet, balloonMaterial, instances } from './optics.js';
-import { profiles, bottles } from './bottles.js';
-import { cargoView } from './cargo-view.js';
-import { pane } from './stage.js';
-import { colors } from './dynamics.js';
-import { clamp } from './layout.js';
+import { colors, clamp } from './layout.js';
+import { fruitPatch, lathe } from './fracture.js';
+import { instances, wet } from './optics.js';
 
-const tau=Math.PI*2, up=new T.Vector3(0,1,0);
-const p=new T.Vector3(), dir=new T.Vector3(), inv=new T.Quaternion();
-const white=0xffffff;
-const sphere=()=>new T.SphereGeometry(1,22,16);
+const profiles={
+  'paint-bottle':[[.84,-1],[.98,-.96],[1,-.89],[1,.31],[.95,.4],[.51,.62],[.47,.86],[.56,.9],[.56,.98],[.38,1],[.37,.9]],
+  jug:[[.81,-1],[1,-.9],[1,.22],[.94,.46],[.67,.67],[.43,.72],[.43,.87],[.51,.89],[.51,.97],[.32,1]],
+  cola:[[.7,-1],[.99,-.94],[1,-.68],[.86,-.38],[.96,-.16],[1,.37],[.95,.5],[.45,.77],[.41,.9],[.48,.94],[.45,1]],
+  'marble-jar':[[.87,-1],[1,-.92],[1,.64],[.88,.77],[.84,.86],[.95,.91],[.95,1],[.76,1]],
+};
+const fissure=`
+  if(data.w>0.){
+    vec3 delta=p-data.xyz;
+    float d=length(delta);
+    float theta=atan(delta.y,delta.x+.73*delta.z);
+    float line=abs(sin(4.*theta+sin(theta*3.)+sin(d*34.)*.19));
+    if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
+  }`;
 
-function balloon() {
-  const bag=new T.SphereGeometry(1,32,22);
-  const knot=lathe([[.096,.94],[.072,1.045],[.127,1.074],[.115,1.14],[.077,1.17],
-    [.148,1.283],[.122,1.29],[.043,1.19]],12);
-  return mergeGeometries([bag,knot]);
-}
-
-const crack=`
-  float fork=abs(sin(7.*p.x+4.3*p.z+.19*sin(45.*p.y)+.13*sin(p.y*24.+p.z*11.)));
-  float damage=step(fork,.047)*smoothstep(.13,.5,data.x)*step(p.y,2.8*data.x-1.);
-`;
-function rindMaterial(inside) {
-  return wet('',crack+`
-    float u=atan(p.z,p.x);
-    float grain=fract(sin(dot(floor(p*136.),vec3(8.93,7.24,1.83)))*137.7);
-    float line=sin(11.*u+.47*sin(9.*p.y+3.*u)+.19*sin(34.*p.y+12.*u)+grain*.32);
-    float vein=smoothstep(-.42,.44,line)*(.64+.36*sin(p.y*21.+u*6.));
-    c=mix(vec3(.023,.114,.026),vec3(.42,.72,.066),vein)*(.46+.61*max(light,0.)+.14*grain);
-    c=mix(c,vec3(.6,.44,.13),smoothstep(.976,1.,abs(p.y)))+.29*gloss;
-    c=mix(c,vec3(.16,.012,.009),damage);
-  `,1,inside);
-}
-
-function glassMaterial(inside) {
-  return wet('',`
-    // A small, branching star starts at the most recent point of contact.
-    vec3 ray=p-extra.xyz;
-    float distanceToHit=length(ray);
-    float noise=.044*sin(36.*p.y+19.*p.z)+.024*sin(62.*p.x+41.*p.z);
-    float angle=atan(ray.y+.002,ray.x+.42*ray.z);
-    float branch=sin(5.*angle+noise*6.);
-    float fork=abs(sin(10.*angle+noise*8.+distanceToHit*3.));
-    float line=abs(branch)*distanceToHit;
-    line=min(line,abs(distanceToHit-.39-.085*branch+noise));
-    line=min(line,fork*distanceToHit+.05*(1.-smoothstep(.29,.48,distanceToHit)));
-    float front=distanceToHit/(.02+data.x*3.35);
-    float crack=(1.-smoothstep(.008,.031,line))*smoothstep(.07,.51,data.x)
-      *(1.-smoothstep(.81,1.,front));
-    crack*=1.+.58*smoothstep(.59,.81,front);
-    float foot=smoothstep(.86,.98,abs(p.y)/data.y);
-    float rimLight=(pow(abs(N.y),8.)*.31+foot*.18)*data.z;
-    float reflection=smoothstep(.75,.96,-R.x)*(.26+.26*R.y);
-    c=mix(vec3(.13,.46,.59),vec3(.63,.92,1.),fres)+.15*tint;
-    c=c*(.36+.52*fres)+gloss+crack*.83+rimLight+reflection;
-    alpha=clamp(.063+.52*fres+.82*gloss+crack*.66+rimLight+reflection,.06,.96);
-    // Painted pinstripes and rotating lozenges catch the eye on a roll.
-    float u=atan(p.x,p.z);
-    float ring=abs(p.y+data.y-.37);
-    float gold=1.-smoothstep(.014,.036,abs(ring-.113));
-    float diamond=1.-smoothstep(.074,.096,ring+abs(sin(6.*u))*.105);
-    float paint=max(gold,diamond)*step(.83,length(p.xz));
-    vec3 inlay=mix(tint,vec3(1.,.65,.17),gold)*(.74+.3*light)+.51*gloss;
-    c=mix(c,inlay,paint);
-    alpha=mix(alpha,.96,paint);
-  `,.28,inside);
-}
-
-const capMaterial=inside=>wet('',`
-  float rib=.07*sin(32.*atan(p.z,p.x));
-  float edge=smoothstep(.78,.95,length(p.xz));
-  c=tint*(.64+.52*light+rib*edge)+.62*gloss;
-  float seal=1.-smoothstep(.025,.059,abs(length(p.xz)-.69));
-  seal=max(seal,1.-smoothstep(.041,.075,abs(p.y+.32)));
-  c=mix(c,vec3(.99,.68,.21)*(.84+.3*light)+.44*gloss,seal);
-`,1,inside);
-const liquidClip=`
-  float wave=.043*data.y*sin(5.*p.x+4.*p.z+data.x);
-  float h=dot(extra.xyz,p)-extra.w+wave;
-  if(h>0.) discard;
-  float froth=exp(-abs(h)*19.);
-  c+=.22*exp(-abs(h)*46.)+data.z*froth*vec3(.9,.52,.43);
-  alpha=.84+.14*fres;
-`;
-// Radius of the glass at each height. Intersect a gravity-aligned disk with
-// the interior in bottle space, so inversion exposes a real level interface.
-function meniscus(i,inside) {
-  const a=profiles[i];
-  const f=v=>v.toFixed(5);
-  let clipping='float radius=0.;';
-  for(let j=0;j<a.length-3;j++) {
-    const [r,y]=a[j],[next,top]=a[j+1];
-    clipping+=`if(p.y>=${f(y)}&&p.y<=${f(top)}) radius=mix(${f(r)},${f(next)},(p.y - (${f(y)}))/${f(top-y)});`;
+function models(parent,inside) {
+  const batches=[], glass={},liquid={};
+  const solid=wet('','',1,inside);
+  function batch(g,label,material=solid,n=100,order=0){
+    const a=instances(parent,g,material,n,label,order);batches.push(a);return a;
   }
-  return wet(`
-    vec3 u=normalize(cross(extra.xyz,abs(extra.y)<.9?vec3(0,1,0):vec3(1,0,0)));
-    p=extra.xyz*extra.w+u*position.x+cross(extra.xyz,u)*position.y;
-    p-=extra.xyz*.043*data.y*sin(5.*p.x+4.*p.z+data.x);
-    localNormal=extra.xyz;
-  `,clipping+`
-    float d=radius-length(p.xz);
-    if(d<.071) discard;
-    c+=.14*tint+.34*exp(-abs(d-.081)*31.);
-  `,.92,inside,true);
-}
-
-// Quantile of an equal-volume sample cloud gives an orientation-dependent
-// fill plane without integration in the fragment shader.
-function liquid(i) {
-  const path=profiles[i].slice(0,-2);
-  const pts=[];
-  for(let j=1;j<path.length;j++) {
-    const [a,y]=path[j-1], [b,z]=path[j];
-    const count=Math.ceil(57*(z-y)*(.5*(a+b))**2);
-    for(let k=0;k<count;k++) {
-      const t=(k+.5)/count, angle=k*2.39996;
-      const r=(a+(b-a)*t-.09)*Math.sqrt((k*.4142+.31)%1);
-      pts.push(new T.Vector3(r*Math.sin(angle),y+(z-y)*t,r*Math.cos(angle)));
+  const crystal=wet('','alpha=.14+.62*fres+.44*gloss;'+fissure,.36,inside,true);
+  for(const [key,path] of Object.entries(profiles)){
+    glass[key]=batch(lathe(path,20),key,crystal,64,7);
+    if(key!=='marble-jar'){
+      const fill=path.slice(0,-3);
+      fill.unshift([0,-.98]);fill.push([0,.95]);
+      liquid[key]=batch(lathe(fill,20),'Fill',wet(`
+        vec3 row=vec3(instanceMatrix[0].y,instanceMatrix[1].y,instanceMatrix[2].y);
+        vec3 axis=normalize(row);
+        float gap=dot(p,axis)-params.x;
+        if(gap>0.){p-=axis*gap;localNormal=axis;}`,
+        'c=tint*(.71+.46*max(light,0.))+.29*gloss;',1,inside));
     }
   }
-  const h=new Float32Array(pts.length);
-  return (normal,fill)=>{
-    for(let j=0;j<h.length;j++) h[j]=normal.dot(pts[j]);
-    return h.sort()[Math.floor(fill*h.length)];
-  };
-}
-
-function mould() {
-  const g=lathe([[0,-.85],[.94,-.85],[1,-.72],[.82,.51],[.75,.69],[.61,.76],[0,.77]],48);
-  const p=g.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const r=.93+.074*Math.cos(g.attributes.uv.getX(i)*tau*12);
-    p.setXYZ(i,p.getX(i)*r,p.getY(i),p.getZ(i)*r);
+  const cap=batch(new T.CylinderGeometry(1,1,2,16),'Closures');
+  const handle=batch(new T.TorusGeometry(1,.216,8,20),'Handles');
+  const globe=batch(new T.SphereGeometry(1,20,14),'Latex',
+    wet('p.xz*=1.-.092*p.y+.041*sin(params.y+p.y*5.)*params.x;',
+      'c+=vec3(.17*gloss);alpha=.82+.17*fres;',.89,inside,true),60,6);
+  const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
+    wet('',`float a=atan(p.x,p.z);float u=sin(11.*a+sin(21.*p.y)*.22+.14*cos(a*53.));
+      c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;`,1,inside));
+  const bead=batch(new T.IcosahedronGeometry(1,1),'Packed beads',
+    wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400);
+  const mug=batch(lathe([[0,-1],[.79,-1],[.96,-.89],[1,.96],[.96,1],[.87,1],[.85,-.76],[0,-.76]],20),'Porcelain',
+    wet('',fissure,1,inside,true));
+  const carton=batch(new T.BoxGeometry(2,2,2),'Moulded tray');
+  const egg=batch(new T.SphereGeometry(1,12,9),'Eggs',wet('p.xz*=1.-.14*p.y;','',1,inside),720);
+  const split=batch(new T.CylinderGeometry(1,1,2,12,1,true,0,2.49),'Ceramic fragments',wet('','',1,inside,true));
+  const fruit=[];
+  if(inside)for(let j=0;j<7;j++){
+    const g=fruitPatch(j);
+    fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),32));
   }
-  g.computeVertexNormals();
-  return g;
-}
-function egg() {
-  const g=sphere(), v=g.attributes.position;
-  for(let i=0;i<v.count;i++){
-    const r=1-v.getY(i)*.16;
-    v.setXYZ(i,v.getX(i)*r,v.getY(i)*1.31,v.getZ(i)*r);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-function props(root,inside) {
-  const lists=[];
-  function part(name,g,m,n=36,order=8) {
-    const b=instances(root,g,m,n,name,order);
-    lists.push(b);
-    return b;
-  }
-  const cargo=cargoView(part,inside);
-  const stopper=part('Painted closures',new T.CylinderGeometry(1,1,1,32),capMaterial(inside),42);
-  const solid=wet('','c=tint*(.61+.51*max(0.,light))+.3*gloss;',1,inside);
-  const gloss=wet('','',1,inside);
-  const water=part('Latex and neck',balloon(),balloonMaterial(inside),36,12);
-  const melon=part('Striped rind',sphere(),rindMaterial(inside));
-  const dots=part('Fruit and beads',new T.SphereGeometry(1,8,6),gloss,1150);
-  const jar=lathe([[.74,-1.09],[.95,-1.04],[1,-.91],[1,.85],[.8,.97],[.81,1.06],[.73,1.04],[.78,-.88],[0,-.95]]);
-  const tin=part('Enamel can',jar,solid);
-  const lid=part('Rolled rims',new T.CylinderGeometry(1,1,1,24),gloss,148);
-  const ice=part('Ice',new RoundedBoxGeometry(1.75,1.86,1.73,2,.19),wet('',crack+`
-    float mist=.21*sin(33.*p.y+p.z*22.)*sin(54.*p.x-7.*p.z);
-    c+=vec3(.17+.21*mist+.52*step(fork,.042)+.21*fres);
-    alpha=.53+fres*.36;
-  `,.69,inside),36,12);
-  const bubble=part('Trapped air',new T.SphereGeometry(1,9,6),wet('','alpha=.14+.8*fres;',.6,inside),440,9);
-  const jelly=part('Fluted jelly',mould(),wet('p.x+=params.x*(p.y+.65)*.44;',
-    'c+=.22*tint*(1.-coord.y);',.82,inside),36,11);
-  const shell=part('Porcelain shell',egg(),solid);
-  const sponge=part('Sponge layers',new T.CylinderGeometry(1,1,1,25),wet('',`
-    float crumb=fract(sin(dot(floor(p*81.),vec3(8.93,7.24,1.83)))*137.7);
-    c=tint*(.41+.38*crumb+.31*max(light,0.))+.09*gloss;
-  `,1,inside),108);
-  const glass=glassMaterial(inside);
-  const containers=profiles.map((path,i)=>{
-    const shell=part('Glass '+i,bottleShape(i),glass,38,13);
-    if(!Object.values(bottles).some(g=>g.shape===i && !g.count && g.contents!=='bead')) return {shell};
-    const liquidPath=path.slice(0,-2).map(([r,y])=>[r-.081,y]);
-    liquidPath.unshift([0,path[0][1]]);
-    return {
-      shell,
-      level:liquid(i),
-      liquid:part('Liquid '+i,lathe(liquidPath),wet('',liquidClip,.86,inside),36,10),
-      surface:part('Meniscus '+i,new T.PlaneGeometry(5,5,10,10),meniscus(i,inside),36,11),
-    };
-  });
-  function draw(b,t) {
-    const {type,p:point,q,color,m}=b, r=m.r*b.scale;
-    const damage=b.breaking ? b.damage+(1-b.damage)*(1-b.breaking/b.delay) : b.damage;
-    const sy=1+b.squash, sx=1/Math.sqrt(sy);
-    function at(x,y,z) {
-      return p.set(x*r,y*r,z*r).applyQuaternion(q).add(point);
-    }
-    function disk(y,radius,h,c){
-      lid.put(at(0,y,0),q,r*radius,r*h,r*radius,c);
-    }
-    inv.copy(q).invert();
-    if(type==='water'||type==='dye') {
-      dir.copy(b.pressed).applyQuaternion(inv);
-      const shock=b.breaking?1-b.breaking/b.delay:0;
-      water.put(point,q,r,r,r,color,b.squash,b.load||b.breaking?sy*.88-1:0,shock,0,dir.x,dir.y,dir.z,b.dent);
-    } else if(type==='melon') {
-      melon.put(point,q,r*sx*1.06,r*sy*.97,r*sx,color,damage);
-      dots.put(at(0,.965,0),q,r*.069,r*.054,r*.078,0x826133);
-    } else if(m.glass) {
-      const i=m.glass.shape, bottle=containers[i];
-      const top=profiles[i].at(-2)[1], cork=profiles[i].at(-3)[0];
-      const {cap,count,size,contents}=m.glass;
-      const hit=b.contact ?? b.pressed;
-      bottle.shell.put(point,q,r,r,r,cap,b.crack??0,-profiles[i][0][1],
-        .55+.18*(b.gauge??m.glass.gauge),0,hit.x,hit.y,hit.z);
-      const width=r*cork*1.054;
-      if(!b.uncapped) stopper.put(at(0,top+.047,0),q,width,r*.202,width,cap);
-      dir.copy(up).add(b.tilt).normalize().applyQuaternion(inv);
-      if(count) {
-        for(let j=0;j<count;j++) {
-          const item=b.loadout[j];
-          p.copy(item.p).multiplyScalar(b.scale).applyQuaternion(q).add(point);
-          cargo(contents,p,q,size*b.scale,item.color);
-        }
-      } else if(type==='beads') {
-        // A loose tumbling bed with a moving upper layer.
-        for(let j=0;j<51;j++){
-          const a=j*2.4+.11*b.w.x, k=Math.sqrt((j*.618)%1)*.726;
-          p.set(k*Math.sin(a),j*.029-.96,k*Math.cos(a));
-          p.addScaledVector(dir,-.26*b.tilt.length()-.13);
-          p.y=clamp(p.y+.018*Math.sin(21*t+j)*b.w.length()*.2,-1,.71);
-          p.applyQuaternion(q).multiplyScalar(r).add(point);
-          dots.put(p,q,r*.182,r*.182,r*.182,colors[j%colors.length]);
-        }
-      } else {
-        // No sorting work while the bottle is still on its peg.
-        const h=b.home ? (b.level ??= bottle.level(dir,b.fill)) : bottle.level(dir,b.fill);
-        const wobble=clamp(.12+b.tilt.length()*1.5)+2.4*(b.surge??0), fizz=contents==='fizz';
-        for(const list of [bottle.liquid,bottle.surface])
-          list.put(point,q,r,r,r,color,t*11,wobble,fizz?1:0,0,dir.x,dir.y,dir.z,h);
-        for(let j=0;j<(fizz?24:6);j++) {
-          const a=t*.51+j*2.4;
-          p.set(.23*Math.sin(a),-.5+(j%3)*.19,.26*Math.cos(a));
-          if(fizz) p.set(.51*Math.sin(a),-.48,.52*Math.cos(a));
-          const depth=fizz ? ((j*.618+t*(.44+(j%3)*.1))%1)*2.36 : .021*j;
-          p.addScaledVector(dir,h-dir.dot(p)-.086-depth);
-          if(p.y>top-.21 || p.y<profiles[i][0][1]+.12 || Math.hypot(p.x,p.z)>.82) continue;
-          p.applyQuaternion(q).multiplyScalar(r).add(point);
-          const radius=r*(fizz ? .029+.014*(j%4):.059);
-          bubble.put(p,q,radius,radius*.92,radius,white);
-        }
+  const spot=new T.Vector3(), center=new T.Vector3(), local=new T.Vector3();
+  let q;
+  function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
+  function draw(b,scale=1,rack=false) {
+    const {type,m,color}=b;
+    const squash=b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
+    q=b.q;center.copy(b.p);center.y-=squash*m.half*scale;
+    if(b.role==='pit')center.y-=(1-b.pop)*.46;
+    if(rack)center.y-=(1-b.scale)*m.half*scale/Math.max(.001,b.scale);
+    const damage=clamp((b.damage||0)*.53,0,.95);
+    if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
+    if(glass[type]){
+      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage);
+      if(liquid[type])liquid[type].put(center,q,r*.923,h*.976,r*.923,color,b.fill*1.57-.94);
+      const cola=type==='cola',jar=type==='marble-jar';
+      const neck=jar?.97:cola?.48:.55;
+      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,cola?0xff1d13:jar?0xffaf17:0xe5ab56);
+      if(cola){
+        cap.put(offset(0,h*.046,0),q,r*1.014,h*.223,r*1.014,0xf0241f);
+        cap.put(offset(0,h*.121,0),q,r*1.018,h*.021,r*1.018,0xfff5c9);
       }
-    } else if(type==='paint') {
-      tin.put(point,q,r,r,r,color);
-      disk(-.94,1.022,.091,0xdac398); disk(.97,1,.12,0xffde8d); disk(1.034,.84,.033,color);
-      disk(.26,1.008,.41,0xfff0be);
-    } else if(type==='ice') {
-      ice.put(point,q,r,r,r,color,damage);
-      for(let j=0;j<7;j++) bubble.put(at(.41*Math.sin(j),.22-j*.12,.49*Math.cos(j*2)),q,r*.06,r*.08,r*.06,white);
-    } else if(type==='jelly') jelly.put(point,q,r*sx,r*sy,r*sx,color,b.squash);
-    else if(type==='egg') shell.put(point,q,r,r,r,color);
-    else if(type==='cake') {
-      for(let j=0;j<3;j++) {
-        sponge.put(at(0,(-.79+.53*j)*sy,0),q,r*sx,r*.41*sy,r*sx,color);
-        disk((-.51+.53*j)*sy,sx*1.027,.152*sy,0xfff7dd);
+      if(type==='jug')handle.put(offset(.79*r,h*.6,0),q,r*.418,h*.28,r*.33,0x97e4ef);
+      if(jar)for(let i=0;i<40;i++){
+        const theta=i*2.39996,d=r*(i%5===0?.23:.67);
+        bead.put(offset(Math.sin(theta)*d,h*(-.77+Math.floor(i/8)*.31),Math.cos(theta)*d),
+          q,r*.226,r*.226,r*.226,colors[i%6]);
       }
-      for(let j=0;j<11;j++) {
-        const a=tau*j/11;
-        dots.put(at(.75*Math.cos(a)*sx,.68*sy,.75*Math.sin(a)*sx),q,r*.24*sx,r*.18*sy,r*.23*sx,0xfffaed);
+    }else if(type==='balloon'||type==='cluster'){
+      const k=1+.05*Math.sin((b.age||0)*16)*Math.min(1,squash*7);
+      globe.put(center,q,r*k,h/k,r*k,color,squash,b.age||0);
+      cap.put(offset(0,h,0),q,r*.091,r*.12,r*.091,color);
+      handle.put(offset(0,h*1.105,0),q,r*.12,r*.092,r*.11,color);
+    }else if(type==='mug'){
+      mug.put(center,q,r,h,r,color,local.x,local.y,local.z,damage);
+      handle.put(offset(r*1.09,h*.12,0),q,r*.484,h*.57,r*.52,color);
+      for(let j=0;j<12;j++)bead.put(offset(r*.55*Math.cos(j*2.4),h*(.44+.15*(j%3)),r*.55*Math.sin(j*2.4)),
+        q,r*.24,r*.24,r*.24,colors[j%6]);
+    }else if(type==='melon')melon.put(center,q,r,h,r,color);
+    else if(type==='egg-carton'){
+      carton.put(offset(0,-.48*h,0),q,r,.32*h,.74*r,0xd59a53);
+      for(let j=0;j<12;j++){
+        const x=(j%4-1.5)*r*.49,z=(Math.floor(j/4)-1)*r*.49;
+        cap.put(offset(x,-.32*h,z),q,r*.235,h*.43,r*.235,0xf6d098);
+        egg.put(offset(x,.28*h,z),q,r*.201,h*.79,r*.201,colors[j%6]);
       }
-      for(let j=0;j<3;j++) dots.put(at(.32*Math.cos(j*2.1),.82*sy,.32*Math.sin(j*2.1)),q,r*.2,r*.204,r*.2,0xd61031);
+    }else if(type==='fruit'&&inside){
+      fruit[b.part].put(center,q,r,r,r,0xffffff);
+      fruit[3+b.part].put(offset(r*.47,0,0),q,r*.68,r*.68,r*.68,0xffffff);
+      if(b.part===0)fruit[6].put(offset(-r*.64,0,0),q,r*.82,r*.82,r*.82,0xffffff);
+    }else if(type==='china')split.put(center,q,r,h,r,color);
+    else{
+      cap.put(center,q,r,h,r,0xb2e7ee);
+      if(type==='neck')cap.put(offset(0,h,0),q,r*1.1,.24*h,r*1.1,color);
     }
   }
-  return {lists,draw,cargo};
+  return {draw,begin(){for(const a of batches)a.m.count=0;},end(){for(const a of batches)a.finish();}};
 }
-
-export function objectView(root,s,dock) {
-  const room=props(dock,false), court=props(root,true);
-  const shards=[];
-  const pool=(g,m,n=64)=>{
-    const group=instances(root,g,m,n,'Settling pieces',16);
-    shards.push(group);
-    return group;
-  };
-  const glossy=wet('','',1,true), soft=wet('','',.83,true);
-  const glass=wet('',`
-    vec2 d=min(coord,1.-coord);
-    float edge=1.-smoothstep(.009,.052,min(d.x,d.y));
-    c=tint*(.26+.42*fres+.39*edge)+gloss+vec3(.22)*edge;
-    alpha=.23+fres*.41+.3*edge+.36*gloss;
-  `,.52,true,true);
-  const fruit=new T.MeshStandardMaterial({...pane,side:T.DoubleSide,vertexColors:true,roughness:.48});
-  const rind=Array.from({length:7},(_,i)=>pool(fruitPatch(i),fruit,14));
-  const egg=Array.from({length:6},(_,i)=>pool(fruitPatch(i,true),fruit,14));
-  const pieces=Array.from({length:profiles.length*2},(_,i)=>pool(glassPatch(i),glass,60));
-  const bead=pool(new T.SphereGeometry(1,8,6),glossy,432);
-  const gel=pool(new T.IcosahedronGeometry(1,1),soft);
-  const ice=pool(new T.IcosahedronGeometry(1,0),soft,128);
-  const pulp=pool(new T.DodecahedronGeometry(1),glossy,128);
-  const tin=pool(lathe([[.78,-1],[1,-.74],[.86,.52],[1,.96]],14),glossy);
-  const cap=pool(new T.CylinderGeometry(1,1,1,12),glossy);
-  const all=[...room.lists,...court.lists,...shards];
-  // The same rigid transform is used by physics and every instance.
-  // Keep airborne props visible above the stencil until first contact.
-  const relative=s.L.toCourt.clone().invert();
-  return function draw(supply) {
-    for(const a of all) a.m.count=0;
-    for(const b of supply) if(b.scale>.01) room.draw(b,s.clock);
-    for(const b of s.pool) if(b.mode!=='idle') {
-      if(b.mode!=='free') room.draw(b,s.clock);
-      else if(b.entering && !b.breaking) {
-        for(const a of room.lists) a.transfer=relative;
-        room.draw(b,s.clock);
-        for(const a of room.lists) a.transfer=null;
+export function objectView(root,court,s) {
+  const room=models(root,false), world=models(court,true),{L}=s;
+  const pose={p:new T.Vector3(),q:new T.Quaternion()}, tilt=new T.Quaternion(),axis=new T.Vector3(1,0,0);
+  return rack=>{
+    room.begin();world.begin();
+    for(const a of rack)if(a.scale>.001)room.draw(a,a.scale*L.rackScale,true);
+    for(const b of s.pool)if(b.mode!=='idle'){
+      b.pop=s.pop;
+      if(b.mode==='held')room.draw(b,L.rackScale);
+      else if(b.p.z<-.105||b.piece||b.role==='pit'||b.role==='bowling')world.draw(b);
+      else{
+        // Rotate the crossing pose about the shared hinge. Switch to
+        // stencilled instances only after passing through the opening.
+        tilt.setFromAxisAngle(axis,L.angle*clamp(-b.p.z/.105));
+        pose.p.copy(b.p);pose.q.copy(b.q);
+        b.p.applyQuaternion(tilt).applyMatrix4(L.dock);b.q.premultiply(tilt);
+        room.draw(b,L.size);
+        b.p.copy(pose.p);b.q.copy(pose.q);
       }
-      else court.draw(b,s.clock);
     }
-    for(const a of s.fx.cargo) if(a.active)
-      court.cargo(a.type,a.p,a.q,a.r*clamp((a.life-a.age)*2),a.color,a.squash);
-    for(const a of s.fx.bits) if(a.active && a.type!=='drop') {
-      const {type,p,q,color,variant:i}=a;
-      const r=a.r*clamp((a.life-a.age)*2);
-      if(type==='glass') {
-        const k=r/.63;
-        pieces[i].put(p,q,k,k,k,color);
-      } else if(type==='rind'||type==='shell') {
-        const k=r*(type==='rind'?1.67:1.8);
-        (type==='rind'?rind:egg)[i].put(p,q,k,k,k,white);
-      } else if(type==='chip'||type==='crystal') ice.put(p,q,r*1.08,r,r*(type==='chip' ? .23:.89),color);
-      else if(type==='lid') cap.put(p,q,r,r*.18,r,color);
-      else if(type==='tin') tin.put(p,q,r,r,r,color);
-      else if(type==='seed'||type==='latex') bead.put(p,q,r*1.26,r*.28,r*.63,color);
-      else if(type==='gel'||type==='yolk') {
-        const f=Math.sin(32*a.age)*.29*Math.exp(-a.age*2);
-        gel.put(p,q,r*(1-f),r*(.82+f),r,color);
-      } else if(['sponge','pulp','cream','crumb'].includes(type)) pulp.put(p,q,r*1.23,r*.87,r,color);
-      else bead.put(p,q,r,r,r,color);
-    }
-    for(const a of all) a.finish();
+    room.end();world.end();
   };
 }

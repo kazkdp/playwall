@@ -1,321 +1,178 @@
-import { Vector3, Quaternion } from 'three';
-import { clamp, surface, floorY, limits, span } from './layout.js';
-import { profiles, sectors, shardCentre } from './bottles.js';
-import { looseCargo } from './cargo.js';
-import { rinse } from './rinse.js';
-import { residue, filmCount, trailCount } from './residue.js';
-import { colors } from './palette.js';
+import { Vector3 } from 'three';
+import { clamp, colors, far, surface } from './layout.js';
 
-// Separate lifetimes for the sheet, individual projectiles and surface film.
-// All three are bounded independently, so a glass cascade cannot evict a wave.
-export const capacities={bits:432, cargo:108, waves:16, marks:filmCount, trails:trailCount};
-export const fluids = {
-  water: { time:.62, spread:6.35, crown:1.16, count:31, drag:.08, stain:12 },
-  dye: { time:.86, spread:6.8, crown:.62, count:19, drag:1.2, stain:58 },
-  honey: { time:1.66, spread:3.17, crown:.37, count:8, drag:3.3, stain:42 },
-  white: { time:.88, spread:3.9, crown:.39, count:10, drag:1.8, stain:24 },
-  jelly: { time:.72, spread:3.7, crown:.68, count:12, drag:1.4, stain:22 },
-  juice: { time:.39, spread:2.94, crown:.57, count:12, drag:.7, stain:20 },
-};
-const offset=new Vector3(), axis=new Vector3(), spin=new Quaternion();
-const tau=Math.PI*2;
-function records(n) {
-  return Array.from({length:n},()=>({active:false,p:new Vector3(),v:new Vector3(),q:new Quaternion(),w:new Vector3()}));
+export const capacities={shards:840,drops:432,foam:560,crowns:16,membranes:16,marks:216,trails:288};
+const tau=2*Math.PI;
+function particles(n) {
+  const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
+  const color=new Uint32Array(n),life=new Float32Array(n),stamp=new Uint8Array(n);
+  let cursor=0;
+  function emit(p,v,r,c,duration,dot=false){
+    const i=cursor++%n;
+    p.toArray(pos,i*3);v.toArray(vel,i*3);
+    rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=dot;
+  }
+  return {pos,vel,rad,color,life,stamp,emit};
 }
+function rings(n) {return Array.from({length:n},()=>({active:false,p:new Vector3(),v:new Vector3()}));}
 export function debrisField(s) {
-  const {L,play,random:rand}=s;
-  const bits=records(capacities.bits), waves=records(capacities.waves);
-  const film=residue(s), {marks,trails,deposit:mark}=film;
-  const cargo=records(capacities.cargo), cargoMotion=looseCargo(s,cargo,film);
-  const wash=rinse(s,[bits,cargo],marks,trails,waves);
-  let cursor=0, wave=0;
-  const beads=[];
-  const fragments=Array.from({length:L.steps.length+2},()=>[]);
-  function bit(type,b,color,r,power,lift,variant=0) {
-    const a=bits[cursor++%bits.length], angle=rand()*tau, k=(.28+rand()*.72)*power;
-    const v=b.incoming ?? b.v;
-    const speed=clamp((b.strike??5)/5,.6,1.46);
-    a.p.copy(b.p);
-    a.v.set(v.x*.52+Math.cos(angle)*k*speed, lift*(.37+rand()*.63)*speed,
-      v.z*.56+Math.sin(angle)*k*speed);
-    a.w.set(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(type==='rind'?13:29);
-    a.q.copy(b.q);
-    Object.assign(a,{active:true,type,color,r,age:0,sleep:false,swept:false,ground:null,variant,
-      life:type==='drop'?2.8:13+rand()*10, hits:0, split:false, fluid:null, strike:b.strike});
-    return a;
+  const {L,random}=s;
+  const shards=particles(capacities.shards),drops=particles(capacities.drops),foam=particles(capacities.foam);
+  const marks=rings(capacities.marks),trails=rings(capacities.trails),crowns=rings(16),membranes=rings(16);
+  const eggs=rings(48), flows=rings(48), lists=[marks,trails,crowns,membranes,eggs];
+  const p=new Vector3(), v=new Vector3(), axis=new Vector3();
+  let eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
+  function paint(a,x,z,g,c,r,frothy=false){
+    a.p.set(x,g.y+.0025,z); a.g=g; a.color=c; a.r=r; a.foam=frothy;
+    a.age=0;a.active=true; a.seed=random()*6;
   }
-
-  function splash(b,type,color,r) {
-    const a=waves[wave++%waves.length], profile=fluids[type];
-    const ground=b.floor ?? surface(L,b.p.x,-b.p.z,s.lift);
-    a.p.copy(b.p);
-    a.p.y=Math.max(ground?.y ?? L.bottom,b.p.y-b.m.r);
-    a.v.copy(b.incoming);
-    const seed=rand()*tau;
-    Object.assign(a,{active:true,type,color,r,age:0,life:profile.time,ground,
-      seed,force:clamp(b.strike/5,.53,1.33), tear:b.type==='water'||b.type==='dye', stamped:false});
-    for (let i=0;i<profile.count*s.budget;i++) {
-      const d=bit('drop',b,color,(.065+rand()*.115)*r,
-        1.72*profile.spread/5,2.15*profile.crown+.61);
-      d.fluid=type;
-      d.age=-rand()*.102;
-      d.v.y+=.32;
-      if (type==='water') {
-        // Fine mist escapes first. Heavier beads pull off the moving rim.
-        const bead=rand();
-        d.r*=.35+.74*bead*bead;
-        d.age-=.085*bead;
-        d.v.y*=.76-.23*bead;
-      }
-      // Later drops detach near the lip of the sheet and inherit its
-      // forward velocity. The earliest mist comes from the latex recoil.
-      d.p.y-=r*.21;
-      d.p.x-=d.v.x*d.age*.6;
-      d.p.z=Math.min(-limits.near,d.p.z-d.v.z*d.age*.6);
+  function trail(x,z,g,c,r=.026) {
+    paint(trails[trailIndex++%trails.length],x,z,g,c,r);
+  }
+  function pigment(x,z,g) {
+    for(let i=0;i<marks.length;i++){
+      const a=marks[(mark-1-i+marks.length)%marks.length];
+      if(a.active && a.g===g && (a.p.x-x)**2+(a.p.z-z)**2<a.r*a.r*.38) return a.color;
+    }
+    return 0;
+  }
+  function jet(b,cap=false){
+    axis.set(0,1,0).applyQuaternion(b.q);
+    p.copy(b.p).addScaledVector(axis,b.m.half);
+    if(cap) shards.emit(p,v.copy(axis).multiplyScalar(5),.036,0xef2522,2);
+    for(let j=0;j<(cap?38:5);j++){
+      v.copy(axis).multiplyScalar(3+random()*5);
+      v.x+=random()*2-1;v.y+=random();v.z+=random()*2-1;
+      foam.emit(p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
     }
   }
-
-  // Launch from the moving lip. A loose cap must not spawn again
-  // when the rest of this same vessel eventually shatters.
-  function popLid(b,impact) {
-    const {shape,cap}=b.m.glass, path=profiles[shape], r=b.m.r;
-    const lid=bit('lid',b,cap,r*path.at(-3)[0],.73,1.66);
-    offset.set(0,r*(path.at(-2)[1]+.047),0).applyQuaternion(b.q);
-    lid.p.add(offset);
-    axis.copy(offset).normalize();
-    const fizz=b.type==='soda';
-    lid.v.crossVectors(b.w,offset).addScaledVector(impact,.32).addScaledVector(axis,fizz?1.64:.94);
-    lid.v.y=Math.max(.72,lid.v.y+.96);
-    lid.w.addScaledVector(b.w,.62);
-    b.uncapped=true;
-    if (fizz) {
-      for(let i=0;i<12*s.budget;i++) {
-        const bead=bit('foam',b,0xfff1e6,.003+rand()*.005,.38,.58);
-        bead.p.copy(lid.p);
-        bead.v.addScaledVector(axis,.7+1.21*rand());
-        bead.life=.14+.27*rand();
-      }
-    }
-  }
-
-  function burst(b) {
-    const {type,color,m:{r}}=b;
-    const scatter=(name,c,size,n,power,lift,essential=false)=>{
-      const count=Math.ceil(n*(essential?1:s.budget));
-      for(let i=0;i<count;i++) {
-        const a=bit(name,b,c??colors[i%colors.length],size*(.84+.31*rand()),power,lift,i);
-        if (name==='rind' || name==='shell') {
-          // Retain the parent orientation, a complete irregular patch and
-          // its local outward normal. A neck travels with its shoulder.
-          const phi=i*tau/n;
-          offset.set(Math.cos(phi),.56*Math.sin(phi*3),Math.sin(phi)).applyQuaternion(b.q);
-          a.p.addScaledVector(offset,r*.47);
-          a.v.addScaledVector(offset,.78);
-          a.v.y=Math.abs(a.v.y);
-          a.r=size;
+  function impact(b,nail) {
+    const type=b.type, fizzy=type==='cola', melon=type==='melon', latex=b.material==='balloon';
+    const small=type==='cluster', carton=type==='egg-carton';
+    const heavy=type==='jug'||type==='balloon'||nail;
+    const liquid=type!=='mug'&&type!=='marble-jar';
+    const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
+    const x=clamp(b.hit.x,-L.lane+.01,L.lane-.01),z=clamp(b.hit.z,-far+.01,-.01);
+    const g=surface(L,x,-z);
+    p.set(x,Math.max(b.hit.y,g.y+.01),z);
+    s.spray?.burst(p,g.y,color,small?16:128+Math.floor(80*s.budget),s.clock);
+    if(liquid){
+      if(carton){
+        for(let j=0;j<12;j++){
+          const e=eggs[eggIndex++%eggs.length];
+          const dx=j%4-1.5, dz=Math.floor(j/4)-1;
+          e.active=true;e.color=colors[j%6];e.side=Math.sign(b.p.x);
+          e.p.copy(p);e.p.y+=.059;
+          e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27);
+          s.stats.eggs++;
         }
+      }else{
+        const r=small?.34:heavy?1.18:fizzy?.97:.78;
+        paint(marks[mark++%marks.length],x,z,g,color,r,fizzy);
       }
-    };
-    if (b.m.glass) {
-      const {shape,count,contents}=b.m.glass;
-      if (count) cargoMotion.spill(b);
-      // Preserve the parent pose and the outward velocity at the point of
-      // fracture, including the tangential component of the spinning glass.
-      for(let i=0;i<sectors;i++) for(let upper=0;upper<2;upper++) {
-        const a=bit('glass',b,0xa4daec,r*.63,.61,.94,shape*2+upper);
-        spin.setFromAxisAngle(axis.set(0,1,0),tau*i/sectors);
-        a.q.multiply(spin);
-        offset.set(0,shardCentre(shape,upper),.72).applyQuaternion(a.q);
-        a.p.addScaledVector(offset,r);
-        axis.crossVectors(b.w,offset).multiplyScalar(r*.43);
-        a.v.addScaledVector(offset,.58).add(axis);
-        a.v.y=Math.abs(a.v.y);
-        a.w.addScaledVector(b.w,.43);
+      const a=crowns[crown++%16];
+      paint(a,x,z,g,color,small?.21:heavy?.56:.37,fizzy);
+      a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.nail=nail;
+      a.fingers=a.geyser=0;
+      if(latex){
+        const m=membranes[tear++%16];
+        paint(m,x,z,g,color,b.m.r);m.p.copy(b.p);m.v.copy(b.incoming);
       }
-      scatter('chip',0xe2fdff,.008,12,2.1,1.93);
-      if(!b.uncapped) popLid(b,b.incoming);
-      if (contents==='fizz') {
-        for(let i=0;i<26*s.budget;i++) {
-          const a=bit('foam',b,0xfff1e6,.003+rand()*.007,.85,2.4);
-          a.v.y+=rand()*.61;
-          a.life=.26+.55*rand();
+      if(g.id>=0){
+        const f=flows[flow++%flows.length];
+        paint(f,x,z,g,color,.03,fizzy);
+      }
+    }
+    const count=small?9:Math.floor((latex?81:63)*(.6+.4*s.budget));
+    for(let i=0;i<count;i++){
+      const angle=random()*tau,speed=(nail?5:1.5)+random()*(nail?6:3);
+      v.set(Math.cos(angle)*speed,random()*3.45,Math.sin(angle)*speed);
+      if(liquid&&!carton) drops.emit(p,v,random()*.014+.008,color,1.76,i%6===0);
+      if(!latex && i<63*s.budget) shards.emit(p,v,random()*.022+.012,melon?0x321e1c:carton?0xfff6ce:
+        b.type==='mug'?color:0xb9eeff,1.6+random()*1.6);
+    }
+    if(fizzy)for(let j=0;j<118;j++){
+      v.set((random()-.5)*3,random()*4,(random()-.5)*3);
+      foam.emit(p,v,.027+.068*random(),0xfffbf1,.69+random()*1.58);
+    }
+  }
+  function move(batch,dt){
+    const {pos,vel,life,stamp,color}=batch;
+    for(let i=0;i<life.length;i++) if(life[i]>0){
+      life[i]-=dt;
+      const k=i*3;
+      vel[k+1]-=dt*(batch===foam?7:9.81);
+      const x=pos[k]+=vel[k]*dt, y=pos[k+1]+=vel[k+1]*dt, z=pos[k+2]+=vel[k+2]*dt;
+      const g=surface(L,x,-z);
+      if(!g){life[i]=0;continue;}
+      if(y<g.y){
+        if(batch===drops){
+          if(stamp[i]) trail(x,z,g,color[i],.032+random()*.041);
+          life[i]=0;
+        } else {
+          pos[k+1]=g.y+.007; vel[k+1]=Math.abs(vel[k+1])*(batch===foam?.14:.48);
+          vel[k]*=.78;vel[k+2]*=.78;
         }
       }
     }
-    switch (type) {
-      case 'water': case 'dye':
-        splash(b,type,color,r);
-        scatter('latex',color,.019,3,1.03,.85,true);
-        break;
-      case 'soda': case 'bottle': case 'flask':
-        splash(b,'water',color,r*(.69+b.fill*.55));
-        break;
-      case 'melon':
-        scatter('rind',0xffffff,r*.59,7,1.19,1.28,true);
-        scatter('pulp',0xe93043,.021,15,1.39,1.26);
-        scatter('seed',0x341521,.007,24,1.82,2.36);
-        splash(b,'juice',0xef4558,r*.8);
-        break;
-      case 'paint':
-        splash(b,'dye',color,r*1.25);
-        scatter('tin',color,r*.71,1,.68,.96,true);
-        scatter('lid',0xe1b283,r*.9,1,1.34,1.45,true);
-        break;
-      case 'beads': scatter('bead',null,.012,76,1.66,2.27); break;
-      case 'jelly':
-        splash(b,'jelly',color,r);
-        scatter('gel',color,.032,9,.94,1.56); break;
-      case 'ice':
-        scatter('crystal',color,.033,11,1.55,1.6);
-        scatter('chip',0xdbfeff,.012,14,1.86,1.79); break;
-      case 'egg':
-        scatter('shell',color,.027,6,.96,1.14,true);
-        splash(b,'white',0xffefc5,r);
-        bit('yolk',b,0xffa301,.032,.33,.94);
-        break;
-      case 'honey': splash(b,'honey',color,r); break;
-      case 'cake':
-        scatter('sponge',0xed9c4a,.029,11,.78,.8);
-        scatter('cream',0xfff5d8,.023,13,.79,1.02);
-        scatter('crumb',0xbc6724,.009,28,1.38,1.48);
-        scatter('berry',0xde2442,.017,4,1.28,1.82,true);
-        splash(b,'jelly',0xfff6dd,r);
-    }
   }
-
-  function sound(a,speed) {
-    const type = ({lid:'lid',glass:'tinkle',chip:'tinkle',crystal:'ice',rind:'melon',drop:'drip',
-      seed:'seed',bead:'beads',yolk:'jelly',tin:'paint'})[a.type];
-    if (type && speed>.69 && rand() < (a.type==='bead' ? .12:.37))
-      play(type,a.p,clamp(speed*.083,.085,.39));
-  }
-  function tick(a,dt) {
-    const {p,v,r,type}=a;
-    if (a.ground?.id===-2) p.y+=s.deckDy;
-    if (a.sleep || a.age<0) return;
-    v.y-=9.81*dt;
-    if (a.fluid) v.multiplyScalar(1-dt*fluids[a.fluid].drag);
-    p.addScaledVector(v,dt);
-    if (p.z>-.73) { p.z=-.73; v.z=-Math.abs(v.z)*.5; }
-    const edge=span(L,-p.z)-r;
-    if (Math.abs(p.x)>edge) {
-      p.x=clamp(p.x,-edge,edge); v.x*=-.39;
+  function update(dt){
+    move(shards,dt);move(drops,dt);move(foam,dt);
+    for(const e of eggs) if(e.active){
+      e.v.y-=9.81*dt;
+      e.p.addScaledVector(e.v,dt);
+      e.p.x=e.side*clamp(e.side*e.p.x,.03,L.lane-.03);
+      e.p.z=clamp(e.p.z,-far+.03,-.03);
+      const g=surface(L,e.p.x,-e.p.z);
+      if(e.p.y>g.y+.03)continue;
+      paint(marks[mark++%marks.length],e.p.x,e.p.z,g,e.color,.32);
+      s.play('egg',e.p,.46);
+      for(let k=0;k<9;k++){
+        v.set(random()*3-1.5,random()*2.7,random()*3-1.5);
+        drops.emit(e.p,v,.018,e.color,1.8,true);
+      }
+      e.active=false;
     }
-    if (p.z<-limits.far+r) { p.z=-limits.far+r; v.z*=-.48; }
-    const ground=surface(L,p.x,-p.z,s.lift);
-    const shard=type==='glass';
-    const clearance=shard ? r*.49:['latex','lid','seed','chip','cream'].includes(type) ? .32*r:r;
-    if (ground && p.y<=ground.y+clearance && v.y<=0) {
-      if (p.y<ground.y-.115) { a.active=false; return; }
-      p.y=ground.y+clearance;
-      a.ground=ground;
-      const speed=-v.y;
-      a.hits++;
-      if (a.hits<=4) sound(a,speed);
-      if (type==='drop') {
-        if (speed>1.1 && (a.fluid==='dye'||rand()<.36))
-          mark(p.x,p.z,ground,a.fluid,a.color,r*(2+rand()*2),fluids[a.fluid].stain,rand()*tau);
-        if (a.fluid!=='water' || a.hits>1 || rand()>.32) { a.active=false; return; }
+    for(const a of crowns) if(a.active){
+      const t=a.age+=dt;
+      if(t>.35) {a.active=false;continue;}
+      if(t>=.02 && t<.14 && t>=a.fingers){
+        a.fingers=t+.021;
+        for(let j=0;j<6;j++){
+          const theta=random()*tau;
+          v.set(1.7*Math.cos(theta),random()*2.2+.6,1.7*Math.sin(theta));
+          p.copy(a.p).addScaledVector(v,t);drops.emit(p,v,.015,a.color,1.3);
+        }
       }
-      if (type==='crystal' && a.hits===1) mark(p.x,p.z,ground,'water',0x7acbe4,r*1.4,12,1);
-      if (type==='rind' && speed>1.75 && !a.split) {
-        a.split=true;
-        for (let j=0;j<3;j++) bit('pulp',a,0xed3441,.018,.63,1);
-        a.r*=.83;
-      }
-      if (type==='yolk' && (speed>2.6 || a.strike>5.65)) {
-        a.active=false; mark(p.x,p.z,ground,'honey',a.color,.096,19,2.8); return;
-      }
-      const rolling=type==='bead'||type==='crystal'||type==='seed';
-      v.y=speed*(type==='bead' ? .65:type==='gel' ? .51:rolling ? .39:.22);
-      const drag=rolling ? .94:shard ? .87:.71;
-      v.x*=drag; v.z*=drag; a.w.multiplyScalar(.68);
-      if (v.y<.23) {
-        v.y=0;
-        if (ground.id>=0 && rolling) v.z=Math.min(-.44,v.z);
-        else if (v.lengthSq()<.003) {
-          a.sleep=true;
-          if(shard) {
-            axis.set(0,0,1).applyQuaternion(a.q);
-            spin.setFromUnitVectors(axis,offset.set(0,axis.y<0?-1:1,0));
-            a.q.premultiply(spin);
-            a.w.setScalar(0);
-          } else if (clearance<r) a.q.identity();
+      if(a.heavy && t>=.04 && t<.24 && t>=a.geyser){
+        a.geyser=t+.012;
+        for(let j=0;j<6;j++){
+          v.set(random()-.5,5.45+random()*1.55,random()-.5);
+          drops.emit(a.p,v,.016+.024*random(),a.color,1.87,j%2===0);
         }
       }
     }
-    const speed=a.w.length();
-    if (speed>.01) a.q.premultiply(spin.setFromAxisAngle(axis.copy(a.w).divideScalar(speed),speed*dt));
-    if (type==='bead') {
-      // A bounded neighbourhood, even for several jars at once.
-      for(let i=beads.length-1;i>=Math.max(0,beads.length-12);i--) {
-        const b=beads[i], d=p.distanceToSquared(b.p);
-        if (d>1e-8 && d<(r+b.r)**2) {
-          offset.subVectors(p,b.p).normalize();
-          const j=(b.v.dot(offset)-v.dot(offset))*.76;
-          if (j>0) { v.addScaledVector(offset,j); b.v.addScaledVector(offset,-j); }
-        }
-      }
-      beads.push(a);
-    }
-  }
-  function updateWave(a,dt) {
-    if (a.ground?.id===-2) a.p.y+=s.deckDy;
-    const f=fluids[a.type], g=a.ground;
-    if (g) {
-      const base=g.id===-2?floorY(L,s.lift):g.y;
-      a.p.y=Math.max(base,a.p.y-3.9*dt);
-      if (a.p.y>base+.025) return;
-    }
-    if (g && !a.stamped && a.age>f.time*.16) {
-      a.stamped=true;
-      const r=a.r*f.spread*a.force;
-      const x=a.p.x, z=a.p.z;
-      const ground=surface(L,x,-z,s.lift);
-      if (!ground) return;
-      mark(x,z,ground,a.type,a.color,r,f.stain,a.seed);
-    }
-  }
-  // Use the floor ID as a broad phase. Marbles can kick settled shards,
-  // seeds and other loose pieces without testing every airborne droplet.
-  function scatterResting() {
-    for(const a of cargo) {
-      if(!a.active || a.swept || a.sleep || !a.ground || a.v.lengthSq()<.042) continue;
-      for(const b of fragments[a.ground.id+2]) {
-        if(!b.sleep) continue;
-        const radius=a.r+b.r;
-        if(Math.abs(a.p.x-b.p.x)>radius) continue;
-        offset.subVectors(b.p,a.p);
-        if(offset.lengthSq()>=radius*radius) continue;
-        offset.y=0; offset.normalize();
-        const speed=offset.dot(a.v);
-        if(speed<.13) continue;
-        const transfer=clamp(.71*a.r/b.r,.3,1);
-        b.sleep=false;
-        b.v.copy(offset).multiplyScalar(speed*transfer);
-        b.v.y=Math.min(1.2,.24+speed*.34);
-        b.w.set(b.v.z,-speed*.36,-b.v.x).multiplyScalar(9);
-        a.v.addScaledVector(offset,-speed*(.39-.26*transfer));
-        if(speed>.62) sound(b,speed);
+    for(const a of membranes) if(a.active && (a.age+=dt)>.29)a.active=false;
+    for(const a of flows)if(a.active){
+      a.age+=dt;
+      const t=clamp(a.age/.27);
+      a.p.z-=dt*.96;
+      a.p.y=Math.max(a.g.y-.185,a.g.y+.004-.19*t*t);
+      if(a.p.z<-a.g.far-.005 && t>=1) {
+        a.g=surface(L,a.p.x,-a.p.z);
+        if(!a.g||a.g.id<0){a.active=false;continue;}
+        trail(a.p.x,a.p.z,a.g,a.color,.095); a.age=0;
       }
     }
-  }
-  function step(dt) {
-    cargoMotion.step(dt);
-    beads.length=0;
-    for(const list of fragments) list.length=0;
-    for (const a of bits) if (a.active && !a.swept) {
-      if ((a.age+=dt)>a.life) a.active=false;
-      else tick(a,dt);
-      if(a.active && a.sleep && a.ground) fragments[a.ground.id+2].push(a);
+    for(const list of lists) if(list===marks||list===trails) for(const a of list) if(a.active){
+      a.age+=dt;
+      if(s.wash>=0 && -a.p.z<s.wash*far) a.active=false;
     }
-    scatterResting();
-    for (const a of waves) if (a.active) {
-      if ((a.age+=dt)>a.life) a.active=false;
-      else updateWave(a,dt);
-    }
-    film.step(dt);
-    wash.step(dt);
   }
-  return {bits,cargo,waves,marks,trails,film,wash,burst,popLid,step};
+  function clear(){
+    for(const list of lists) for(const a of list)a.active=false;
+    for(const a of flows)a.active=false;
+    drops.life.fill(0);foam.life.fill(0);shards.life.fill(0);s.spray?.clear();
+  }
+  return {shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,impact,jet,update,clear,pigment,trail};
 }

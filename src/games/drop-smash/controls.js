@@ -1,271 +1,186 @@
 import * as T from 'three';
-import { Grabbed, OneHandGrabbable, GrabSystem } from '@iwsdk/core';
-import { shelfY, stock, clamp, limits } from './layout.js';
-import { matter, colors } from './dynamics.js';
-import { pocket, pack } from './cargo.js';
-import { startRoll } from './rolling.js';
+import { Grabbed, GrabSystem, OneHandGrabbable, PokeInteractable, Pressed, RayInteractable } from '@iwsdk/core';
+import { clamp, colors, rackAngle, slope, stock } from './layout.js';
+import { matter, rainbow } from './palette.js';
 
 const sides=['left','right'];
-const vec=new T.Vector3(), pull=new T.Vector3(), worldQ=new T.Quaternion();
-const active=h=>h && (h.start || h.active || h.shape?.pinch>.71 || h.shape?.curl>.73);
-
-export function supplyRack(columns) {
-  return stock.map((type,i)=>{
-    const m=matter[type],[x,z]=columns[i%columns.length];
-    const p=new T.Vector3(x,shelfY(Math.floor(i/columns.length))+m.half,z);
-    const item={type,m,loadout:pocket(),color:m.color,p,home:p.clone(),q:new T.Quaternion(),scale:1,fill:type==='soda' ? .78:.53+.06*(i%4),
-      dent:0,pressed:new T.Vector3(0,-1,0),tilt:new T.Vector3(),w:new T.Vector3(),
-      load:.065,damage:0,squash:-.068*m.softness,cool:0};
-    pack(item);
-    return item;
-  });
-}
-
-// Convert the release pose exactly once. Preserve lateral velocity, including
-// zero, and the up/down stroke. Only bridge the real gap in front of the wall
-// so that a gentle let-go can still drop over the lip. No lane or impact aim.
-export function letGo(s,b,v) {
-  const {L}=s, {p,m}=b;
-  b.mode='free'; b.age=0; b.sleep=false; b.load=0; b.entering=true;
-  p.applyMatrix4(L.toCourt);
-  const gain=L.scale/L.size;
-  b.v.copy(v).multiplyScalar(gain);
-  const vy=clamp(b.v.y,-2.4,2.4);
-  const time=Math.max(.14,(vy+Math.sqrt(vy*vy+19.62*Math.max(.04,p.y-L.top-m.r)))/9.81);
-  const gap=Math.max(0,p.z+limits.near);
-  const flick=clamp(-b.v.z*1.85,0,5.2);
-  b.v.set(clamp(b.v.x*1.2,-3.2,3.2),vy,-(gap>0 ? (gap+.105)/time:0)-flick);
-  b.w.set(b.v.z*2.6,v.x*1.4,clamp(v.x*3,-5,5));
-  if(m.glass) startRoll(b,time);
-  b.slosh.copy(b.v).multiplyScalar(-.72);
-}
-
-// SDK grab proxies stay separate from the constrained physical mechanisms.
-// Pinch midpoint / palm fallback also serves short reaches and tracking
-// sources lacking a rendered model. No ray cast into the real room.
-function proxies(world,root,targets) {
-  if (!world?.createTransformEntity) return null;
+function proxies(world,root,targets){
+  if(!world?.createTransformEntity) return null;
   const system=world.getSystem?.(GrabSystem);
-  const g=new T.SphereGeometry(.044,8,6), m=new T.MeshBasicMaterial({visible:false});
-  const list=targets.map(t=>{
-    const o=new T.Mesh(g,m);
-    o.position.set(0,-100,0);
-    const entity=world.createTransformEntity(o).addComponent(OneHandGrabbable,{translate:true,rotate:true});
-    return {entity,o,t};
-  });
-  return {
+  const mat=new T.MeshBasicMaterial({visible:false});
+  const facing=new T.Quaternion(),inv=new T.Quaternion(),point=new T.Vector3();
+  for(const t of targets){
+    const proxy=new T.Mesh(new T.SphereGeometry(t.radius,8,6),mat);
+    proxy.position.y=-100;
+    const e=world.createTransformEntity(proxy);
+    if(t.item||t.key==='slow')e.addComponent(OneHandGrabbable,{translate:true,rotate:!!t.item});
+    if(!t.item)e.addComponent(PokeInteractable).addComponent(RayInteractable);
+    t.e=e;t.proxy=proxy;
+  }
+  function release(t){if(t.e.hasComponent(Grabbed))system?.forceRelease(t.e);}
+  return {release,
     sync(){
-      root.updateWorldMatrix(true,false);
-      root.getWorldQuaternion(worldQ).invert();
-      for(const {t,o,entity} of list) {
-        t.captured=entity.hasComponent(Grabbed);
-        if (!t.captured) {
-          o.position.copy(t.p).applyMatrix4(root.matrixWorld);
-          if (t.item?.cool>0) o.position.y=-100;
-          o.quaternion.copy(worldQ).invert();
-        } else t.rotation.copy(worldQ).multiply(o.quaternion);
+      root.getWorldQuaternion(facing);inv.copy(facing).invert();
+      for(const t of targets){
+        const o=t.proxy;
+        t.captured=t.e.hasComponent(Grabbed);
+        t.poked=!t.item&&t.e.hasComponent(Pressed);
+        point.copy(t.p).applyMatrix4(root.matrixWorld);
+        if(!t.captured){
+          o.position.copy(point);o.quaternion.copy(facing);
+          if(t.item?.cool>0)o.position.y=-100;
+        }else if(t.item)t.rotation.copy(inv).multiply(o.quaternion);
+        else{
+          // Bound the invisible grab target to the switch's short travel.
+          const y=clamp(o.position.y-point.y,-.018,.018);
+          o.position.copy(point);o.position.y+=y;o.quaternion.copy(facing);
+        }
       }
-    },
-    release(t){
-      const e=list.find(a=>a.t===t)?.entity;
-      if(e?.hasComponent(Grabbed)) system?.forceRelease(e);
     },
     dispose(){
-      for(const {entity} of list) {
-        if(entity.hasComponent(Grabbed)) system?.forceRelease(entity);
-        entity.dispose({disposeResources:false});
-      }
-      g.dispose(); m.dispose();
-    },
-  };
+      for(const t of targets){release(t);t.e.dispose({disposeResources:false});t.proxy.geometry.dispose();}
+      mat.dispose();
+    }};
 }
 
-export function controls(s,root,world,eye=s.L.eye) {
-  const rack=supplyRack(s.L.columns);
-  const targets=[...Object.entries(s.L.handles).map(([key,p])=>({key,p:new T.Vector3(...p)})),
-    ...rack.map(item=>({key:item.type,p:item.p,item}))];
-  for (const t of targets) t.rotation=new T.Quaternion();
-  const sdk=proxies(world,root,targets);
-  const grips=new Map(), closed=new Set(), interrupted=new Set();
-  const inverse=new T.Matrix4();
-  const gaze=new T.Vector3(), reach=new T.Vector3(), hit=new T.Vector3();
-  // A highlight on the fixture previews the same selection used on press.
-  // It is never attached to the player, nor is a ray drawn into the room.
-  const focus=sides.map(()=>{
-    const ring=new T.Mesh(new T.TorusGeometry(.098,.006,6,32),
-      new T.MeshBasicMaterial({color:0xffec85}));
-    ring.name='Pickup highlight';
-    ring.visible=false;
-    root.add(ring);
-    return ring;
+export function controls(s,root,world,eye) {
+  const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
+  const rack=stock.map((type,i)=>{
+    const m=matter[type],p=L.slots[i].clone();p.y+=m.half*L.rackScale;
+    return {type,m,p,color:m.color,scale:1,fill:.76,q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),rackAngle),cool:0};
   });
-  function candidate(hand,point,id) {
-    // PlaySystem supplies wall-local SDK pointing directions for controllers.
-    // A reaching hand pinches along the line from the eye to the fingers.
-    const controller=hand.dir && !hand.hand && !hand.shape;
-    if(controller) reach.copy(hand.dir);
-    else reach.subVectors(point,gaze);
-    const from=controller ? point:gaze;
-    const aiming=!closed.has(id) && reach.z<-.13 && reach.lengthSq()>.22**2;
-    let best=Infinity, nearest;
-    for(const t of targets) if(free(t)) {
-      const dist=point.distanceTo(t.p);
+  const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:key.endsWith('Bar')?.037:L.pad*.86}));
+  for(const item of rack)targets.push({key:item.type,p:item.p,item,radius:Math.max(.048,item.m.r*L.rackScale*.81)});
+  for(const t of targets){t.rotation=new T.Quaternion();t.down=false;t.captured=false;}
+  const sdk=proxies(world,root,targets),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
+  const grips=sides.map(id=>({id,t:null,b:null,lost:0,closed:false,interrupted:false,
+    last:new T.Vector3(),base:new T.Vector3(),offset:new T.Vector3(),v:new T.Vector3(),
+    ring:new T.Mesh(new T.TorusGeometry(.071,.004,6,24),new T.MeshBasicMaterial({color:0xffec85}))}));
+  s.pressed={};
+  for(const g of grips)root.add(g.ring);
+  let hue=0;
+  function candidate(h,g){
+    const ray=h.dir&&!h.hand&&!h.shape;
+    if(ray)dir.copy(h.dir);else dir.subVectors(point,eye);
+    const from=ray?point:eye;
+    let best=Infinity, selected=null;
+    for(const t of targets){
+      if(t.item?.cool>0||grips[0].t===t||grips[1].t===t)continue;
+      const d=point.distanceTo(t.p);
       let score=Infinity;
-      if(t.captured && dist<.19) score=dist-.076;
-      else if(dist<.123 && (!closed.has(id)||dist<.078)) score=dist;
-      else if(aiming && point.z>t.p.z) {
-        const k=(t.p.z-from.z)/reach.z;
-        if(k>(s.L.blocked ? 9:7)) continue;
-        const error=hit.copy(reach).multiplyScalar(k).add(from).distanceTo(t.p);
-        if(error<(t.item ? .091:.116)) score=.15+error;
+      if(t.captured&&d<.19)score=d-.08;
+      else if(d<(t.item?t.radius+.039:t.radius+.022))score=d;
+      else if(dir.z<-.09 && !g.closed && point.z>t.p.z && dir.lengthSq()>.042){
+        const k=(t.p.z-from.z)/dir.z;
+        if(k<8){
+          const miss=hit.copy(dir).multiplyScalar(k).add(from).distanceTo(t.p);
+          if(miss<t.radius+.019)score=.16+miss;
+        }
       }
-      if(score<best){best=score;nearest=t;}
+      if(score<best){best=score;selected=t;}
     }
-    return nearest;
+    return selected;
   }
-  // A slow release inside a socket loads it. The same socket can be
-  // selected from a distance with a steady reach. A throw always wins.
-  function loadTarget(hand,point,velocity) {
-    if(velocity.lengthSq()>1.15**2 || s.rack.opening>.02) return null;
-    const controller=hand.dir && !hand.hand && !hand.shape;
-    if(controller) reach.copy(hand.dir);
-    else reach.subVectors(point,gaze);
-    const from=controller?point:gaze;
-    for(const slot of s.L.slots) {
-      const y=slot.y+.115;
-      if(Math.abs(point.x-slot.x)<slot.half && Math.abs(point.y-y)<.174 &&
-         Math.abs(point.z-slot.z)<.19) return slot;
-      if(reach.z>=-.13 || point.z<slot.z+.19) continue;
-      const k=(slot.z-from.z)/reach.z;
-      if(k>7)continue;
-      hit.copy(reach).multiplyScalar(k).add(from);
-      if(Math.abs(hit.x-slot.x)<slot.half && Math.abs(hit.y-y)<.15) return slot;
-    }
-    return null;
-  }
-  const rinseSource=new T.Vector3(0,s.L.top,-1.38);
-  let draw=0;
-  function acquire(id,t,hand,point) {
-    let b;
-    if(t.item) {
-      const item=t.item;
-      b=s.spawn(item.type,'held',...item.p.toArray(),item.color);
-      if (!b) return;
-      b.fill=item.fill;
-      item.cool=.82; item.scale=0;
-      if (['paint','dye','flask','bottle'].includes(item.type)) {
-        item.level=undefined;
-        item.color=colors[(++draw*4)%colors.length];
-        item.fill=.44+.078*(draw%5);
+  function release(g,lost){
+    const {t,b}=g;
+    if(lost)g.interrupted=true;
+    if(b){
+      if(lost)s.retire(b);
+      else{
+        b.p.applyMatrix4(inverse);
+        b.v.copy(g.v).divideScalar(L.size).clampLength(0,5.4);
+        b.w.set(b.v.z*1.9,b.v.x*1.6,-b.v.x*2);
+        if(b.p.z>=0 && Math.abs(b.p.x)<=L.lane){
+          b.p.z=Math.min(b.p.z,L.front-.045);
+          b.p.y=Math.max(b.p.y,slope*b.p.z+b.m.half+.011);
+          s.press(b.p.x<0?'leftBar':'rightBar');
+        }
+        s.launch(b);
       }
-
-    } else if(t.key==='slow') s.slow=!s.slow;
-    else if(t.key==='rinse' && s.wash<0) {
-      s.wash=0; s.stats.washed++;
-      s.play('wash',rinseSource,.56);
     }
-    else if(t.key==='gate' || t.key==='tip') s.fire(t.key==='gate');
-    else if(t.key==='lift') s.liftTarget=s.liftTarget>.5?0:1;
-    grips.set(id,{t,b,last:point.clone(),base:point.clone(),velocity:new T.Vector3(),lost:0,
-      offset:b?b.p.clone().sub(point):null,initial:s.lift});
-    if(t.key!=='rinse') s.play(b?'pick':'click',t.p,.38,false,0,true);
-    hand.buzz?.(.22,23);
+    sdk?.release(t);g.t=g.b=null;
   }
-  function release(id,g,lost) {
-    const {b,t}=g;
-    if (lost) interrupted.add(id);
-    if (b) {
-      if(lost) b.mode='idle'; // retire in place, never launch on pose loss
-      else if(!g.socket || !s.fill(b,g.socket.side)) letGo(s,b,g.velocity);
+  function tap(t) {
+    if(!t.down && !(s.pressed[t.key]>0)){
+      s.press(t.key);s.pressed[t.key]=1;
     }
-    sdk?.release(t);
-    grips.delete(id);
+    t.touch=true;
   }
-  function free(t) {
-    for(const g of grips.values()) if(g.t===t) return false;
-    return !t.item || t.item.cool<=0;
+  function grab(g,t,h) {
+    const a=t.item;
+    if(a){
+      const b=s.spawn(a.type,a.p.x,a.p.y,a.p.z,a.color);
+      if(!b)return;
+      b.mode='held';b.q.copy(a.q);b.fill=a.fill;
+      s.waveType=a.type;g.b=b;g.offset.subVectors(a.p,point);
+      a.cool=.6;a.scale=0;
+      if(rainbow(a.type))a.color=colors[++hue%6];
+    }else tap(t);
+    g.t=t;g.last.copy(point);g.base.copy(point);g.v.setScalar(0);g.lost=0;
+    h.buzz?.(.18,20);
   }
-
-  function update(dt,hands) {
-    for(const a of rack) if(a.cool>0) {
-      a.cool=Math.max(0,a.cool-dt);
-      const u=clamp(1-a.cool/.36);
-      a.scale=1-(1-u)**3;
-      // Rise out of the socket and settle with the foot on the felt.
-      a.p.y=a.home.y-(1-a.scale)*a.m.half+.019*Math.sin(u*Math.PI);
+  function sweep(index,pose){
+    if(pose){
+      hit.copy(pose).applyMatrix4(inverse);
+      if(Math.abs(hit.x)<L.lane+.1&&hit.y>-.055&&hit.y<.68&&hit.z>-.13&&hit.z<L.front+.13){
+        s.hand(index,hit);return;
+      }
+    }
+    s.hand(index,null);
+  }
+  function update(dt,hands){
+    for(const a of rack)if(a.cool>0){
+      a.cool=Math.max(0,a.cool-dt);a.scale=1-clamp(a.cool/.32)**3;
     }
     sdk?.sync();
-    inverse.copy(root.matrix).invert();
-    gaze.copy(eye).applyMatrix4(inverse);
-    for(const id of sides) {
-      const ring=focus[id==='left'?0:1];
-      ring.visible=false;
-      const hand=hands.find(h=>h.id===id);
-      let g=grips.get(id);
-      if(!hand) {
-        if(g && (g.lost+=dt)>.135) release(id,g,true);
-        closed.delete(id);
-        continue;
-      }
-      const pose=hand.shape ? (hand.shape.curl>.73 && hand.shape.pinch<.68?hand.shape.palm:hand.shape.tip) : hand;
-      const point=vec.copy(pose).applyMatrix4(inverse);
-      if(!Number.isFinite(point.lengthSq())) { if(g) release(id,g,true); continue; }
-      const pressed=active(hand) && !hand.end;
-      if (interrupted.has(id)) {
-        if(pressed && !hand.start) continue;
-        interrupted.delete(id);
-      }
-      if(!g) {
-        const t=candidate(hand,point,id);
-        if(t && (pressed || t.captured)) {
-          acquire(id,t,hand,point);
-          g=grips.get(id);
-        } else if(t) {
-          ring.visible=true;
-          ring.position.copy(t.p);
-          ring.position.z+=t.item ? .081:.047;
-          ring.scale.setScalar(t.item ? .9:.69);
-        }
-      }
-      if(pressed) closed.add(id); else closed.delete(id);
-      if(!g) continue;
-      if(g.lost) { g.last.copy(point); g.velocity.setScalar(0); g.lost=0; }
-      if(g.last.distanceTo(point)>.41) { release(id,g,true); continue; }
-      const {t,b}=g;
-      const releasing=!pressed && (!t.captured || hand.end);
-      const dx=point.x-g.base.x,dy=point.y-g.base.y,dz=point.z-g.base.z;
-      if(b) {
-        // Include the last stroke. Some runtimes repeat the previous pose
-        // with the select-end event. Keep its momentum in that case.
-        pull.copy(point).sub(g.last).divideScalar(Math.max(.008,dt)).clampLength(0,2.8);
-        if(!releasing || pull.lengthSq()>.05**2) g.velocity.lerp(pull,releasing?.55:.39);
-        if(!releasing) g.offset.multiplyScalar(Math.exp(-dt*12));
-        b.p.copy(point).add(g.offset);
-        g.socket=loadTarget(hand,point,g.velocity);
-      }
-      if(releasing) { release(id,g,false); continue; }
-      if(b) {
-        if (t.captured) b.q.copy(t.rotation);
-        else b.q.setFromEuler(new T.Euler(-dz*2,dx*2,-dx));
-        b.slosh.addScaledVector(g.velocity,dt*-4);
-        if(g.socket) {
-          ring.visible=true; ring.scale.setScalar(1.42);
-          ring.position.set(g.socket.x,g.socket.y+.115,g.socket.z+.095);
-        }
-        b.load=.075;
-        if((b.type==='water'||b.m.glass) && g.velocity.length()>1 && b.soundAt<s.clock) {
-          const glass=b.m.glass;
-          s.play(glass?.count ? glass.contents:b.type==='beads'?'beads':'slosh',b.p,.35,false,0,true);
-          b.soundAt=s.clock+.26;
-        }
-
-      } else if(t.key==='lift' && Math.abs(dy)>.04) {
-        s.liftTarget=clamp(g.initial+dy*4.7);
-      }
-      g.last.copy(point);
+    for(const t of targets)if(!t.item){
+      s.pressed[t.key]=Math.max(0,(s.pressed[t.key]||0)-dt*5);
+      t.touch=false;
+      if(t.poked||t.captured)tap(t);
     }
+    for(let i=0;i<2;i++){
+      const g=grips[i],ring=g.ring;ring.visible=false;
+      let h;
+      for(const a of hands)if(a.id===g.id)h=a;
+      const open=h?.shape&&!g.t&&!h.active&&h.shape.curl<.64&&h.shape.pinch<.63;
+      sweep(i*2,open?h.shape.palm:null);sweep(i*2+1,open?h.shape.tip:null);
+      if(!h){
+        if(g.t&&(g.lost+=dt)>.135)release(g,true);
+        g.closed=false;continue;
+      }
+      const shape=h.shape;
+      const pressed=!h.end&&(h.start||h.active||shape?.pinch>.71||shape?.curl>.73);
+      point.copy(shape?(shape.curl>.73&&shape.pinch<.68?shape.palm:shape.tip):h);
+      if(!Number.isFinite(point.lengthSq())){if(g.t)release(g,true);continue;}
+      if(g.interrupted){if(pressed&&!h.start)continue;g.interrupted=false;}
+      if(!g.t){
+        const t=candidate(h,g);
+        if(t&&(t.captured||pressed&&!g.closed))grab(g,t,h);
+        else if(t){
+          if(!t.item&&open&&point.distanceTo(t.p)<t.radius+.019)tap(t);
+          ring.visible=true;ring.position.copy(t.p);ring.position.z+=t.radius;
+          ring.scale.setScalar(t.radius/.069);
+        }
+      }
+      g.closed=!!pressed;
+      if(!g.t)continue;
+      if(g.lost){g.last.copy(point);g.v.setScalar(0);g.lost=0;}
+      if(g.last.distanceToSquared(point)>.43**2){release(g,true);continue;}
+      const end=!pressed&&(!g.t.captured||h.end);
+      if(g.b){
+        stroke.subVectors(point,g.last).divideScalar(Math.max(dt,.008)).clampLength(0,3.4);
+        if(!end||stroke.lengthSq()>.0025)g.v.lerp(stroke,end?.58:.43);
+        if(!end)g.offset.multiplyScalar(Math.exp(-dt*14));
+        g.b.p.copy(point).add(g.offset);
+        if(g.t.captured)g.b.q.copy(g.t.rotation);
+        else g.b.q.setFromEuler(euler.set((g.base.z-point.z)*2,(point.x-g.base.x)*2,g.base.x-point.x));
+      }else g.t.touch=true;
+      if(end)release(g,false);
+      else g.last.copy(point);
+    }
+    for(const t of targets)if(!t.item)t.down=t.touch;
   }
-  return {rack,targets,grips,update,dispose(){ sdk?.dispose(); grips.clear(); }};
+  return {targets,rack,grips,update,dispose(){sdk?.dispose();}};
 }
 
 // Clear passthrough pixels at the depth of the SDK skin. Borrow its skeleton
@@ -273,13 +188,15 @@ export function controls(s,root,world,eye=s.L.eye) {
 export function handsInFront(world) {
   const skins=new Map();
   const mat=new T.MeshBasicMaterial({color:0,opacity:0,transparent:true,blending:T.NoBlending,depthWrite:false});
+  let skin;
+  function findSkin(o){if(!skin && o.isSkinnedMesh && o.renderOrder<998)skin=o;}
   function drop(id) { skins.get(id)?.copy.removeFromParent(); skins.delete(id); }
   return {
     update() {
       for(const id of sides) {
         const model=world?.input?.xr?.visualAdapters?.hand?.[id]?.visual?.model;
-        let skin;
-        model?.traverse(o=>{ if(!skin && o.isSkinnedMesh && o.renderOrder<998) skin=o; });
+        skin=null;
+        model?.traverse(findSkin);
         if(skin!==skins.get(id)?.skin) {
           drop(id);
           if(!skin?.parent) continue;

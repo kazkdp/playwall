@@ -1,45 +1,27 @@
 # Drop & Smash
 
-## Entry and coordinates
-- `index.js` registers `drop-smash`, order 193, room mode, no tool. A main wall game (Kas, 2026-12-23), not a Carnival ride. No shared files change.
-- `game.js` fixes both the split court and the fixture group to PlayWall. The host owns wall placement, return ring, passthrough, camera and both eye projections.
-- `layout.js` uses wall-local metres, y up, d = −z. Height above the floor is sampled at entry. The four wide shelves face the room, one item deep. Keep the centre clear and controls outside the return ring’s reserved cylinder.
-- The court uses uniform scale and translation. The two surfaces meet at x=0, beginning 24 mm behind the glass. Both grow equally with depth via span(L,d). Match the rendered edge, side contacts, loose contents and rinse.
-- `stage.js` writes stencil bit 0x80 at order −90. The opening stays in the wall plane. The left lift and the right flight with its landing fill the width. Keep the 3D geometry and unobstructed centre. A raised lift can obscure the adjacent edge from acute left angles.
-- `objects.js` applies the same rigid transform as `dynamics.js` to the vessel, liquid and cargo. Flight stays visible above the opening until contact. The player can release at any x and velocity. Only minimum forward carry across the gap is assisted.
-- References include `docs/DEPTH-WINDOW.md`, [WebXR reference spaces](https://www.w3.org/TR/webxr/#xrreferencespace-interface) and [per-eye projections](https://developer.mozilla.org/en-US/docs/Web/API/XRView).
+## Entry and space
+- Main wall pod `drop-smash`, order 193, room mode, no tool. The host owns passthrough, eye transforms, wall placement, pull ring and final geometry/material cleanup.
+- `game.js` closes the home portal and attaches every render pool synchronously. Await `app.ready` for sound and WASM. PlaySystem checks only for literal false, so updates also wait for initialization. Exit during loading is safe.
+- `layout.js` samples eye and floor once. +Y is up and depth is −Z from the lip, 24 mm behind the glass. The plank reaches 234 mm into the room. A uniform scale and fixed pitch present the court through the sill. The 3.56 m drop and 16 × 185 mm rises are simulation dimensions.
+- `stage.js` uses stencil 0x80 at order −90. The rack, ramp, controls and held items are separate from the recessed batches. The pitch is blended at the hinge. The left plank supplies forward carry to depth 2.86 m. The staircase runs on gravity.
+- `machinery.js` and `controls.js` own the 20° rack, gates and six rim controls. Left to right are slow motion, drop wave, pit choice, rinse, stair wave, bowling. All aim points clear the 220 mm pull-ring cylinder.
 
-## How to play
-- Take one of 16 objects from the four shelves on the left. The top row holds marbles, fizzy soda, dice and striped rubber balls, right to left. Pinch, curl a hand, or use a controller trigger. A reaching pinch draws distant stock closer. A depleted socket refills.
-- A stationary release drops straight ahead. The final stroke contributes to lateral velocity and distance. A slow release in a side well loads ten copies. Teal picks the platform, amber the stairs. Distant aim also works.
-- `loader.js` moves the single empty tray and populates it over the selected side. Red ×10 drops the batch, amber ×1 releases one. An early tap queues until the tray arrives. Rows clear bottom-first. Items start in their own columns. Reload with any stock item.
-- The blue wheel toggles slow motion. The brass crank toggles deck height or follows a vertical drag. The cyan knob rinses the court. Leave with PlayWall’s pull ring.
-- `controls.js` uses SDK OneHandGrabbable proxies, Grabbed, and PlaySystem hand shape/select for fist, assisted pickup and release. For distant targets, use the SDK controller pointing direction or the line from eye to pinch. A yellow ring indicates the selection. Direct grabs take priority. A tracking gap over 135 ms retires held stock.
-- `machinery.js` separates the moving woodwork from input targets. Clocks slow only for the simulation and its effects.
+## Play and simulation
+- Pinch, curl or use the controller trigger at the rack. A distant pinch aims along the eye-to-fingers line. The last item selected sets both waves. Slots refill in 0.6 s. Tracking loss over 135 ms cancels a hold.
+- The eight props are paint bottle, jug, cola, balloon, marble jar, melon, egg carton and mug. Both wave pads stage six items, two jugs or one egg carton. Sweep with a bare palm or fingertip, or flip the stopper.
+- IWSDK provides OneHandGrabbable, PokeInteractable, RayInteractable and Pressed. The slow switch has a rotation-locked proxy. The game borrows SDK hand skins for passthrough cutouts and disposes only its own copies and material.
+- Pit modes cycle through bare, nails, 25 balloons and a 12-piece tower. Bowling places ten bottles on alternate treads. Rinse removes spills, loose bodies and beads and restores the selected targets.
+- `physics.js` lazy-loads IWSDK's transitive @babylonjs/havok 1.3.14 ESM files directly. The production SDK aliases the bare package to a stub with global physics off. Keep Vite's ?url for the WASM. Recheck raw QTransform and CollisionEvent layouts on any package upgrade.
+- A private fixed 120 Hz world owns static geometry, moving gate and hand colliders and 60 pooled bodies. `dynamics.js` handles damage, cracks, secondary chunks, nail hits and off-axis cola thrust. Time scaling affects both physics tiers and effects.
+- `marbles-sim.js` uses a 180 Hz typed-array spatial grid with 1,000 slots and 216 loose spheres per jar. A simplified body radius transfers kicks. Resting beads are recycled first.
+- `objects.js` and `fracture.js` build the glass, contents and rind. `debris.js` and `optics.js` own opaque flakes, droplets, eggs, foam, crowns, wet tracks, shadows and 216 persistent decals. These are ballistic and surface approximations.
+- `gpu-spray.js` runs flight, bounce and expiry in the vertex shader for 1,920 micro-instances. Sub-frame impulses and plate contacts are aggregated. Secondary emission drops when average frame time exceeds 14 ms.
+- `audio.js` uses 24 positional voices including a reserved rinse, 32/74 ms echoes and 48 kHz synthesized fallback. No clips are bundled.
+- Optional CC0 .ogg or .mp3 files go under `sfx/`. Names are clink_1 through clink_3, shatter_1 through shatter_3, skitter_1, clang, balloon_pop, cola_fizz, splat_heavy, melon_split, ceramic_break, egg_splat, wood_roll and rinse_wave.
 
-## Destruction and cost
-- `dynamics.js` runs bounded 144 Hz substeps. Shared physics is off. Swept tread contacts, axial support, sphere and capsule pairs, rolling, damage and delayed rupture approximate rigid and soft bodies.
-- `objects.js`, `fracture.js`, `palette.js` build the rack, slosh planes, glass profile patches and irregular fruit cells. Debris uses simplified support, with bounded bead pairs.
-- `optics.js` and `debris.js` implement pressure deformation, tear, moving liquid crowns, drape, strands, droplets, films, drips and wash. These are procedural surfaces and ballistic approximations. Timed runoff accelerates over successive risers. Pools and flow are approximations without coupled fluid simulation or physical refraction.
-- `residue.js` reserves large films independently of spray. Same-surface puddles blend pigment and coalesce on flat ground. Contact transfers a finite coating that lays trails by distance. Honey and jelly damp both spin and translation. Marbles and other loose fills can disturb resting debris.
-- `rinse.js` carries contacted objects down the court while the foam takes on paint colour. New impacts behind the moving front survive. Swept objects skip normal collisions and return to their pool at the far edge.
-- The membrane sequence follows Lund and Dalziel, [Bursting water balloons](https://doi.org/10.1017/jfm.2014.453). The supplementary video was inaccessible. [SideFX VAT](https://www.sidefx.com/docs/houdini/nodes/out/labs--vertex_animation_textures-3.0.html) informed the decision to avoid per-frame lookup textures.
-- `audio.js` builds original modal and noise buffers, 13 positional voices on the SDK listener, one quiet reflection, a low-pass filter and a soft limiter. Rinse has a reserved source with a slow envelope. Fill and gauge tune impact pitch. Simultaneous voices have spacing limits and reduced gain. No music or external assets.
-- Limits are 36 bodies, 16 sheets, 432 secondary pieces, 108 loose contents, 144 marks and 288 trail segments. Slow frames reduce secondary detail. Batches exist before prewarm. Game disposal removes SDK proxies, hand skins, sound nodes and instance buffers. PlaySystem frees geometry and materials.
-
-## Bottle collection
-- `bottles.js` holds seven profiles for eight vessels. `rolling.js` tips right-side and tray releases, resolves rounded spines, and uses ring support, rolling inertia, wobble and slip. Approximate glass gauge, fill-dependent mass, balance, moving contents, rim and edge impacts and accumulated damage decide the break. Cracks grow from a local contact ring. Soda and some flasks and bottles eject one cap early. No scripted step numbers.
-- `cargo.js` packs and spills the same nine marbles, six dice or five rubber balls. Small steps use simplified contacts, downhill assistance and a boundary at the split. Dice align to a face on settling. The 108-piece pool reuses settled pieces first. `cargo-view.js` draws the contents and the loose pieces with the same shaders.
-- Glass splits into five pairs of matching shoulder and foot patches. Position and spin follow the parent. Glass, interior contacts, splash sheets and dice dynamics are approximations. There is no fracture solver or physical optical transmission.
-
-## Checks for the wall-mounted layout
-1. Test fixed target transforms after stepping away and during a hold. Verify a uniform scale, depth separation, changes in stereo and lateral parallax, aperture clearance and 4,032 sampled sightlines across 24 viewpoints. Include the raised lift, low wall and seated views.
-2. Check direct and assisted grabs, grip versus controller pointing, tracking loss, home ring clearance, all 16 items in both lanes, batch and single drops, final stroke, early and late breakage, loose fills, repeat washes, cleanup and disposal.
-3. Run `node --test tests/drop-smash.test.js` and `npm run build`. Include `npm test` for main. When changing input, the stereo IWER check covers a step back and sideways, fixed targets, distant controller pickup and slot loading, full release, hand pinch and free throw, marble and dice spills, rinse and return to menu.
-4. Relative to 065de4d, offline Web Audio measured rinse RMS down 3.1 dB and nine simultaneous mixed breaks down 3.8 dB at the same source position. These are digital signal measurements.
-5. Check paint followed by marbles, a new drop behind the wash, and runoff from the first tread to the landing. The 50-batch simulation at two heights and three widths landed all 4,500 marbles. The WebGL compile check passed all 32 programs. Hardware remains unverified.
-
-## Next hardware checks
-1. Lock a wide wall at floor level. Enter from the left, step back and inspect from either side seated and standing. Check the top step, landing, hand silhouettes and comfortable reach.
-2. Compare a rinse, single drops, a tray of bottles and repeated full loads at low headset volume. Listen for masking, harshness and positional errors.
-3. Check hardware frame times at 72 and 90 Hz through the first burst, a cascade, slow motion, rinse, home and re-entry. Watch for stereo clipping and fatigue.
+## Verification
+- Run `node --test tests/drop-smash.test.js` and `npm run build`. For a full check run `npm test && npm run build`. Check the separate emitted Havok loader and WASM asset.
+- IWER exercised entry, open-hand wave pad and palm sweep through six breaks. Unit tests cover real WASM teardown, re-entry, stereo geometry, both lanes, capacities, targets, slow motion, input recovery, audio wiring and wash.
+- Quest 3 remains unverified. Check seated and standing views at 0.8–1 m, side parallax, narrow walls, direct and assisted reach, hand cutouts, controller release, return ring and repeated re-entry.
+- Profile at 72 and 90 Hz with two loaded lanes, a cluster burst, three jars, a cola jet and repeated rinses. Inspect GC pauses, shader warm-up and sustained frame times. Compare isolated and stacked sounds at low volume.

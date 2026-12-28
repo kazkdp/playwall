@@ -1,0 +1,201 @@
+import { Quaternion, Vector3 } from 'three';
+import { matter } from './palette.js';
+import { aim, drop, far, gateZ, railX, railY, slope, tread } from './layout.js';
+
+export const tick=1/120, capacity=60;
+const zero=[0,0,0], identity=[0,0,0,1], unit=[1,1,1];
+const child=[zero,identity,unit];
+
+export async function loadHavok() {
+  // With global physics disabled IWSDK aliases the bare package name to
+  // a stub in production. Resolve the two lockfile-pinned ESM assets
+  // directly. Vite still fingerprints the WASM and honors base: './'.
+  const {default:factory}=await import('../../../node_modules/@babylonjs/havok/lib/esm/HavokPhysics_es.js');
+  if(typeof window==='undefined') {
+    const fs=await import(/* @vite-ignore */ 'node:'+'fs/promises');
+    const url=import.meta.resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm');
+    return factory({wasmBinary:await fs.readFile(new URL(url))});
+  }
+  const {default:url}=await import('../../../node_modules/@babylonjs/havok/lib/esm/HavokPhysics.wasm?url');
+  return factory({locateFile:()=>url});
+}
+
+// IWSDK's PhysicsSystem is global. A private world allows the pod to own
+// its clocks and collision masks without enabling physics on the wall.
+export function physics(H,L,pool,contact) {
+  const world=H.HP_World_Create()[1], shapes=[], bodies=[], lookup=new Map(), models={};
+  const {STATIC,KINEMATIC,DYNAMIC}=H.MotionType;
+  H.HP_World_SetGravity(world,[0,-9.81,0]);
+  H.HP_World_SetIdealStepTime(world,tick);
+  H.HP_World_SetSpeedLimit(world,19,84);
+  function shape(result,friction=.42,bounce=.33) {
+    const id=result[1];
+    shapes.push(id);
+    H.HP_Shape_SetMaterial(id,[friction,friction,bounce,H.MaterialCombine.GEOMETRIC_MEAN,H.MaterialCombine.MAXIMUM]);
+    return id;
+  }
+  const box=(w,h,d,f,b)=>shape(H.HP_Shape_CreateBox(zero,identity,[w,h,d]),f,b);
+  const sphere=(r,f,b)=>shape(H.HP_Shape_CreateSphere(zero,r),f,b);
+  function compound() {return shape(H.HP_Shape_CreateContainer());}
+  for(const [type,m] of Object.entries(matter)){
+    const {r,half:h,bounce:b}=m;
+    let id;
+    if(m.neck) {
+      id=compound();
+      const shoulder=h*(type==='marble-jar'?.69:.34);
+      const belly=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,shoulder,0],r),.33,b);
+      const neck=shape(H.HP_Shape_CreateCylinder([0,shoulder,0],[0,h,0],m.neck),.31,b);
+      H.HP_Shape_AddChild(id,belly,child);
+      H.HP_Shape_AddChild(id,neck,child);
+    } else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
+    else if(type==='mug'||type==='neck'||type==='base')
+      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.4,b);
+    else id=sphere(r,.43,b);
+    const mass=H.HP_Shape_BuildMassProperties(id)[1];
+    // The pinned API stores *specific* inertia. Keep its principal axes.
+    mass[1]=m.mass;
+    if(m.neck) mass[0][1]=-.21*h;
+    models[type]={id,mass};
+  }
+
+  function register(a) {
+    a.id=H.HP_Body_Create()[1];
+    bodies.push(a);
+    lookup.set(Number(a.id[0]),a);
+    a.live=false;
+    return a;
+  }
+  function add(a,asleep=false) {
+    H.HP_World_AddBody(world,a.id,asleep);
+    a.live=true;
+  }
+  function remove(a) {
+    if(a.live) H.HP_World_RemoveBody(world,a.id);
+    a.live=false;
+  }
+  for(const a of pool) {
+    register(a);
+    H.HP_Body_SetEventMask(a.id,H.EventType.COLLISION_STARTED.value|H.EventType.COLLISION_CONTINUED.value);
+    H.HP_Body_SetLinearDamping(a.id,.025);
+    H.HP_Body_SetAngularDamping(a.id,.095);
+  }
+  function fixed(id,material,x,y,z,rx=0,motion=STATIC,visible=true) {
+    const a=register({material,p:new Vector3(x,y,z),q:new Quaternion(Math.sin(rx/2),0,0,Math.cos(rx/2))});
+    H.HP_Body_SetShape(a.id,id);
+    H.HP_Body_SetMotionType(a.id,motion);
+    H.HP_Body_SetQTransform(a.id,[a.p.toArray(),a.q.toArray()]);
+    if(visible) add(a);
+    return a;
+  }
+  const w=L.lane;
+  fixed(box(w,.24,far),'concrete',-w/2,-drop-.12,-far/2);
+  for(const step of L.steps) fixed(box(w,.42,tread,.024,.4),'concrete',w/2,step.y-.21,-step.near-tread/2);
+  const land=L.landing;
+  fixed(box(w,.35,far-land.near),'concrete',w/2,land.y-.175,-(land.near+far)/2);
+  for(const x of [-w-.06,w+.06]) fixed(box(.12,5,far),'concrete',x,-1.25,-far/2);
+  fixed(box(w*2,5,.16),'concrete',0,-1.25,-far-.08);
+  fixed(box(w,drop,.07),'concrete',-w/2,-drop/2,.035);
+  for(const step of L.steps) fixed(box(.042,drop+step.y+.18,tread),'concrete',
+    0,(step.y+.18-drop)/2,-step.near-tread/2);
+  fixed(box(.042,.78,far-land.near),'concrete',0,-drop+.39,-(land.near+far)/2);
+  for(const x of [railX,w-railX]) {
+    for(const dy of [0,-.31]){
+      const id=shape(H.HP_Shape_CreateCapsule([0,railY(0)+dy,0],[0,railY(land.near)+dy,-land.near],.027),.23,.51);
+      fixed(id,'steel_rail',x,0,0);
+    }
+    for(let i=0;i<=16;i+=4) fixed(box(.042,.46,.042),'steel_rail',x,railY(i*tread)-.23,-i*tread);
+  }
+  const depth=L.front, pitch=-Math.atan(slope);
+  fixed(box(2*w,.052,depth*Math.hypot(1,slope),.041,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
+  fixed(box(.026,.14,depth*Math.hypot(1,slope)),'wood_ramp',0,slope*depth/2+.055,depth/2,pitch);
+  const gates=[-1,1].map(side=>fixed(box(w-.03,.085,.036),'wood_ramp',side*w/2,.047,gateZ,0,KINEMATIC));
+  const nails=compound();
+  const spike=shape(H.HP_Shape_CreateCylinder([0,0,0],[0,.116,0],.016));
+  for(let i=-5;i<=5;i++)for(let j=-7;j<=7;j++)
+    H.HP_Shape_AddChild(nails,spike,[[i*w*.082,0,j*.102],identity,unit]);
+  H.HP_Shape_AddChild(nails,box(.92*w,.063,1.56),[[0,-.032,0],identity,unit]);
+  const board=fixed(nails,'nail',-w/2,-drop+.064,-aim,0,KINEMATIC,false);
+  const hands=Array.from({length:4},(_,i)=>fixed(sphere((i%2?.026:.052)/L.size,.63,.03),'hand',0,0,0,0,KINEMATIC,false));
+
+  // Havok 1.3.14's public Embind pose getters allocate nested arrays on
+  // every read. Reuse a single QTransform (xyz + xyzw) in WASM instead.
+  const ptr=H._malloc(48), base=ptr>>2;
+  function pose(a,target=false) {
+    a.p.toArray(H.HEAPF32,base);
+    a.q.toArray(H.HEAPF32,base+3);
+    if(target) H._HP_Body_SetTargetQTransform(a.id[0],ptr);
+    else H._HP_Body_SetQTransform(a.id[0],ptr);
+  }
+  function velocity(a) {
+    a.v.toArray(H.HEAPF32,base);
+    H._HP_Body_SetLinearVelocity(a.id[0],ptr);
+    a.w.toArray(H.HEAPF32,base);
+    H._HP_Body_SetAngularVelocity(a.id[0],ptr);
+  }
+  function launch(a,asleep=false) {
+    const model=models[a.type];
+    H.HP_Body_SetShape(a.id,model.id);
+    H.HP_Body_SetMotionType(a.id,DYNAMIC);
+    H.HP_Body_SetMassProperties(a.id,model.mass);
+    pose(a); velocity(a);
+    add(a,asleep);
+  }
+  function hand(i,p) {
+    const a=hands[i];
+    if(!p) {remove(a);return;}
+    if(!a.live || a.p.distanceToSquared(p)>.45**2) {
+      a.p.copy(p); pose(a);
+      if(!a.live) add(a);
+    }
+    a.p.copy(p);
+  }
+  const point=new Vector3();
+  function step(bars,nailHeight) {
+    for(let i=0;i<2;i++){
+      const a=gates[i], u=bars[i]*Math.PI*.5;
+      a.p.set(a.p.x,.005+.042*Math.cos(u),gateZ-.042*Math.sin(u));
+      a.q.set(-Math.sin(u/2),0,0,Math.cos(u/2));
+      if(bars[i]>=.99) remove(a);
+      else if(!a.live){pose(a); add(a);}
+      else pose(a,true);
+    }
+    if(nailHeight<=0) remove(board);
+    else {
+      board.p.y=-drop+.064-.2*(1-nailHeight);
+      if(!board.live){pose(board);add(board);}
+      else pose(board,true);
+    }
+    for(const h of hands) if(h.live) pose(h,true);
+    H.HP_World_Step(world,tick);
+    for(const a of pool) if(a.live) {
+      H._HP_Body_GetQTransform(a.id[0],ptr);
+      a.p.fromArray(H.HEAPF32,base);
+      a.q.fromArray(H.HEAPF32,base+3);
+      H._HP_Body_GetLinearVelocity(a.id[0],ptr);
+      a.v.fromArray(H.HEAPF32,base);
+      H._HP_Body_GetAngularVelocity(a.id[0],ptr);
+      a.w.fromArray(H.HEAPF32,base);
+    }
+    // CollisionEvent layout in the pinned wasm32 build: header, two
+    // 64-byte ContactPoints, then impulse. Body handles fit in the low
+    // word. Defer all removals until the event stream has been drained.
+    const u=H.HEAPU32, f=H.HEAPF32;
+    for(let e=H.HP_World_GetCollisionEvents(world)[1];e;e=H.HP_World_GetNextCollisionEvent(world,e)){
+      const k=e>>2, a=lookup.get(u[k+2]), b=lookup.get(u[k+18]);
+      if(a.m) contact(a,b,point.fromArray(f,k+10),f[k+34]);
+      if(b.m) contact(b,a,point.fromArray(f,k+26),f[k+34]);
+    }
+  }
+  function dispose() {
+    for(const a of bodies){remove(a); H.HP_Body_Release(a.id);}
+    for(let i=shapes.length-1;i>=0;i--) H.HP_Shape_Release(shapes[i]);
+    H.HP_World_Release(world);
+    H._free(ptr);
+    lookup.clear();
+  }
+  function impulse(a,p,v) {
+    p.toArray(H.HEAPF32,base); v.toArray(H.HEAPF32,base+4);
+    H._HP_Body_ApplyImpulse(a.id[0],ptr,ptr+16);
+  }
+  return {launch,velocity,impulse,hand,remove,step,dispose};
+}
