@@ -15,3 +15,20 @@ short tail fades. Source times are in seconds.
 
 The first four rows came from the [CC0 source collection](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/tree/f2b6264f9ab89fabc266914c3654685d68c5a39b).
 See the collection LICENSE, the Retail Therapy _README.txt and kenney_impactsounds/License.txt.
+
+## Pass 5
+
+These six cuts use the same [pinned CC0 collection](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/LICENSE).
+Both Benjamin Burnes packs also explicitly grant CC0 in their own `_README.txt`.
+All six were trimmed to the intervals below, high-passed at 80 Hz, gain-adjusted, faded in for 1–5 ms and out for 40 ms, downmixed to mono and encoded at 48 kHz in Vorbis.
+
+| Game file | Creator and source | Original file | Seconds | Gain |
+| --- | --- | --- | --- | --- |
+| roll | Benjamin Burnes, [Pill Bottles](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Pill%20Bottles%20(Jun%202021)/_README.txt) | Allergies - Roll 1.wav | 0–0.360 | 2 |
+| slosh | Benjamin Burnes, [Bottle Plops](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Bottle%20Plops%20(Apr%202021)/_README.txt) | Bottle - Shake 1.wav | 0.940–1.470 | 2 |
+| drip | Benjamin Burnes, Bottle Plops | Plop - Viscous 2.wav | 0–0.630 | 1 |
+| snap | rubberduck, [75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | bfh1_glass_breaking_02.ogg | 0–0.142 | 0.65 |
+| skitter_2 | rubberduck, same pack | bfh1_glass_falling_02.ogg | 0.270–0.790 | 0.77 |
+| knock_3 | rubberduck, same pack | bfh1_glass_hit_01.ogg | 0–0.230 | 0.6 |
+
+The neck snap uses a short glass break. The rolling sound is a pill bottle.

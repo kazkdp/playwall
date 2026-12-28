@@ -27,7 +27,7 @@
 - `liquids.js` keeps 216 spills and 288 tracks in stable slots. Their offset, depth-write settings and XZ-only shader growth protect against flicker. Rivulets bridge the tread and riser. Liquid kind travels with the pigment in the high byte.
 - `gpu-spray.js` runs flight, bounce and expiry in the vertex shader for 1,920 micro-instances. Sub-frame impulses and plate contacts are aggregated. `game.js` trims secondary emissions after 4 late frames in 30, recovering gradually. Late means over 1.25 times the XR refresh interval, or 14 ms when the rate is unknown.
 - `optics.js` welds the 80-face bead and droplet spheres to 42 vertices, reuses settled bead transforms and uploads changed instance ranges. Hidden dirty ranges must survive a rinse.
-- `audio.js` uses 24 positional voices including a reserved rinse, 32/74 ms echoes and 48 kHz synthesized fallback. Twelve bundled mono CC0 clips cover glass clinks, heavy knocks, fracture, skitter, wood, rail and splash. See `sfx/SOURCES.md`. Load in parallel with a 3 s network timeout. Alternate takes share the impact cooldown.
+- `audio.js` uses 24 positional voices including a reserved rinse, 32/74 ms echoes and 48 kHz synthesized fallback. Eighteen bundled mono CC0 clips cover glass clinks, heavy knocks, fracture, skitter, wood, rail and splash. See `sfx/SOURCES.md`. Load in parallel with a 3 s network timeout. Alternate takes share the impact cooldown.
 - Additional CC0 .ogg or .mp3 files go under `sfx/`. Names are clink_1 through clink_3, knock_1 and knock_2, shatter_1 through shatter_3, skitter_1, clang, balloon_pop, cola_fizz, splat_heavy, melon_split, ceramic_break, egg_splat, wood_roll and rinse_wave.
 
 ## Verification
@@ -49,7 +49,8 @@
 - 3b tuned drag and the residual wet collar by liquid. Breaches inherit reacted spin. 37/37 passed, 4.57/6.75. Dry baseline 60 stair releases, one intact on landing, zero stuck, one clang.
 - 4 uses five round bands at 120 Hz. Five waves each of paint and cola, 60 releases, one intact on landing, zero stuck, five rail hits. Breaks at indices 3–16. Clang assertion moved to the direct strike. 37/37 passed, 5.24/8.13.
 - 5 merges same-tread pools, transfers excess via timed drips and tints rolling glass. Dry friction retained. 37/37 passed including 216-slot wrap, rinse and four fatigue waves, 4.78/6.58.
+- 6a added six CC0 effects with source intervals and edits in sfx/SOURCES.md. Chromium decoded 18/18, fallback graph passed. 37/37 passed, 4.70/6.67.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 6, verified recorded effects.
+1. Continue [Pass 5](PASS-5.md) with 6 event timing and flared audio positions.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

@@ -5,15 +5,16 @@ export const voiceCount=24;
 export const delayBetween={fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.055,
   fizz:.08,wood:.045,thud:.028,wash:1.25,splash:.024};
 const files={
-  clink:['clink_1','clink_2','clink_3'], knock:['knock_1','knock_2'],
+  clink:['clink_1','clink_2','clink_3'], knock:['knock_1','knock_2','knock_3'],
   fracture:['shatter_1','shatter_2','shatter_3'],
-  skitter:['skitter_1'],clang:['clang'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy'],
+  roll:['roll'],drip:['drip'],slosh:['slosh'],snap:['snap'],
+  skitter:['skitter_1','skitter_2'],clang:['clang'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy'],
   split:['melon_split'],ceramic:['ceramic_break'],egg:['egg_splat'],wood:['wood_roll'],wash:['rinse_wave'],thud:[],
 };
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
-const lengths={fracture:2.22,clink:.47,skitter:.19,clang:1.27,pop:.21,fizz:.91,splash:.54,
+const lengths={roll:.24,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,clang:1.27,pop:.21,fizz:.91,splash:.54,
   split:.39,ceramic:.76,egg:.22,wood:.14,wash:1.29,thud:.26};
-const modes={clink:1182,clang:414,ceramic:716,skitter:2000,thud:87,split:132,wood:264,egg:189,pop:215};
+const modes={roll:122,snap:2350,clink:1182,clang:414,ceramic:716,skitter:2000,thud:87,split:132,wood:264,egg:189,pop:215};
 export function synth(ctx,key){
   const rate=48000, duration=lengths[key], out=ctx.createBuffer(1,Math.round(rate*duration),rate);
   const y=out.getChannelData(0),rnd=Math.random;
@@ -26,7 +27,7 @@ export function synth(ctx,key){
       y[j+start]+=Math.sin(phase)*Math.min(1,j/10)*gain*(1-t)**3;
     }
   }
-  const wet=key==='wash'||key==='fizz'||key==='splash'||key==='egg';
+  const wet=key==='drip'||key==='slosh'||key==='wash'||key==='fizz'||key==='splash'||key==='egg';
   if(wet){
     let rumble=0;
     for(let i=0;i<y.length;i++){
