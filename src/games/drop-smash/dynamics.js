@@ -1,6 +1,6 @@
 import { Vector3, Quaternion } from 'three';
 import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
-import { matter, pieces, rainbow, secondary } from './palette.js';
+import { brittle, matter, pieces, rainbow, secondary } from './palette.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
 import { slosh, resetLiquid } from './slosh.js';
@@ -25,18 +25,20 @@ export function simulation(L,play=mute,random=Math.random) {
     pitTarget:'bare',stairMode:'open',pop:0,stats:{sent:0,breaks:0,stepHits:0,clangs:0,washed:0,
       spilled:0,thrusts:0,rockets:0,sweeps:0,cracks:0,eggs:0,impacts:0},engine:null};
   const inv=new Quaternion(), point=new Vector3(), force=new Vector3();
-  let debt=0,serial=0,hue=0;
-  function retire(b) {s.engine.remove(b); b.mode='idle';}
+  let debt=0,serial=0,hue=0,stepping=false;
+  function retire(b) {s.engine.remove(b); b.mode='idle'; if(stepping)b.changedAt=s.clock;}
   function spawn(type,x,y,z,color,role='loose') {
     let b=null;
     for(const a of pool){
+      if(stepping&&a.changedAt===s.clock)continue;
       if(a.mode==='idle'){b=a;break;}
-      if(a.mode!=='free'||a.role==='pit'||a.role==='bowling'||a.breakAt) continue;
+      if(a.mode!=='free'||a.role==='pit'||a.role==='bowling'||a.broken) continue;
       if(!a.piece && (role==='piece'||a.v.lengthSq()>.015)) continue;
       if(!b||a.piece&&!b.piece||a.piece===b.piece&&a.serial<b.serial) b=a;
     }
     if(!b) return null;
     if(b.live) retire(b);
+    if(stepping)b.changedAt=s.clock;
     b.type=type; b.m=matter[type]; b.material=b.m.material; b.piece=secondary(type);
     b.role=role; b.serial=++serial; b.mode='free'; b.age=0;
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
@@ -164,7 +166,8 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.broken||b.piece)return;
     b.broken=true;
     const E=b.energy=impactEnergy(b.m.mass,b.impactSpeed);
-    b.breakAt=s.clock+.033; b.squash=.27*E; s.stats.breaks++;
+    if(!brittle(b.m)){b.breakAt=s.clock+.033; b.squash=.27*E;}
+    s.stats.breaks++;
     s.engine.remove(b);
     s.fx.impact(b,nail,E);
     const key=b.type==='melon'?'split':b.type==='egg-carton'?'egg':b.material==='balloon'?'pop':
@@ -180,6 +183,7 @@ export function simulation(L,play=mute,random=Math.random) {
         a.impactSpeed=b.impactSpeed*.4; rupture(a);
       }
     }
+    if(brittle(b.m))fragment(b);
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.m.mass;
@@ -220,7 +224,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }else if(fatal||(nail&&b.material==='balloon')||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
       rupture(b,nail);
     }else{
-      b.squash=Math.min(.17,stress*.055);
+      if(!brittle(b.m))b.squash=Math.min(.17,stress*.055);
       if(mat!=='steel_rail')play('clink',b.hit,clamp(speed*.21,.1,.7),
         (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
     }
@@ -238,7 +242,8 @@ export function simulation(L,play=mute,random=Math.random) {
     if(pop){
       a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
     }else{
-      a.v.addScaledVector(point,4).y+=.23+random()*.48;
+      // Clear the broad cola cap as it drops between the two walls.
+      a.v.addScaledVector(point,b.type==='cola'&&index<2?5:4).y+=.23+random()*.48;
     }
     a.w.x+=random()*7-3;a.w.z+=random()*9-4;
     s.engine.launch(a);
@@ -281,7 +286,7 @@ export function simulation(L,play=mute,random=Math.random) {
       }
     }
     if(b.impulse) damage(b);
-    if(b.breakAt) return;
+    if(b.broken) return;
     if(b.rocket>0){
       b.axis.set(0,1,0).applyQuaternion(b.q);
       point.copy(b.p).addScaledVector(b.axis,b.m.half);
@@ -289,7 +294,7 @@ export function simulation(L,play=mute,random=Math.random) {
       force.copy(b.axis).multiplyScalar(-b.m.mass*14*tick);
       s.engine.impulse(b,point,force);s.stats.thrusts++;
       if((b.jet-=tick)<=0){s.fx.jet(b);b.jet=.014;}
-      if((b.rocket-=tick)<=0){b.hit.copy(b.p);rupture(b);}
+      if((b.rocket-=tick)<=0){b.hit.copy(b.p);rupture(b);return;}
     }
     const g=surface(L,b.p.x,-b.p.z);
     if(g&&b.p.y-g.y<b.m.half+.026 && b.v.lengthSq()>.02){
@@ -306,10 +311,15 @@ export function simulation(L,play=mute,random=Math.random) {
     s.pop=clamp(s.pop+tick*4);
     for(const b of pool) if(b.live) {b.peak=b.impulse=b.normalSpeed=0;b.incoming.copy(b.v);}
     s.engine.step(bars,s.pitTarget==='nails'?s.pop:0);
+    // A fracture may fill a slot ahead of the iterator. New bodies
+    // cannot advance or be reclaimed until the next solver step.
+    stepping=true;
     for(const b of pool){
+      if(b.changedAt===s.clock)continue;
       if(b.live||b.mode==='free'&&b.breakAt)advance(b);
       else if(b.mode==='row'&&b.liquid&&b.sweepAfter)slosh(b,tick);
     }
+    stepping=false;
     s.fx.update(tick);
 
     if(s.wash>=0 && (s.wash+=tick)>1.25){

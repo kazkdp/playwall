@@ -26,5 +26,6 @@ for(const type of [...Object.keys(profiles),'mug']){
     return key;
   });
 }
+export const brittle=m=>m.material==='glass'||m.material==='ceramic';
 export const secondary=type=>matter[type].strength===Infinity;
 export const rainbow=type=>type==='paint-bottle'||type==='jug'||type==='balloon'||type==='mug';

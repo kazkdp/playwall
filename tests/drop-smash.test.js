@@ -316,6 +316,7 @@ test('each bounce charges fatigue once and child contacts cannot retrigger a bre
   for(let i=0;i<1080;i++){
     s.update(tick);
     if(b.lastImpactTime!==last){
+      assert.equal(b.squash,0);
       assert.ok(b.lastImpactTime-last>=.07);
       last=b.lastImpactTime;events++;
     }
@@ -325,6 +326,32 @@ test('each bounce charges fatigue once and child contacts cannot retrigger a bre
   assert.ok(b.energy<=.45);
   assert.equal(shockwaves,0);
   assert.equal(s.fx.marks.filter(a=>a.active).length,1);
+});
+
+test('brittle shells vanish on the contact tick, fresh parts wait and latex recoils',t=>{
+  for(const type of ['paint-bottle','mug','marble-jar','balloon']){
+    const s=rig(t), court=new Group(),draw=objectView(new Group(),court,s);
+    const b=s.spawn(type,s.L.pit.mid,-drop+.21,-aim);
+    b.v.y=-8;s.launch(b);
+    for(let i=0;i<5&&!s.stats.breaks;i++)s.update(tick);
+    assert.equal(s.stats.breaks,1);
+    draw([]);
+    if(type==='balloon'){
+      assert.ok(b.squash>0 && b.breakAt>s.clock);
+      assert.equal(court.getObjectByName('Latex').count,1);
+      run(s,.05);assert.equal(b.mode,'idle');
+    }else{
+      assert.equal(b.squash,0);
+      assert.equal(b.mode,'idle');
+      assert.equal(court.getObjectByName(type==='mug'?'Porcelain':type).count,0);
+      const parts=s.pool.filter(a=>a.live);
+      assert.equal(parts.length,3);
+      assert.ok(parts.every(a=>a.piece&&a.age===0));
+      s.update(tick);
+      assert.ok(parts.every(a=>a.age===tick));
+      if(type==='marble-jar')assert.equal(s.stats.spilled,216);
+    }
+  }
 });
 
 test('overlapping wet marks keep fixed slots, tread bounds and depth bias through wraparound',t=>{

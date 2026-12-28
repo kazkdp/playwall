@@ -5,7 +5,7 @@ import { colors, clamp, containmentGLSL, frameOffset } from './layout.js';
 import { fruitPatch, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
 import { profiles, mugProfile, closures, partGeometry } from './remains.js';
-import { matter, pieces } from './palette.js';
+import { brittle, matter, pieces } from './palette.js';
 
 // The glass profile turns inward at the lip. Only the outer run forms
 // the volume lookup and free-surface clipping boundary.
@@ -90,7 +90,7 @@ function models(parent,L) {
   function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
   function draw(b,scale=1,rack=false) {
     const {type,m,color}=b;
-    const squash=b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
+    const squash=brittle(m)?0:b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
     q=b.q;center.copy(b.p);
     center.shift=L?frameOffset(L,b.p.x,b.p.y,b.p.z):0;
     center.y-=squash*m.half*scale;

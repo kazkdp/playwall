@@ -37,7 +37,10 @@
 - Focused fixes after Pass 4 (`8be67d6`) passed all 611 repo tests including 31 Drop & Smash tests. The production build emitted the separate Havok WASM and loader. Local EGL ES3 compiled and linked 38 shader pairs.
 - Geometry checks cover seated and standing views, both eyes, side peeks and wall widths from 0.6 to 2.8 m. Seeded Havok checks cover flat resting pieces, single cola cap and opposing waves with 1,000 beads. No Quest verification of the new framing or leftovers yet.
 
+## Pass 5
+- Local Node timings below are warm p95/p99 milliseconds for simulation + instance preparation, 3 × 540 frames at simulated 90 Hz after one cold run. Seed 17131, both lanes, 648 beads, cluster, cola and rinse. Baseline 3.82/5.08. No GPU, headset or thermal data.
+- 1A removed rigid squash and fragments immediately after event collection. Changed slots wait one tick. Latex keeps recoil. 32/32 tests passed, 4.79/7.40.
+
 ## Next
-1. On Quest 3 check both jambs and the rear wall while leaning, outer rail, rack and return ring, left target alignment, red cap, jar lid, paint stains, handle and resting shards.
-2. Start [Pass 5](PASS-5.md) at 1A. Rigid glass and porcelain still squash and linger for 33 ms. Keep latex recoil. Then address contact speed and progressive fracture. [Starter prompt](NEXT-CHAT.md).
-3. Follow the checklist one step at a time. Fill is still visual and a rail hit can mark the tread below too early. Keep 90 Hz as the target and measure before raising budgets.
+1. Continue [Pass 5](PASS-5.md) with 1B, pre-step point velocities.
+2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.
