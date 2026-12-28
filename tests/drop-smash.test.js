@@ -655,6 +655,21 @@ test('nail strikes trigger a pressurized cola rocket and immediate balloon ruptu
     assert.equal(s.stats.breaks,1);
   }
 });
+test('a tower graze cannot shield a falling jug from a destructive floor impact',t=>{
+  const s=rig(t);
+  for(let i=0;i<3;i++)s.press('pit');
+  run(s,1);wave(s,'jug');
+  const jug=s.pool.find(a=>a.role==='wave');
+  let graze;
+  for(let i=0;i<180&&!jug.broken;i++){
+    s.update(tick);
+    if(jug.lastImpactTime===s.clock&&jug.hitMaterial==='ceramic'&&jug.v.y<-3)graze=s.clock;
+  }
+  assert.ok(jug.broken&&s.clock-graze<.07);
+  assert.equal(jug.hitMaterial,'concrete');
+  assert.ok(jug.impactSpeed>6);
+});
+
 test('targets stand at rest, chain react under load and rebuild on wash',t=>{
   const s=rig(t);
   assert.equal(s.pitTarget,'bare');s.press('pit');s.press('pit');

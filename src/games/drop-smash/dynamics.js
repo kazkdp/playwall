@@ -160,7 +160,11 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function contact(b,other,p,impulse,normal) {
     if(impulse&&b.liquid&&!other.m&&other.material!=='hand'&&normal.y<-.7)b.supported=true;
-    if(!impulse || b.broken || other.piece || other.material==='hand' || s.clock-b.lastImpactTime<impactInterval)return;
+    if(!impulse || b.broken || other.piece || other.material==='hand')return;
+    // A falling vessel can graze the upper tier before the main blow.
+    // Still collect a fast descent during the contact cooldown.
+    if(s.clock-b.lastImpactTime<impactInterval &&
+       (b.piece||b.incoming.y>=-3||other.material==='wood_ramp'))return;
     // A graze between co-falling props must not mask their floor strike.
     if(other.m && b.incoming.y< -4 && other.incoming.y< -4)return;
     if(other.material==='wood_ramp'){
@@ -205,12 +209,18 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.mass;
-    if(b.normalSpeed<.15 || impulseSpeed<.12 || b.p.z>.09 || b.broken || s.clock-b.lastImpactTime<impactInterval)return;
+    if(b.normalSpeed<.15 || impulseSpeed<.12 || b.p.z>.09 || b.broken)return;
     // Static stacks exert persistent impulses. Bound prop-on-prop damage
     // by transferred momentum so light contacts cannot break a heavy body.
     const speed=mat==='concrete'||mat==='nail'||mat==='steel_rail'
       ? Math.max(b.normalSpeed,impulseSpeed*.72)
       : Math.min(impulseSpeed,Math.max(b.normalSpeed,impulseSpeed*.65));
+    // Do not double-charge a bounce. Only a fresh, destructive hit on
+    // a fixed surface can override a lighter contact with another prop.
+    if(s.clock-b.lastImpactTime<impactInterval){
+      const threshold=standard(b.type)?6.3:b.m.strength*b.strength;
+      if((mat!=='concrete'&&mat!=='nail')||speed<Math.max(3,threshold)||speed<=b.impactSpeed)return;
+    }
     if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
     b.lastImpactTime=s.clock;
     if(b.piece){
