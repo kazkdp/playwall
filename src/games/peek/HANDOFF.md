@@ -1,12 +1,12 @@
-# PEEK! · Step 2, Moonrise and Cloud Sea
+# PEEK! · Toadstool Wood valley
 
-Game folder only, order 224. Kas approved First Snow, Palm Cay, Coral Garden, Firefly Hollow and Toadstool Wood. Stop after publishing these two worlds for the next Quest test.
+Game folder only, order 224. Keep the other nine worlds as they are until Kas reviews Wood. Ask before baking any GLB.
 
 ## The game
 - After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
 - game.js runs one 120 s game. The clock pauses for voice, lost tracking, and when no safe opening fits. A tag scores one, then Peek talks and hides again.
-- hunt.js asks for four gates, then five after the first tag. The first 120 s game cycles Moonrise, Cloud Sea, Firefly Hollow, Toadstool Wood, First Snow, Palm Cay and Coral Garden. Advance by the number of gates that fit each hide. Shuffle gate positions and pick the target and spot independently.
-- With four then five gates, all seven finished worlds are available across the first two hides. Tagging to replay restores the previous mix with Moonrise, Cloud Sea and First Snow first in line. Reopening PEEK! starts the seven-world cycle again.
+- hunt.js asks for four gates, then five after the first tag. The first 120 s game cycles Toadstool Wood, Moonrise, Cloud Sea, Firefly Hollow, First Snow, Palm Cay and Coral Garden. Advance by the number of gates that fit each hide. Shuffle gate positions and pick the target and spot independently.
+- With four then five gates, all seven finished worlds are available across the first two hides. Every opening round includes Wood, even one-window replays. Later replay hides use the usual Moonrise, Cloud Sea and First Snow mix. Reopening PEEK! starts the seven-world cycle again.
 - Only a small ear tip appears in the open world. Push a cover, withdraw and tag him. The covers and reveal persist across visits. Closed visited gates dim equally.
 - A quarter of reveals attempt a short flutter in the room. Skip it if the scanned reach is blocked. No need to chase. After 6 s or if out of reach he giggles and hides again without changing the score.
 - watch.js places one pocket watch to the right at each hide. Time up brings it under Peek with finds and best (localStorage, session fallback). Tag him to play again.
@@ -21,8 +21,9 @@ Game folder only, order 224. Kas approved First Snow, Palm Cay, Coral Garden, Fi
 - coral.js builds Coral Garden. Push the anemone or scallop, or lift the sea chest. A whale calf blows bubbles and sometimes rolls. Striped fish swim out.
 - tide.js animates the two surprises and plays short effects only inside an open visit. The variant changes on re-entry regardless of Peek. No new voice recordings needed for this pair.
 - hollow.js builds Firefly Hollow. Push the moonbells or fiddleheads, or lift the lantern. A firefly lands on a frog's nose and the frog blows it away. More fireflies drift into the room below eye level.
-- wood.js builds Toadstool Wood. Push the acorn or berry basket, or lift the scarlet toadstool. A snail bounces on a mushroom. Little mushrooms sprout on the scanned floor and autumn leaves fall.
-- woodland.js animates the frog and snail in the scenery batch. Parts 4 and 7–10 include the visitor, moving features and scenery. Short effects only run during a visit. No extra voice lines for this pair.
+- wood.js builds Toadstool Wood. Push the acorn or berry basket, or lift the scarlet toadstool. Keep all three targets. The ear sits under the basket arch or beside the acorn stem. Floor mushrooms and falling leaves are sparse.
+- woodland.js now runs the frog only. Wood has no visit-triggered performance or sounds.
+- Wood replaces the shared dome with a procedural sky and an indexed valley mesh. terrain.js batches geometry and generates a noise texture. grove.js builds the ledge, bridge, houses and distant silhouettes. valley.js moves the moth on game time independently of the search. PlayWall disposes the tree and uniform textures.
 - moon.js builds Moonrise. Push the crystals or space helmet, or lift the rocket. A robot tosses and catches its head in low gravity. Ringed planets and little rocks drift out.
 - cloud.js builds Cloud Sea. Push the striped balloon or windmill, or lift the rainbow cloud. A gust blows a lamb’s fleece into a ring and back again. Paper planes and feathers drift out.
 - sky.js runs both tricks on the open visit clock. Parts 4, 7 and 8 animate the robot, 4 and 7 animate the lamb, 10 moves the distant balloons and 11–22 move the fleece. No extra voice lines for this pair.
@@ -40,5 +41,5 @@ Keep both numbers on the watch. No spoken number bank is needed.
 
 ## Checks and next steps
 - Run node --test src/games/peek/*.test.js, npm run build and npm test before publishing. portal.test.js uses IWER stereo and an emulated fingertip.
-- Kas on Quest 3 — check all six covers, ear visibility from a child's height, pinch in small windows, repeat surprises, planet and plane clearance and frame rate.
+- Check Wood on Quest 3 from both heights, all three ears and pushes, compact pinch, stereo at the threshold, side turns, repeated portal swaps and frame time.
 - After approval only, finish the remaining three worlds (Buttercup Hill, Painted Mesa and Crown Keep).

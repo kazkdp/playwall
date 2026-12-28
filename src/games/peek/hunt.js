@@ -89,18 +89,19 @@ function shuffle(a,random){
 }
 // Deal the seven completed worlds in order during the first game. Count
 // only gates that actually fit, so even a one-window room skips nothing.
-const firstGame=[MOON,CLOUD,HOLLOW,WOOD,SNOW,PALM,CORAL];
-function worlds(n,random,offset){
+const firstGame=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL];
+function worlds(n,random,offset,replayStart){
   if(offset!==null)return Array.from({length:n},(_,i)=>firstGame[(offset+i)%firstGame.length]);
   // Tagging Peek for a replay restores the regular Quest review mix.
   const featured=shuffle([MOON,CLOUD],random);
   featured.push(SNOW);
+  if(replayStart)featured.unshift(WOOD);
   const rest=THEMES.map((_,i)=>i).filter(i=>!featured.includes(i));
   return featured.concat(shuffle(rest,random)).slice(0,n);
 }
-export function round(n,random=Math.random,offset=null){
+export function round(n,random=Math.random,offset=null,replayStart=false){
   // Shuffle the gates independently of the hiding spot and target.
-  const themes=shuffle(worlds(n,random,offset),random);
+  const themes=shuffle(worlds(n,random,offset,replayStart),random);
   return {themes,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
     bolt:random()<.25,revealed:false,seen:new Set(),
     visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};

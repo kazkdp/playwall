@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW, MOON, CLOUD } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { exposed, inRoom, pushes, spots } from './search.js';
 import { fractures, windowed } from './fracture.js';
@@ -96,7 +96,7 @@ export default {
         return;
       }
       gates.splice(0,gates.length,...next);
-      state.search=round(gates.length,Math.random,firstGameOffset);
+      state.search=round(gates.length,Math.random,firstGameOffset,firstGameOffset===null && state.round===0);
       if(firstGameOffset!==null)firstGameOffset+=gates.length;
       state.round++;
       place();state.phase='search';
@@ -231,7 +231,7 @@ export default {
       if(theme===SNOW && visit%5.4<.83 && visit%5.4+dt>=.83)
         sfx.noise({type:'highpass',f:3800,f2:810,d:.21,peak:.026});
       if(theme===PALM || theme===CORAL)seaSound(theme,visit,dt);
-      if(theme===HOLLOW || theme===WOOD)woodlandSound(theme,visit,dt);
+      if(theme===HOLLOW)woodlandSound(visit,dt);
       if(theme===MOON || theme===CLOUD)skySound(theme,visit,dt);
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
