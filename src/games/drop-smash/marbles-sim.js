@@ -36,6 +36,11 @@ export function marbles(s) {
     // Stagger the rings and rotate the entire pack with the container.
     const motion=b.broken?b.incoming:b.v,spin=b.broken?b.spin:b.w;
     const closing=b.broken?Math.max(0,motion.dot(b.normal)):0;
+    // A packed load skids against the base as the jar crushes. Friction
+    // spends only tangential motion, in proportion to the normal impact.
+    const skid=b.hitMaterial==='concrete'||b.hitMaterial==='nail';
+    const tangent=Math.sqrt(Math.max(0,motion.lengthSq()-closing*closing));
+    const keep=skid?1-Math.min(.6,.23*closing/Math.max(.01,tangent)):1;
     for(let j=0;j<total;j++){
       const i=acquire(), k=i*3;
       const layer=Math.floor(j/(mug?9:24)), index=j%(mug?9:24);
@@ -50,8 +55,8 @@ export function marbles(s) {
       pos[k+1]=Math.max(floor.y+rad[i],b.p.y+offset.y);
       // Loose contents keep their travel and some rotation. Lose the
       // normal component against the struck surface before rolling out.
-      drift.crossVectors(spin,offset).multiplyScalar(.32).add(motion)
-        .addScaledVector(b.normal,-.88*closing);
+      drift.crossVectors(spin,offset).multiplyScalar(.32).addScaledVector(motion,keep)
+        .addScaledVector(b.normal,(.12-keep)*closing);
       vel[k]=drift.x+(random()-.5)*.16;
       vel[k+1]=drift.y-random()*.08;
       vel[k+2]=drift.z+(random()-.5)*.16;

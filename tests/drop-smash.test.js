@@ -705,6 +705,24 @@ test('a vertical jar drop spills a compact rotating pack without launching glass
   assert.ok(s.pool.every(a=>!a.live||a.v.length()<.05));
 });
 
+test('a moving six-jar wave sheds speed on the pit floor and keeps most debris near the hits',t=>{
+  const s=rig(t),start=new Map(),travel=new Map();
+  wave(s,'marble-jar');
+  for(let i=0;i<270;i++){
+    s.update(1/90);
+    for(const a of s.pool)if(a.live&&a.piece){
+      if(!start.has(a.serial))start.set(a.serial,a.p.clone());
+      const d=a.p.distanceTo(start.get(a.serial));
+      travel.set(a.serial,Math.max(d,travel.get(a.serial)||0));
+    }
+  }
+  const distances=[...travel.values()].sort((a,b)=>a-b);
+  assert.equal(s.stats.breaks,6);
+  assert.ok(distances.length>=48);
+  assert.ok(distances[Math.floor(distances.length*.95)]<1.15);
+  assert.ok(distances.at(-1)<1.4);
+});
+
 test('spatial grid resolves contacts, preserves moving beads on overflow and washes clean',t=>{
   const s=rig(t),m=s.marbles,b=s.spawn('marble-jar',.5,.3,-.1);
   m.spill(b,2);m.pos.set([.5,.2,-.25,.501,.2,-.25]);m.vel.fill(0);m.update(1/180);

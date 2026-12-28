@@ -48,6 +48,7 @@
 - Melons bruise, thump and split into seven independently colliding hulls with striped rind, seeded flesh and pulp. No juice geyser. 41/41 passed and all 18 seeded stair melons split.
 - Water balloons deform along the hit normal, rebound and tear into a low water ring with coloured latex. Median downhill speed was 0.83 m/s for 18 seeded releases. 42/42 tests passed. Chromium compiled 10 impact programs. Build emitted separate Havok loader and WASM.
 - Local 90 Hz benchmark, simulation and instance prep only. Warm p95/p99 4.52/8.04 ms. 11 of 1,620 warm frames and 3 of 540 cold frames exceeded 11.11 ms. Quest 3 timing pending.
+- Hard impacts now dissipate slip in packed marbles and fragments. A six-jar wave at 120 Hz (seed 17203) reduced maximum part travel from 2.11 m to 0.99 m. Added 90 Hz regression. 43/43 passed.
 ## Next
 1. On Quest 3, compare upright and tilted marble spills, mug and jar scatter, light and heavy melon hits, balloon rebound on the steps and rupture on nails.
 2. Check stair pace and stalls, especially cola. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.

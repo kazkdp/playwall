@@ -317,7 +317,14 @@ export function simulation(L,play=mute,random=Math.random) {
       // Fracture absorbs much of the solver's rebound. Keep travel along
       // the striking surface, with only a small part of the parent's spin.
       a.v.multiplyScalar(.38).addScaledVector(b.v,.69);
-      a.v.addScaledVector(b.normal,-.72*Math.min(0,a.v.dot(b.normal)));
+      const normalSpeed=a.v.dot(b.normal);
+      if(b.hitMaterial==='concrete'||b.hitMaterial==='nail'){
+        // Predictive contacts can still be closing. Remove the blocked
+        // motion either way and account for skidding on the hard face.
+        a.v.addScaledVector(b.normal,-normalSpeed);
+        const skid=Math.min(.53,.15*b.normalSpeed/Math.max(.01,a.v.length()));
+        a.v.multiplyScalar(1-skid).addScaledVector(b.normal,.28*Math.min(0,normalSpeed));
+      }else a.v.addScaledVector(b.normal,-.72*Math.min(0,normalSpeed));
       a.w.multiplyScalar(.46);
       if(!part.wall&&parent==='mug'){
         // The handle projects through the wall proxy at its attachments.
