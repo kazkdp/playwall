@@ -429,6 +429,16 @@ test('bulk, ribbon and separated drops spend a finite fill only once across step
   s.fx.clear();assert.equal(volume.deposited,0);
 });
 
+test('trimmed splash detail preserves the amount deposited and the primary break',t=>{
+  for(const budget of [.4,1]){
+    const s=rig(t),b=s.spawn('jug',s.L.pit.mid,.2,-aim);
+    b.fill=.74;s.budget=budget;s.launch(b);run(s,3);
+    assert.equal(s.stats.breaks,1);
+    assert.ok(Math.abs(s.fx.volume.deposited-.74)<1e-7);
+    assert.equal(s.pool.filter(a=>a.live&&a.type==='jug-closure').length,1);
+  }
+});
+
 test('overlapping wet marks keep fixed slots, tread bounds and depth bias through wraparound',t=>{
   const s=rig(t),court=new Group(),draw=liquidView(court,s,instances);
   const films=court.getObjectByName('Wet spills and tracks'),streams=court.getObjectByName('Stair rivulets');

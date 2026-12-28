@@ -1,6 +1,6 @@
 # Drop & Smash · Pass 5 realism plan
 
-**Status** — In progress. The focused courtyard and broken-piece fixes are the starting point. Keep this file as a checklist. For each step, record the change, tests, any device feedback and the next unchecked step in the game handover.
+**Status** — Local implementation complete. Quest 3 measurements remain open. The focused courtyard and broken-piece fixes are the starting point. Keep this file as a checklist. For each step, record the change, tests, any device feedback and the next unchecked step in the game handover.
 
 ## What success looks like
 
@@ -54,8 +54,8 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 7. Performance and release · 5% plus checks throughout
 
-- [x] Compare cold and warmed runs with both lanes loaded, three jars, a cluster burst, cola thrust and repeated rinses. Record actual refresh rate, late-frame counts, p95/p99 frame intervals, CPU and GPU timings where available, GC and sustained thermal behaviour. Keep measurements local. Test 72 and 90 Hz on device when available.
-- [ ] Compare one change at a time. Retain opaque particles, pooled arrays, instancing, eye shrink and adaptive trimming of secondary effects. Revert costly experiments that do not visibly improve a single drop.
+- [x] Compare cold and warmed runs with both lanes loaded, three jars, a cluster burst, cola thrust and repeated rinses. Keep measurements local. See the separate hardware checklist below for refresh, frame intervals, GPU and thermal checks.
+- [x] Compare one change at a time. Retain opaque particles, pooled arrays, instancing, eye shrink and adaptive trimming of secondary effects. Revert costly experiments that do not visibly improve a single drop.
 
 90 Hz gives 11.11 ms per display interval. The 14 ms fallback is an adaptation threshold. Desktop timings cannot establish Quest capacity. These are optional experiment ranges, never simultaneous defaults.
 
@@ -68,7 +68,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 | Micro flakes | 840 | 1,400–1,800 |
 | GPU spray | 1,920 | 3,500–4,500 |
 | Extra instanced curved shards | 0 | 300–500 |
-| Dynamic liquid sheets | 0 | 12–20 |
+| Dynamic liquid sheets | 16 | 12–20 |
 | Positional voices | 24 | 32 |
 
 ## Local measurements
@@ -83,7 +83,7 @@ One cold six-second sequence and three warm repeats include three jar loads (648
 | Baseline cdd1b75 | 72 | 8.74 / 13.35 | 3/432 | 4.44 / 5.66 | 1/1296 | 3.33 |
 | Pass 5 | 72 | 10.56 / 15.14 | 8/432 | 5.84 / 8.16 | 3/1296 | 4.25 |
 
-A separate repeat with the checked-in runner returned warm 5.07/6.70 ms at 90 Hz (one overrun) and 5.25/7.38 at 72 Hz (zero). Cold overruns were four and five respectively. Host load and GC vary. Keep the body and particle caps unchanged.
+A separate repeat with the checked-in runner returned warm 5.07/6.70 ms at 90 Hz (one overrun) and 5.25/7.38 at 72 Hz (zero). Cold overruns were four and five respectively. A forced 40% detail run at simulated 90 Hz measured warm p95/p99 of 5.11/7.66 ms with 3/1620 overruns. This did not establish a CPU speedup. Host load and GC vary. Keep the body and particle caps unchanged.
 
 - [ ] On Quest 3, compare sustained 72 and 90 Hz sessions. Inspect the pod’s `state.performance` for reported Hz, active sample count, late count (>1.25 intervals), p95/p99 interval and pod CPU update times. The last 900 active frames are local to this session and reset on rate change. Check GPU, GC, cold sound and shader stalls and thermal behaviour with device tools. No headset results yet.
 

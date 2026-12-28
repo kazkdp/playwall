@@ -214,7 +214,9 @@ export function simulation(L,play=mute,random=Math.random) {
     b.lastImpactTime=s.clock;
     if(b.piece){
       play('skitter',b.hit,clamp(speed*.062,.065,.25),b.m.part?.whole?.8:b.material==='lid'?1.32:1.1);
-      if(b.m.part?.whole && b.age>.07 && speed>3.3)splitPanel(b);
+      // Keep the connected panel instead of adding secondary bodies
+      // when the host is already missing its display deadline.
+      if(b.m.part?.whole && b.age>.07 && speed>3.3 && s.budget>=.8)splitPanel(b);
       return;
     }
     const g=surface(L,b.p.x,-b.p.z);

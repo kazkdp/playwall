@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { clamp, colors, far, surface, tread } from './layout.js';
 
 export const capacities={sheets:16,shards:840,drops:432,foam:560,crowns:16,membranes:16,marks:216,trails:288};
-const tau=2*Math.PI;
+const tau=2*Math.PI, ribbonLife=[.265,.18,.124];
 export const liquidKind={paint:0,water:1,cola:2};
 export const lift=slot=>.003+(slot%40)*.00018;
 
@@ -111,7 +111,7 @@ export function debrisField(s) {
     r.amount=a.amount*.14;a.amount-=r.amount;
     r.active=true;r.age=0;r.zone=a.zone;r.kind=a.kind;r.color=a.color;
     r.p.copy(a.p);r.v.copy(a.v);
-    r.life=[.265,.18,.124][a.kind];
+    r.life=ribbonLife[a.kind];
     r.width=Math.sqrt(a.amount)*(.09+.18*a.energy)*(a.kind===1?1.42:1);
     r.yaw=Math.atan2(a.v.x,a.v.z);
     r.reach=Math.min(.64,.17+Math.hypot(a.v.x,a.v.z)*r.life);
@@ -129,11 +129,12 @@ export function debrisField(s) {
     if(t<.64||r.torn)return;
     r.torn=true;
     const dx=Math.sin(r.yaw),dz=Math.cos(r.yaw);
-    for(let j=-3;j<=3;j++){
-      const u=j/3, w=u*r.width*t, d=r.reach*t*(1-.4*u*u);
+    const fingers=Math.max(1,Math.round(3*s.budget));
+    for(let j=-fingers;j<=fingers;j++){
+      const u=j/fingers, w=u*r.width*t, d=r.reach*t*(1-.4*u*u);
       p.set(r.p.x+dz*w+dx*d,r.p.y+r.rise*t,r.p.z-dx*w+dz*d);
       v.set(r.v.x+dz*u*.85+dx*.48,r.v.y+.48+.5*Math.cos(j*3),r.v.z-dx*u*.85+dz*.48);
-      const amount=r.amount/(4-j);
+      const amount=r.amount/(fingers+1-j);
       if(drops.emit(r.zone,p,v,r.kind===0?.021:.013,r.color|(r.kind<<24),3,true,amount))r.amount-=amount;
     }
     // Under saturation keep the remainder travelling as a core.
@@ -250,7 +251,7 @@ export function debrisField(s) {
       if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
         type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
     }
-    if(fizzy)for(let j=0;j<118*E;j++){
+    if(fizzy)for(let j=0;j<118*E*s.budget;j++){
       v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);
       foam.emit(b.zone,p,v,(.027+.068*random())*scale,0xfffbf1,.69+random()*1.58);
     }
@@ -315,7 +316,7 @@ export function debrisField(s) {
       if(t>.35) {a.active=false;continue;}
       if(a.energy>.45 && t>=.02 && t<.14 && t>=a.fingers){
         a.fingers=t+.021;
-        for(let j=0;j<Math.round(6*a.energy);j++){
+        for(let j=0;j<Math.round(6*a.energy*s.budget);j++){
           const theta=random()*tau;
           v.set(1.7*Math.cos(theta),random()*2.2+.6,1.7*Math.sin(theta));
           p.copy(a.p).addScaledVector(v,t);drops.emit(a.zone,p,v,.015,a.color,1.3);
@@ -323,7 +324,7 @@ export function debrisField(s) {
       }
       if(a.heavy && t>=.04 && t<.24 && t>=a.geyser){
         a.geyser=t+.012;
-        for(let j=0;j<Math.round(6*a.energy);j++){
+        for(let j=0;j<Math.round(6*a.energy*s.budget);j++){
           v.set(random()-.5,5.46+random()*1.09,random()-.5);
           drops.emit(a.zone,a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87);
         }
