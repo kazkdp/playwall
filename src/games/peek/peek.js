@@ -10,16 +10,17 @@ export function earFlyer(parent){
   const paw=new T.Vector3(),wrist=new T.Vector3(),inverse=new T.Quaternion();
   const {face,night}=mesh.material.uniforms;
   function pose(t,lookX,lookY,cover,wave,joy,fold,dark=false,side=1,invite=0,mood={}){
-    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0}=mood;
+    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0,talk=null}=mood;
     const breath=Math.sin(t*4),laugh=Math.sin(t*17)*joy;
     const blink=ease((Math.sin(t*2.38)-.967)/.033);
     const surprise=inhale>.35;
-    const expression=tongue>.24?3:surprise?2:(cover>.57||tug>.52||achoo>.34)?1:0;
+    // While he speaks, the mouth follows the loudness of his voice.
+    const expression=tongue>.24?3:surprise?2:talk!==null?(talk>.3?0:1):(cover>.57||tug>.52||achoo>.34)?1:0;
     face.value.set((expression%2)*.5,Math.floor(expression/2)*.5);
     night.value=dark?1:0;
     bones[base].rotation.x=flight*.34;
     bones[base].position.y=(-104+2*breath+5*laugh)*UNIT;
-    bones[head].rotation.set(-lookY*.23-.32*inhale+.53*achoo-flight*.32,
+    bones[head].rotation.set(-lookY*.23-(talk||0)*.09-.32*inhale+.53*achoo-flight*.32,
       lookX*.4,Math.sin(t*2.2)*.061+wave*.104*side-joy*.125);
     bones[tail].rotation.set(.14*Math.sin(t*4)+.26*flight,.82*Math.sin(t*3.2)+.28*joy,.12*breath);
     for(const {s,arm,elbow,paw:hand,eye,ear,foot,star} of sides){

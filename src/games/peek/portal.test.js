@@ -90,6 +90,7 @@ async function exercise(T,XRDevice,metaQuest3,game){
   let ms=0;
   const inst=game.create({group,head,trackingClock:{now:()=>ms},room:{setPortal(){}},space:()=>({scanned:true,x0:-4,x1:4,z0:-4,z1:4})});
   const {state}=inst;
+  inst.opened();
   const tick=(n,tips=[])=>{for(let i=0;i<n;i++){ms+=20;inst.update(.02,0,tips,[]);}};
   function render(full){
     return views.map(v=>{
@@ -104,9 +105,12 @@ async function exercise(T,XRDevice,metaQuest3,game){
       return visible(48,48) && visible(12,88)===full;
     });
   }
-  tick(178);render(false); // compile burst material
+  for(let i=0;i<900 && state.phase!=='search';i++)tick(1);
+  state.search.target=0;
+  tick(1);render(false); // compile burst material
   tick(160);
   const closed=state.active===-1 && !state.search.revealed && !state.search.seen.size;
+  // The poses below assume the opening straight ahead.
   const gate=state.gates[0];
   async function move(z,x=0,yaw=0) {
     device.position.set(gate.x+x,1.55,gate.z+z);
@@ -122,10 +126,10 @@ async function exercise(T,XRDevice,metaQuest3,game){
     // A shallow turn moves the eyes back across the original plane.
     // Also look across the scene at the new maximum usable lean.
     await move(.09,.22*side,-side*Math.PI/2);
-    turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
+    turns.push(...render(true).map(ok=>ok && state.inside && state.active===state.search.target));
     await move(-.12);
     await move(-.294,.14*side,-side*Math.PI/2);
-    turns.push(...render(true).map(ok=>ok && state.inside && state.active===0));
+    turns.push(...render(true).map(ok=>ok && state.inside && state.active===state.search.target));
     await move(-.035);
   }
   await move(.18);
