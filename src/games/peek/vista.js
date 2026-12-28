@@ -1,7 +1,7 @@
 // Shared light, haze and animation for the next seven landscapes. Each layer
 // stays fixed in the opening. Only the active pair of meshes submits draws.
 import * as T from 'three';
-import { THEMES, PALM, HOLLOW, HILL, SNOW, MESA, CORAL, KEEP } from './hunt.js';
+import { THEMES, PALM, HOLLOW, HILL, SNOW, MESA, CORAL, KEEP } from './themes.js';
 import { landscapeKit, layers } from './terrain.js';
 import { landforms } from './landforms.js';
 import { archipelago, trench, wetland } from './water.js';
@@ -186,14 +186,19 @@ const fragmentShader=surface+`
   }
 `;
 
-export function vista(parent,time,moves,surround,id,weather){
-  const [build,top,rim,fog,edge,dir]=worlds[id];
+export function vistaTerrain(id){
+  const [build,,,fog,edge]=worlds[id];
   const kit=landforms(landscapeKit(2749+id*29));
   build(kit);
   const lip=(x,y,c)=>kit.point(x,y,-.001,c,1,5);
   kit.quad(lip(-.65,-.345,edge),lip(.65,-.345,edge),lip(.65,-1.65,fog),lip(-.65,-1.65,fog));
+  return kit;
+}
+
+export function vista(parent,time,moves,surround,data,id,weather){
+  const [,top,rim,fog,,dir]=worlds[id];
   const color=hex=>({value:new T.Color(hex)});
   const params={theme:{value:id},zenith:color(top),horizon:color(rim),haze:color(fog),
     sun:{value:new T.Vector3(...dir).normalize()}};
-  return layers(parent,kit,time,moves,surround,id,{name:THEMES[id],weather,params,skyFragment,vertexShader,fragmentShader});
+  return layers(parent,data,time,moves,surround,id,{name:THEMES[id],weather,params,skyFragment,vertexShader,fragmentShader});
 }

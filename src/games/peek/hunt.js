@@ -1,3 +1,4 @@
+import { tour } from './themes.js';
 import { nooks } from './nooks.js';
 import { MAX_LEAN } from './placement.js';
 
@@ -6,9 +7,7 @@ import { MAX_LEAN } from './placement.js';
 export const clamp = v => Math.min(1, Math.max(0, v));
 export function ease(v) { const t = clamp(v); return t*t*(3-2*t); }
 export const finite = p => p && Number.isFinite(p.x+p.y+p.z);
-export const THEMES = ['Palm Cay','Firefly Hollow','Moonrise','Buttercup Hill',
-  'Cloud Sea','First Snow','Toadstool Wood','Painted Mesa','Coral Garden','Crown Keep'];
-
+export * from './themes.js';
 export { layout, MAX_LEAN } from './placement.js';
 
 const OPEN_AT=.43;
@@ -79,7 +78,6 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
-export const PALM=0,HOLLOW=1,MOON=2,HILL=3,CLOUD=4,SNOW=5,WOOD=6,MESA=7,CORAL=8,KEEP=9;
 export const portals=()=>5;
 function shuffle(a,random){
   for(let i=a.length-1;i>0;i--){
@@ -88,7 +86,6 @@ function shuffle(a,random){
   }
   return a;
 }
-const tour=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
 export function round(n,random=Math.random,previous=null){
   // Offer every world before repeating one. If Pip was found early, put
   // unopened gates ahead of places the player has already explored.

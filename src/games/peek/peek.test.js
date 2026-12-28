@@ -8,7 +8,7 @@ import { THEMES, HILL, MESA, KEEP, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD,
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
 import { arrangements,nooks,places,tucked } from './nooks.js';
 import { inRoom,pushes } from './search.js';
-import { scenery } from './scenery.js';
+import { landscape, scenery } from './scenery.js';
 import { earFlyer } from './peek.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
@@ -297,6 +297,37 @@ test('the full reach path fits the lean limit at every bearing, including the de
       assert.ok(RECESS-spot.z>MAX_LEAN+.14);
     }
   }
+});
+
+test('loading without a worker prepares all layouts and frees even unmounted geometry',()=>{
+  const group=new Group(),land=landscape(group),first=THEMES.map((_,i)=>i%3);
+  let frames=0;
+  while(!land.warm(first))assert.ok(++frames<50,'warm-up stalled');
+  assert.ok(land.warm(first));
+  assert.equal(group.children.filter(o=>o.geometry.attributes.kind).length,THEMES.length);
+  const pooled=new Set(),released=[];
+  for(const [id,layouts] of arrangements.entries()){
+    const visit={layout:first[id],moves:[0,0,0]};
+    let initial;
+    for(let j=0;j<=layouts.length;j++){
+      visit.layout=(first[id]+j)%layouts.length;
+      land.show(id,0,true,visit);
+      const visible=group.children.filter(o=>o.visible);
+      assert.equal(visible.length,3);
+      const g=visible.find(o=>o.geometry.attributes.coverId).geometry;
+      if(!j)initial=g;
+      if(j===layouts.length)assert.equal(g,initial);
+      else{
+        pooled.add(g);
+        g.addEventListener('dispose',()=>released.push(g));
+      }
+    }
+  }
+  assert.equal(pooled.size,30);
+  assert.equal(released.length,0);
+  land.dispose();disposeGame(group);
+  assert.equal(released.length,pooled.size);
+  assert.deepEqual(new Set(released),pooled);
 });
 
 test('each cover surrounds its push target and stays within its lane and lean clearance',()=>{

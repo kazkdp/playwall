@@ -1,6 +1,6 @@
 // Two distant skies share a small texture and the same portal-aware renderer.
 // Only the close bank or crater floor receives contact from the hiding places.
-import { CLOUD } from './hunt.js';
+import { CLOUD } from './themes.js';
 import { landscapeKit, layers } from './terrain.js';
 import { cloudBanks, sunset, flight } from './banks.js';
 import { lunarBasin, orbit } from './basin.js';
@@ -77,7 +77,7 @@ function fragment(cloud){
   `;
 }
 
-export function skyWorld(parent,time,moves,surround,id){
+export function skyWorldTerrain(id){
   const cloud=id===CLOUD,kit=landscapeKit(cloud?843:436);
   if(cloud)cloudBanks(kit);
   else lunarBasin(kit);
@@ -85,7 +85,12 @@ export function skyWorld(parent,time,moves,surround,id){
   const lip=cloud?0xffe0c9:0x827cab;
   kit.quad(edge(-.65,-.345,lip),edge(.65,-.345,lip),
     edge(.65,-1.6,0x433770),edge(-.65,-1.6,0x433770));
-  return layers(parent,kit,time,moves,surround,id,{
+  return kit;
+}
+
+export function skyWorld(parent,time,moves,surround,data,id){
+  const cloud=id===CLOUD;
+  return layers(parent,data,time,moves,surround,id,{
     name:cloud?'Cloud Sea islands':'Moonrise basin',
     skyFragment:air+(cloud?sunset:orbit),vertexShader:vertex(cloud),fragmentShader:fragment(cloud)
   });

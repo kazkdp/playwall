@@ -1,12 +1,20 @@
 import { landscapeKit } from './terrain.js';
 import { floor, material } from './nooks.js';
-import { PALM,HOLLOW,MOON,HILL,CLOUD,SNOW,WOOD,MESA,CORAL,KEEP } from './hunt.js';
+import { PALM,HOLLOW,MOON,HILL,CLOUD,SNOW,WOOD,MESA,CORAL,KEEP } from './themes.js';
 
 const {sin,cos,PI,pow}=Math,tau=PI*2;
 const cream=0xfff2c6,amber=0xffb629,ice=0xecffff;
 const moss=[0x154e46,0x388551,0x80b842,0xcbe968];
 const teal=[0x113863,0x127474,0x37b699,0x8fe8b2];
 const meadow=[0x3a6a39,0x69962e,0xa5cb39,0xffed79];
+
+// Fixed grass and the movable leaves share the same folded cross-section.
+// Reuse the profile without changing any seeded heights, colours or bends.
+const folds=[-1,-.12,0,.12,1],light=[.75,1.03,1.04,.8,1.12];
+const sections=Array.from({length:11},(_,j)=>{
+  const t=j/10,b=sin(t*PI);
+  return {t,b,radius:pow(Math.max(0,b),.73)};
+});
 
 // All the small shapes in a thicket share a root. Work in fractions of
 // its footprint so the edge details and the hand target travel together.
@@ -35,14 +43,18 @@ export function planting(id,beds,version=0){
   function blade(x,y,z,dx,dy,dz,w,palette,curl=.09,cut=0){
     const a=Math.atan2(dx*W,dy*H),u=cos(a)*w,v=-sin(a)*w*W/H;
     let prev;
-    for(let j=0;j<=10;j++){
-      const t=j/10,b=sin(t*PI),r=pow(Math.max(0,b),.73)*(1+cut*(j%2?-1:.08));
+    for(let j=0;j<sections.length;j++){
+      const {t,b,radius}=sections[j],r=radius*(1+cut*(j%2?-1:.08));
       const cx=x+t*dx+b*dx*.18,cy=y+t*dy+curl*b,cz=z+t*dz;
-      const row=[-1,-.12,0,.12,1].map((s,k)=>{
+      // These five points are consecutive. No temporary rows per blade.
+      let row;
+      for(let k=0;k<folds.length;k++){
+        const s=folds[k];
         const col=k===2?palette[3]:palette[j<2?0:j<7?1:2];
-        return tip(cx+s*u*r,cy+s*v*r,cz+(.19-.31*Math.abs(s))*r*w,col,[.75,1.03,1.04,.8,1.12][k]);
-      });
-      if(prev)for(let i=0;i<4;i++)quad(prev[i],prev[i+1],row[i+1],row[i]);
+        const vertex=tip(cx+s*u*r,cy+s*v*r,cz+(.19-.31*Math.abs(s))*r*w,col,light[k]);
+        if(k===0)row=vertex;
+      }
+      if(j)for(let i=0;i<4;i++)quad(prev+i,prev+i+1,row+i+1,row+i);
       prev=row;
     }
   }
@@ -61,7 +73,8 @@ export function planting(id,beds,version=0){
       const right=tip(x+(.61*s+.36*b)*r,y+(.61*b-.36*s)*r*W/H,z+.12*r,c,1.2);
       const base=tip(x,y,z,c,.64),mid=tip(x+.63*s*r,y+.63*b*r*W/H,z+.3*r,c,1.41);
       const top=tip(x+s*r,y+b*r*W/H,z+u,c,1.18);
-      quad(base,left,top,mid);quad(base,mid,top,right);
+      // The centre used to be drawn twice with opposing winding.
+      kit.tri(base,left,top);quad(base,mid,top,right);
     }
     bud(heart,x,y,z+.31*r,.37*r,.37*r*W/H,.21*r,0,8);
   }
@@ -339,8 +352,5 @@ export function planting(id,beds,version=0){
       if(j%3===1)flower(0,.77,.41,.41,id===KEEP?0xff7589:cream);
     }
   }
-  const g=kit.geometry();
-  g.setAttribute('coverId',g.attributes.kind);
-  g.deleteAttribute('kind');
-  return g;
+  return kit.buffers();
 }

@@ -29,21 +29,38 @@ export function landscapeKit(seed){
       prev=row;
     }
   }
-  function geometry(){
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    g.setAttribute('kind',new T.Float32BufferAttribute(tags,1));
-    g.setIndex(indices);
-    g.computeBoundingSphere();
-    return g;
+  // Compare the positions the GPU actually sees. Coincident points are
+  // only interchangeable for area tests if their motion tags agree.
+  function buffers(){
+    const position=new Float32Array(xyz),tag=new Float32Array(tags);
+    const same=(a,b)=>tag[a]===tag[b] && position[3*a]===position[3*b] &&
+      position[3*a+1]===position[3*b+1] && position[3*a+2]===position[3*b+2];
+    let end=0;
+    for(let j=0;j<indices.length;j+=3){
+      const a=indices[j],b=indices[j+1],c=indices[j+2];
+      if(same(a,b)||same(b,c)||same(c,a))continue;
+      indices[end++]=a;indices[end++]=b;indices[end++]=c;
+    }
+    indices.length=end;
+    const Index=tag.length>=65536?Uint32Array:Uint16Array;
+    return {position,color:new Float32Array(colors),tag,index:new Index(indices)};
   }
-  return {random,point,tri,quad,rings,geometry};
+  return {random,point,tri,quad,rings,buffers};
+}
+
+export function geometry({position,color,tag,index},attribute='kind'){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(position,3));
+  g.setAttribute('color',new T.BufferAttribute(color,3));
+  g.setAttribute(attribute,new T.BufferAttribute(tag,1));
+  g.setIndex(new T.BufferAttribute(index,1));
+  g.computeBoundingSphere();
+  return g;
 }
 
 // Two seamless noise fields, smooth cloud cover and finer broken brushwork.
 // One small mipmapped texture, shared by sky and terrain. No file loading.
-export function weatherMap(random){
+export function weatherPixels(random){
   const n=128,bytes=new Uint8Array(n*n*4);
   const field=new Float32Array(n*n);
   function octave(size,amount){
@@ -65,7 +82,10 @@ export function weatherMap(random){
     bytes[4*i+2]=field[(i+7311)%field.length]*255;
     bytes[4*i+3]=255;
   }
-  const map=new T.DataTexture(bytes,n,n);
+  return bytes;
+}
+export function weatherMap(bytes){
+  const map=new T.DataTexture(bytes,128,128);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipMapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
@@ -74,8 +94,8 @@ export function weatherMap(random){
 
 // Only the active backdrop draws. Both meshes follow the same portal mask,
 // and PlayWall frees their geometry, materials and texture on game exit.
-export function layers(parent,kit,time,moves,surround,id,{
-  name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(kit.random),params={}
+export function layers(parent,data,time,moves,surround,id,{
+  name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(data.weather),params={}
 }){
   const roots=nooks[id].map(p=>new T.Vector3(p.x,p.width,p.z));
   if(roots.length<3)roots.push(new T.Vector3(100,.1,0));
@@ -94,7 +114,7 @@ export function layers(parent,kit,time,moves,surround,id,{
   })));
   // Draw sky last among opaque surfaces so terrain masks its cloud shader.
   sky.renderOrder=3;
-  const hills=new T.Mesh(kit.geometry(),windowed(new T.ShaderMaterial({
+  const hills=new T.Mesh(geometry(data),windowed(new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,vertexColors:true,vertexShader,fragmentShader
   })));
   hills.name=name;

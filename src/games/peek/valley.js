@@ -1,4 +1,4 @@
-import { WOOD } from './hunt.js';
+import { WOOD } from './themes.js';
 import { landscapeKit, layers } from './terrain.js';
 import { grove } from './grove.js';
 
@@ -149,7 +149,7 @@ const valleyFragment=air+`
   }
 `;
 
-export function mushroomValley(parent,time,moves,surround){
+export function mushroomValleyTerrain(){
   const kit=landscapeKit(361);
   grove(kit);
   moonMoth(kit);
@@ -164,7 +164,11 @@ export function mushroomValley(parent,time,moves,surround){
   const lip=(x,y,c)=>kit.point(x,y,-.001,c,1,5);
   kit.quad(lip(-.61,-.345,0x627e32),lip(.61,-.345,0x627e32),
     lip(.61,-1.7,0x211831),lip(-.61,-1.7,0x211831));
-  return layers(parent,kit,time,moves,surround,WOOD,{
+  return kit;
+}
+
+export function mushroomValley(parent,time,moves,surround,data){
+  return layers(parent,data,time,moves,surround,WOOD,{
     name:'Toadstool Wood valley',skyFragment,vertexShader:valleyVertex,fragmentShader:valleyFragment
   });
 }

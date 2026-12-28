@@ -1,15 +1,15 @@
 import * as T from 'three';
-import { WOOD, MOON, CLOUD, CORAL, HOLLOW, SNOW } from './hunt.js';
+import { PALM, WOOD, MOON, CLOUD, CORAL, HOLLOW, SNOW } from './themes.js';
 import { arrangements, floor, material } from './nooks.js';
-import { planting } from './planting.js';
+import { terrain, foreground, jobs } from './prepare.js';
 import { vista } from './vista.js';
-import { landscapeKit, weatherMap } from './terrain.js';
+import { geometry, landscapeKit, weatherMap, weatherPixels } from './terrain.js';
 import { mushroomValley } from './valley.js';
 import { skyWorld } from './sky.js';
 import { windowed } from './fracture.js';
 
 export function scenery(id,layout=0){
-  return planting(id,arrangements[id][layout],layout);
+  return geometry(foreground(id,layout),'coverId');
 }
 export function landscape(parent) {
   const time={value:0},surround={value:false},moves={value:new T.Vector3()};
@@ -17,26 +17,56 @@ export function landscape(parent) {
   const tint={value:new T.Vector3()};
   const cool={value:0},decoy={value:-1};
   const substances={value:new T.Vector3()},flex={value:new T.Vector3()};
-  const weather=weatherMap(landscapeKit(1227).random);
-  let active;
-  const cache=new Map();
-  function get(i,layout=0){
-    if(!cache.has(i)){
-      const back=i===WOOD?mushroomValley(parent,time,moves,surround)
-        :i===CLOUD || i===MOON?skyWorld(parent,time,moves,surround,i)
-        :vista(parent,time,moves,surround,i,weather);
-      cache.set(i,{back});
-    }
-    const world=cache.get(i);
-    if(world.layout!==layout){
-      world.geometry?.dispose();
-      world.geometry=scenery(i,layout);
-      world.layout=layout;
-      world.back.arrange(arrangements[i][layout]);
-    }
-    return world;
+  const weather=weatherMap(weatherPixels(landscapeKit(1227).random));
+  const worlds=arrangements.map(()=>({layouts:[]}));
+  let active,worker,pending,started=false,disposed=false;
+  function backdrop(i,data){
+    return i===WOOD?mushroomValley(parent,time,moves,surround,data)
+      :i===CLOUD || i===MOON?skyWorld(parent,time,moves,surround,data,i)
+      :vista(parent,time,moves,surround,data,i,weather);
   }
-  const props=new T.Mesh(get(0).geometry,windowed(new T.ShaderMaterial({
+  function prepare(i,layout,data){
+    const world=worlds[i];
+    if(layout===undefined)world.back??=backdrop(i,data??terrain(i));
+    else world.layouts[layout]??=data?geometry(data,'coverId'):scenery(i,layout);
+  }
+  function stop(){
+    worker?.terminate();
+    worker=null;
+  }
+  // PlayWall polls ready during its first shader pass. The second pass
+  // then sees all three environment systems and their actual textures.
+  function warm(layouts){
+    if(!started && !disposed){
+      started=true;
+      const first=layouts.slice();
+      pending=jobs(first);
+      try{
+        worker=new Worker(new URL('./scenery.worker.js',import.meta.url),{type:'module'});
+        worker.onmessage=({data})=>{
+          if(!worker || disposed)return;
+          if(!data){stop();pending=null;return;}
+          prepare(data.id,data.layout,data.data);
+        };
+        worker.onerror=worker.onmessageerror=stop;
+        worker.postMessage(first);
+      }catch{stop();}
+    }
+    if(!worker && pending){
+      // A restricted browser can still warm one piece per loading frame.
+      const {value,done}=pending.next();
+      if(done)pending=null;
+      else prepare(value.id,value.layout);
+    }
+    // Later layouts need no new shaders. Let the worker finish those while
+    // Pip says hello. The synchronous fallback completes during prewarm.
+    return !pending || (!!worker && worlds.every((w,i)=>w.back && w.layouts[layouts[i]]));
+  }
+  // Three includes the presence of position in the program key, even
+  // before a real layout is attached to this hidden foreground mesh.
+  const empty=new T.BufferGeometry();
+  empty.setAttribute('position',new T.BufferAttribute(new Float32Array(0),3));
+  const props=new T.Mesh(empty,windowed(new T.ShaderMaterial({
     vertexColors:true,side:T.DoubleSide,uniforms:{moves,centres,cool,tint,substances,flex,time,decoy,weather:{value:weather}},
     vertexShader:`
       varying vec3 ink,local;
@@ -109,7 +139,7 @@ export function landscape(parent) {
         #include <colorspace_fragment>
       }`
   })));
-  props.frustumCulled=false;
+  props.visible=props.frustumCulled=false;
   parent.add(props);
   function show(i,t,inside,visit){
     time.value=t;surround.value=inside;
@@ -117,13 +147,21 @@ export function landscape(parent) {
     if(visit.flex)flex.value.fromArray(visit.flex);
     else flex.value.setScalar(0);
     decoy.value=visit.decoy??-1;
-    const world=get(i,visit.layout);
-    if(active!==world || props.geometry!==world.geometry){
+    const world=worlds[i],layout=visit.layout??0;
+    // Also works if the host timed out during loading or skipped prewarm.
+    if(!world.back)prepare(i);
+    if(!world.layouts[layout])prepare(i,layout);
+    if(active!==world || props.geometry!==world.layouts[layout]){
       active?.back.show(false,inside);
       active=world;
-      props.geometry=active.geometry;
+      props.geometry=world.layouts[layout];
+      props.visible=true;
+      // Palm Cay's shoreline and foreground share depth along the waterline.
+      // Keep the previous terrain-first order independent of worker timing.
+      props.renderOrder=i===PALM?.5:0;
+      world.back.arrange(arrangements[i][layout]);
       cool.value=i===HOLLOW?.86:i===CORAL || i===MOON || i===SNOW?.53:0;
-      arrangements[i][world.layout].forEach((p,j)=>{
+      arrangements[i][layout].forEach((p,j)=>{
         centres.value[j].set(p.x,floor,p.z);
         substances.value.setComponent(j,material(p.style));
       });
@@ -133,8 +171,14 @@ export function landscape(parent) {
     active.back.show(true,inside,tint.value);
     windowed(props.material,inside);
   }
-  return {show,prepare:get,dispose(){
-    for(const {geometry} of cache.values())if(geometry!==props.geometry)geometry.dispose();
-    cache.clear();
+  return {show,warm,dispose(){
+    disposed=true;
+    stop();
+    pending=null;
+    // The host disposes the currently mounted geometry with its mesh.
+    for(const world of worlds){
+      for(const g of world.layouts)if(g && g!==props.geometry)g.dispose();
+      world.layouts.length=0;
+    }
   }};
 }

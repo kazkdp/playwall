@@ -29,7 +29,7 @@ export default {
     const gates=[],{list,clock,place}=fractures(seams,gates);
     const state={phase:'hello',round:0,active:-1,inside:false,
       gates,search:null,found:0,remaining:120,best:bestScore()};
-    let elapsed=0,visit=0,time=0,last=null,speech=0,prepared=1;
+    let elapsed=0,visit=0,time=0,last=null,speech=0;
     let shown=false,met=false,voiceBox,scan,ready=false,centred=false,armed=false;
     let flightYaw=0,buddy,effects;
     const trick=mischief();
@@ -352,6 +352,7 @@ export default {
 
     return {
       state,
+      get ready(){return land.warm(layouts);},
       opened(){shown=true;},
       update(dt,t,tips=[],hands=[]){
         const now=trackingClock.now();
@@ -363,10 +364,6 @@ export default {
         }
         lastEye.copy(eye);
         if(!voiceBox){voiceBox=voice(stage,listener);effects=soundscape(stage,listener);}
-        if(prepared<THEMES.length){
-          land.prepare(prepared,layouts[prepared]%3);
-          prepared++;
-        }
         if(!shown)return;
         stage.visible=true;
         if(!met){met=true;begun.copy(eye);ahead(home,.61,0,-.115);}
