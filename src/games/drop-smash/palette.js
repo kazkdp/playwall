@@ -1,33 +1,30 @@
 import { brokenParts, profiles } from './remains.js';
 
-// Sizes in simulation metres. Half is the axial half-length.
-function prop(r,half,mass,bounce,strength,color,material='glass',neck=0) {
-  return {r,half,mass,bounce,strength,color,material,neck};
+// Sizes in metres. Half is the axial half-length. `limit` is the blow, in
+// m/s straight into the surface, that breaks a prop at once. `fate` is the
+// range of steps it can reach before an ordinary knock finishes it.
+function prop(r,half,mass,bounce,color,material='glass',extra={}) {
+  return {r,half,mass,bounce,color,material,neck:0,limit:Infinity,...extra};
 }
 export const matter={
-  'paint-bottle':prop(.066,.155,.87,.33,4.1,0xff067d,'glass',.032),
-  jug:prop(.117,.177,5.25,.25,1.5,0x00dbff,'glass',.052),
-  cola:prop(.069,.161,2.05,.33,4.35,0x40150e,'glass',.029),
-  balloon:prop(.126,.126,1.32,.42,2.95,0x057cff,'balloon'),
-  'marble-jar':prop(.087,.128,1.43,.3,2.8,0x14aeae,'glass',.072),
-  melon:prop(.121,.121,3.8,.12,3.45,0x53b839,'rind'),
-  'egg-carton':prop(.146,.051,.79,.12,1.24,0xffde93,'paper'),
-  mug:prop(.077,.089,.55,.26,2.2,0xff785d,'ceramic'),
-  fruit:prop(.064,.064,3.8/7,.08,Infinity,0xeb2d31,'rind'),
-  cluster:prop(.094,.094,.62,.41,.85,0xff0694,'balloon'),
+  'paint-bottle':prop(.066,.155,.87,.3,0xff067d,'glass',{neck:.032,limit:3.9,fate:[2,14]}),
+  jug:prop(.112,.172,3.9,.2,0x35c9d6,'glass',{neck:.05,limit:3.4,fate:[1,8]}),
+  'marble-jar':prop(.087,.128,1.6,.22,0x14aeae,'glass',{neck:.072,limit:3.4,fate:[2,9]}),
+  mug:prop(.052,.056,.36,.24,0xff785d,'ceramic',{limit:3.6,fate:[2,10]}),
+  // Plastic. It never shatters: the cap lets go and the fizz runs out.
+  cola:prop(.058,.158,1.6,.42,0x40150e,'plastic',{neck:.025,fate:[4,12]}),
+  balloon:prop(.1,.1,1.1,.5,0x057cff,'balloon',{limit:3.6,fate:[2,10]}),
+  melon:prop(.121,.121,3.8,.14,0x53b839,'rind',{limit:4.2,fate:[3,11]}),
+  fruit:prop(.064,.064,3.8/7,.08,0xeb2d31,'rind'),
 };
 export const pieces={};
 for(const type of [...Object.keys(profiles),'mug']){
-  pieces[type]=brokenParts(type,matter[type]).map((part,i)=>{
-    const key=type+(i===0?(type==='mug'?'-handle':'-closure'):i===1?'-panel':'-chip-'+(i-2));
-    part.parent=type;
-    part.wall=i>0;part.whole=i===1;
-    const {size,material,color}=part;
-    const mass=i===0?(type==='mug'?.033:.014):.058*size.y/(2*matter[type].half);
-    matter[key]={...prop(size.x/2,size.y/2,mass,.17,Infinity,color,material),part};
+  pieces[type]=brokenParts(type,matter[type]).map(part=>{
+    const key=type+'-'+part.name, {size,material,color}=part;
+    matter[key]={...prop(Math.min(size.x,size.z)/2,size.y/2,part.mass,.16,color,material),part};
     return key;
   });
 }
 export const brittle=m=>m.material==='glass'||m.material==='ceramic';
-export const secondary=type=>matter[type].strength===Infinity;
+export const secondary=type=>type==='fruit'||!!matter[type].part;
 export const rainbow=type=>type==='paint-bottle'||type==='jug'||type==='balloon'||type==='mug';

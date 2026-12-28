@@ -8,7 +8,7 @@ short tail fades. Source times are in seconds.
 | Game files | Creator and source | Original file |
 | --- | --- | --- |
 | clink_1–3 | Benjamin Burnes, [Retail Therapy](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/tree/f2b6264f9ab89fabc266914c3654685d68c5a39b/BB_Retail%20Therapy%20Sample%20Pack) | Glass Glasses 1.wav at 0.656, 2.089 and 3.188 |
-| knock_1, knock_2, clang, wood_roll | Kenney, [Impact Sounds](https://kenney.nl/assets/impact-sounds) | impactGlass_heavy_000 and 001, impactMetal_medium_001, impactWood_medium_002 |
+| knock_1, knock_2, wood_roll | Kenney, [Impact Sounds](https://kenney.nl/assets/impact-sounds) | impactGlass_heavy_000 and 001, impactWood_medium_002 |
 | splat_heavy | rubberduck, [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | splash_02.ogg at 0.027 |
 | slosh | Benjamin Burnes, [Bottle Plops](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Bottle%20Plops%20(Apr%202021)/_README.txt) | Bottle - Shake 1.wav, 0.940–1.470 |
 
@@ -37,6 +37,6 @@ above 7 kHz are shelved down so that breaks have weight without harshness.
 | snap | A breaking_02 with C glass_02 |
 | skitter_1–4 | A falling_01, 02, 03 and hit_02 |
 | splash_2, splash_3 | B splash_01, splash_02 |
-| marble_1–4, drip, roll_loop | Synthesised for this game, no recording |
+| marble_1–4, drip, roll_loop, plastic_1–3 | Synthesised for this game, no recording |
 
 Every shatter also has a knock_1 body and a short synthesised thump.

@@ -54,7 +54,8 @@ export function reactLiquid(b,dt,engine){
 // cross-section of the lathed profile is a disk. Integrate chord lengths
 // along its diameter, then invert the cumulative volume once at setup.
 // Only two interpolations per dimension remain for each rendered bottle.
-const angles=64, fills=32, bins=768;
+const angles=64, fills=48, bins=768;
+const lowest=.04, span=.88;
 const levels=new Map();
 export function volumeTable(path){
   if(levels.has(path))return levels.get(path);
@@ -82,7 +83,7 @@ export function volumeTable(path){
     }
     let sum=0,idx=0;
     for(let f=0;f<=fills;f++){
-      const target=volume*(.60+.32*f/fills);
+      const target=volume*(lowest+span*f/fills);
       while(idx<bins-1 && sum+hist[idx]<target)sum+=hist[idx++];
       table[a*(fills+1)+f]=3*(idx+(target-sum)/hist[idx])/bins-1.5;
     }
@@ -93,7 +94,7 @@ export function volumeTable(path){
 
 export function fillLevel(table,ny,fill){
   const a=Math.acos(clamp(ny,-1,1))*angles/Math.PI;
-  const f=clamp((fill-.60)/.32)*fills;
+  const f=clamp((fill-lowest)/span)*fills;
   const i=Math.min(a|0,angles-1), j=Math.min(f|0,fills-1);
   const lo=i*(fills+1)+j,hi=lo+fills+1;
   const v=table[lo]+(f-j)*(table[lo+1]-table[lo]);

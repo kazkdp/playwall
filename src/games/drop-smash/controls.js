@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Grabbed, GrabSystem, OneHandGrabbable, PokeInteractable, Pressed, RayInteractable } from '@iwsdk/core';
-import { clamp, colors, rackAngle, slope, stock } from './layout.js';
+import { clamp, colors, stock } from './layout.js';
 import { matter, rainbow } from './palette.js';
 import { slosh } from './slosh.js';
 
@@ -42,13 +42,15 @@ function proxies(world,root,targets){
 export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
   const rack=stock.map((type,i)=>{
-    const m=matter[type],p=L.slots[i].clone();p.y+=m.half*L.rackScale;
-    return {type,m,p,color:m.color,scale:1,fill:.76,q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),rackAngle),cool:0};
+    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='mug'?m.half:m.r)*L.size;
+    return {type,m,p,color:type==='paint-bottle'?colors[1+2*i]:type==='balloon'?colors[3]:type==='mug'?colors[4]:m.color,
+      scale:1,fill:type==='cola'?.86:.78,q:new T.Quaternion(),cool:0};
   });
-  const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:key.endsWith('Bar')?.037:L.pad*.86}));
-  for(const item of rack)targets.push({key:item.type,p:item.p,item,radius:Math.max(.048,item.m.r*L.rackScale*.81)});
+  const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:L.pad}));
+  rack.forEach((item,i)=>targets.push({key:stock.indexOf(item.type)===i?item.type:item.type+'-2',p:item.p,item,
+    radius:Math.max(.048,item.m.r*L.size*.85)}));
   for(const t of targets){t.rotation=new T.Quaternion();t.down=false;t.captured=false;t.cooldown=0;t.returnAge=1;}
-  const sdk=proxies(world,root,targets),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
+  const sdk=proxies(world,root,targets),tip=new T.Vector3(),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
   const grips=sides.map(id=>({id,t:null,b:null,lost:0,closed:false,interrupted:false,
     last:new T.Vector3(),base:new T.Vector3(),offset:new T.Vector3(),v:new T.Vector3(),
     ring:new T.Mesh(new T.TorusGeometry(.071,.004,6,24),new T.MeshBasicMaterial({color:0xffec85}))}));
@@ -84,13 +86,9 @@ export function controls(s,root,world,eye) {
       if(lost)s.retire(b);
       else{
         b.p.applyMatrix4(inverse);
-        b.v.copy(g.v).divideScalar(L.size).clampLength(0,5.4);
-        b.w.set(b.v.z*1.9,b.v.x*1.6,-b.v.x*2);
-        if(b.p.z>=0 && Math.abs(b.p.x)<=L.edge){
-          b.p.z=Math.min(b.p.z,L.front-.045);
-          b.p.y=Math.max(b.p.y,slope*b.p.z+b.m.half+.011);
-        }
-        s.launch(b);
+        b.v.copy(g.v).divideScalar(L.size);
+        b.w.set(clamp(b.v.z*2,-9,9),0,clamp(-b.v.x*2,-6,6));
+        s.drop(b);
       }
     }
     sdk?.release(t);g.t=g.b=null;
@@ -107,9 +105,9 @@ export function controls(s,root,world,eye) {
       const b=s.spawn(a.type,a.p.x,a.p.y,a.p.z,a.color);
       if(!b)return;
       b.mode='held';b.q.copy(a.q);b.fill=a.fill;
-      s.waveType=a.type;g.b=b;g.offset.subVectors(a.p,point);
+      g.b=b;g.offset.subVectors(a.p,point);
       a.cool=.6;a.scale=0;
-      if(rainbow(a.type))a.color=colors[++hue%6];
+      if(rainbow(a.type)&&a.type!=='jug')a.color=colors[hue++%colors.length];
     }else tap(t);
     g.t=t;g.last.copy(point);g.base.copy(point);g.v.setScalar(0);g.lost=0;
     h.buzz?.(.18,20);
@@ -117,7 +115,7 @@ export function controls(s,root,world,eye) {
   function sweep(index,pose){
     if(pose){
       hit.copy(pose).applyMatrix4(inverse);
-      if(Math.abs(hit.x)<L.edge+.1&&hit.y>-.055&&hit.y<.68&&hit.z>-.13&&hit.z<L.front+.13){
+      if(Math.abs(hit.x)<L.half+.1&&hit.y>-.1&&hit.y<.6&&hit.z>-.15&&hit.z<L.front+.2){
         s.hand(index,hit);return;
       }
     }
@@ -138,7 +136,9 @@ export function controls(s,root,world,eye) {
       let h;
       for(const a of hands)if(a.id===g.id)h=a;
       const open=h?.shape&&!g.t&&!h.active&&h.shape.curl<.64&&h.shape.pinch<.63;
-      sweep(i*2,open?h.shape.palm:null);sweep(i*2+1,open?h.shape.tip:null);
+      // Bare hands push with palm and fingertip, a controller with its tip.
+      const tool=h&&!h.shape&&!g.t&&!h.active&&Number.isFinite(h.x+h.y+h.z);
+      sweep(i*2,open?h.shape.palm:tool?tip.set(h.x,h.y,h.z):null);sweep(i*2+1,open?h.shape.tip:null);
       if(!h){
         if(g.t&&(g.lost+=dt)>.135)release(g,true);
         g.closed=false;continue;
@@ -154,7 +154,7 @@ export function controls(s,root,world,eye) {
         else if(t){
           if(!t.item&&open&&point.distanceTo(t.p)<t.radius+.019)tap(t);
           ring.visible=true;ring.position.copy(t.p);ring.position.z+=t.radius;
-          ring.scale.setScalar(t.radius/.069);
+          ring.scale.setScalar(t.radius/.062);
         }
       }
       g.closed=!!pressed;

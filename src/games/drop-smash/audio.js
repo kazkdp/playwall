@@ -1,22 +1,22 @@
 import { PositionalAudio } from 'three';
-import { clamp, frameOffset } from './layout.js';
+import { clamp } from './layout.js';
 
 export const voiceCount=28, rollVoices=4;
-export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,clang:.031,pop:.018,skitter:.03,
-  fizz:.08,wood:.045,thud:.028,wash:1.25,splash:.024};
+export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,plastic:.03,pop:.018,skitter:.03,
+  fizz:.08,wood:.045,thud:.028,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3','clink_4','clink_5','clink_6','clink_7','clink_8'], knock:['knock_1','knock_2'],
   fracture:['shatter_1','shatter_2','shatter_3','shatter_4','shatter_5'],
   roll:['roll_loop'],marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip'],slosh:['slosh'],snap:['snap'],
-  skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],clang:['clang'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy','splash_2','splash_3'],
-  split:['melon_split'],ceramic:['ceramic_break'],egg:['egg_splat'],wood:['wood_roll'],wash:['rinse_wave'],thud:[],
+  skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],plastic:['plastic_1','plastic_2','plastic_3'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy','splash_2','splash_3'],
+  split:['melon_split'],ceramic:['ceramic_break'],wood:['wood_roll'],thud:[],
 };
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
-const lengths={roll:1.2,marble:.06,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,clang:1.27,pop:.21,fizz:.91,splash:.54,
-  split:.39,ceramic:.76,egg:.22,wood:.14,wash:1.29,thud:.26};
+const lengths={roll:1.2,marble:.06,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,plastic:.16,pop:.21,fizz:.91,splash:.54,
+  split:.39,ceramic:.76,wood:.14,thud:.26};
 // How long a sound may wait behind a neighbour before it is dropped.
 const patience={fracture:.13,clink:.06,skitter:.09,marble:.03,knock:.05};
-const modes={marble:2900,snap:2350,clink:1182,clang:414,ceramic:716,skitter:2000,thud:87,wood:264,egg:189,pop:215};
+const modes={marble:2900,snap:2350,clink:1182,plastic:236,ceramic:716,skitter:2000,thud:87,wood:264,pop:215};
 export function synth(ctx,key){
   const rate=48000, duration=lengths[key], out=ctx.createBuffer(1,Math.round(rate*duration),rate);
   const y=out.getChannelData(0),rnd=Math.random;
@@ -29,13 +29,13 @@ export function synth(ctx,key){
       y[j+start]+=Math.sin(phase)*Math.min(1,j/10)*gain*(1-t)**3;
     }
   }
-  const wet=key==='drip'||key==='slosh'||key==='wash'||key==='fizz'||key==='splash'||key==='egg';
+  const wet=key==='drip'||key==='slosh'||key==='fizz'||key==='splash';
   if(wet){
     let rumble=0;
     for(let i=0;i<y.length;i++){
       const u=i/y.length, white=rnd()*2-1;
       rumble+=.13*(white-rumble);
-      const env=key==='wash'?Math.sin(Math.PI*u)**2:Math.min(1,i/68)*(1-u)**1.6;
+      const env=Math.min(1,i/68)*(1-u)**1.6;
       y[i]=(rumble*1.42+white*(key==='fizz'?.56:.14))*env;
     }
     for(let i=0;i<108;i++) ping(rnd()*duration*.87,220+4200*rnd()**2,.01+rnd()*.062,.06+rnd()*.09,.59);
@@ -151,7 +151,6 @@ export function courtyardSound(root,listener,L,assets=clips){
   }
   function place(speaker,p){
     speaker.position.copy(p);
-    if(p.z<0)speaker.position.x+=frameOffset(L,p.x,p.y,p.z);
     speaker.position.applyMatrix4(p.z>0?L.dock:L.matrix);
     speaker.updateMatrixWorld(true);
   }
@@ -197,15 +196,15 @@ export function courtyardSound(root,listener,L,assets=clips){
     // Stagger simultaneous fractures instead of dropping a whole row.
     const at=Math.max(now,(last[key]??-1)+(delayBetween[key]??.024));
     if(at-now>(patience[key]??.004))return;
-    let active=0, slot=key==='wash'?pool[0]:null;
-    for(let i=1;i<pool.length;i++){
+    let active=0, slot=null;
+    for(let i=0;i<pool.length;i++){
       if(pool[i].until>now)active++;
       else if(!slot)slot=pool[i];
     }
     // Leave room for a whole wave of primary breaks during runoff.
     if(active>=voiceCount-7 && (key==='slosh'||key==='drip'||key==='skitter'||key==='marble'||key==='knock'))return;
     if(!slot&&key==='fracture'){
-      slot=pool[1];for(let i=2;i<pool.length;i++)if(pool[i].until<slot.until)slot=pool[i];
+      slot=pool[0];for(let i=1;i<pool.length;i++)if(pool[i].until<slot.until)slot=pool[i];
     }
     if(!slot)return;
     const speaker=slot.speaker;
@@ -216,11 +215,11 @@ export function courtyardSound(root,listener,L,assets=clips){
     if(list.length>1 && index>=prev)index++;
     takes[bank]=index;
     source.buffer=list[index];
-    source.playbackRate.value=key==='wash'?1:pitch*(.95+Math.random()*.1);
+    source.playbackRate.value=pitch*(.95+Math.random()*.1);
     place(speaker,p);
-    speaker.gain.gain.value=clamp(amp)*(key==='wash'?.055:key==='fracture'?.54:.42)/Math.sqrt(1+active*.16);
+    speaker.gain.gain.value=clamp(amp)*(key==='fracture'?.54:.42)/Math.sqrt(1+active*.16);
     // Gentle touches are dull. Hard blows excite the bright glass modes.
-    if(slot.tone)slot.tone.frequency.value=key==='wash'?20000:2600+15000*clamp(amp)**.8;
+    if(slot.tone)slot.tone.frequency.value=2600+15000*clamp(amp)**.8;
     source.connect(slot.tone??speaker.panner);source.start(at);
     slot.source=source;slot.until=at+source.buffer.duration/source.playbackRate.value;last[key]=at;
   }

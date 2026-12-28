@@ -42,20 +42,21 @@ export default {
     const eye=group.worldToLocal(head.getWorldPosition(new Vector3()));
     const L=plan({PW,PH,eye:eye.clone(),glassZ:room.glassZ,space:space?.()});
     const root=new Group(),dock=new Group(),court=new Group();
-    root.name='Drop & Smash';dock.name='Balcony';court.name='Sunlit court';
+    root.name='Drop & Smash';dock.name='Ledge';court.name='Staircase';
     dock.matrixAutoUpdate=court.matrixAutoUpdate=false;
     dock.matrix.copy(L.dock);court.matrix.copy(L.matrix);
     group.add(root);root.add(dock,court);
     const sound=courtyardSound(root,listener,L);
     const s=simulation(L,sound.play);
-    const scenery=stage(root,court,s), fixtures=machinery(root,dock,s);
+    stage(root,court,s);
+    const fixtures=machinery(root,dock,s);
     const input=controls(s,root,world,eye), hands=handsInFront(world);
     const bodies=objectView(root,court,s), liquids=fluidsView(court,s);
     s.spray=gpuSpray(court,s);
     const timing=frameWindow();
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
-      fixtures();scenery();bodies(input.rack);liquids();s.spray.update();
+      fixtures();bodies(input.rack);liquids();s.spray.update();
     }
     draw();
     // Prewarm traverses synchronously. No geometry or shaders are created
@@ -70,15 +71,12 @@ export default {
         get performance(){return timing.read();},
         get targets(){return Object.fromEntries(input.targets.map(t=>[t.key,t.p.toArray()]));},
         get held(){return input.grips.filter(g=>g.t).map(g=>g.t.key);},
-        get motion(){return {bars:Array.from(s.bars),wash:s.wash,clock:s.clock,budget:s.budget};},
-        get counts(){return {bodies:s.pool.filter(b=>b.live).length,rows:s.pool.filter(b=>b.mode==='row').length,
+        get motion(){return {clock:s.clock,budget:s.budget};},
+        get counts(){return {bodies:s.pool.filter(b=>b.live).length,waiting:s.pool.filter(b=>b.mode==='perch').length,
           marbles:s.marbles.count,marks:s.fx.marks.filter(a=>a.active).length,
           foam:s.fx.foam.life.filter(x=>x>0).length};},
         get view(){return {eye:eye.toArray(),origin:L.origin.toArray(),scale:L.size,dock:L.dock.toArray(),
           court:L.matrix.toArray(),steps:L.steps.length,ready:started&&!disposed};},
-        get pitTarget(){return s.pitTarget;},
-        get stairMode(){return s.stairMode;},
-        get waveType(){return s.waveType;},
       },
       update(dt,t,touches,tracked=empty){
         if(disposed||!started)return;
