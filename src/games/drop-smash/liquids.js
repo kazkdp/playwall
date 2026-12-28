@@ -1,16 +1,17 @@
 import * as T from 'three';
 import { pane } from './stage.js';
-import { clamp, rise } from './layout.js';
+import { clamp, frameGLSL, rise } from './layout.js';
 import { lift } from './debris.js';
 
 // Decals and runoff share the same liquid response. Geometry never writes
 // depth. In particular the growth animation changes only the footprint.
-function material(clock,runoff=false) {
+function material(L,clock,runoff=false) {
   return new T.ShaderMaterial({
     ...pane, uniforms:{clock}, defines:runoff?{RUNOFF:1}:{},
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
     side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
+      ${frameGLSL(L)}
       uniform float clock;
       attribute vec4 params,aux;
       varying vec4 info,bounds;
@@ -26,6 +27,7 @@ function material(clock,runoff=false) {
         #endif
         vec4 local=instanceMatrix*vec4(p,1.);
         hit=local.xz;
+        local.x+=frameOffset(local.xyz);
         vec4 mv=modelViewMatrix*local;
         V=-mv.xyz;
         N=normalMatrix*mat3(instanceMatrix)*normal;
@@ -113,8 +115,8 @@ function material(clock,runoff=false) {
 export function liquidView(court,s,instances){
   const {L,fx}=s, clock={value:0};
   const plane=()=>new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-  const films=instances(court,plane(),material(clock),fx.marks.length+fx.trails.length,'Wet spills and tracks',2);
-  const streams=instances(court,plane(),material(clock,true),fx.flows.length*3,'Stair rivulets',3);
+  const films=instances(court,plane(),material(L,clock),fx.marks.length+fx.trails.length,'Wet spills and tracks',2);
+  const streams=instances(court,plane(),material(L,clock,true),fx.flows.length*3,'Stair rivulets',3);
   const {m}=films, p=new T.Vector3();
   const down=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
   const layers=[fx.marks,fx.trails];

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pane } from './stage.js';
-import { clamp, containmentGLSL, far, surface } from './layout.js';
+import { clamp, containmentGLSL, frameGLSL, far, surface } from './layout.js';
 import { capacities } from './debris.js';
 import { liquidView } from './liquids.js';
 import { marbleLimit } from './marbles-sim.js';
@@ -33,9 +33,9 @@ export function instances(parent,geometry,material,limit,name,order=0,owner=null
       m.setMatrixAt(i,matrix);
       m.setColorAt(i,color.set(c));
       a.setXYZW(i,f,g,h,k);
-      // For bounded solids, aux.w identifies the side of the parent body
+      // For solids aux.z carries the common lateral offset and aux.w the side
       // even if a handle or a cap projects across the divider.
-      b.setXYZW(i,l,o,r,t);
+      b.setXYZW(i,l,o,owner?owner.shift:r,t);
     },
     finish(start=0,end=m.count){
       m.visible=!!m.count;
@@ -57,7 +57,7 @@ export function instances(parent,geometry,material,limit,name,order=0,owner=null
 
 // The two cream rectangles are reflections of sunlit archways. The dark
 // cobalt horizon and thin rim give transparent shells thickness over any room.
-export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='',bounds='') {
+export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='',bounds='',offset=bounds?'frameOffset(instanceMatrix[3].xyz)':'') {
   const mat = new T.ShaderMaterial({
     ...(clipped ? pane : {}), transparent:opacity<1, depthWrite:opacity>=1,
     side:double?T.DoubleSide:T.FrontSide,
@@ -76,7 +76,7 @@ export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=f
         vec3 center=(modelViewMatrix*instanceMatrix[3]).xyz;
         ${clipped?'p*=smoothstep(.12,.55,length(center));':''}
         vec4 local=instanceMatrix*vec4(p,1.);
-        ${bounds?'local.xyz=contain(local.xyz,aux.w);':''}
+        ${bounds?`local.xyz=framed(contain(local.xyz,aux.w),aux.w,${offset});`:offset?'local.x+='+offset+';':''}
         vec4 mv=modelViewMatrix*local;
         n=normalMatrix*mat3(instanceMatrix)*localNormal;
         v=-mv.xyz;
@@ -140,8 +140,18 @@ export function fluidsView(court,s){
     c+=vec3(1.2*spec);`),marbleLimit,'Marble cascade');
   const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),
     capacities.drops,'Paint and water');
-  const shards=make(new T.TetrahedronGeometry(1),opaque(`
-    c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Shard skitter');
+  // Four facets per flake, with open edges and a slight eggshell curl.
+  const flake=new T.BufferGeometry();
+  flake.setAttribute('position',new T.Float32BufferAttribute([
+    -.72,-.9,.64, 1,-.32,.42, .12,.16,-.3,
+    1,-.32,.42, .37,.67,.18, .12,.16,-.3,
+    .37,.67,.18, -.42,1,.36, .12,.16,-.3,
+    -.42,1,.36, -.72,-.9,.64, .12,.16,-.3,
+  ],3));
+  flake.computeVertexNormals();
+  const shards=make(flake,opaque(`
+    if(data.x>.5)c=tint*(.62+.4*max(light,0.))+.09*gloss;
+    else c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Shard skitter');
   const foam=make(new T.IcosahedronGeometry(1,0),opaque('c=mix(vec3(.69,.78,.88),tint,.72+.28*light)+.12*spec;'),
     capacities.foam,'Cola foam');
   const eggs=make(sphere(),opaque(glint,'p.xz*=1.-.13*p.y;'),48,'Paint eggs');
@@ -151,7 +161,7 @@ export function fluidsView(court,s){
     float d=length(offset);
     float x=extra.z+offset.x*extra.x,depth=-extra.y+offset.y*extra.x;
     if(d>1. || depth<data.z || depth>data.w || x<data.y || x>extra.w)discard;
-    alpha=data.x*(1.-smoothstep(.57,1.,d));c=vec3(.022,.018,.037);`,.75,true),
+    alpha=data.x*(1.-smoothstep(.57,1.,d));c=vec3(.022,.018,.037);`,.75,true,false,frameGLSL(L),'','frameOffset(instanceMatrix[3].xyz)'),
     60+marbleLimit,'Contact shadows',3);
   function contact(p,g,r,h){
     const zone=g===L.deck?L.pit:L.stairs;
@@ -165,10 +175,15 @@ export function fluidsView(court,s){
     p.y=(p.y+.5)*fingers*1.56;
     p.xz*=1.+.09*cos(9.*a)+.04*sin(21.*a);
     p.xz+=p.y*params.zw;`),16,'Liquid crowns');
-  const film=make(new T.SphereGeometry(1,18,12,0,Math.PI*2,.02,2.9),opaque(glint,`
+  // Disconnected, ragged strips retract from the original balloon skin.
+  const rubber=new T.SphereGeometry(1,24,8,0,Math.PI*2,.21,2.64);
+  const faces=rubber.index.array;
+  rubber.setIndex(Array.from(faces).filter((_,i)=>Math.floor(i/6)%4!==3));
+  const film=make(rubber,opaque('c=tint*(.63+.39*max(light,0.))+.08*gloss;',`
     float a=atan(p.z,p.x);
-    p.y-=params.x*(p.y+1.);
-    p.xz*=1.+params.x*(.42+.24*sin(11.*a));`),16,'Latex recoil');
+    float fold=smoothstep(0.,.64,params.x);
+    p.y=mix(p.y,-.76+.1*sin(a*16.+p.y*12.),fold);
+    p.xz*=1.+fold*(.46+.19*sin(11.*a));`),16,'Latex recoil');
   const stream=make(sphere(),opaque(glint),144,'Rinse wave');
   function particles(pool,draw) {
     const {life,pos:xyz,vel,rad,color}=pool;
@@ -177,7 +192,7 @@ export function fluidsView(court,s){
       pos.fromArray(xyz,k);dir.fromArray(vel,k);
       const speed=dir.length();
       spin.setFromUnitVectors(up,dir.normalize());
-      if(pool===fx.shards)draw.put(pos,spin,r*.72,r,.28*r,color[i]);
+      if(pool===fx.shards)draw.put(pos,spin,r*.72,r,.28*r,color[i],pool.stamp[i]);
       else draw.put(pos,spin,r,pool===fx.drops?r*(1+speed*.9):r,r,color[i]);
     }
   }

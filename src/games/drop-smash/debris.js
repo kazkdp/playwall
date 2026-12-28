@@ -58,7 +58,6 @@ export function debrisField(s) {
   function jet(b,cap=false){
     axis.set(0,1,0).applyQuaternion(b.q);
     p.copy(b.p).addScaledVector(axis,b.m.half);
-    if(cap) shards.emit(b.zone,p,v.copy(axis).multiplyScalar(5),.036,0xef2522,2);
     for(let j=0;j<(cap?38:5);j++){
       v.copy(axis).multiplyScalar(3+random()*5);
       v.x+=random()*2-1;v.y+=random();v.z+=random()*2-1;
@@ -114,8 +113,8 @@ export function debrisField(s) {
       const angle=random()*tau,speed=((nail?5:1.5)+random()*(nail?6:3))*scale;
       v.set(Math.cos(angle)*speed,random()*3.45*scale,Math.sin(angle)*speed);
       if(liquid&&!carton&&i<count)drops.emit(b.zone,p,v,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
-      if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x321e1c:carton?0xfff6ce:
-        b.type==='mug'?color:0xb9eeff,1.6+random()*1.6);
+      if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
+        type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
     }
     if(fizzy)for(let j=0;j<118*E;j++){
       v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);

@@ -24,21 +24,25 @@ export const sectionAt=(L,x)=>x<L.split?L.pit:L.stairs;
 // courtyard. Fix the stereo presentation once at entry.
 export function plan({PW,PH,eye,glassZ,space={}}) {
   const floor=space.floorY??-1.35, h=clamp(eye.y-floor,.84,2.1);
-  const half=PW/2, size=Math.min(1,PW/2.32), edge=half/size;
+  const half=PW/2, size=Math.min(1,PW/3.32), edge=half/size;
   const y=floor+clamp(h*.65-.115,.47,1.12);
   const origin=new Vector3(0,y,glassZ-.024);
   const front=.258/size, rackScale=clamp(h*.49,.65,.81);
   const angle=clamp(.949-Math.atan2(eye.y-y,Math.max(1.04,eye.z-glassZ)+.024)*.71,.39,.65);
   const dock=new Matrix4().makeScale(size,size,size).setPosition(origin);
-  // Offset the vanishing point toward the pit. This keeps both drop
-  // paths visible over the raised divider while leaving the sill fixed.
-  const skew=.17*half;
-  const matrix=new Matrix4().makeShear(0,0,0,0,skew,0).multiply(
-    new Matrix4().makeRotationX(angle)).scale(new Vector3(size,size,size)).setPosition(origin);
+  // Flare the recessed lane coordinates with depth. A fixed reference
+  // distance preserves binocular disparity and parallax when leaning.
+  const flareY=-size*Math.sin(angle), flareZ=-size*Math.cos(angle);
+  const matrix=new Matrix4().makeRotationX(angle).scale(new Vector3(size,size,size)).setPosition(origin);
   const steps=Array.from({length:16},(_,id)=>({id,near:id*tread,far:(id+1)*tread,y:-.055-id*rise}));
-  const split=-edge+2*edge*.43;
+  const split=-edge+2*edge*.31;
   const pit=section(-edge,split), stairs=section(split,edge);
-  const rails=[stairs.min+.019,stairs.max-.019];
+  // Aim the outer walls at the jambs. Keep the divider within the
+  // requested band even when the viewer steps back to a metre.
+  const edgeRay=edge/clamp(eye.z-glassZ,.8,1);
+  const seamRay=split/clamp(eye.z-glassZ,.86,1);
+  const flareLeft=(seamRay+edgeRay)/pit.width, flareRight=(edgeRay-seamRay)/stairs.width;
+  const rails=[stairs.min+.019,edge-.009];
   const boardWidth=pit.max-pit.min;
   const rearTop=-clamp(1.55+(angle-.54)*8,1.48,2.34);
   const deck={id:-2,y:-drop,near:0,far};
@@ -58,19 +62,44 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   handles.leftBar=new Vector3(pit.mid*size,y+.046,origin.z+gateZ*size);
   handles.rightBar=new Vector3(Math.min(stairs.mid*size,half-.216),y+.046,origin.z+gateZ*size);
   const bottom=y-.01, top=y+clamp(h*.76,.87,1.42);
-  return {PW,PH,half,skew,edge,split,pit,stairs,rails,boardWidth,rearTop,size,origin,glassZ,eye,front,angle,dock,matrix,steps,landing,deck,
+  return {PW,PH,half,flareY,flareZ,flareLeft,flareRight,seamRay,edge,split,pit,stairs,rails,boardWidth,rearTop,size,origin,glassZ,eye,front,angle,dock,matrix,steps,landing,deck,
     bottom,top,post,rack,rackScale,slots,handles,pad};
+}
+// Static architecture and decals follow the whole surface. Rigid props
+// take one translation at the pivot so caps, labels and contents stay joined.
+export function frameOffset(L,x,y,z){
+  const ray=L.seamRay+(x-L.split)*(x<L.split?L.flareLeft:L.flareRight);
+  return ray*Math.max(0,L.flareY*y+L.flareZ*z);
+}
+export function frameGLSL(L){
+  return `float frameOffset(vec3 p){
+    float dx=p.x-(${L.split.toFixed(9)});
+    float ray=${L.seamRay.toFixed(9)}+dx*(dx<0.?${L.flareLeft.toFixed(9)}:${L.flareRight.toFixed(9)});
+    return ray*max(0.,dot(p.yz,vec2(${L.flareY.toFixed(9)},${L.flareZ.toFixed(9)})));
+  }`;
 }
 // Clip the stretched silhouette as well as the particle centre.
 // Use the original launch X throughout a ballistic flight.
 export function containmentGLSL(L){
   return `
-    vec3 contain(vec3 p,float sourceX){
-      vec2 bounds=sourceX<${L.split.toFixed(7)}
+    ${frameGLSL(L)}
+    vec2 laneBounds(float sourceX){
+      return sourceX<${L.split.toFixed(7)}
         ?vec2(${L.pit.min.toFixed(7)},${L.pit.max.toFixed(7)})
         :vec2(${L.stairs.min.toFixed(7)},${L.stairs.max.toFixed(7)});
+    }
+    vec3 contain(vec3 p,float sourceX){
+      vec2 bounds=laneBounds(sourceX);
       p.x=clamp(p.x,bounds.x,bounds.y);
       p.z=clamp(p.z,-${far.toFixed(5)},0.);
+      return p;
+    }
+    // A tilted, rigid part can project over the flared divider even
+    // after simulation-space clipping. Bound the visible silhouette too.
+    vec3 framed(vec3 p,float sourceX,float shift){
+      vec2 bounds=laneBounds(sourceX);
+      vec3 lo=vec3(bounds.x,p.yz),hi=vec3(bounds.y,p.yz);
+      p.x=clamp(p.x+shift,lo.x+frameOffset(lo),hi.x+frameOffset(hi));
       return p;
     }`;
 }
@@ -79,7 +108,7 @@ export function surface(L,x,d) {
   return x<L.split ? L.deck : L.steps[Math.floor(d/tread)]??L.landing;
 }
 export function project(L,eye,x,y,d) {
-  const p=new Vector3(x,y,-d).applyMatrix4(L.matrix);
+  const p=new Vector3(x+frameOffset(L,x,y,-d),y,-d).applyMatrix4(L.matrix);
   const t=(eye.z-L.glassZ)/(eye.z-p.z);
   return {x:eye.x+t*(p.x-eye.x),y:eye.y+t*(p.y-eye.y),t};
 }

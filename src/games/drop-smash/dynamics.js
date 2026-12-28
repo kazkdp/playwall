@@ -1,6 +1,6 @@
 import { Vector3, Quaternion } from 'three';
 import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
-import { matter, rainbow, secondary } from './palette.js';
+import { matter, pieces, rainbow, secondary } from './palette.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
 import { slosh, resetLiquid } from './slosh.js';
@@ -113,7 +113,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(role==='bowling'){
       if(s.stairMode==='bowling') for(let j=0;j<10;j++){
         const g=L.steps[(j%8)*2+1];
-        const x=mid+width*(j>=8 ? .245 : j<2 ? -.17 : .145*Math.sin(j*3.7));
+        const x=mid+(width-.36)*(((j*7)%10)/9-.5);
         const b=spawn('paint-bottle',x,g.y+.155,-g.near-tread/2,colors[j%6],role);
         if(b) s.engine.launch(b,true);
       }
@@ -214,6 +214,7 @@ export function simulation(L,play=mute,random=Math.random) {
     const firstNeckCrack=b.type==='cola'&&neckCrack&&!b.neckChecked;
     if(firstNeckCrack)b.neckChecked=true;
     if(b.type==='cola'&&!b.unsealed&&(nail||(firstNeckCrack&&random()<.35))){
+      detach(b,2,true);
       b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
       play('fizz',b.hit,.72);s.fx.jet(b,true);
     }else if(fatal||(nail&&b.material==='balloon')||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
@@ -224,20 +225,37 @@ export function simulation(L,play=mute,random=Math.random) {
         (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
     }
   }
+  function detach(b,index,pop=false){
+    const key=pieces[b.type][index], part=matter[key].part;
+    const a=spawn(key,b.p.x,b.p.y,b.p.z,part.color??b.color,'piece');
+    if(!a)return;
+    a.zone=b.zone;a.part=index;
+    a.q.copy(b.q).multiply(part.q);
+    point.copy(part.pivot).applyQuaternion(b.q);
+    a.p.add(point);
+    a.v.crossVectors(b.w,point).add(b.v);
+    a.w.copy(b.w);
+    if(pop){
+      a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
+    }else{
+      a.v.addScaledVector(point,4).y+=.23+random()*.48;
+    }
+    a.w.x+=random()*7-3;a.w.z+=random()*9-4;
+    s.engine.launch(a);
+  }
   function fragment(b) {
     if(b.type==='marble-jar'||b.type==='mug') s.marbles.spill(b,b.type==='mug'?18:216);
-    if(b.material==='glass'||b.type==='mug'||b.type==='melon'){
-      const cut=b.type==='melon'?'fruit':b.type==='mug'?'china':null;
-      for(let j=0;j<(cut?3:2);j++){
-        const a=spawn(cut??(j?'neck':'base'),b.p.x,b.p.y,b.p.z,b.color,'piece');
-        if(!a) break;
-        a.zone=b.zone;
-        a.q.copy(b.q); a.axis.set(0,1,0).applyQuaternion(a.q);
-        if(!cut) a.p.addScaledVector(a.axis,(j?1:-1)*(b.m.half-a.m.half));
-        else {a.p.x+=.087*(j-1);a.p.y+=j===1?.094:0;}
-        a.part=j;
-        a.v.copy(b.v);a.v.x+=random()*2-1; a.v.y+=.4+random();a.v.z+=random()-.5;
-        a.w.copy(b.w);a.w.x+=random()*7-3; a.w.z+=random()*9-4;
+    if(pieces[b.type]){
+      detach(b,0);detach(b,1);
+      if(!b.unsealed)detach(b,2);
+    }else if(b.type==='melon'){
+      for(let j=0;j<3;j++){
+        const a=spawn('fruit',b.p.x,b.p.y,b.p.z,b.color,'piece');
+        if(!a)break;
+        a.zone=b.zone;a.q.copy(b.q);a.part=j;
+        a.p.x+=.087*(j-1);a.p.y+=j===1?.094:0;
+        a.v.copy(b.v);a.v.x+=random()*2-1;a.v.y+=.4+random();a.v.z+=random()-.5;
+        a.w.copy(b.w);a.w.x+=random()*7-3;a.w.z+=random()*9-4;
         s.engine.launch(a);
       }
     }

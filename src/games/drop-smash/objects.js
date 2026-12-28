@@ -1,16 +1,12 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.js';
-import { colors, clamp, containmentGLSL } from './layout.js';
+import { colors, clamp, containmentGLSL, frameOffset } from './layout.js';
 import { fruitPatch, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
+import { profiles, mugProfile, closures, partGeometry } from './remains.js';
+import { matter, pieces } from './palette.js';
 
-const profiles={
-  'paint-bottle':[[.84,-1],[.98,-.96],[1,-.89],[1,.31],[.95,.4],[.51,.62],[.47,.86],[.56,.9],[.56,.98],[.38,1],[.37,.9]],
-  jug:[[.81,-1],[1,-.9],[1,.22],[.94,.46],[.67,.67],[.43,.72],[.43,.87],[.51,.89],[.51,.97],[.32,1]],
-  cola:[[.7,-1],[.99,-.94],[1,-.68],[.86,-.38],[.96,-.16],[1,.37],[.95,.5],[.45,.77],[.41,.9],[.48,.94],[.45,1]],
-  'marble-jar':[[.87,-1],[1,-.92],[1,.64],[.88,.77],[.84,.86],[.95,.91],[.95,1],[.76,1]],
-};
 // The glass profile turns inward at the lip. Only the outer run forms
 // the volume lookup and free-surface clipping boundary.
 const interiors={};
@@ -26,10 +22,11 @@ const fissure=`
     if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
   }`;
 
-function models(parent,inside,bounds='') {
+function models(parent,L) {
+  const inside=!!L, bounds=L?containmentGLSL(L):'';
   const center=new T.Vector3();
   const wet=(vertex,fragment,alpha,clip,double,functions)=>
-    material(vertex,fragment,alpha,clip,double,functions,bounds);
+    material(vertex,fragment,alpha,clip,double,functions,bounds,inside?'aux.z':'');
   const batches=[], glass={},liquid={};
   const solid=wet('','',1,inside);
   function batch(g,label,material=solid,n=100,order=0){
@@ -60,11 +57,29 @@ function models(parent,inside,bounds='') {
       c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;`,1,inside));
   const bead=batch(new T.IcosahedronGeometry(1,1),'Packed beads',
     wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400);
-  const mug=batch(lathe([[0,-1],[.79,-1],[.96,-.89],[1,.96],[.96,1],[.87,1],[.85,-.76],[0,-.76]],20),'Porcelain',
+  const mug=batch(lathe(mugProfile,20),'Porcelain',
     wet('',fissure,1,inside,true));
   const carton=batch(new T.BoxGeometry(2,2,2),'Moulded tray');
   const egg=batch(new T.SphereGeometry(1,12,9),'Eggs',wet('p.xz*=1.-.14*p.y;','',1,inside),720);
-  const split=batch(new T.CylinderGeometry(1,1,2,12,1,true,0,2.49),'Ceramic fragments',wet('','',1,inside,true));
+  const broken={};
+  if(inside){
+    const facet='attribute float facet;';
+    const shell=wet('data.x=facet;',`
+      float streak=smoothstep(.21,.76,sin(p.x*219.+.67*sin(p.y*73.))+p.y*5.);
+      float stain=mix(.16,.86,streak)*data.y;
+      c=mix(vec3(.82,.89,.91),tint,stain)*(.62+.36*max(0.,light))+gloss;
+      alpha=clamp(.21+.62*fres+.53*gloss+stain*.59+data.x*.44,0.,1.);
+      c+=data.x*.29;`,.48,true,true,facet);
+    const glaze=wet('data.x=facet;',`
+      c=mix(tint,vec3(.96,.88,.73),data.x*.4)*(.63+.48*max(0.,light))+.15*gloss;`,1,true,true,facet);
+    const lid=wet('data.x=facet;',`
+      c*=1.-.24*data.x;
+      c*=1.+.08*data.y*sin(p.y*880.+p.x*279.);`,1,true,true,facet);
+    for(const keys of Object.values(pieces))for(const key of keys){
+      const part=matter[key].part, mat=part.material==='glass'?shell:part.material==='ceramic'?glaze:lid;
+      broken[key]=batch(partGeometry(part),key,mat,60,mat===shell?7:0);
+    }
+  }
   const fruit=[];
   if(inside)for(let j=0;j<7;j++){
     const g=fruitPatch(j);
@@ -76,7 +91,9 @@ function models(parent,inside,bounds='') {
   function draw(b,scale=1,rack=false) {
     const {type,m,color}=b;
     const squash=b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
-    q=b.q;center.copy(b.p);center.y-=squash*m.half*scale;
+    q=b.q;center.copy(b.p);
+    center.shift=L?frameOffset(L,b.p.x,b.p.y,b.p.z):0;
+    center.y-=squash*m.half*scale;
     if(b.role==='pit')center.y-=(1-b.pop)*.46;
     if(rack)center.y-=(1-b.scale)*m.half*scale/Math.max(.001,b.scale);
     const damage=clamp((b.damage||0)*.53,0,.95);
@@ -94,8 +111,8 @@ function models(parent,inside,bounds='') {
           .026+energy*.078*Math.sin(b.phase||0),energy);
       }
       const cola=type==='cola',jar=type==='marble-jar';
-      const neck=jar?.97:cola?.48:.55;
-      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,cola?0xff1d13:jar?0xffaf17:0xe5ab56);
+      const [neck,stopper]=closures[type];
+      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper);
       if(cola){
         cap.put(offset(0,h*.046,0),q,r*1.014,h*.223,r*1.014,0xf0241f);
         cap.put(offset(0,h*.121,0),q,r*1.018,h*.021,r*1.018,0xfff5c9);
@@ -128,16 +145,15 @@ function models(parent,inside,bounds='') {
       fruit[b.part].put(center,q,r,r,r,0xffffff);
       fruit[3+b.part].put(offset(r*.47,0,0),q,r*.68,r*.68,r*.68,0xffffff);
       if(b.part===0)fruit[6].put(offset(-r*.64,0,0),q,r*.82,r*.82,r*.82,0xffffff);
-    }else if(type==='china')split.put(center,q,r,h,r,color);
-    else{
-      cap.put(center,q,r,h,r,0xb2e7ee);
-      if(type==='neck')cap.put(offset(0,h,0),q,r*1.1,.24*h,r*1.1,color);
+    }else if(m.part && inside){
+      const stain=type.startsWith('marble-jar')||m.material==='lid'?0:1;
+      broken[type].put(center,q,1,1,1,color,0,stain);
     }
   }
   return {draw,begin(){for(const a of batches)a.m.count=0;},end(){for(const a of batches)a.finish();}};
 }
 export function objectView(root,court,s) {
-  const room=models(root,false), world=models(court,true,containmentGLSL(s.L)),{L}=s;
+  const room=models(root), world=models(court,s.L),{L}=s;
   const pose={p:new T.Vector3(),q:new T.Quaternion()}, tilt=new T.Quaternion(),axis=new T.Vector3(1,0,0);
   return rack=>{
     room.begin();world.begin();
@@ -152,7 +168,7 @@ export function objectView(root,court,s) {
         tilt.setFromAxisAngle(axis,L.angle*clamp(-b.p.z/.105));
         pose.p.copy(b.p);pose.q.copy(b.q);
         b.p.applyQuaternion(tilt).applyMatrix4(L.dock);b.q.premultiply(tilt);
-        b.p.x+=L.skew*(b.p.z-L.origin.z)*clamp(-pose.p.z/.105);
+        b.p.x+=L.size*frameOffset(L,pose.p.x,pose.p.y,pose.p.z)*clamp(-pose.p.z/.105);
         room.draw(b,L.size);
         b.p.copy(pose.p);b.q.copy(pose.q);
       }

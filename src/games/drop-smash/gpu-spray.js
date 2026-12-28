@@ -38,13 +38,14 @@ export function gpuSpray(root,s) {
         p=boundary-.38*overshoot;
         if(overshoot.x!=0.)vel.x*=-.38;
         if(overshoot.z!=0.)vel.z*=-.38;
-        vec3 center=(modelViewMatrix*vec4(p,1.)).xyz;
+        vec3 lateral=vec3(frameOffset(p),0.,0.);
+        vec3 center=(modelViewMatrix*vec4(p+lateral,1.)).xyz;
         float r=pigment.a*(1.-smoothstep(.24,.94,t))*smoothstep(.16,.55,length(center));
         if(p.y<motion.w)r=0.;
         vec3 dir=normalize(vel+vec3(.0001));
         vec3 off=position+dir*dot(position,dir)*length(vel)*.91;
         rgb=pigment.rgb+vec3(pow(max(0.,normal.y),6.));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(contain(p+off*r,launch.x),1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(framed(contain(p+off*r,launch.x),launch.x,lateral.x),1.);
       }`,
     fragmentShader:`varying vec3 rgb;
       void main(){

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { aim, drop, far, railStart, railY, tread, wall } from './layout.js';
+import { aim, drop, far, frameOffset, railSlope, railStart, railY, tread, wall } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -148,17 +148,23 @@ export function stage(root,court,s){
     b.box(0xf9efdb,stairs.mid,g.y-.009,-g.far+.012,w,.023,.027,1,.004);
     b.box(0x9e8d7b,stairs.mid,g.y-.003,-g.far+.037,w,.008,.007,1);
   }
-  // Capped cheek walls share their inner faces with the physics planes.
-  // A deeper, continuous parapet encloses the landing around the last post.
-  function cheeks(g,height){
-    const depth=g.far-g.near, d=-(g.near+g.far)/2, top=g.y+height;
-    for(const x of [L.split,L.edge]){
-      b.box(0xe1cba9,x,(top-drop)/2,d,2*wall,top+drop,depth);
-      b.box(0xffeac8,x,top+.012,d,2*wall+.009,.026,depth,1,.004);
+  // A single inclined coping per side, with no exposed stair ends.
+  // Extend the foundation below the pit, including the landing seam.
+  const footAt=d=>.205-railSlope*Math.min(d,end);
+  const base=-drop-1;
+  for(const x of [L.split,L.edge]){
+    for(const [lo,hi] of [[0,end],[end,far]]){
+      const depth=hi-lo, mid=(lo+hi)/2, top=footAt(mid);
+      const side=new T.BoxGeometry(2*wall,1,depth);
+      const attr=side.attributes.position;
+      for(let i=0;i<attr.count;i++)
+        attr.setY(i,attr.getY(i)>0?footAt(mid-attr.getZ(i)):base);
+      side.computeVertexNormals();
+      b.add(side,0xd6cebc,x,0,-mid);
+      const fall=footAt(lo)-footAt(hi);
+      b.box(0xf5ead3,x,top+.008,-mid,2*wall+.012,.025,Math.hypot(depth,fall)+.012,1,.003,-Math.atan2(fall,depth));
     }
   }
-  for(const g of L.steps)cheeks(g,.315);
-  cheeks(L.landing,.74);
   b.box(0xdbd7c9,stairs.mid,L.landing.y-.175,-(end+far)/2,w,.35,far-end);
   const grass=L.landing.grass;
   b.box(0x8b9e67,stairs.mid,L.landing.y-.005,-(far+grass)/2,w,.012,far-grass,5);
@@ -169,22 +175,18 @@ export function stage(root,court,s){
     for(const d of [railStart,end]) b.ball(0xd2e6ed,x,railY(d),-d,.028,3);
     for(let i=0;i<=16;i+=4){
       const d=i?i*tread:railStart;
-      const foot=L.steps[i||1]?.y??L.landing.y, height=railY(d)-foot;
+      const foot=x===L.rails[1]?footAt(d)+.018:(L.steps[i||1]?.y??L.landing.y), height=railY(d)-foot;
       b.pin(0xbacfd5,x,foot+height/2,-d,.021,height);
       b.pin(0x788c8f,x,foot+.011,-d,.042,.022);
     }
   }
-  // Paving outside the parapets prevents sky gaps at oblique angles.
-  b.box(0xedd7b1,-L.edge-.035,-drop+.58,-far/2,.12,1.16,far);
-  b.box(0xdbc4a6,-L.edge-2,-drop-.15,-far/2,4,.3,far);
-  for(let i=0;i<16;i+=2){
-    const g=L.steps[i], top=g.y+.18, d=g.near+tread;
-    b.box(0xe5cdb0,L.edge+1.52,top-.48,-d,3,.96,2*tread);
-    b.box(0xffebcd,L.edge+.115,top+.021,-d,.18,.046,2*tread,1,.006);
-  }
-  b.box(0xe5cdb0,L.edge+1.52,L.landing.y-.077,-(end+far)/2,3,.54,far-end);
-  b.box(0xecd4b6,0,(rearTop-drop)/2,-far-.09,16,drop+rearTop,.18);
-  b.box(0xffedc9,0,rearTop,-far-.09,16,.08,.25,1,.012);
+  // Continuous returns and a buried apron seal oblique views underneath
+  // the court. The only paving at playing height is inside the shaft.
+  const span=2*L.edge+24;
+  b.box(0xd3c8b7,-L.edge,(base-.18)/2,-far/2,2*wall,-.18-base,far);
+  b.box(0xb5ac9c,0,base-.19,-far/2,span,.42,far+1);
+  b.box(0xd2cbc0,0,(rearTop+base)/2,-far-.09,span,rearTop-base+.08,.18);
+  b.box(0xffedc9,0,rearTop,-far-.09,span,.08,.25,1,.012);
   for(let i=-12;i<=12;i++){
     const x=i*.48;
     b.box(0xdfbe9c,x,(rearTop-drop)/2,-far-.002,.018,drop+rearTop,.014);
@@ -195,13 +197,21 @@ export function stage(root,court,s){
         x+j*.14,rearTop+.03+.1*Math.sin(i)+j*.04,-far-.34,5);
     }
   }
-  b.finish(court,material).name='Terrazzo stair and court';
+  function flare(obj,x=0,y=0,z=0){
+    const a=obj.geometry.attributes.position;
+    for(let i=0;i<a.count;i++)
+      a.setX(i,a.getX(i)+frameOffset(L,x+a.getX(i),y+a.getY(i),z+a.getZ(i)));
+  }
+  const courtMesh=b.finish(court,material);
+  courtMesh.name='Terrazzo stair and court';
+  flare(courtMesh);
   const spikes=batch();
   spikes.box(0xba642c,0,-.032,0,L.boardWidth,.063,1.56,2,.014);
   for(let i=-7;i<=7;i++) for(let j=-7;j<=7;j++)
     spikes.add(new T.ConeGeometry(.028,.125,8),0xd6e9fa,i*L.boardWidth/16,.062,j*.102,3);
   const board=spikes.finish(court,material);
   board.name='Nail board';
+  flare(board,pit.mid,-drop+.064,-aim);
   board.position.set(pit.mid,-drop+.064,-aim);
   return ()=>{
     board.visible=s.pitTarget==='nails';

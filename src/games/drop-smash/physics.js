@@ -40,7 +40,10 @@ export function physics(H,L,pool,contact) {
   for(const [type,m] of Object.entries(matter)){
     const {r,half:h,bounce:b}=m;
     let id;
-    if(m.neck) {
+    if(m.part){
+      const {x,y,z}=m.part.size;
+      id=box(x,y,z,.77,b);
+    } else if(m.neck) {
       id=compound();
       const shoulder=h*(type==='marble-jar'?.69:.34);
       const belly=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,shoulder,0],r),.09,b);
@@ -48,7 +51,7 @@ export function physics(H,L,pool,contact) {
       H.HP_Shape_AddChild(id,belly,child);
       H.HP_Shape_AddChild(id,neck,child);
     } else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
-    else if(type==='mug'||type==='neck'||type==='base')
+    else if(type==='mug')
       id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.4,b);
     else id=sphere(r,.43,b);
     const mass=H.HP_Shape_BuildMassProperties(id)[1];
@@ -76,8 +79,6 @@ export function physics(H,L,pool,contact) {
   for(const a of pool) {
     register(a);
     H.HP_Body_SetEventMask(a.id,H.EventType.COLLISION_STARTED.value|H.EventType.COLLISION_CONTINUED.value);
-    H.HP_Body_SetLinearDamping(a.id,.025);
-    H.HP_Body_SetAngularDamping(a.id,.055);
   }
   function fixed(id,material,x,y,z,rx=0,motion=STATIC,visible=true) {
     const a=register({material,p:new Vector3(x,y,z),q:new Quaternion(Math.sin(rx/2),0,0,Math.cos(rx/2))});
@@ -137,7 +138,7 @@ export function physics(H,L,pool,contact) {
   // the launch side even for off-axis kicks, hand overlap or new fragments
   // born inside a wall. Ordinary collisions stay entirely in Havok.
   function contain(a){
-    const {p,v,zone,m}=a, margin=Math.min(m.half,m.r);
+    const {p,v,zone,m}=a, margin=m.part?Math.min(m.half,m.r,m.part.size.z/2):Math.min(m.half,m.r);
     const x=clamp(p.x,zone.min+margin,zone.max-margin);
     if(p.z<=-margin)a.entered=true;
     const z=clamp(p.z,-far+margin,a.entered?-margin:L.front);
@@ -153,6 +154,9 @@ export function physics(H,L,pool,contact) {
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
     H.HP_Body_SetMassProperties(a.id,model.mass);
+    // Pooled IDs can return as intact bottles on the next wave.
+    H.HP_Body_SetAngularDamping(a.id,a.m.part?3.4:.055);
+    H.HP_Body_SetLinearDamping(a.id,a.m.part?.48:.025);
     pose(a); velocity(a);
     add(a,asleep);
   }

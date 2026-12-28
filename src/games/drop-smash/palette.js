@@ -1,3 +1,5 @@
+import { brokenParts, profiles } from './remains.js';
+
 // Sizes in simulation metres. Half is the axial half-length.
 function prop(r,half,mass,bounce,strength,color,material='glass',neck=0) {
   return {r,half,mass,bounce,strength,color,material,neck};
@@ -11,11 +13,18 @@ export const matter={
   melon:prop(.121,.121,3.8,.28,2.14,0x53b839,'rind'),
   'egg-carton':prop(.146,.051,.79,.12,1.24,0xffde93,'paper'),
   mug:prop(.077,.089,.55,.26,2.2,0xff785d,'ceramic'),
-  base:prop(.06,.021,.18,.29,Infinity,0xb2faff),
-  neck:prop(.031,.052,.086,.31,Infinity,0x8ee8ff),
-  china:prop(.046,.039,.11,.23,Infinity,0xfffae0,'ceramic'),
   fruit:prop(.052,.052,.37,.24,Infinity,0xeb2d31,'rind'),
   cluster:prop(.094,.094,.62,.41,.85,0xff0694,'balloon'),
 };
+export const pieces={};
+for(const type of [...Object.keys(profiles),'mug']){
+  pieces[type]=brokenParts(type,matter[type]).map((part,i)=>{
+    const key=type+['-wall-a','-wall-b',type==='mug'?'-handle':'-closure'][i];
+    const {size,material,color}=part;
+    const mass=i<2?.058:type==='mug'?.033:.014;
+    matter[key]={...prop(size.x/2,size.y/2,mass,.17,Infinity,color,material),part};
+    return key;
+  });
+}
 export const secondary=type=>matter[type].strength===Infinity;
 export const rainbow=type=>type==='paint-bottle'||type==='jug'||type==='balloon'||type==='mug';
