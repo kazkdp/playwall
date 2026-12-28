@@ -54,6 +54,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.chip=-1;b.seam=0;b.cut=0;b.part=-1;
     b.zone=sectionAt(L,x);b.entered=false;
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
+    b.normal.setScalar(0);b.strike.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
     b.strength=.72+.73*random();
     b.sweepAfter=0;b.lastImpactTime=-Infinity; b.broken=false; b.impactSpeed=b.energy=0;
@@ -189,7 +190,7 @@ export function simulation(L,play=mute,random=Math.random) {
     play(key,b.hit,Math.sqrt(E)*.98,b.type==='jug'?.74:1);
     if(E>.45)play('thud',b.hit,.94*E);
     if(b.type==='cola')play('fizz',b.hit,.89*E);
-    else if(b.type!=='mug'&&b.type!=='marble-jar')play('splash',b.hit,.7*E);
+    else if(b.type==='melon')play('splash',b.hit,.7*E);
     if(b.type==='cluster')return;
     if(s.pitTarget==='balloons' && b.zone===L.pit && b.p.y<-drop+.56){
       for(const a of pool)if(a.type==='cluster' && a.live){
@@ -246,6 +247,7 @@ export function simulation(L,play=mute,random=Math.random) {
         const index=2+b.cut*2+(cuts[b.cut]>0?1:0);
         if(detach(b,index,b.seam)){
           b.chip=index;s.stats.chips++;
+          s.fx.breach(b,false,impactEnergy(b.m.mass,speed),true);
         }
       }
       if(!brittle(b.m))b.squash=Math.min(.17,stress*.055);
@@ -345,7 +347,7 @@ export function simulation(L,play=mute,random=Math.random) {
       force.copy(b.axis).multiplyScalar(-b.m.mass*14*tick);
       s.engine.impulse(b,point,force);s.stats.thrusts++;
       if((b.jet-=tick)<=0){s.fx.jet(b);b.jet=.014;}
-      if((b.rocket-=tick)<=0){b.hit.copy(b.p);rupture(b);return;}
+      if((b.rocket-=tick)<=0){b.hit.copy(b.p);b.normal.copy(b.axis);b.strike.copy(b.v);rupture(b);return;}
     }
     const g=surface(L,b.p.x,-b.p.z);
     if(g&&b.p.y-g.y<b.m.half+.026 && b.v.lengthSq()>.02){

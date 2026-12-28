@@ -20,7 +20,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 2. Liquid release and splash direction · 25%
 
-- [ ] **2A.** Carry the opening, contact normal, incoming motion, current slosh and remaining volume into the burst. A side hit should fan out from the opening. Reserve tall jets for suitable flat impacts and punctures. Emit the first mark when the liquid actually reaches a surface.
+- [x] **2A.** Carry the opening, contact normal, incoming motion, current slosh and remaining volume into the burst. A side hit should fan out from the opening. Reserve tall jets for suitable flat impacts and punctures. Emit the first mark when the liquid actually reaches a surface.
 - [ ] **2B.** Add a pooled, deforming sheet between the bulk liquid and detached droplets. Stretch the edge into fingers, tear the sheet and hand off to the existing opaque drops and GPU spray. Let water spread thinly, paint form thick ribbons and cola break into aerated spray.
 - [ ] **2C.** Track a finite spill amount through sheet, drops and deposits. Keep tiny glitter and mist cosmetic. Prevent duplicate deposits and make secondary splashes respect individual tread heights.
 

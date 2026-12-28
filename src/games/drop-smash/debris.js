@@ -28,9 +28,9 @@ export function debrisField(s) {
   const minX=L.rails[0]+.028,maxX=L.rails[1]-.028;
   const shards=particles(capacities.shards,L),drops=particles(capacities.drops,L),foam=particles(capacities.foam,L);
   const marks=rings(capacities.marks),trails=rings(capacities.trails,capacities.marks),crowns=rings(16),membranes=rings(16);
-  const eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs];
+  const flights=rings(48), eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs,flights];
   const p=new Vector3(), v=new Vector3(), axis=new Vector3();
-  let eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
+  let flight=0,eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
   function paint(a,x,z,g,c,r,kind=liquidKind.paint){
     const stair=g.id>=0;
     if(stair)x=clamp(x,minX+.004,maxX-.004);
@@ -64,17 +64,70 @@ export function debrisField(s) {
       foam.emit(b.zone,p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
     }
   }
+  // A packet owns its launch data even after the shell slot is reused.
+  // Marks, runoff and the crown belong to the receiving tread.
+  function land(a,g){
+    const {x,z}=a.p, {color,kind,energy:E}=a;
+    a.active=false;
+    a.p.y=g.y+.01;
+    if(a.chip)trail(x,z,g,color|(kind<<24),a.r);
+    else paint(marks[mark++%marks.length],x,z,g,color,a.r,kind);
+    if(!a.chip){
+      const c=crowns[crown++%16];
+      paint(c,x,z,g,color,(a.small?.21:.56)*Math.sqrt(E),kind);
+      c.zone=a.zone;c.p.copy(a.p);c.v.copy(a.v);c.heavy=a.jet;c.energy=E;
+      c.fingers=c.geyser=0;
+      s.play('splash',a.p,.7*E);
+      if(a.jet)s.spray?.burst(a.p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
+    }
+    if(g.id>=0){
+      const width=Math.min(.014+.013*E,a.r*.16),f=flows[flow++%flows.length];
+      paint(f,clamp(x,minX+width,maxX-width),z,g,color,width,kind);
+      f.tail=0;f.ink=color|(kind<<24);
+    }
+  }
+  function breach(b,nail,E,chip=false){
+    const small=b.type==='cluster',fizzy=b.type==='cola',water=b.material==='balloon';
+    const kind=fizzy?liquidKind.cola:water?liquidKind.water:liquidKind.paint;
+    const color=fizzy?0xfffdf7:b.color;
+    const a=flights[flight++%flights.length],zone=b.zone;
+    const amount=b.liquid?b.fill*(chip?.075:1):.76;
+    if(b.liquid)b.fill-=amount;
+    const size=small?.35:b.type==='jug'||water?1.18:fizzy?.97:.78;
+    a.active=true;a.zone=zone;a.color=color;a.kind=kind;a.age=0;
+    a.amount=amount;a.chip=chip;a.small=small;a.energy=E;
+    a.r=size*(.19+.81*E)*Math.sqrt(amount/.76);
+    a.p.copy(b.hit);
+    a.p.x=clamp(a.p.x,zone.min+.01,zone.max-.01);
+    a.p.z=clamp(a.p.z,-far+.01,-.01);
+    const g=surface(L,a.p.x,-a.p.z);
+    const flat=b.normal.y<-.78 && b.strike.y< -2;
+    a.jet=!chip && E>=.75 && (flat||nail);
+    a.v.copy(b.strike).multiplyScalar(.68).addScaledVector(b.incoming,.17);
+    // Retain tangential momentum. Deflect the blocked component back
+    // into the lane, with the free surface trailing shell acceleration.
+    a.v.addScaledVector(b.normal,-1.24*Math.max(0,a.v.dot(b.normal)));
+    a.v.x-=b.tiltX*.8+b.rateX*.032;
+    a.v.z-=b.tiltZ*.8+b.rateZ*.032;
+    // Predictive floor contacts can fire several centimetres above
+    // the surface. Keep falling until the liquid actually arrives.
+    if(flat)a.v.y=Math.min(a.v.y,b.strike.y*.78);
+    else if(!nail)a.v.y=Math.min(.72,a.v.y);
+    if(a.p.y<=g.y+.012)land(a,g);
+    return a;
+  }
   function impact(b,nail,E) {
     const type=b.type, fizzy=type==='cola', melon=type==='melon', latex=b.material==='balloon';
     const small=type==='cluster', carton=type==='egg-carton';
     const heavy=E>=.75, scale=Math.sqrt(E);
-    const kind=fizzy?liquidKind.cola:type==='balloon'?liquidKind.water:liquidKind.paint;
+    const kind=fizzy?liquidKind.cola:latex?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
     const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
     const x=clamp(b.hit.x,b.zone.min+.01,b.zone.max-.01),z=clamp(b.hit.z,-far+.01,-.01);
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
-    if(heavy)s.spray?.burst(p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
+    const packet=liquid&&!carton?breach(b,nail,E):null;
+    if(heavy&&!packet)s.spray?.burst(p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
     if(liquid){
       if(carton){
         for(let j=0;j<12;j++){
@@ -85,24 +138,10 @@ export function debrisField(s) {
           e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27).multiplyScalar(scale);
           s.stats.eggs++;
         }
-      }else{
-        const volume=small ? .35 : type==='jug'||latex ? 1.18 : fizzy ? .97 : .78;
-        const r=volume*(.19+.81*E);
-        paint(marks[mark++%marks.length],x,z,g,color,r,kind);
       }
-      const a=crowns[crown++%16];
-      paint(a,x,z,g,color,(small ? .21 : .56)*scale,kind);
-      a.zone=b.zone;a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.energy=E;
-      a.fingers=a.geyser=0;
       if(latex){
         const m=membranes[tear++%16];
         paint(m,x,z,g,color,b.m.r);m.p.copy(b.p);m.v.copy(b.incoming);
-      }
-      if(g.id>=0&&!carton){
-        const f=flows[flow++%flows.length], spill=marks[(mark-1)%marks.length];
-        const width=Math.min(.014+.013*E,spill.r*.16);
-        paint(f,clamp(x,minX+width,maxX-width),z,g,color,width,kind);
-        f.tail=0;f.ink=color|(kind<<24);
       }
     }
     // Keep low-energy bursts local even when the secondary budget is full.
@@ -112,7 +151,14 @@ export function debrisField(s) {
     for(let i=0;i<Math.max(count,flakes);i++){
       const angle=random()*tau,speed=((nail?5:1.5)+random()*(nail?6:3))*scale;
       v.set(Math.cos(angle)*speed,random()*3.45*scale,Math.sin(angle)*speed);
-      if(liquid&&!carton&&i<count)drops.emit(b.zone,p,v,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
+      if(packet&&i<count){
+        axis.copy(v);
+        if(!packet.jet){
+          axis.multiplyScalar(.52).add(packet.v);
+          axis.y=Math.min(axis.y,1.2);
+        }
+        drops.emit(b.zone,p,axis,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
+      }
       if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
         type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
     }
@@ -147,6 +193,15 @@ export function debrisField(s) {
     }
   }
   function update(dt){
+    for(const a of flights)if(a.active){
+      a.age+=dt;a.v.y-=9.81*dt;a.p.addScaledVector(a.v,dt);
+      const x=clamp(a.p.x,a.zone.min+.01,a.zone.max-.01),z=clamp(a.p.z,-far+.01,-.01);
+      if(x!==a.p.x)a.v.x*=-.28;
+      if(z!==a.p.z)a.v.z*=-.28;
+      a.p.x=x;a.p.z=z;
+      const g=surface(L,x,-z);
+      if(a.p.y<=g.y+.01)land(a,g);
+    }
     move(shards,dt);move(drops,dt);move(foam,dt);
     for(const e of eggs) if(e.active){
       e.v.y-=9.81*dt;
@@ -213,5 +268,5 @@ export function debrisField(s) {
     mark=trailIndex=0;
     drops.life.fill(0);foam.life.fill(0);shards.life.fill(0);s.spray?.clear();
   }
-  return {shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,impact,jet,update,clear,pigment,trail};
+  return {shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,flights,breach,impact,jet,update,clear,pigment,trail};
 }

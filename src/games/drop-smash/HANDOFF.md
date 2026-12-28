@@ -42,7 +42,8 @@
 - 1A removed rigid squash and fragments immediately after event collection. Changed slots wait one tick. Latex keeps recoil. 32/32 tests passed, 4.79/7.40.
 - 1B uses pre-step COM, spin and linear motion for both contacts including the rising board. Outward normals close positively. 33/33 tests passed including spinning heel and gentle roll, 5.74/7.68.
 - 1C caches six curved sectors and four shared cut rows. Deep cracks shed one chip, whole panels can split once. Settled pieces recycle first. 34/34 passed, build emitted Havok and WASM, 2.73/4.10.
+- 2A packets carry contact motion, fill and slosh into flight. Only landing starts a stain and crown. 5 m/s rail strike 49.5 cm up stayed dry at 100 ms. 35/35 passed, 4.60/6.97.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 2A, breach direction and landing time.
+1. Continue [Pass 5](PASS-5.md) with 2B, deforming liquid sheets.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

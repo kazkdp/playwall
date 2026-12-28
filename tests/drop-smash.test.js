@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3, Raycaster } from 'three';
 import { OneHandGrabbable, PokeInteractable, RayInteractable } from '@iwsdk/core';
 import game from '../src/games/drop-smash/game.js';
-import { aim, controls, drop, far, frameOffset, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
+import { aim, controls, drop, railY, far, frameOffset, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
 import { loadHavok, capacity, tick } from '../src/games/drop-smash/physics.js';
 import { objectView } from '../src/games/drop-smash/objects.js';
 import { instances } from '../src/games/drop-smash/optics.js';
@@ -367,6 +367,28 @@ test('brittle shells vanish on the contact tick, fresh parts wait and latex reco
       if(type==='marble-jar')assert.equal(s.stats.spilled,216);
     }
   }
+});
+
+test('a lateral rail strike leaves the tread dry until arrival and fill sets spread',t=>{
+  const radii=[];
+  for(const fill of [.67,.86]){
+    const s=rig(t),d=1.18,b=s.spawn('jug',s.L.rails[0]+.25,railY(d),-d);
+    b.fill=fill;b.v.x=-5;s.launch(b);
+    for(let i=0;i<20&&!b.broken;i++)s.update(tick);
+    assert.equal(b.hitMaterial,'steel_rail');
+    assert.ok(b.hit.y-s.L.steps[4].y>.4);
+    const packet=s.fx.flights.find(a=>a.active);
+    assert.ok(packet.v.x>0 && !packet.jet);
+    run(s,.1);
+    assert.ok(!s.fx.marks.some(a=>a.active)&&!s.fx.trails.some(a=>a.active));
+    assert.ok(!s.fx.crowns.some(a=>a.active));
+    run(s,.28);
+    const mark=s.fx.marks.find(a=>a.active);
+    assert.ok(mark && mark.g===s.L.steps[4]);
+    assert.ok(!s.fx.crowns.some(a=>a.active&&a.heavy));
+    radii.push(packet.r);
+  }
+  assert.ok(radii[1]>radii[0]);
 });
 
 test('overlapping wet marks keep fixed slots, tread bounds and depth bias through wraparound',t=>{
