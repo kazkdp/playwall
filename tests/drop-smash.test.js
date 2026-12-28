@@ -291,10 +291,10 @@ test('fill changes individual Havok mass and angular response without changing f
   assert.ok(Math.abs(a.v.y-b.v.y)<1e-5);
 });
 
-test('ten released bottles accumulate fatigue and break across the stair flight',t=>{
+test('two waves of each bottle accumulate fatigue and break across the stair flight',t=>{
   const s=rig(t),depths=[],breaks=[];
   let clinks=0;
-  for(const [type,n] of [['paint-bottle',6],['cola',4]]){
+  for(const [type,n] of [['paint-bottle',6],['cola',4],['paint-bottle',6],['cola',4]]){
     s.waveType=type;s.press('rightWave');
     const row=s.pool.filter(b=>b.mode==='row');
     for(const b of row.splice(n))s.retire(b);
@@ -314,9 +314,9 @@ test('ten released bottles accumulate fatigue and break across the stair flight'
     }
     s.press('rinse');run(s,1.3);
   }
-  assert.equal(depths.length,10);
-  assert.ok(clinks>=20);
-  assert.ok(depths.reduce((a,b)=>a+b,0)/10>=4,depths.join());
+  assert.equal(depths.length,20);
+  assert.ok(clinks>=40);
+  assert.ok(depths.reduce((a,b)=>a+b,0)/20>=4,depths.join());
   assert.ok(breaks.some(d=>d>=5&&d<=11),breaks.join());
   assert.ok(breaks.some(d=>d>=12&&d<=16),breaks.join());
 });
@@ -437,11 +437,22 @@ test('overlapping wet marks keep fixed slots, tread bounds and depth bias throug
     assert.equal(m.polygonOffsetFactor,-2);assert.equal(m.polygonOffsetUnits,-2);
   }
   const g=s.L.steps[4],b=s.spawn('paint-bottle',.43,g.y,-g.near-.09);
-  for(let i=0;i<40;i++)s.fx.impact(b,false,.32);
+  // Repeated pigment at one spot must retain a single stable slot.
+  for(let i=0;i<4;i++){b.fill=.76;s.fx.impact(b,false,.32);}
+  assert.equal(s.fx.marks.filter(a=>a.active).length,1);
+  assert.ok(s.fx.flows.some(a=>a.active&&a.remaining>0));
+  assert.equal(s.fx.pigment(.43,b.p.z,g),b.color);
+  assert.equal(s.fx.pigment(.43,b.p.z,s.L.steps[5]),0);
+  function separate(i){
+    const id=Math.floor(i/16),step=s.L.steps[id>=4?id+1:id];
+    b.hit.set(s.L.stairs.min+.16+(i%8)*.26,step.y,-step.near-(i%16<8?.06:.2));
+    b.fill=.76;s.fx.impact(b,false,.15);
+  }
+  for(let i=1;i<40;i++)separate(i);
   draw();
   const data=films.instanceMatrix.array;
   for(let i=0;i<40;i++){
-    assert.ok(Math.abs(data[16*i+13]-(g.y+.003+i*.00018))<1e-6);
+    assert.ok(Math.abs(data[16*i+13]-(s.fx.marks[i].g.y+.003+i*.00018))<1e-6);
     assert.ok(data[16*i+10]<=tread/2);
     assert.ok(data[16*i]<s.L.stairs.width/2);
     const bounds=films.geometry.attributes.aux;
@@ -454,12 +465,13 @@ test('overlapping wet marks keep fixed slots, tread bounds and depth bias throug
   assert.ok(streams.count>0);
   assert.deepEqual(data.slice(0,16),first);
   const second=data.slice(16,32);
-  b.hit.x=.68;
-  for(let i=40;i<=s.fx.marks.length;i++)s.fx.impact(b,false,.32);
+  for(let i=40;i<=s.fx.marks.length;i++)separate(i);
   draw();
   assert.notDeepEqual(data.slice(0,16),first);
   assert.deepEqual(data.slice(16,32),second);
-  s.fx.clear();draw();assert.equal(films.count+streams.count,0);
+  s.press('rinse');run(s,1.35);draw();
+  assert.equal(films.count+streams.count,0);
+  assert.ok(!s.fx.flows.some(a=>a.active));
 });
 
 test('each hero prop drops and enters the stair flight under Havok gravity',t=>{

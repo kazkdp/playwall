@@ -51,6 +51,34 @@ export function debrisField(s) {
     a.rz=stair?Math.min(a.r,.49*tread):a.r;
     a.birth=s.clock;a.age=0;a.active=true;a.seed=random()*6;a.dirty=true;
   }
+  // Coalesce only on the same surface, retaining the original depth
+  // slot and edge noise. A tread holds a shallow film before overflowing.
+  function mixChannel(from,to,t,shift){
+    return Math.round(((from>>shift)&255)*(1-t)+((to>>shift)&255)*t);
+  }
+  function deposit(a,g){
+    const {x,z}=a.p,{color,kind}=a;
+    let wet=null;
+    for(const m of marks){
+      if(!m.active||m.g!==g||m.kind!==kind)continue;
+      if(((m.p.x-x)/m.r)**2+((m.p.z-z)/m.rz)**2<.58){wet=m;break;}
+    }
+    if(!wet){
+      wet=marks[mark++%marks.length];
+      paint(wet,x,z,g,color,a.r,kind);wet.retained=0;
+    }else{
+      const t=a.amount/(wet.retained+a.amount);
+      wet.color=mixChannel(wet.color,color,t,16)<<16|mixChannel(wet.color,color,t,8)<<8|mixChannel(wet.color,color,t,0);
+      wet.r=Math.min(g.id<0?1.6:.32,Math.hypot(wet.r,a.r));
+      wet.rz=g.id<0?wet.r:Math.min(.49*tread,wet.r);
+      wet.dirty=true;
+    }
+    wet.retained+=a.amount;
+    const capacity=g.id<0?3:kind===liquidKind.water?.11:kind===liquidKind.cola?.19:.28;
+    const excess=Math.max(0,wet.retained-capacity);
+    wet.retained-=excess;
+    return excess;
+  }
   // Carry the liquid kind in the unused high byte of the RGB trail ink.
   function trail(x,z,g,ink,r=.026){
     paint(trails[trailIndex++%trails.length],x,z,g,ink&0xffffff,r,ink>>>24);
@@ -124,7 +152,7 @@ export function debrisField(s) {
     a.p.y=g.y+.01;
     volume.deposited+=a.amount;
     if(a.chip)trail(x,z,g,color|(kind<<24),a.r);
-    else paint(marks[mark++%marks.length],x,z,g,color,a.r,kind);
+    const excess=a.chip?0:deposit(a,g);
     if(!a.chip){
       const c=crowns[crown++%16];
       paint(c,x,z,g,color,(a.small?.21:.56)*Math.sqrt(E),kind);
@@ -133,10 +161,12 @@ export function debrisField(s) {
       s.play('splash',a.p,.7*E);
       if(a.jet)s.spray?.burst(a.p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
     }
-    if(g.id>=0){
+    if(g.id>=0&&excess>.001){
       const width=Math.min(.014+.013*E,a.r*.16),f=flows[flow++%flows.length];
       paint(f,clamp(x,minX+width,maxX-width),z,g,color,width,kind);
-      f.tail=0;f.ink=color|(kind<<24);
+      f.tail=0;f.ink=color|(kind<<24);f.remaining=excess;
+      f.speed=kind===liquidKind.paint?.56:kind===liquidKind.water?1.38:.92;
+      f.hang=kind===liquidKind.paint?.23:kind===liquidKind.water?.09:.14;
     }
   }
   function breach(b,nail,E,chip=false){
@@ -271,7 +301,8 @@ export function debrisField(s) {
       e.p.z=clamp(e.p.z,-far+.03,-.03);
       const g=surface(L,e.p.x,-e.p.z);
       if(e.p.y>g.y+.03)continue;
-      paint(marks[mark++%marks.length],e.p.x,e.p.z,g,e.color,.32*Math.sqrt(e.energy));
+      const spot=marks[mark++%marks.length];
+      paint(spot,e.p.x,e.p.z,g,e.color,.32*Math.sqrt(e.energy));spot.retained=.05;
       s.play('egg',e.p,.46*e.energy);
       for(let k=0;k<9*e.energy;k++){
         v.set(random()*3-1.5,random()*2.7,random()*3-1.5);
@@ -308,14 +339,17 @@ export function debrisField(s) {
         if(a.age>=.2)a.active=false;
         continue;
       }
-      const travel=(a.g.far+a.p.z)/.96;
-      if(a.age>=travel+.16){
-        a.age-=travel+.16;
+      const travel=(a.g.far+a.p.z)/a.speed;
+      if(a.age>=travel+a.hang){
+        a.age-=travel+a.hang;
         a.tail=a.g.far+a.p.z;
         a.p.z=-a.g.far;
         a.g=L.steps[a.g.id+1]??L.landing;
         a.p.y=a.g.y+lift(a.slot);
-        trail(a.p.x,a.p.z-.024,a.g,a.ink,a.r*2.4);
+        const left=a.remaining;
+        a.remaining=Math.max(0,left-.095);
+        trail(a.p.x,a.p.z-.024,a.g,a.ink,a.r*2.4*Math.min(1,left/.095));
+        if(!a.remaining)a.active=false;
       }
     }
     for(const list of lists) if(list===marks||list===trails) for(const a of list) if(a.active){

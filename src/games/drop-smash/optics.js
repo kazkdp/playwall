@@ -139,7 +139,7 @@ export function fluidsView(court,s){
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
     c+=vec3(1.2*spec);`),marbleLimit,'Marble cascade');
   const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),
-    capacities.drops+fx.flights.length,'Paint and water');
+    capacities.drops+fx.flights.length+fx.flows.length,'Paint and water');
   // Four facets per flake, with open edges and a slight eggshell curl.
   const flake=new T.BufferGeometry();
   flake.setAttribute('position',new T.Float32BufferAttribute([
@@ -236,6 +236,14 @@ export function fluidsView(court,s){
       const t=a.age/a.life;
       spin.setFromAxisAngle(up,a.yaw);
       ribbons.put(a.p,spin,a.width,a.rise,a.reach,a.color,t,a.kind,0,a.seed);
+    }
+    for(const a of fx.flows)if(a.active&&a.g.id>=0){
+      const t=(a.age-(a.g.far+a.p.z)/a.speed)/a.hang;
+      if(t>0){
+        const r=a.r*(.34+.56*t);
+        pos.set(a.p.x,a.g.y-.185*t*t,-a.g.far-.006);
+        drops.put(pos,null,r,r*(1+t),r,a.color);
+      }
     }
     for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
     films();

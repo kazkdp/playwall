@@ -103,6 +103,9 @@ function material(L,clock,runoff=false) {
             vec3(1.,.951,.81)*(.82+.24*bubbles),collar);
           alpha=mix(.89,.99,collar);
         }
+        // Local streak of courtyard sky in the wet rim.
+        float window=1.-smoothstep(.02,.08,abs(reflected.x+.27+.08*mineral));
+        c+=sheen*window*(.09+.18*fres)*smoothstep(.02,.44,reflected.y);
         vec2 seam=abs(fract(hit/.45)-.5);
         if(bounds.y<0.)c*=1.-.24*smoothstep(.481,.5,max(seam.x,seam.y));
         c+=vec3(1.,.98,.92)*(1.45*spec+.12*rim*fres);
@@ -155,12 +158,12 @@ export function liquidView(court,s,instances){
       streams.put(p,down,a.r,1,h/2,a.color,a.seed,a.kind,0,0,d+rise-h,d+rise);
     }
     if(a.g.id<0)return;
-    const length=Math.min(lip-d,.96*a.age);
+    const length=Math.min(lip-d,a.speed*a.age);
     if(length>.001){
       p.set(a.p.x,y,-d-length/2);
       streams.put(p,null,a.r,1,length/2,a.color,a.seed,a.kind,0,0,d,d+length);
     }
-    const t=clamp((a.age-(lip-d)/.96)/.16);
+    const t=clamp((a.age-(lip-d)/a.speed)/a.hang);
     if(t>0){
       const h=rise*t*t;
       p.set(a.p.x,y-h/2,-lip-lift(a.slot));

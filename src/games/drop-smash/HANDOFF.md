@@ -48,7 +48,8 @@
 - 3a uses per-slot fill mass, COM, specific inertia and dissipative torque. 37/37 passed including matched free fall and different angular response, 5.07/7.11.
 - 3b tuned drag and the residual wet collar by liquid. Breaches inherit reacted spin. 37/37 passed, 4.57/6.75. Dry baseline 60 stair releases, one intact on landing, zero stuck, one clang.
 - 4 uses five round bands at 120 Hz. Five waves each of paint and cola, 60 releases, one intact on landing, zero stuck, five rail hits. Breaks at indices 3–16. Clang assertion moved to the direct strike. 37/37 passed, 5.24/8.13.
+- 5 merges same-tread pools, transfers excess via timed drips and tints rolling glass. Dry friction retained. 37/37 passed including 216-slot wrap, rinse and four fatigue waves, 4.78/6.58.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 5, accumulating wet treads.
+1. Continue [Pass 5](PASS-5.md) with 6, verified recorded effects.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

@@ -104,7 +104,7 @@ function models(parent,L) {
     const damage=clamp((b.damage||0)*.53,0,.95);
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     if(glass[type]){
-      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage,
+      glass[type].put(center,q,r,h,r,b.wet>0?b.ink&0xffffff:0xb5f1ff,local.x,local.y,local.z,damage,
         b.seam||0,b.chip>=0?(b.chip%2?1:-1)*(1+cuts[b.cut]):0);
       const fill=liquid[type];
       if(fill && r>0){

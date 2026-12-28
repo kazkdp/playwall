@@ -41,7 +41,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 5. Paint accumulation · 10%
 
-- [ ] Give each tread a bounded wet surface. Merge overlapping deposits, transfer excess over the lip and form hanging drips. Add pigment pickup on rolling bottles, material-specific drainage and local wet reflections. Trial wet friction only after the dry baseline is stable.
+- [x] Give each tread a bounded wet surface. Merge overlapping deposits, transfer excess over the lip and form hanging drips. Add pigment pickup on rolling bottles, material-specific drainage and local wet reflections. Trial wet friction only after the dry baseline is stable.
 
 **Check** repeated spills, wash during a drip, no flicker or cross-divider colour transfer, and bounded memory during repeated rinse cycles.
 
