@@ -14,63 +14,10 @@ export function planet({lathe,vertex}){
   }
 }
 
-export function moonrise({lathe,post,box,ball,part},spots,spot){
+export function moonrise({lathe,post,box,ball,part},spots){
   const milk=0xfffaf0,navy=0x20234c,steel=0x6473ac,gold=0xffb324;
   const coral=0xff4456,ice=0x8cffff,ground=-.345;
   const round=[[-1,0],[-1,.62],[-.78,.93],[-.51,1],[.51,1],[.78,.93],[1,.62],[1,0]];
-
-  // Crater lips, a moon base and two blue arrays on the far ridge.
-  for(let i=0;i<12;i++){
-    const a=i*2.4,d=.77+(i%4)*.47,r=.11+.084*(i%3);
-    const x=Math.sin(a)*d,z=Math.cos(a)*d;
-    post(0xd3cef0,x,ground,z,r,.15*r,.81*r,14);
-    post(0x655f97,x,ground+.15*r,z,.72*r,.001,.72*r,14);
-  }
-  const base=1.18,far=-2.7;
-  post(steel,base,ground,far,.46,.32,.4,16);
-  lathe(0xceeafb,base,-.04,far,.41,.37,.41,0,[[0,1],[.54,.84],[.88,.5],[1,0]],16);
-  for(let i=-2;i<=2;i++){
-    const a=i*.57;
-    ball(ice,base+.394*Math.sin(a),-.12,far+.394*Math.cos(a),.056);
-  }
-  post(navy,base,.28,far,.022,.37);
-  ball(coral,base,.66,far,.054);
-  for(const [x,y,z] of [[-.88,.08,-1.7],[1.92,.25,-2.1]]){
-    post(steel,x,ground,z,.032,y-ground);
-    box(0xbbc4ff,x,y,z,.283,.147,.032);
-    for(let j=-2;j<=2;j++)for(const s of [-1,1])
-      box(0x3053ae,x+j*.109,y+s*.069,z+.034,.049,.062,.005);
-  }
-
-  // The little robot reaches up to catch its own head.
-  spot(0,-1.29,.26,.14);
-  part(4);
-  lathe(0x39bdd8,0,-.082,0,.15,.124,.116,0,round,14);
-  lathe(milk,0,-.072,.082,.127,.096,.057);
-  for(let i=-1;i<=1;i++)ball([coral,gold,0x50eab9][i+1],i*.049,-.07,.133,.02);
-  for(const s of [-1,1]){
-    lathe(navy,s*.078,-.21,0,.043,.052,.046);
-    lathe(gold,s*.085,-.25,.026,.072,.048,.103,0,round);
-  }
-  part(7);
-  for(const s of [-1,1]){
-    ball(steel,s*.152,-.056,0,.046);
-    lathe(milk,s*.208,-.056,0,.087,.037,.043);
-    ball(gold,s*.296,-.056,0,.058);
-    ball(gold,s*.273,-.008,.017,.025);
-  }
-  part(8);
-  lathe(milk,0,.193,0,.233,.158,.147,0,round,18);
-  lathe(navy,0,.19,.092,.205,.121,.086,0,round,18);
-  for(const s of [-1,1]){
-    lathe(gold,s*.23,.189,0,.045,.083,.083);
-    lathe(ice,s*.085,.203,.172,.026,.041,.013);
-    lathe(0xff7a94,s*.134,.152,.156,.022,.01,.009);
-  }
-  for(let i=-2;i<=2;i++)ball(ice,i*.015,.148+i*i*.004,.177,.009);
-  post(steel,0,.343,0,.01,.096);
-  ball(coral,0,.444,0,.034);
-  ball(milk,-.009,.455,.029,.009);
 
   // A cluster of cut crystals, a lifting rocket and a spare space helmet.
   const [rock,ship,helm]=spots;

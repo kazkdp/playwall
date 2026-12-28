@@ -11,7 +11,7 @@ export function glider({vertex}){
   }
 }
 
-export function cloudSea({lathe,post,box,ball,part,vertex},spots,cloud){
+export function cloudSea({lathe,post,box,ball,part,vertex},spots){
   const milk=0xfff9ed,berry=0xee3260,lemon=0xffc132,mint=0x36dad3;
   const indigo=0x414188,ground=-.345;
   function balloon(x,y,z,s,c){
@@ -34,49 +34,6 @@ export function cloudSea({lathe,post,box,ball,part,vertex},spots,cloud){
     post(0xb85730,x,y-2.08*s,z,.35*s,.53*s,.445*s);
     post(lemon,x,y-1.65*s,z,.46*s,.12*s);
   }
-  // A bank of rolling clouds with balloons in the gaps.
-  for(let i=0;i<15;i++){
-    const a=i*2.4;
-    cloud(Math.cos(a)*2.31,ground-.095,Math.sin(a)*2.31,.54);
-  }
-  part(10);
-  balloon(-1.35,.51,-2.39,.234,mint);
-  balloon(1.5,1.05,-2.86,.32,lemon);
-  balloon(1.56,.32,-2.16,.128,berry);
-
-  // A drifting lamb with a gold bell. Each lock is a separate joint
-  // so a gust can blow the fleece off in a ring around the little lamb.
-  const wool=0xffffea,skin=0x684675,hoof=0x382850;
-  part(4);
-  lathe(0xe89899,0,0,0,.196,.154,.16);
-  for(const s of [-1,1]){
-    lathe(skin,s*.177,.112,.119,.104,.045,.05,s*.36);
-    lathe(0xff9f9f,s*.203,.12,.15,.057,.025,.02,s*.36);
-  }
-  lathe(skin,0,.059,.178,.146,.14,.103,0,undefined,16);
-  lathe(0xffc0af,0,.007,.259,.087,.052,.034);
-  for(const s of [-1,1]){
-    ball(hoof,s*.058,.087,.273,.023);
-    ball(milk,s*.058-.007,.096,.29,.007);
-    ball(skin,s*.025,.018,.291,.007);
-  }
-  for(let i=-1;i<=1;i++)ball(wool,i*.066,.181+.024*(1-i*i),.213,.054);
-  lathe(berry,0,-.064,.127,.145,.033,.091);
-  ball(lemon,0,-.104,.218,.039);
-  ball(hoof,0,-.118,.254,.008);
-  part(7);
-  for(const s of [-1,1])for(const k of [-1,1]){
-    const x=s*(.104+.026*k),z=k*.08;
-    lathe(skin,x,-.174,z,.039,.098,.038);
-    lathe(hoof,x,-.251,z,.049,.045,.051);
-  }
-  for(let i=0;i<12;i++){
-    part(11+i);
-    const a=i*Math.PI/6,x=.211*Math.cos(a),y=.142*Math.sin(a);
-    lathe(i%2?wool:0xffeddf,x,y,-.035,.115,.12,.17);
-    ball(wool,x*.85,y*.86,.045,.105);
-  }
-
   // Slide the striped balloon, lift a rainbow, or push the windmill.
   const [basket,rainbow,mill]=spots;
   part(1);

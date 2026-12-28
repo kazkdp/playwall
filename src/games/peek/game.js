@@ -1,13 +1,12 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW, MOON, CLOUD } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { exposed, inRoom, pushes, spots } from './search.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
 import { earFlyer } from './peek.js';
 import { woodlandSound } from './woodland.js';
-import { skySound } from './sky.js';
 import { seaSound } from './tide.js';
 import { spill } from './spill.js';
 import { voice } from './sound.js';
@@ -232,7 +231,6 @@ export default {
         sfx.noise({type:'highpass',f:3800,f2:810,d:.21,peak:.026});
       if(theme===PALM || theme===CORAL)seaSound(theme,visit,dt);
       if(theme===HOLLOW)woodlandSound(visit,dt);
-      if(theme===MOON || theme===CLOUD)skySound(theme,visit,dt);
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
       drift(visit,gate,theme,eye,scan.floor,here.variant);

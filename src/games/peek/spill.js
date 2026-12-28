@@ -25,29 +25,29 @@ function wildlife(parent){
   const crabs=pool(art=>crab(art,true),3,'Palm Cay crabs');
   const flies=pool(firefly,9,'Firefly Hollow swarm');
   const caps=pool(button,3,'Toadstool Wood mushrooms');
-  const planets=pool(planet,4,'Moonrise planets');
-  const planes=pool(glider,5,'Cloud Sea planes');
+  const planets=pool(planet,2,'Moonrise planets');
+  const planes=pool(glider,2,'Cloud Sea planes');
   const pose=new T.Object3D();
   function sky(t,gate,id,eye,floor,variant){
     const orbit=id===MOON,batch=orbit?planets:planes;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
-    const period=orbit?5.8:3.9;
+    const period=orbit?10:8;
     let n=0;
     for(let i=0;i<batch.instanceMatrix.count;i++){
-      const age=t-i*(orbit?.83:.52);
+      const age=t-i*(orbit?3.8:3.1);
       if(age<=0)break;
       const u=(age%period)/period,side=(i+variant)%2?1:-1;
       const a=Math.PI*u,wave=2*a+i*2.4+variant;
       // The planets rise in a lazy arc. Planes bank outwards and
       // level off, aiming along their curved path below the opening.
-      const x=side*(.165+.66*u+(orbit?.102*Math.sin(wave):-.12*Math.sin(a)));
+      const x=side*(.37+.66*u+(orbit?.102*Math.sin(wave):-.12*Math.sin(a)));
       const z=.025+(orbit?.38*Math.sin(a)+.17*u:.35*u+.19*Math.sin(a));
       const y=Math.max(floor+.15,gate.y-.425+(orbit?.174*Math.sin(a)+.084*Math.cos(wave):
         .105*Math.cos(a)+.049*Math.sin(wave)));
       pose.position.set(gate.x+c*x+s*z,y,gate.z-s*x+c*z);
       const fade=ease((pose.position.distanceTo(eye)-.44)/.14)*ease(u*9)*ease((1-u)*5);
       if(fade<=0)continue;
-      pose.scale.setScalar(fade*(.75+.18*Math.sin(i*3.6+variant)));
+      pose.scale.setScalar(fade*(.61+.12*Math.sin(i*3.6+variant)));
       if(orbit)pose.rotation.set(.24*Math.sin(wave),gate.yaw+.36*Math.cos(wave),.39*Math.sin(wave),'YXZ');
       else{
         const yaw=Math.atan2(side*(.66-.12*Math.PI*Math.cos(a)),.35+.19*Math.PI*Math.cos(a));
@@ -223,8 +223,8 @@ export function spill(parent){
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
     const falls=id===0 || id===5 || id===7 || id===WOOD;
     const sky=id===MOON || id===CLOUD;
-    const count=sky?13:id===HOLLOW?0:id===5?max:id===WOOD?5:22;
-    const cycle=id===WOOD?7:sky || id===5?3.8:2.5;
+    const count=sky?5:id===HOLLOW?0:id===5?max:id===WOOD?5:22;
+    const cycle=id===WOOD || sky?7:id===5?3.8:2.5;
     for(let j=0;j<count;j++){
       const seed=j*7.7,age=t-cycle*j/count;
       if(age<0)continue;
@@ -232,7 +232,7 @@ export function spill(parent){
       const side=Math.sin(seed);
       const dx=side*(.21+.19*u)+.046*Math.cos(6*u+seed);
       const front=.018+u*(.48+.14*Math.sin(seed*3));
-      const lateral=id===WOOD?(j%2?1:-1)*(.49+.09*Math.sin(age+seed)):dx;
+      const lateral=id===WOOD || sky?(j%2?1:-1)*(.49+.09*Math.sin(age+seed)):dx;
       const x=gate.x+c*lateral+s*front,z=gate.z-s*lateral+c*front;
       const start=sky?gate.y-.46-.155*Math.cos(seed*1.7):gate.y+.28*Math.sin(seed*1.7);
       const y=sky?Math.max(floor+.05,start+(id===MOON?.17:-.16)*u+.068*Math.sin(6*u+seed)):

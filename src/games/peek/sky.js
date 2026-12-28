@@ -1,65 +1,91 @@
-import { sfx } from '../kit.js';
-import { ease, clamp, MOON } from './hunt.js';
+// Two distant skies share a small texture and the same portal-aware renderer.
+// Only the close bank or crater floor receives contact from the three props.
+import { CLOUD } from './hunt.js';
+import { landscapeKit, layers } from './terrain.js';
+import { cloudBanks, sunset, flight } from './banks.js';
+import { lunarBasin, orbit } from './basin.js';
 
-const tau=2*Math.PI,launch=.66,flight=1.54,gust=.91;
-const arc=u=>4*u*(1-u);
-
-// Both clocks start on opening. Re-entry changes the trick without
-// moving any covers or depending on which world contains Peek.
-export function skyVisitor(id,age,variant,body,trick){
-  const side=variant===1?-1:1;
-  if(id===MOON){
-    const t=age%4.3,u=clamp((t-launch)/flight),lift=arc(u);
-    const crouch=arc(ease((t-.19)/.47)),land=arc(ease((t-launch-flight)/.39));
-    const reach=ease((t-launch)/.28)*(1-ease((t-launch-flight+.08)/.38));
-    const turn=variant===2?tau*ease(u):side*.49*Math.sin(tau*u);
-    body.set(side*.104*lift,-.008-.039*crouch+.052*lift-.043*land,-1.29,reach);
-    trick.set(-side*.24*lift,.28*lift,turn,.16*land);
-  }else{
-    const t=age%4.8,wind=arc(ease((t-.31)/.6));
-    const puff=ease((t-gust)/.51)*(1-ease((t-2.24)/.93));
-    const wobble=arc(ease((t-3.17)/.57));
-    const roll=variant===2?tau*ease((t-1.22)/1.44):side*(.33*puff-.16*wobble);
-    body.set(side*(.105*puff-.052*wind),.205+.044*Math.sin(t*tau/4.8)-.084*wind+.09*puff,-1.38,roll);
-    trick.set(.31*puff,side*ease((t-gust)/2.26)*tau,.44*Math.sin(12*t)*puff,wind+.53*wobble);
-  }
-}
-
-export function skySound(id,age,dt){
-  if(id===MOON){
-    const t=age%4.3;
-    if(t<launch && t+dt>=launch)sfx.tone({f:214,f2:830,d:.28,peak:.029});
-    if(t<launch+flight && t+dt>=launch+flight)sfx.tone({f:380,f2:121,d:.17,peak:.03});
-  }else{
-    const t=age%4.8;
-    if(t<gust && t+dt>=gust)sfx.noise({type:'bandpass',f:820,f2:2400,d:.35,peak:.026});
-    if(t<3.17 && t+dt>=3.17)sfx.tone({f:277,f2:97,d:.127,peak:.026});
-  }
-}
-
-export const skyMotion=`
-  if(coverId==10.){
-    p.y+=.071*sin(time*1.3+position.z);
-  }else if(coverId>=4.){
-    if(theme==2.){
-      if(coverId==7.){
-        vec2 pivot=vec2(sign(p.x)*.152,-.056);
-        p.xy=pivot+turn(sign(p.x)*(1.36*visitor.w-.34))*(p.xy-pivot);
-      }else if(coverId==8.){
-        vec2 pivot=vec2(0.,.193);
-        p.xy=pivot+turn(trick.z+trick.w)*(p.xy-pivot)+trick.xy;
-      }
-    }else{
-      if(coverId>=11.){
-        float a=(coverId-11.)*.52359878;
-        vec2 centre=vec2(.211,.142)*vec2(cos(a),sin(a));
-        p.xy+=turn(trick.y)*(centre+trick.x*vec2(cos(a),sin(a)))-centre;
-      }else if(coverId==7.){
-        p.x+=sign(p.z)*trick.z*(p.y+.1);
-      }
-      p.xy*=vec2(1.+.15*trick.w,1.-.15*trick.w);
-      p.xy=turn(visitor.w)*p.xy;
-    }
-    p+=visitor.xyz;
-  }
+const air=`
+  varying vec3 ray;
+  uniform sampler2D weather;
+  uniform float time;
 `;
+const surface=air+`
+  varying vec3 pigment,local;
+  varying float tag;
+  uniform bool surround;
+`;
+
+function vertex(cloud){
+  return surface+`
+    attribute float kind;
+    void main(){
+      vec3 p=position;
+      tag=kind;
+      pigment=color;
+      if(kind==5. && surround)p=vec3(0.);
+      ${cloud?flight:''}
+      local=p;
+      ray=p-transpose(mat3(modelViewMatrix))*(-modelViewMatrix[3].xyz);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    }
+  `;
+}
+function fragment(cloud){
+  return surface+`
+    uniform vec3 moves;
+    void main(){
+      if(!surround && local.z>0.)discard;
+      float r=length(ray);
+      vec3 d=ray/max(.001,r);
+      vec2 uv=local.xz+local.y*vec2(.47,.35);
+      vec3 c=pigment;
+      vec3 stroke=texture2D(weather,uv*.31).rgb;
+      ${cloud?`
+        if(abs(tag-2.)<.1){
+          // Falling ribbons of water dissolve into the mist below.
+          float silk=texture2D(weather,vec2(local.x*1.4,(local.y+time*1.1)*.056)).r;
+          c+=vec3(.52,.34,.16)*smoothstep(.49,.77,silk);
+        }else if(tag<1.5){
+          c*=.71+.45*stroke.r+.21*stroke.g;
+        }
+        float light=max(0.,dot(d,normalize(vec3(-.53,.26,-1.))));
+        float veil=smoothstep(2.,24.,r)*.86+.76*(1.-smoothstep(-3.6,-.72,local.y));
+        c=mix(c,mix(vec3(.56,.32,.64),vec3(1.,.63,.49),light*light),min(.98,veil));
+        c+=vec3(1.,.44,.16)*.23*pow(light,15.)*smoothstep(1.,7.,r);
+      `:`
+        if(tag<1.5){
+          float dust=texture2D(weather,uv*.049).b;
+          c*=.44+.42*stroke.g+.37*stroke.r+.39*dust;
+        }
+        c=mix(c,vec3(.19,.165,.38),smoothstep(6.,35.,r)*.68);
+      `}
+      if(abs(tag-1.)<.1){
+        float shadow=0.;
+        for(int i=0;i<3;i++){
+          vec2 p=local.xz-vec2(float(i-1)*.225,-.215);
+          float s=1.-smoothstep(.022,.12,length(p));
+          s+=.77*(1.-smoothstep(.035,.153,length((p-vec2(.048,.036))*vec2(.86,1.))));
+          shadow=max(shadow,s*(1.-moves[i]));
+        }
+        c*=1.-shadow*vec3(.4,.4,.27);
+      }
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }
+  `;
+}
+
+export function skyWorld(parent,time,moves,surround,id){
+  const cloud=id===CLOUD,kit=landscapeKit(cloud?843:436);
+  if(cloud)cloudBanks(kit);
+  else lunarBasin(kit);
+  const edge=(x,y,c)=>kit.point(x,y,-.001,c,1,5);
+  const lip=cloud?0xffe0c9:0x827cab;
+  kit.quad(edge(-.65,-.345,lip),edge(.65,-.345,lip),
+    edge(.65,-1.6,0x433770),edge(-.65,-1.6,0x433770));
+  return layers(parent,kit,time,moves,surround,{
+    name:cloud?'Cloud Sea islands':'Moonrise basin',
+    skyFragment:air+(cloud?sunset:orbit),vertexShader:vertex(cloud),fragmentShader:fragment(cloud)
+  });
+}

@@ -11,7 +11,7 @@ import { mushroomValley } from './valley.js';
 import { woodlandVisitor, woodlandMotion } from './woodland.js';
 import { moonrise } from './moon.js';
 import { cloudSea } from './cloud.js';
-import { skyVisitor, skyMotion } from './sky.js';
+import { skyWorld } from './sky.js';
 import { snow } from './snow.js';
 import { windowed } from './fracture.js';
 
@@ -28,6 +28,7 @@ export const paints=[
   [0x28dcff,0x35e9ef,0x05599c,0x21afbf,0x105c9a,0x073673,0xaaffff],
   [0xffc270,0x4238ae,0xffb982,0x6cb193,0x386480,0x3b5283,0xffec97]
 ];
+const layered=id=>id===WOOD || id===MOON || id===CLOUD;
 const Y=-.345;
 const tau=2*Math.PI;
 
@@ -39,7 +40,7 @@ export function scenery(id) {
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
   const spot=(x,z,w,d)=>lathe(palette[4],x,Y+.002,z,w,.002,d,0,[[0,1],[1,0]],16);
   function cloud(x,y,z,s){
-    for(let j=-2;j<=2;j++)lathe(id===CLOUD?0xe0b4e0:0xfff8e8,x+j*s*.45,y,z,
+    for(let j=-2;j<=2;j++)lathe(0xfff8e8,x+j*s*.45,y,z,
       s*.73,s*(.78-.17*Math.abs(j)),s*.74);
   }
   function pine(x,y,z,s){
@@ -69,15 +70,10 @@ export function scenery(id) {
   }
 
   // Turn around inside and there is still scenery all the way to the skyline.
-  for(let i=0;id!==WOOD && i<19;i++){
+  for(let i=0;!layered(id) && i<19;i++){
     const a=i*tau/19,d=2+random()*3.8,x=Math.sin(a)*d,z=Math.cos(a)*d,s=.45+random()*1.24;
     if(id===PALM)cloud(x,1.35+random()*1.6,z,s*.32);
-    if(id===CLOUD){
-      // Keep the drifting fleece silhouetted against clear sky.
-      const height=Y+random()*1.9;
-      if(z>0 || Math.abs(x)>s+.36*d)cloud(x,height,z,s*.53);
-    }
-    if(id===MOON || id===7)post(palette[4],x,Y,z,.48*s,s*(id===7?1.1:.25),.19*s,7);
+    if(id===7)post(palette[4],x,Y,z,.48*s,s*1.1,.19*s,7);
     if(id===HOLLOW || id===SNOW)pine(x,Y,z,1.2*s);
     if(id===3)blossom(x,Y+.1,z,.92*s);
     if(id===9 && i%2)pine(x,Y,z,s);
@@ -85,7 +81,7 @@ export function scenery(id) {
   if(id===9){
     for(let j=-4;j<=4;j++) tower(j*.72-1.1,Y,-5.1+Math.cos(j),3.2-Math.abs(j)*.46);
   }
-  const scatter=id===HOLLOW || id===CLOUD || id===WOOD?0:45;
+  const scatter=id===HOLLOW || layered(id)?0:45;
   for(let i=0;i<scatter;i++){
     const a=random()*tau,d=.43+random()*1.55,x=d*Math.sin(a),z=d*Math.cos(a);
     if(id===0 && d>1.03)continue;
@@ -106,13 +102,13 @@ export function scenery(id) {
   } else if(id===HOLLOW){
     fireflyHollow(art,spots);
   } else if(id===MOON){
-    moonrise(art,spots,spot);
+    moonrise(art,spots);
   } else if(id===3){
     post(0x42933b,0,Y,z,.049,.51,.027);
     for(const s of [-1,1])lathe(0x379644,s*.048,Y+.17,z,.055,.13,.047,-s*.51);
     blossom(0,Y+.5,z,1);
   } else if(id===CLOUD){
-    cloudSea(art,spots,cloud);
+    cloudSea(art,spots);
   } else if(id===SNOW){
     snow({lathe,ball,post,box,part,spot,pine},spots);
   } else if(id===WOOD){
@@ -128,7 +124,7 @@ export function scenery(id) {
   } else if(id===CORAL){
     coralGarden(art,spots);
   } else tower(0,Y,z,.91);
-  if(id!==WOOD)for(const {x,z} of spots)spot(x,z,.11,.097);
+  if(!layered(id))for(const {x,z} of spots)spot(x,z,.11,.097);
   if(temporary){
     // Simple, shared search props for the remaining worlds.
     spots.forEach(({x,z},i)=>{
@@ -195,14 +191,7 @@ export function landscape(parent) {
         float disc=length(dir-normalize(vec3(-.55,.37,-1.)));
         col+=sun*.26*pow(max(0.,1.-disc),6.);
         if(theme!=8.)col=mix(col,sun,1.-smoothstep(.117,.121,disc));
-        if(theme==2. && disc<.114){
-          float land=sin(x*63.+y*44.)+.57*sin(81.*y-24.*x);
-          col=mix(vec3(.025,.39,1.),vec3(.18,.85,.49),smoothstep(.08,.21,land));
-          float clouds=sin(107.*y+sin(24.*x)+.8*sin(67.*x+time*.31));
-          col=mix(col,vec3(.93,1.,1.),.81*smoothstep(.62,.96,clouds));
-          col=mix(col,sun,smoothstep(.093,.114,disc));
-        }
-        if(theme==1. || theme==2. || theme==9.){
+        if(theme==1. || theme==9.){
           vec2 st=vec2(x,y)*68.;
           float k=grain(floor(st));
           if(k>.91 && disc>.125) col+=vec3(.86,.91,1.)*(1.-smoothstep(.025,.098,length(fract(st)-.5)))*(.7+.3*sin(k*68.+time*2.));
@@ -249,12 +238,14 @@ export function landscape(parent) {
   })));
   dome.renderOrder=-50;
   const surround={value:false},moves={value:new T.Vector3()};
-  let valley;
+  const backdrops=new Map();
+  let active;
   const cache=new Map();
   function get(i){
     if(!cache.has(i)){
       cache.set(i,scenery(i));
-      if(i===WOOD)valley=mushroomValley(parent,u.time,moves,surround);
+      if(i===WOOD)backdrops.set(i,mushroomValley(parent,u.time,moves,surround));
+      if(i===CLOUD || i===MOON)backdrops.set(i,skyWorld(parent,u.time,moves,surround,i));
     }
     return cache.get(i);
   }
@@ -284,6 +275,12 @@ export function landscape(parent) {
             ink*=.69+.31*smoothstep(-.15,-.02,v.y);
             ink+=vec3(.08,.044,.009)*smoothstep(.077,.108,v.x);
           }
+          if(theme==4. || theme==2.){
+            float light=smoothstep(-.135,.14,pivot.x-p.x+.62*(p.y-pivot.y));
+            vec3 sun=theme==4.?vec3(1.36,1.15,.95):vec3(.96,1.18,1.49);
+            ink*=mix(vec3(.56,.53,.81),sun,light);
+            ink+=vec3(.046,.04,.071)*smoothstep(.064,.102,pivot.x-p.x);
+          }
           p-=pivot;
           p.xy=turn(u*(s==0.?.29:-s*1.56))*p.xy;
           p*=1.-smoothstep(.44,1.,u);
@@ -294,8 +291,6 @@ export function landscape(parent) {
           ${seaMotion}
         }else if(theme==1.){
           ${woodlandMotion}
-        }else if(theme==2. || theme==4.){
-          ${skyMotion}
         }else if(coverId==4.){
           p.xy=turn(visitor.w)*p.xy;
           p+=visitor.xyz;
@@ -337,6 +332,9 @@ export function landscape(parent) {
       // Nest the ear between the berries and the arch, or beside the acorn stem.
       else if(i===WOOD && hidden===2)ear.value.set(p.x,-.095,p.z+.012);
       else if(i===WOOD && hidden===0)ear.value.set(p.x-.032,-.05,p.z-.022);
+      // Keep the tapered nose and the balloon crown clear of the clue.
+      else if(i===MOON && hidden===1)ear.value.set(p.x-.02,-.034,p.z-.016);
+      else if(i===CLOUD && hidden===0)ear.value.set(p.x+.02,-.034,p.z-.016);
       else ear.value.set(p.x+.019,p.y+(high?.182:.147),p.z-.022);
     }
     const v=visit.variant,sign=v===1?-1:1;
@@ -344,8 +342,6 @@ export function landscape(parent) {
       seaVisitor(i,age,v,visitor.value,trick.value);
     }else if(i===HOLLOW){
       woodlandVisitor(age,v,visitor.value,trick.value);
-    }else if(i===MOON || i===CLOUD){
-      skyVisitor(i,age,v,visitor.value,trick.value);
     }else if(i===SNOW){
       // A shudder, a sneeze, then a soft bouncing landing. Sometimes
       // the head makes a complete turn, sometimes a little double hop.
@@ -356,18 +352,20 @@ export function landscape(parent) {
       visitor.value.set(sign*.116*arc+.017*wind*Math.sin(32*age),
         (.29+v*.078)*arc-.047*wind+.066*bounce,0,
         sign*((v===2?tau*jump:.57*arc)+.12*wind+.09*bounce));
-    }else if(i!==WOOD){
+    }else if(!layered(i)){
       const k=(age%4.2)/4.2;
       visitor.value.set(sign*1.1*Math.sin(tau*k),.22+.11*Math.sin(tau*k*(2+v)),-.93,sign*tau*ease((k-.26)/.42));
     }
     if(i!==current){
       current=i;props.geometry=get(i);u.theme.value=i;
-      // Wood has no distant props in this batch to bound the cover animation.
-      props.frustumCulled=i!==WOOD;
+      active?.show(false,inside);
+      active=backdrops.get(i);
+      dome.visible=!active;
+      // On layered worlds only the moving covers and ear use this mesh.
+      props.frustumCulled=!active;
       ['topSky','horizon','sand','shade','hill','sun'].forEach((k,j)=>u[k].value.setHex(paints[i][j+1]));
     }
-    dome.visible=i!==WOOD;
-    valley?.show(i===WOOD,inside);
+    active?.show(true,inside);
     windowed(dome.material,inside);windowed(props.material,inside);
   }
   return {show,prepare:get,dispose(){

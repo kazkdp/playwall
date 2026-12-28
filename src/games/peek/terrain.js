@@ -1,6 +1,7 @@
 // An indexed vertex-colour batch for static terrain and wind-blown foliage.
 // Tags select the world's own vertex animation. Keep the search props separate.
 import * as T from 'three';
+import { windowed } from './fracture.js';
 
 export function landscapeKit(seed){
   const xyz=[],colors=[],tags=[],indices=[],palette=new Map();
@@ -68,4 +69,37 @@ export function weatherMap(random){
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipMapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
   return map;
+}
+
+// Only the active backdrop draws. Both meshes follow the same portal mask,
+// and PlayWall frees their geometry, materials and texture on game exit.
+export function layers(parent,kit,time,moves,surround,{
+  name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(kit.random)
+}){
+  const uniforms={time,moves,surround,weather:{value:weather}};
+  const sky=new T.Mesh(new T.SphereGeometry(12,24,16),windowed(new T.ShaderMaterial({
+    uniforms,side:T.BackSide,depthWrite:false,
+    vertexShader:`
+      varying vec3 ray;
+      void main(){
+        ray=position-transpose(mat3(modelViewMatrix))*(-modelViewMatrix[3].xyz);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position.z=gl_Position.w;
+      }`,
+    fragmentShader:skyFragment
+  })));
+  // Draw sky last among opaque surfaces so terrain masks its cloud shader.
+  sky.renderOrder=3;
+  const hills=new T.Mesh(kit.geometry(),windowed(new T.ShaderMaterial({
+    uniforms,side:T.DoubleSide,vertexColors:true,vertexShader,fragmentShader
+  })));
+  hills.name=name;
+  sky.visible=hills.visible=false;
+  parent.add(sky,hills);
+  return {
+    show(active,inside){
+      sky.visible=hills.visible=active;
+      if(active){windowed(sky.material,inside);windowed(hills.material,inside);}
+    }
+  };
 }

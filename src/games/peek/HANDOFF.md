@@ -1,6 +1,6 @@
-# PEEK! · Toadstool Wood valley
+# PEEK! · Cloud Sea and Moonrise development
 
-Game folder only, order 224. Keep the other nine worlds as they are until Kas reviews Wood. Ask before baking any GLB.
+Game folder only, order 224. Wood is on main. Keep the new Cloud Sea and Moonrise separate during the Wood test. Ask before baking any GLB.
 
 ## The game
 - After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
@@ -15,7 +15,7 @@ Game folder only, order 224. Keep the other nine worlds as they are until Kas re
 - placement.js reads labelled furniture, planes, mesh clutter and wall edges. Rescan for each hide. Prefer new positions. Keep the full width off furniture and 1 m from scanned walls. If boxed in, pause and retry. An unscanned room cannot guarantee obstacle clearance.
 - Keep choose() and crossing(), the 30 cm lean cap, 27 cm recess and fracture.js stencil bit 0x80. No new core or SDK capability.
 - search.js uses PlayWall's tracked tips, palms and select edges because the covers move in a stencil and aren't free grabs. Targets are at x ±22.5 or 0, y −19.5, z −21.5 cm relative to the landscape. Tag depth 28.8 cm. Compact windows have no recess. Reach or pinch to open, then reach again or pinch to push and tag.
-- scenery.js and shapes.js draw a single dome and one vertex-colour batch for the open world. Parts 1–3 are covers and 6 is the ear. Keep cover bounds and tips aligned with the reach tests.
+- scenery.js draws the active dome and shapes.js prop batch. Wood, Moonrise and Cloud Sea each add one indexed landscape draw. Parts 1–3 are covers and 6 is the ear. Keep cover bounds and tips aligned with the reach tests.
 - snow.js keeps the spruce, parcel, igloo and sneezing snowman. The three unfinished worlds use shared temporary props and a tumbling visitor.
 - palm.js builds Palm Cay. Push the striped pail or pineapple, or lift the sandcastle. A crab juggles a coconut. Little crabs scuttle on the scanned floor.
 - coral.js builds Coral Garden. Push the anemone or scallop, or lift the sea chest. A whale calf blows bubbles and sometimes rolls. Striped fish swim out.
@@ -24,9 +24,9 @@ Game folder only, order 224. Keep the other nine worlds as they are until Kas re
 - wood.js builds Toadstool Wood. Push the acorn or berry basket, or lift the scarlet toadstool. Keep all three targets. The ear sits under the basket arch or beside the acorn stem. Floor mushrooms and falling leaves are sparse.
 - woodland.js now runs the frog only. Wood has no visit-triggered performance or sounds.
 - Wood replaces the shared dome with a procedural sky and an indexed valley mesh. terrain.js batches geometry and generates a noise texture. grove.js builds the ledge, bridge, houses and distant silhouettes. valley.js moves the moth on game time independently of the search. PlayWall disposes the tree and uniform textures.
-- moon.js builds Moonrise. Push the crystals or space helmet, or lift the rocket. A robot tosses and catches its head in low gravity. Ringed planets and little rocks drift out.
-- cloud.js builds Cloud Sea. Push the striped balloon or windmill, or lift the rainbow cloud. A gust blows a lamb’s fleece into a ring and back again. Paper planes and feathers drift out.
-- sky.js runs both tricks on the open visit clock. Parts 4, 7 and 8 animate the robot, 4 and 7 animate the lamb, 10 moves the distant balloons and 11–22 move the fleece. No extra voice lines for this pair.
+- moon.js builds Moonrise. Push the crystals or space helmet, or lift the rocket. basin.js adds a crater basin, outpost and a distant ringed planet.
+- cloud.js builds Cloud Sea. Push the striped balloon or windmill, or lift the rainbow cloud. banks.js adds floating islands, waterfalls and a sky ray crossing on game time.
+- sky.js uses the shared terrain.js layers and portal stencil for both skies, with no opening performance or sound. Keep scenery independent of the hiding place.
 - spill.js clears room effects when the portal closes. One instanced draw for the active species, plus the shared particle pool. Keep instanced objects at least 44 cm from the eyes at their centres. The new sky flecks use the same clearance.
 - aviator.js, aviator-paint.js and peek.js keep the Ear-Flyer skin, rig, expression atlas and wrist target.
 

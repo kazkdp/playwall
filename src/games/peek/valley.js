@@ -1,6 +1,4 @@
-import * as T from 'three';
-import { windowed } from './fracture.js';
-import { landscapeKit, weatherMap } from './terrain.js';
+import { landscapeKit, layers } from './terrain.js';
 import { grove } from './grove.js';
 
 // A single slow crossing. The flight continues while other gates are open.
@@ -162,30 +160,7 @@ export function mushroomValley(parent,time,moves,surround){
   const lip=(x,y,c)=>kit.point(x,y,-.001,c,1,5);
   kit.quad(lip(-.61,-.345,0x627e32),lip(.61,-.345,0x627e32),
     lip(.61,-1.7,0x211831),lip(-.61,-1.7,0x211831));
-  const map=weatherMap(kit.random),uniforms={time,moves,surround,weather:{value:map}};
-  const sky=new T.Mesh(new T.SphereGeometry(12,24,16),windowed(new T.ShaderMaterial({
-    uniforms,side:T.BackSide,depthWrite:false,
-    vertexShader:`
-      varying vec3 ray;
-      void main(){
-        ray=position-transpose(mat3(modelViewMatrix))*(-modelViewMatrix[3].xyz);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        gl_Position.z=gl_Position.w;
-      }`,
-    fragmentShader:skyFragment
-  })));
-  // Draw sky last among opaque surfaces so the valley masks its cloud shader.
-  sky.renderOrder=3;
-  const hills=new T.Mesh(kit.geometry(),windowed(new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,vertexColors:true,vertexShader:valleyVertex,fragmentShader:valleyFragment
-  })));
-  hills.name='Toadstool Wood valley';
-  sky.visible=hills.visible=false;
-  parent.add(sky,hills);
-  return {
-    show(active,inside){
-      sky.visible=hills.visible=active;
-      if(active){windowed(sky.material,inside);windowed(hills.material,inside);}
-    }
-  };
+  return layers(parent,kit,time,moves,surround,{
+    name:'Toadstool Wood valley',skyFragment,vertexShader:valleyVertex,fragmentShader:valleyFragment
+  });
 }
