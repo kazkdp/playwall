@@ -366,7 +366,22 @@ export function simulation(L,play=mute,random=Math.random) {
         s.engine.velocity(b);
       }
     }
-    if(b.impulse) damage(b);
+    // Scrubbing across a tread edge dissipates roll and translation
+    // together. Ignore slow approaches, free fall, rails and rocket thrust.
+    if(b.impulse){
+      if(b.zone===L.stairs && !b.piece && !b.rocket && b.hitMaterial==='concrete' &&
+         b.normal.y<-.7 && b.normalSpeed>.45 && -b.p.z<L.landing.near){
+        const speed=Math.hypot(b.v.x,b.v.z);
+        const rolling=b.m.neck||b.type==='melon'||b.type==='balloon';
+        const threshold=rolling?.61:1.3;
+        if(speed>threshold){
+          const retain=1-Math.min(.32,.37*(speed-threshold))/speed;
+          b.v.x*=retain;b.v.z*=retain;b.w.multiplyScalar(retain);
+          s.engine.velocity(b);
+        }
+      }
+      damage(b);
+    }
     if(b.broken) return;
     if(b.liquid){
       const pitch=(b.type==='jug'?.71:1.08)*(1.19-.29*b.fill);

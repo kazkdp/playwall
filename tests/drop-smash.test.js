@@ -291,6 +291,19 @@ test('fill changes individual Havok mass and angular response without changing f
   assert.ok(Math.abs(a.v.y-b.v.y)<1e-5);
 });
 
+test('successive treads scrub fast rolls while gravity still carries the row downhill',t=>{
+  const s=rig(t);wave(s,'paint-bottle','right');
+  const row=s.pool.filter(b=>b.live);
+  let fastest=0;
+  for(let i=0;i<300;i++){
+    s.update(tick);
+    for(const b of row)if(b.live&&!b.piece&&-b.p.z>tread)fastest=Math.max(fastest,-b.v.z);
+  }
+  assert.ok(fastest>0 && fastest<1.2,String(fastest));
+  const depths=row.map(a=>-a.p.z).sort((a,b)=>a-b);
+  assert.ok(depths[3]>1.1&&depths[3]<2,depths.join());
+});
+
 test('two waves of each bottle accumulate fatigue and break across the stair flight',t=>{
   const s=rig(t),depths=[],breaks=[];
   let clinks=0;
