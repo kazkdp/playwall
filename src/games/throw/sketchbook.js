@@ -9,10 +9,10 @@
 //   drawn right on the sketchbook page itself.
 // - Completing a page flips a real 3D paper sheet across the gutter to the next spread.
 import {
-  Group, Mesh, InstancedMesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
-  CanvasTexture, SRGBColorSpace, DoubleSide, DynamicDrawUsage, Object3D, Color,
+  Group, Mesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
+  CanvasTexture, SRGBColorSpace, DoubleSide, Color,
 } from '@iwsdk/core';
-import { rand, clamp01, easeOutBack, sfx, animateSpillIn } from '../kit.js';
+import { clamp01, easeOutBack, sfx, animateSpillIn } from '../kit.js';
 import { createLivingPage } from './living-page.js';
 import { splatCanvases } from './splash.js';
 
@@ -46,9 +46,9 @@ export function createSketchbook({ PW, PH, group, free }) {
 
     // 2. Warm aged tea-stained parchment pages (rich ochre/sepia, NOT glaring white!)
     const gr = bg.createRadialGradient(gx, PY * 0.48, 30, gx, PY * 0.5, PX * 0.64);
-    gr.addColorStop(0, '#ccb082');
-    gr.addColorStop(0.58, '#b99766');
-    gr.addColorStop(1, '#8c6940');
+    gr.addColorStop(0, '#e3cc9e');
+    gr.addColorStop(0.58, '#ceb184');
+    gr.addColorStop(1, '#a78252');
     bg.fillStyle = gr;
     bg.fillRect(padX, padY, PX - padX * 2, PY - padY * 2);
 
@@ -211,7 +211,6 @@ export function createSketchbook({ PW, PH, group, free }) {
   const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
 
   let slots = [];
-  const coloredSlots = [];
   let livingPage = null;
   let hud = { page: 1, got: 0, total: 0, timeLeft: 180, started: false, over: false, complete: false };
   let lastHudKey = '';
@@ -347,23 +346,11 @@ export function createSketchbook({ PW, PH, group, free }) {
     wg.beginPath();
     wg.rect(padX, padY, PX - padX * 2, PY - padY * 2);
     wg.clip();
-    wg.globalAlpha = 0.60;
+    wg.globalAlpha = hud.complete ? .16 : .60;
     wg.drawImage(splatCanvas, 0, 0);
     wg.restore();
-    // Warm golden illumination border when a spread is completed!
-    if (hud.complete) {
-      wg.save();
-      wg.strokeStyle = 'rgba(255, 214, 96, 0.68)';
-      wg.lineWidth = 10;
-      wg.shadowColor = 'rgba(255, 196, 48, 0.75)';
-      wg.shadowBlur = 22;
-      wg.strokeRect(padX + 16, padY + 16, PX - (padX + 16) * 2, PY - (padY + 16) * 2);
-      wg.restore();
-    }
     const k = PX / PW;
-    coloredSlots.length = 0;
     for (const s of slots) {
-      if (s.state === 'colored') coloredSlots.push(s);
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
       const [px, py] = toPx(s.x, s.y);
       const mode = s.state==='colored' ? 'colored' : s.state==='on_page' ? 'on_page' : 'out';
@@ -492,23 +479,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     flipMesh.visible = false;
   }
 
-  // ---- Living golden shimmer motes rising off painted creatures on the antique book ----
-  const MOTE_CAP = 18;
-  const moteGeo = new PlaneGeometry(0.011, 0.011);
-  moteGeo.rotateZ(Math.PI * 0.25);
-  const moteMat = new MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false });
-  const moteMesh = new InstancedMesh(moteGeo, moteMat, MOTE_CAP);
-  moteMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  moteMesh.frustumCulled = false;
-  moteMesh.renderOrder = 6;
-  moteMesh.count = 0;
-  moteMesh.visible = false;
-  free.add(moteMesh);
-  const moteDummy = new Object3D();
-  let moteTime = 0;
-
   function update(dt) {
-    moteTime += dt;
     for (let i = peels.length - 1; i >= 0; i--) {
       const p = peels[i];
       p.t += dt;
@@ -543,33 +514,6 @@ export function createSketchbook({ PW, PH, group, free }) {
     }
     if (dirty) redraw();
     if (hud.complete) livingPage?.update(dt, !!flip);
-
-    // Update gentle rising golden motes over painted slots
-    let mc = 0;
-    if (coloredSlots.length && !flip) {
-      const perSlot = Math.max(1, Math.min(3, Math.floor(MOTE_CAP / coloredSlots.length)));
-      for (let si = 0; si < coloredSlots.length && mc < MOTE_CAP; si++) {
-        const s = coloredSlots[si];
-        for (let m = 0; m < perSlot && mc < MOTE_CAP; m++) {
-          const u = (moteTime * 0.42 + si * 0.31 + m * 0.37) % 1;
-          const ang = si * 1.7 + m * 2.1 + moteTime * 1.1;
-          const rad = s.r * 0.55 * (0.5 + 0.5 * Math.sin(ang * 0.7));
-          moteDummy.position.set(
-            s.x + Math.cos(ang) * rad,
-            s.y + Math.sin(ang) * rad * 0.4 + u * 0.08,
-            0.012 + Math.sin(u * Math.PI) * 0.024,
-          );
-          const sc = Math.sin(u * Math.PI) * (hud.complete ? 1.25 : 0.85);
-          moteDummy.scale.setScalar(Math.max(0.001, sc));
-          moteDummy.rotation.z = moteTime * 1.8 + m;
-          moteDummy.updateMatrix();
-          moteMesh.setMatrixAt(mc++, moteDummy.matrix);
-        }
-      }
-    }
-    moteMesh.visible = mc > 0;
-    moteMesh.count = mc;
-    if (mc > 0) moteMesh.instanceMatrix.needsUpdate = true;
   }
 
   function dispose() {
@@ -580,10 +524,6 @@ export function createSketchbook({ PW, PH, group, free }) {
     flipHinge.removeFromParent();
     flipGeo.dispose();
     flipMat.dispose();
-    moteMesh.removeFromParent();
-    moteGeo.dispose();
-    moteMat.dispose();
-    moteMesh.dispose();
     backdrop.removeFromParent();
     backdrop.geometry.dispose();
     backdrop.material.dispose();

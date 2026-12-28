@@ -117,8 +117,9 @@ export default {
         const cols = slot.sectionColors
           ? slot.sectionColors.map((col,i) => slot.sectionRainbow?.[i] ? pick(RAINBOW) : col)
           : slot.rainbow ? RAINBOW : [mainCol];
-        fx.ripple(slot.x, slot.y, cols[0], slot.r * 2.5);
-        fx.burst(new Vector3(slot.x, slot.y, 0.03), { n: 18, colors: cols, tex: 'star', speed: 0.52, up: 0.18, grav: 0.4, life: 0.72, size: 0.018, spin: 5 });
+        if (page.landed < page.total) {
+          fx.burst(new Vector3(slot.x, slot.y, 0.03), { n: 6, colors: cols, tex: 'square', speed: .38, up: .12, grav: .4, life: .35, size: .012, spin: 5 });
+        }
         sfx.noise({ type: 'lowpass', f: 950, f2: 240, q: 0.9, a: 0.002, d: 0.09, peak: 0.12 });
         sfx.tone({ type: 'triangle', f: PENTA[Math.min(PENTA.length - 1, page.landed % PENTA.length)], d: 0.26, peak: 0.08 });
         if (page.got >= page.total && page.landed >= page.total && !page.complete) {
@@ -175,7 +176,6 @@ export default {
       page.turnDelay = 2.6;
       sfx.success();
       [0, 2, 4, 7, 9].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: 0.15 + k * 0.08, d: 0.45, peak: 0.09 }));
-      fx.confetti(new Vector3(0, 0.05, 0.12), 54);
       syncHud();
     }
 
@@ -224,7 +224,7 @@ export default {
         big: baseBig * comboBoost,
         reaction: hit.f.reaction,
       });
-      fx.burst(contactPos ?? res.pos, { n: res.dragon ? 22 : Math.round(14 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.68, size: 0.020, spin: 7 });
+      fx.burst(contactPos ?? res.pos, { n: res.dragon ? 12 : Math.round(7 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.42, size: 0.015, spin: 7 });
 
       // Punchy wet slap + paper crunch + bass thump (plus prismatic harp / giant sub-boom!)
       sfx.noise({ type: 'lowpass', f: 1150, f2: 130, q: 1.1, a: 0.001, d: 0.19, peak: 0.48 });

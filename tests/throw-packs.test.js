@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from '@iwsdk/core';
 import { makeSpread, layoutPage, nextPeel, ROOM_LIMIT } from '../src/games/throw/spreads.js';
 import { families, formation, regroup, createPlay, encounters } from '../src/games/throw/packs.js';
+import { createWolfTrail } from '../src/games/throw/wolf-trail.js';
 import { throwKind, nextStrike, trackStrike, clearLeg } from '../src/games/throw/ricochet.js';
 
 function generator(seed){
@@ -160,4 +161,30 @@ test('Auto hops reject paths across the head, pane, floor and room limits',()=>{
   assert.ok(clear(-1,.3,2));
   assert.ok(!clear(1,0,1) && !clear(-1,0,-1) && !clear(-1,-1,1));
   assert.ok(!clear(-2.2,0,1) && !clear(-1,0,3.1) && !clear(-1,1.1,1));
+});
+
+test('Wolf rows follow distance around a bend and hold their places when the leader stops',()=>{
+  const start = new Vector3(0,-1.3,0);
+  const walkers = [30,72,90].map(rate=>{
+    const trail = createWolfTrail(start,1);
+    const lead = start.clone();
+    for(let i=1;i<=rate*4;i++){
+      // Walk north, then east. Only the front row has rounded the corner.
+      const distance=i/rate;
+      trail.record(lead.set(Math.max(0,distance-3.25),start.y,Math.min(distance,3.25)));
+    }
+    const rows = Array.from({length:5},(_,i)=>trail.seat(i,new Vector3()));
+    for(let i=0;i<rate*2;i++) trail.record(lead);
+    rows.forEach((point,i)=>{
+      assert.ok(point.distanceTo(trail.seat(i,new Vector3()))<1e-6);
+      assert.equal(point.y,start.y);
+    });
+    assert.ok(rows[0].z>3.4 && rows[1].z<3.1);
+    assert.ok(rows[2].x<-.18 && rows[3].x>.18);
+    assert.ok(Math.abs(rows[4].x)<.01 && rows[4].z<rows[3].z);
+    return rows;
+  });
+  for(const rows of walkers.slice(1)) rows.forEach((point,i)=>{
+    assert.ok(point.distanceTo(walkers[0][i])<.03);
+  });
 });

@@ -510,11 +510,11 @@ const spineWash = `
 
 const singleWash = `
   float dist = length(p-uHit)/uSpan;
-  float arrival = dist*.86 + delay*smoothstep(0.,.24,dist) + pulp*.068 + grain*.024
-                - (1.-vFold.y)*.15;
+  float foldDelay = delay + .28*abs(1.-vFold.y);
+  float arrival = dist*.96 + foldDelay*smoothstep(0.,.18,dist) + pulp*.045 + grain*.018;
   float front = uWash*1.16 - arrival;
-  wet = max(smoothstep(-.026,.07,front),smoothstep(.87,1.,uWash));
-  rim = (1.-smoothstep(.018,.078,abs(front-.045)))*(1.-smoothstep(.83,1.,uWash));
+  wet = max(smoothstep(-.016,.05,front),smoothstep(.87,1.,uWash));
+  rim = (1.-smoothstep(.012,.054,abs(front-.032)))*(1.-smoothstep(.83,1.,uWash));
   hue = mix(uPigment,spectrum,uRainbow);`;
 
 function createVisitor(kind, paper, geometry) {
@@ -606,7 +606,10 @@ function createVisitor(kind, paper, geometry) {
         }
       }
       diffuseColor.rgb = stock * shade * (1.+grain*.13+pulp*.06);
-      if (vFold.x >= 0.) fluorescent += mix(uPigment,vec3(1.),.5) * uFlash * .52;
+      if (vFold.x >= 0. && uFlash > 0.) {
+        float contact = 1.-smoothstep(.03,.23,length(p-uHit)/uSpan);
+        fluorescent += mix(uPigment,vec3(1.),.34)*uFlash*contact*.46;
+      }
       ${design.ink ?? ''}
     `).replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>

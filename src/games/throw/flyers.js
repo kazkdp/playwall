@@ -10,6 +10,7 @@ import {
 import { rand, pick, clamp01, sfx } from '../kit.js';
 import { createPaperRenderer, isHero, isPaperAnimal, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { createHeroPool, getAvailableHeroIds, getHeroConfig, deriveHitSpheres, deriveZoneOrigins, PACK_WOLF_SCALE } from './hero-roster.js';
+import { createWolfTrail } from './wolf-trail.js';
 import { formation, regroup, createPlay } from './packs.js';
 import { makeSpread, layoutPage, nextPeel, ROOM_LIMIT } from './spreads.js';
 import { visitors, createVisitorRenderer, steerVisitors, sampleVisitor } from './paper-trial.js';
@@ -187,6 +188,7 @@ export function createFlyers({
   const spatial = createSpatialPool(parent, listener);
   const list = [];
   const flocks = new Map();
+  let wolfTrail, guide;
   const movingFlocks = [], packPups = [], packRenderList = [];
 
   const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3();
@@ -225,15 +227,10 @@ export function createFlyers({
     }
     let detectedWalkXMax = 1.80;
     let detectedWalkZMax = 3.20;
-    if (!world || !toWall) {
-      room.walkXMax = detectedWalkXMax;
-      room.walkZMax = detectedWalkZMax;
-      return;
-    }
-    const sys = world.getSystem?.(SceneUnderstandingSystem);
+    const sys = toWall && world?.getSystem?.(SceneUnderstandingSystem);
     if (!sys) {
-      room.walkXMax = detectedWalkXMax;
-      room.walkZMax = detectedWalkZMax;
+      room.walkXMax = room.around ? Math.max(-room.x0,room.x1) : detectedWalkXMax;
+      room.walkZMax = room.around ? room.zMax : detectedWalkZMax;
       return;
     }
     const perches = [];
@@ -295,14 +292,19 @@ export function createFlyers({
     return p;
   }
 
-  // Free-standing wall: nothing passes through the glass pane itself. A point
-  // inside the pane's slab is nudged out to the nearer face (steering, below,
-  // does the real work of going round the edges).
-  // Walkers ignore height: the pane stands above the floor they walk on.
-  function walkerDetour(pos, target, out) {
-    if (!room.around || (pos.z > 0) === (target.z > 0) || Math.abs(pos.x) > PW / 2 + 0.5) return target;
-    const side = (target.x + pos.x) >= 0 ? 1 : -1;
-    return out.set(side * (PW / 2 + 0.8), pos.y, pos.z > 0 ? 0.5 : -0.5);
+  // Route around both corners of the pane. Don't turn back towards
+  // the centre until the whole footprint has cleared the other face.
+  function aroundEdge(pos,target,out,width,depth) {
+    if (!room.around || Math.abs(target.z)<.001) return target;
+    const sign = Math.sign(target.z);
+    if (pos.z*sign >= depth || (pos.z*sign >= 0 && Math.abs(pos.x)<width)) return target;
+    const side = Math.sign(Math.abs(pos.x)>.1 ? pos.x : target.x) || 1;
+    const x = Math.max(room.x0,Math.min(room.x1,side*(width+.32)));
+    const z = Math.abs(pos.x)<width+.07 ? -sign*(depth+.06) : sign*(depth+.22);
+    return out.set(x, pos.y, z);
+  }
+  function walkerDetour(pos,target,out) {
+    return aroundEdge(pos,target,out,PW/2+.35,.45);
   }
   function clearOfPane(p, half) {
     if (Math.abs(p.x) < PW / 2 + 0.2 && Math.abs(p.y) < PH / 2 + 0.2 && Math.abs(p.z) < half) {
@@ -313,55 +315,65 @@ export function createFlyers({
   // Steer a mover at pos heading for target round the pane's nearest side edge
   // when the target is on the other side of the glass. Returns the point to aim at.
   function paneDetour(pos, target, out) {
-    if (!room.around || (pos.z > 0) === (target.z > 0)) return target;
-    if (Math.abs(pos.x) > PW / 2 + 0.35 || Math.abs(pos.y) > PH / 2 + 0.35) return target;
-    const side = (target.x + pos.x) >= 0 ? 1 : -1;
-    return out.set(side * (PW / 2 + 0.55), pos.y, pos.z > 0 ? 0.25 : -0.25);
+    if (Math.abs(pos.y)>PH/2+.35) return target;
+    return aroundEdge(pos,target,out,PW/2+.2,.12);
   }
 
-  // Clamp floor walkers strictly inside room XZ bounds, clear of the PlayWall book (z >= 1.3m),
-  // and outside the comfortable 0.90 m horizontal personal-space radius around player's head!
-  function safeFloorPos(p, minZ = room.walkZMin, minHeadR = WALKER_HEAD_MIN) {
+  function safeFloorPos(p) {
     const hp = head();
-    const fy = floor();
-    p.x = room.around ? Math.max(room.x0, Math.min(room.x1, p.x)) : Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
-    p.z = Math.max(minZ, Math.min(room.walkZMax, p.z));
-    const dx = p.x - hp.x, dz = p.z - hp.z;
-    const dXZ = Math.hypot(dx, dz);
-    if (dXZ < minHeadR) {
-      if (dXZ > 1e-4) {
-        p.x = hp.x + (dx / dXZ) * minHeadR;
-        p.z = hp.z + (dz / dXZ) * minHeadR;
-      } else {
-        p.x = hp.x + minHeadR;
-        p.z = Math.max(minZ, hp.z);
-      }
-      // If wall clamp pushed inward into head bubble, push out laterally around player
-      if (p.z < minZ) {
-        p.z = minZ;
-        const side = p.x >= hp.x ? 1 : -1;
-        const rem = Math.sqrt(Math.max(0, minHeadR * minHeadR - (p.z - hp.z) * (p.z - hp.z)));
-        p.x = hp.x + side * Math.max(rem, 0.55);
-      }
-      p.x = room.around ? Math.max(room.x0, Math.min(room.x1, p.x)) : Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
-      p.z = Math.max(minZ, Math.min(room.walkZMax, p.z));
+    const left = room.around ? room.x0 : -room.walkXMax;
+    const right = room.around ? room.x1 : room.walkXMax;
+    const edge = PW/2+.35;
+    p.x = Math.max(left,Math.min(right,p.x));
+    p.z = Math.max(room.walkZMin,Math.min(room.walkZMax,p.z));
+    p.y = floor();
+    const dx = p.x-hp.x, dz = p.z-hp.z;
+    const d = Math.hypot(dx,dz);
+    if (d<WALKER_HEAD_MIN && d>.0001) {
+      p.x = Math.max(left,Math.min(right,hp.x+dx*WALKER_HEAD_MIN/d));
+      p.z = Math.max(room.walkZMin,Math.min(room.walkZMax,hp.z+dz*WALKER_HEAD_MIN/d));
     }
-    // walkers are tall: keep their whole footprint 45 cm off the glass
-    if (room.around && Math.abs(p.x) < PW / 2 + 0.35 && Math.abs(p.z) < 0.45) p.z = p.z >= 0 ? 0.45 : -0.45;
-    p.y = fy;
+    if (room.around && Math.abs(p.x)<edge && Math.abs(p.z)<.45) {
+      // Project onto the nearest face, including the two short ends.
+      const end = Math.sign(p.x)*edge;
+      if (end>=left && end<=right && edge-Math.abs(p.x)<.45-Math.abs(p.z)) p.x = end;
+      else p.z = p.z<0 ? -.45 : .45;
+    }
+    // A clamp against a room wall or the book can shorten the radius.
+    // Recover the missing distance along the wall, on the available side.
+    if (Math.hypot(p.x-hp.x,p.z-hp.z)<WALKER_HEAD_MIN-1e-6) {
+      const gap = Math.sqrt(WALKER_HEAD_MIN**2-(p.z-hp.z)**2);
+      let side = dx<0 ? -1 : 1;
+      if (hp.x+side*gap<left || hp.x+side*gap>right) side = -side;
+      p.x = hp.x+side*gap;
+      if (room.around && Math.abs(p.z)<.45 && Math.abs(p.x)<edge) {
+        if (side*edge>=left && side*edge<=right) p.x = side*edge;
+        else p.z = hp.z>p.z ? -.45 : .45;
+      }
+    }
     return p;
   }
 
+  // In a front room the pack walks a U with two separate lanes.
+  // The inner lane keeps the returning leader out of the pups' path.
   function pickFloorWaypoint(step, dir, out) {
-    if (room.around) {
-      // prowl in a loop round the player, through the whole room
-      const hp = head(), a = step * 1.05 * dir + 0.4, r = rand(1.3, 2.4);
-      return safeFloorPos(out.set(hp.x + Math.cos(a) * r, floor(), hp.z + Math.sin(a) * r));
+    const far = room.walkZMax-.23;
+    if (room.around && room.walkZMin<-.8 && room.x1>PW/2+.75 && room.x0<-PW/2-.75) {
+      const leg = (step-1)%6;
+      const near = room.walkZMin+.34;
+      const width = Math.min(PW/2+.96,room.x1-.22,-room.x0-.22);
+      const side = dir * (leg===0 || leg===5 ? 1 : -1);
+      if (leg===1 || leg===4) return safeFloorPos(out.set(0,floor(),leg===1 ? far : near));
+      return safeFloorPos(out.set(side*width,floor(),leg===0 || leg===2 ? far : near));
     }
-    const a = step * 1.15 * dir + 0.4;
-    const x = Math.sin(a) * room.walkXMax * rand(0.65, 0.95);
-    const zSpan = room.walkZMax - room.walkZMin;
-    const z = room.walkZMin + (0.5 + 0.45 * Math.cos(a * 0.72)) * zSpan;
+    const near = Math.max(.66,room.walkZMin+.18);
+    const outer = room.walkXMax-.10;
+    const inner = outer-.69;
+    const middle = Math.min(far-.2,Math.max(far-.68,head().z+1.11));
+    const leg = (step-1)%8;
+    const side = leg===0 || leg>=5 ? dir : -dir;
+    const x = side*(leg>=3 && leg<=6 ? inner : outer);
+    const z = leg<2 ? far : leg===4 || leg===5 ? middle : near;
     return safeFloorPos(out.set(x, floor(), z));
   }
 
@@ -408,7 +420,7 @@ export function createFlyers({
     if (dist < 0.35 || w.retargetT <= 0) {
       w.target.copy(w.nextTarget);
       pickFloorWaypoint(w.step++, w.dir, w.nextTarget);
-      w.retargetT = rand(3.2, 5.2);
+      w.retargetT = 1.6 + w.target.distanceTo(f.pos)/w.speed;
     }
     if (dist > 1e-3) {
       _a.multiplyScalar(w.speed / dist);
@@ -420,17 +432,60 @@ export function createFlyers({
         _a.x += (hx / hd) * push + (-hz / hd) * w.dir * 0.55;
         _a.z += (hz / hd) * push + (hx / hd) * w.dir * 0.55;
       }
-      w.walkVel.lerp(_a, Math.min(1, dt * 2.2));
+      w.walkVel.lerp(_a, 1-Math.exp(-dt*3.6));
     }
     w.walkVel.y = 0;
     const sp = w.walkVel.length();
     const surgeBoost = 1 + (f.reaction==='freeze' ? -.86 : .55)*f.hitPulse;
-    if (sp > 1e-4) w.walkVel.multiplyScalar((w.speed * surgeBoost) / sp);
+    if (sp > w.speed * surgeBoost) w.walkVel.setLength(w.speed * surgeBoost);
     f.pos.x += w.walkVel.x * dt;
     f.pos.z += w.walkVel.z * dt;
     safeFloorPos(f.pos);
     f.vel.copy(w.walkVel);
     f.pos.y = fy;
+  }
+
+  function updatePack(dt) {
+    packPups.length = 0;
+    let wolf;
+    for (const f of list) {
+      if (f.kind === 'wolf') wolf = f;
+      if (f.kind === 'wolfPup' && (f.state === 'out' || f.state === 'fly')) packPups.push(f);
+    }
+    if (!packPups.length) return;
+    if (!guide) {
+      const walker = wolf?.walker ?? makeWalkerState({walkSpeed:.75});
+      guide = { walker, pos:walker.target.clone(), vel:new Vector3(), hitPulse:0 };
+      wolfTrail = createWolfTrail(guide.pos, walker.dir);
+    }
+    if (wolf?.state === 'fly') guide.pos.copy(wolf.pos);
+    else if (!wolf || (wolf.state!=='wait' && !activeMember(wolf))) {
+      // Continue the same route when the adult returns to its page.
+      updateFloorWalker(guide,dt);
+    }
+    wolfTrail.record(guide.pos);
+    for (let i=0;i<packPups.length;i++) {
+      const pup = packPups[i];
+      safeFloorPos(wolfTrail.seat(i,pup.packGoal));
+    }
+  }
+
+  function followPack(f,dt) {
+    const goal = walkerDetour(f.pos,f.packGoal,_det);
+    _a.subVectors(goal,f.pos).multiplyScalar(6);
+    _a.y = 0;
+    for (const mate of packPups) {
+      if (mate===f || mate.state!=='fly') continue;
+      _b.subVectors(f.pos,mate.pos);
+      const d = _b.length();
+      if (d<.40 && d>.001) _a.addScaledVector(_b,12*(.40-d)/d);
+    }
+    _b.subVectors(f.pos,guide.pos);
+    const d = _b.length();
+    if (d<.56 && d>.001) _a.addScaledVector(_b,12*(.56-d)/d);
+    f.packVel.lerp(_a.clampLength(0,1.32),1-Math.exp(-10*dt));
+    f.pos.addScaledVector(f.packVel,dt);
+    safeFloorPos(f.pos);
   }
 
   // Pick a deep 3D waypoint in each species' true altitude band & separate compass sector!
@@ -594,6 +649,21 @@ export function createFlyers({
     return safe(out, L.preset==='kite' ? .54 : .14, L.minAlt ?? 1.15);
   }
 
+  function formationWaypoint(fl, leg, out) {
+    const hp = head();
+    if (fl.school && leg%4<2 && room.zMax-hp.z>.95) {
+      // Line up in front of the reader, then slip past and rejoin behind.
+      const z = leg%4 ? hp.z+1.44 : Math.max(.48,hp.z-.95);
+      return safe(out.set(hp.x,hp.y-.48,z));
+    }
+    if (fl.birds && leg%4<2) {
+      const right = (leg+fl.id)%2===0;
+      const x = right ? room.x1-.52 : room.x0+.52;
+      return safe(out.set(x,room.yCeil-.32,hp.z+(leg%4 ? .62 : -.32)));
+    }
+    return pickRoomWaypoint(fl.kind,fl.step,out,fl.id);
+  }
+
   function makeFlockState(id, kind, startPos, visitorKind) {
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
@@ -640,7 +710,7 @@ export function createFlyers({
         if (unpaintedTotal <= 2 && fl.step % 2 === 0) {
           safe(fl.nextTarget.set(rand(-1.2, 1.2), hp.y + rand(-0.22, 0.45), rand(0.75, Math.max(1.45, hp.z + 0.25))));
         } else {
-          pickRoomWaypoint(fl.kind, fl.step, fl.nextTarget, fl.id);
+          formationWaypoint(fl, ++fl.leg, fl.nextTarget);
         }
         fl.step++;
         fl.retargetT = rand(3.4, 5.6);
@@ -730,6 +800,10 @@ export function createFlyers({
       const visitor = lead.kind==='whale' && !lead.paperWhale ? null : visitors[lead.kind];
       if (!isHero(lead.kind) && lead.kind!=='wolfPup' && !visitor?.walkSpeed) {
         const fl = makeFlockState(flockId, visitor?.flight ?? lead.kind, startFrom, visitor && lead.kind);
+        fl.school = members.length>1 && (lead.kind==='goldfish' || lead.kind==='angelfish');
+        fl.birds = members.length>1 && ['crane','swallow','pterodactyl'].includes(lead.kind);
+        fl.leg = 0;
+        if (fl.school || fl.birds) formationWaypoint(fl,0,fl.nextTarget);
         fl.members = [];
         fl.first = 0;
         fl.seats = members.map((slot,i)=>formation(slot.kind,i,slot.width));
@@ -815,10 +889,8 @@ export function createFlyers({
           dartMode: 'hover',
           dartT: rand(0.7, 1.4),
           dartDur: 0.4,
-          // Pack Wolf state
-          packAngle: (rank / 5) * Math.PI * 2,
-          packDist: 0.78 + (rank % 2) * 0.42,
-          packVel: new Vector3(rand(-0.5, 0.5), 0, 0.9),
+          packGoal: isPackPup ? new Vector3() : null,
+          packVel: isPackPup ? new Vector3() : null,
           // GLB Hero 4-zone watercolour state
           sectionsHit: 0,
           dragonShimmer: 0,
@@ -899,6 +971,17 @@ export function createFlyers({
   }
 
   function finishFormation(fl,f,out) {
+    if (fl.school) {
+      // Open the two lanes progressively, front to back. Use each fish's
+      // depth so the last row stays clear until it too has passed.
+      const hp = head();
+      const near = clamp01((1.24-Math.hypot(out.x-hp.x,out.z-hp.z))/.94);
+      const side = (f.rank%2 ? -1 : 1)*Math.sign(f.slot.width || 1);
+      const split = near*near*(3-2*near);
+      out.x += (hp.x + side*(.67+.08*Math.floor(f.rank/2))-out.x)*split;
+    } else if (fl.birds) {
+      out.y += .12*Math.sin(fl.clock*1.25-f.formOffset.z*.9) - .19*fl.turn*f.formOffset.x;
+    }
     if (fl.play && encounter?.b.flock===fl) {
       const angle = 3.4*fl.clock - f.rank*.95;
       const split = f.rank%2 ? -1 : 1;
@@ -1109,7 +1192,7 @@ export function createFlyers({
     if (isHero(f.kind)) {
       const res = paintGlbHero(f, segIdx, color, rainbow, contactPos);
       pickMotion(f);
-      if (f.walker && res.allDone) {
+      if ((f.walker || f.approachSide) && res.allDone) {
         f.impactQuat = f.quat.clone();
         f.impactPos = f.pos.clone();
       }
@@ -1171,6 +1254,29 @@ export function createFlyers({
     }
   }
 
+  // Bring the last target into a slow, repeatable pass on the book side
+  // of the player. Aim, contact and each hero's remaining zones stay live.
+  function approach(f, dt, grounded) {
+    const hp = head(), t = f.soloTime-.75;
+    const side = f.approachSide;
+    const hero = !!f.heroCfg;
+    const sway = Math.sin(t*1.18);
+    const face = room.around && hp.z<0 ? -1 : 1;
+    if (grounded) {
+      safeFloorPos(_a.set(hp.x + side*(1.08+.16*sway), floor(), face*Math.max(.50,Math.abs(hp.z)-.75)));
+    } else {
+      const x = hp.x + side*((hero ? .98 : .48)+.32*sway);
+      const z = face*Math.max(.46,Math.abs(hp.z)-(hero ? 1.12 : .86));
+      safe(_a.set(x,hp.y-.18+.13*Math.cos(t*1.5),z),hero ? .55 : .18);
+    }
+    const goal = grounded ? walkerDetour(f.pos,_a,_det) : paneDetour(f.pos,_a,_det);
+    _b.subVectors(goal,f.pos).multiplyScalar(1.85).clampLength(0,grounded ? .78 : .96);
+    f.vel.lerp(_b,1-Math.exp(-6*dt)).clampLength(0,1.15);
+    f.pos.addScaledVector(f.vel,dt);
+    if (grounded) safeFloorPos(f.pos);
+    else safe(f.pos,f.kind==='kiteRay' ? .54 : hero ? .14 : 0);
+  }
+
   function update(dt, time, hands = []) {
     untilPeel -= dt;
     if (untilPeel<=0) {
@@ -1187,7 +1293,8 @@ export function createFlyers({
       scanRoom();
     }
 
-    updateFlockStates(dt, unpaintedCount());
+    const remaining = unpaintedCount();
+    updateFlockStates(dt, remaining);
     renderer.beginFrame(time);
     visitorRenderer.hide();
     for (const ribbon of ribbons) ribbon.hide();
@@ -1196,11 +1303,8 @@ export function createFlyers({
     const hp = head();
     // Optional open-palm curiosity target (if player holds an open hand calmly out in the room)
     const openHand = hands.find(h => h.shape && h.shape.curl < 0.25 && h.z > 0.35 && (h.speed ?? 0) < 0.45);
-    const alphaWolf = list.find(x => x.kind === 'wolf' && x.state !== 'wait' && x.state !== 'done');
-    packPups.length = packRenderList.length = 0;
-    for (const x of list) {
-      if (x.kind === 'wolfPup' && x.state !== 'wait' && x.state !== 'peel' && x.state !== 'done') packPups.push(x);
-    }
+    updatePack(dt);
+    packRenderList.length = 0;
     // Clear last frame once, then show every model still in the room.
     heroPool.hideAll();
 
@@ -1280,15 +1384,7 @@ export function createFlyers({
           const unfurl = 1 - Math.pow(1 - k, 2.2);
           renderScale = heroBaseScale * (0.15 + 0.85 * unfurl);
         } else if (isPackPup) {
-          const base = alphaWolf && alphaWolf.state === 'fly' ? alphaWolf.pos : _c.set(0, fy, 2.0);
-          _a.set(
-            base.x + Math.cos(f.packAngle) * f.packDist,
-            fy,
-            base.z + Math.sin(f.packAngle) * f.packDist,
-          );
-          safeFloorPos(_a, 1.15, 0.78);
-          f.pos.x = f.from.x + (_a.x - f.from.x) * e;
-          f.pos.z = f.from.z + (_a.z - f.from.z) * e;
+          f.pos.lerpVectors(f.from,f.packGoal,e);
           f.pos.y = f.from.y + (fy - f.from.y) * e + Math.sin(k * Math.PI) * 0.22;
           renderScale = PACK_WOLF_SCALE * (0.18 + 0.82 * (1 - Math.pow(1 - k, 2.0)));
         } else {
@@ -1299,11 +1395,16 @@ export function createFlyers({
         if (k >= 1) {
           f.state = 'fly';
           f.t = 0;
-          if (f.walker || isPackPup) f.pos.y = fy;
+          if (f.walker || isPackPup) safeFloorPos(f.pos);
           if (f.kind === 'dragonfly' || f.kind === 'hummingbird') f.hoverOff.set(0, 0, 0);
         }
       } else if (f.state === 'fly') {
-        if (f.walker) {
+        if (remaining===1) f.soloTime = (f.soloTime ?? 0) + dt;
+        if (f.soloTime > .75) {
+          f.approachSide ??= f.pos.x < hp.x ? -1 : 1;
+          approach(f,dt,smallWalker || isWalkerHero);
+          if (f.visitor?.frequency && !isGlbHero) f.animPhase += dt*f.visitor.frequency;
+        } else if (f.walker) {
           const pause = f.visitor?.listen?.(f.t) ?? 0;
           updateFloorWalker(f, dt * (1 - pause));
         } else if (isGlbHero) {
@@ -1312,45 +1413,7 @@ export function createFlyers({
           f.angle += f.orbit.w * dt * (1 + surge * kick);
           sampleHeroOrbit(f, f.pos);
         } else if (isPackPup) {
-          // Lope playfully around and slightly ahead/behind the Alpha Wolf across floorY
-          f.packAngle += dt * (0.95 + (f.rank % 2 ? 0.22 : -0.15));
-          const anchorPos = alphaWolf ? alphaWolf.pos : _c.set(Math.sin(time * 0.4) * 0.9, fy, 2.0);
-          const alphaFwdX = alphaWolf ? alphaWolf.vel.x : 0;
-          const alphaFwdZ = alphaWolf ? alphaWolf.vel.z : 1;
-          const aLen = Math.hypot(alphaFwdX, alphaFwdZ) + 1e-4;
-          const leadBias = f.rank % 2 === 0 ? 0.55 : -0.45;
-          _a.set(
-            anchorPos.x + (alphaFwdX / aLen) * leadBias + Math.cos(f.packAngle) * f.packDist,
-            fy,
-            anchorPos.z + (alphaFwdZ / aLen) * leadBias + Math.sin(f.packAngle) * f.packDist,
-          );
-          safeFloorPos(_a, 1.15, 0.78);
-          _b.subVectors(_a, f.pos);
-          _b.y = 0;
-          const d = _b.length();
-          if (d > 1e-3) {
-            _b.multiplyScalar(Math.min(1.38, Math.max(0.78, d * 1.6)) / d);
-            f.packVel.lerp(_b, Math.min(1, dt * 3.0));
-          }
-          // Separation steering between pack wolves so they don't stack
-          for (const other of packPups) {
-            if (other === f || other.state !== 'fly') continue;
-            const sx = f.pos.x - other.pos.x, sz = f.pos.z - other.pos.z;
-            const sdSq = sx * sx + sz * sz;
-            if (sdSq > 1e-4 && sdSq < 0.55 * 0.55) {
-              const sd = Math.sqrt(sdSq);
-              f.packVel.x += (sx / sd) * (0.55 - sd) * 3.5;
-              f.packVel.z += (sz / sd) * (0.55 - sd) * 3.5;
-            }
-          }
-          f.packVel.y = 0;
-          const psp = f.packVel.length();
-          if (psp > 1.55) f.packVel.multiplyScalar(1.55 / psp);
-          else if (psp < 0.65 && psp > 1e-4) f.packVel.multiplyScalar(0.65 / psp);
-          f.pos.x += f.packVel.x * dt;
-          f.pos.z += f.packVel.z * dt;
-          safeFloorPos(f.pos, 1.15, 0.78);
-          f.pos.y = fy;
+          followPack(f,dt);
         } else if (f.kind === 'dragonfly' || f.kind === 'hummingbird') {
           // Hover dead still in mid-air around its school zone, then dart sharply!
           // (hummingbirds hover with a little more bob and dart quicker)
@@ -1408,19 +1471,29 @@ export function createFlyers({
           }
         }
         // Apply near-miss / hand-breeze startle offset
+        if (f.approachSide) f.dodgeT = 0;
         if (f.dodgeT > 0) {
           f.dodgeT = Math.max(0, f.dodgeT - dt);
           f.pos.addScaledVector(f.dodgeVel, f.dodgeT * 0.45);
           safe(f.pos);
         }
+        if (f.flock?.school && !f.approachSide) {
+          // Follow a moving lane instead of snapping to its projected spot
+          // when the school turns near the head bubble or the pane.
+          const target = paneDetour(f.prevPos,f.pos,_det);
+          _a.subVectors(target,f.prevPos).multiplyScalar(1-Math.exp(-13*dt));
+          f.pos.copy(f.prevPos).add(_a.clampLength(0,1.9*dt));
+          safe(f.pos);
+        }
       } else if (f.state === 'hit') {
         if (f.reaction && !isGlbHero) {
-          const k = clamp01(f.t / (isPackPup ? .42 : smallWalker ? .52 : .74));
+          // Give the first painted folds a moment to read before the roll.
+          const k = clamp01((f.t-.14) / (isPackPup ? .46 : smallWalker ? .65 : .72));
           f.flash = Math.max(0,1-f.t/.14);
           f.spread = Math.min(1,k*1.6);
           react(f,k,fy,_eul,_q2);
           if (!smallWalker) safe(f.pos,0,.21);
-          if ((f.trailTimer+=dt)>.038) {
+          if (k>0 && (f.trailTimer+=dt)>.038) {
             f.trailTimer=0;
             onReturnTrail(f.pos,f.knockVel,f.paintColor,f.rainbow);
           }
@@ -1449,7 +1522,8 @@ export function createFlyers({
         } else if (isGlbHero) {
           // 1.65 s celebratory victory swirl shedding colourful petals before shrinking back to the antique book!
           f.angle += f.orbit.w * dt * 1.40;
-          sampleHeroOrbit(f, f.pos);
+          if (f.approachSide) f.pos.copy(f.impactPos);
+          else sampleHeroOrbit(f, f.pos);
           celebrate(f);
           safe(f.pos,f.kind==='kiteRay' ? .54 : .14,1.05);
           if ((f.trailTimer += dt) > 0.040) {
@@ -1654,7 +1728,9 @@ export function createFlyers({
         f.wakeAmount += (f.sectionsHit / 4 - f.wakeAmount) * Math.min(1, dt * 4);
         const baseHz = heroCfg.flapHz ?? 1.35;
         const beatHz = (baseHz + 0.22 * f.wakeAmount + (f.state === 'hit' ? 0.45 : 0)) * (1 + f.hitPulse * 1.2);
-        f.animPhase += dt * Math.PI * 2 * beatHz;
+        const stride = isWalkerHero && f.state==='fly'
+          ? Math.min(1.35,Math.hypot(f.vel.x,f.vel.z)/f.walker.speed) : 1;
+        f.animPhase += dt * Math.PI * 2 * beatHz * stride;
 
         if (f.ribbon) f.ribbon.update(f, renderScale, time, dt, safe);
         else if (f.paperBounds) visitorRenderer.show(f, renderScale, dt);
@@ -1709,7 +1785,7 @@ export function createFlyers({
       } else if (isPackPup) {
         if (f.reveal > 0 && f.reveal < 1) f.reveal = Math.min(1, f.reveal + dt / 0.45);
         const speedRatio = Math.hypot(f.vel.x, f.vel.z);
-        f.animPhase += dt * Math.PI * 2 * (1.8 + speedRatio * 0.7) * (1 + f.hitPulse * 1.1);
+        f.animPhase += dt * Math.PI * 2 * Math.min(2.8, speedRatio * 2.65) * (1 + f.hitPulse * 1.1);
         f.renderScale = renderScale;
         if (renderScale > 0.01) {
           packRenderList.push(f);
@@ -1744,6 +1820,7 @@ export function createFlyers({
 
   function clear() {
     play = null; encounter = null;
+    wolfTrail = guide = null;
     movingFlocks.length = packPups.length = packRenderList.length = 0;
     clearRibbons();
     list.length = 0;

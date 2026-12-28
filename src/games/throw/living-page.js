@@ -9,7 +9,6 @@ import { RAINBOW } from '../kit.js';
 import { storyAnimals } from './story-animals.js';
 import { storyCuts } from './story-cuts.js';
 
-const CELL = 128;
 const ink = '#32213b', milk = '#fff9d7';
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 function smooth(x) {
@@ -46,11 +45,12 @@ function paints(g, slot, mode='colored') {
     }
     const prismatic = slot.sectionColors ? slot.sectionRainbow?.[zone] : slot.rainbow;
     const color = slot.sectionColors?.[zone] ?? slot.colors?.[0];
-    g.lineWidth = 5;
-    g.strokeStyle = blank ? '#fff4d7' : '#ffdf89';
-    g.stroke(path);
-    if (blank) g.fillStyle = '#f6e9ce';
-    else if (prismatic) {
+    if (blank) {
+      g.lineWidth = 5;
+      g.strokeStyle = '#fff4d7';
+      g.stroke(path);
+      g.fillStyle = '#f6e9ce';
+    } else if (prismatic) {
       // Use a tighter spectrum for a single, independently hit fold.
       const grad = slot.sectionColors
         ? g.createLinearGradient(-96,-72,96,72)
@@ -64,9 +64,17 @@ function paints(g, slot, mode='colored') {
     g.fill(path);
     g.save();
     g.clip(path);
-    if (light) fill(light,'rgba(255,255,244,.46)');
+    if (!blank) {
+      const wash = g.createLinearGradient(-32,-80,32,80);
+      wash.addColorStop(0,'rgba(255,239,200,.18)');
+      wash.addColorStop(.5,'rgba(255,239,200,0)');
+      wash.addColorStop(1,'rgba(55,26,55,.16)');
+      g.fillStyle = wash;
+      g.fill(path);
+    }
+    if (light) fill(light,'rgba(255,249,229,.36)');
     if (dark) fill(dark,blank ? '#9c755653' : 'rgba(36,11,62,.36)');
-    if (marks) fill(marks,'rgba(255,249,218,.85)');
+    if (marks) fill(marks,'rgba(255,249,218,.71)');
     g.restore();
     g.strokeStyle = blank ? '#705036' : ink;
     g.lineWidth = 2.8;
@@ -268,12 +276,17 @@ export function storyPartCount(slots) {
 export function createLivingPage(group,slots) {
   const capacity = storyPartCount(slots);
   const grid = Math.ceil(Math.sqrt(capacity));
+  // Keep even the largest spread within one 2048² texture. Leave a
+  // transparent gutter around each hinged piece for mip filtering.
+  const cell = Math.min(288, Math.floor(2048/grid));
+  const inner = cell-24;
   const cards = new Map();
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = grid*CELL;
+  canvas.width = canvas.height = grid*cell;
   const g = canvas.getContext('2d');
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(new Float32Array(capacity*12),3).setUsage(DynamicDrawUsage);
   const uv = new BufferAttribute(new Float32Array(capacity*8),2);
@@ -295,7 +308,7 @@ export function createLivingPage(group,slots) {
   material.forceSinglePass = true;
   const sheet = new Mesh(geometry,material);
   sheet.name = 'Living storybook';
-  sheet.position.z = .0015;
+  sheet.position.z = .003;
   sheet.visible = false;
   sheet.frustumCulled = false;
   group.add(sheet);
@@ -307,17 +320,17 @@ export function createLivingPage(group,slots) {
     const pieces = [];
     function part([x,y,width], [hx,hy], motion, paint) {
       const i = count++;
-      const px = i%grid*CELL, py = Math.floor(i/grid)*CELL;
+      const px = i%grid*cell, py = Math.floor(i/grid)*cell;
       g.save();
       g.beginPath();
-      g.rect(px+4,py+4,CELL-8,CELL-8);
+      g.rect(px+8,py+8,cell-16,cell-16);
       g.clip();
-      g.translate(px+CELL/2,py+CELL/2);
-      g.scale((CELL-12)/width,(CELL-12)/width);
+      g.translate(px+cell/2,py+cell/2);
+      g.scale(inner/width,inner/width);
       g.translate(-x,-y);
       paint(g);
       g.restore();
-      pieces.push({ i,x,y,hx,hy,half:width*CELL*.49/(CELL-12),motion });
+      pieces.push({ i,x,y,hx,hy,half:width*cell*.49/inner,motion });
     }
     illustrations[slot.kind](part,paints(g,slot));
     actors.set(slot,pieces);

@@ -914,9 +914,11 @@ float origamiPattern(float patId, vec3 p, out float travel) {
       // to the paper as the wings bend and the creature rolls home.
       float age = _sp;
       float d = length(vOrigPos-vHitPos.xyz);
-      float front = age*.69 - d;
-      float wet = max(smoothstep(-.022,.032,front),smoothstep(.46,.57,age));
-      float edge = (1.-smoothstep(.003,.027,abs(front-.016)))*(1.-smoothstep(.45,.57,age));
+      // Contact wets first. Successive pleats catch the wash a beat later.
+      float foldDelay = smoothstep(.0,.064,d)*.076*travel;
+      float front = age*.62 - d - foldDelay;
+      float wet = max(smoothstep(-.013,.024,front),smoothstep(.56,.69,age));
+      float edge = (1.-smoothstep(.003,.019,abs(front-.014)))*(1.-smoothstep(.53,.69,age));
       vec3 hue = vPaint.rgb;
       if (vPaint2.w > .5) {
         float band = dot(vOrigPos,vec3(2.9,2.1,3.1))+.5;
@@ -963,7 +965,8 @@ float origamiPattern(float patId, vec3 p, out float travel) {
     totalEmissiveRadiance += _edgeCol * _wetEdge * 1.15;
   }
   if (vFlash > 0.001) {
-    totalEmissiveRadiance += mix(vPaint.rgb, vec3(1.0), 0.65) * vFlash * 0.95;
+    float contact = 1.-smoothstep(.012,.085,length(vOrigPos-vHitPos.xyz));
+    totalEmissiveRadiance += mix(vPaint.rgb, vec3(1.0), .35) * vFlash * contact * .58;
   }
   totalEmissiveRadiance = mix(totalEmissiveRadiance,eyeInk*.22,eyeMask);`
       );
