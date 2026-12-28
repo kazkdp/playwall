@@ -1,12 +1,13 @@
+import { rescue } from './antics.js';
 import { GOLD, royal } from './cast.js';
 import { clamp, mix, smooth } from './math.js';
 
 export function playfield(eye,space={}) {
-  const floor=space.floorY??-1.35;
+  const floor=space.floorY??-1.35, scanned=!!space.scanned;
   return {
-    eye, perches:[],
-    left:Math.max(-1.65,space.x0??-1.36), right:Math.min(1.65,space.x1??1.36),
-    back:Math.min(2.5,space.z1??2.5), floor:floor+.26,
+    eye, scanned, perches:[], walls:[],
+    left:Math.max(scanned?-5:-1.65,space.x0??-1.36), right:Math.min(scanned?5:1.65,space.x1??1.36),
+    back:Math.min(scanned?6:2.5,space.z1??2.5), floor:floor+.26,
     ceil:(space.ceilY??floor+2.6)-.18,
     size:clamp(eye.z/.95,.66,1.16),
   };
@@ -16,6 +17,7 @@ export function slot() {
   return {live:false,kind:0,serial:-1,door:0,x:0,y:0,z:0,r:0};
 }
 export function depart(g) {
+  g.wall=null;g.act='';
   g.exit=.001;
   g.ex=g.x;g.ey=g.y;g.ez=g.z;
   g.strain=g.tension=g.spring=g.orbit=0;
@@ -29,8 +31,29 @@ export function clearance(f,g,p) {
   const e=f.eye, r=Math.max(g.r||0,g.role.radius*f.size);
   p.x=clamp(p.x,f.left+r,f.right-r);
   p.y=clamp(p.y,f.floor+r,f.ceil-r);
-  const dx=p.x-e.x,dy=p.y-e.y;
   const distance=.515+1.25*r;
+  if(f.scanned && !royal(g.kind) && !g.page) {
+    // Let a visitor circle the live headset. A player crossing its path
+    // pushes it out to the side rather than dragging it back to the wall.
+    p.z=clamp(p.z,.15+r,f.back-r);
+    for(const b of f.perches) {
+      if(p.x>b.left-r && p.x<b.right+r && p.z>b.edge-r && p.z<b.back+r)
+        p.y=Math.max(p.y,Math.min(f.ceil-r,b.y+r*1.6));
+    }
+    const dx=p.x-e.x,dy=p.y-e.y,dz=p.z-e.z;
+    const d=Math.hypot(dx,dy,dz);
+    if(d<distance) {
+      const k=distance/Math.max(.001,d);
+      p.z=clamp(e.z+dz*k,.15+r,f.back-r);
+      p.y=clamp(e.y+dy*k,f.floor+r,f.ceil-r);
+      const need=Math.sqrt(Math.max(0,distance**2-(p.y-e.y)**2-(p.z-e.z)**2));
+      let side=Math.sign(dx)||g.side;
+      if(e.x+side*need<f.left+r || e.x+side*need>f.right-r) side=-side;
+      p.x=clamp(e.x+side*need,f.left+r,f.right-r);
+    }
+    return;
+  }
+  const dx=p.x-e.x,dy=p.y-e.y;
   const dz=Math.sqrt(Math.max(.0196,distance*distance-dx*dx-dy*dy));
   // Keep lateral and high passes in a forward arc. Moving outward
   // gradually trades depth for width instead of vanishing beside an ear.
@@ -54,19 +77,34 @@ function setGoal(f,g,x,y,z) {
   g.tx=target.x;g.ty=target.y;g.tz=target.z;
 }
 
+// Show each pair on opposite sides of the mansion, then let them
+// choose independent routes. The third visitor takes a higher lane.
+export function formation(s,g,index,count) {
+  const f=s.field, e=f.eye, lane=index-(count-1)/2;
+  const side=Math.sign(lane)||s.direction;
+  const width=side>0?f.right:-f.left;
+  setGoal(f,g,side*Math.min(width*.72,(lane===0?.36:.72)*f.size),
+    e.y+(lane===0?.29:-.22),Math.min(.46,e.z*.29));
+  g.side=side;
+  g.readyAt=3.26;
+  g.entrance=true;
+  g.state='show';
+  g.dwell=2.45;
+}
+
 export function destination(s,g) {
   const f=s.field,e=f.eye,rand=s.deck.random;
   const type=g.role.flight, n=g.steps++;
   const pattern=s.room.pattern;
-  const inviting=s.quiet>6 || s.phase==='attract' || (s.chapter===0 && s.caught<2);
   const side=((royal(g.kind)?g.grips:n)%2?-1:1)*g.side;
-  const far=!inviting && (n+g.serial)%3!==2;
-  const radius=clamp(e.z*.55+.41,.72,1.38);
-  let x=e.x+side*(far?.59+.39*rand():.11+.29*rand())*radius;
-  let y=e.y-.17+(rand()-.5)*(far?.57:.26);
-  let z=e.z*(far?.44+.24*rand():.25+.24*rand());
+  const edge=side>0?f.right:f.left;
+  const wide=f.scanned && n>0;
+  const span=wide?Math.min(3.25,Math.abs(edge-e.x)):clamp(e.z*.54+.55,.78,1.46);
+  let x=e.x+side*(.43+.52*rand())*span;
+  let y=e.y-.16+(rand()-.5)*1.07;
+  let z=wide?.27+(f.back-.5)*(.13+.8*rand()):e.z*(.22+.36*rand());
   g.state='roam';
-  g.dwell=1.48+rand()*1.16;
+  g.dwell=2.75+rand()*1.16;
   if(royal(g.kind)) {
     g.state='guard';
     x=side*(.367+.034*g.grips)*f.size;
@@ -82,11 +120,7 @@ export function destination(s,g) {
     g.state=n%2?'inspect':'tease';
     x=side*(n%2?.26:.11);z=.22;
     g.dwell=2.6;
-  } else if(inviting) {
-    g.state='invite';
-    x=e.x*.4+side*(.14+.12*rand());
-    g.dwell=2.3;
-  } else if(f.perches.length && (type==='shy'||type==='bounce'||pattern==='peek') && n%3===1) {
+  } else if(f.perches.length && (type==='shy'||type==='bounce'||pattern==='peek'||g.serial%3===1) && n%3===1) {
     const p=f.perches[Math.floor(rand()*f.perches.length)];
     g.state=n%2?'perch':'peek';
     x=p.x+g.side*(p.span||0);y=p.y+g.role.radius*(g.state==='peek'?1:1.65);
@@ -96,11 +130,11 @@ export function destination(s,g) {
     g.state='hide';
     x=side*.54*f.size;y=e.y-.31;z=.103;
   } else if(type==='tease' && n%2) {
-    g.state='inspect';
-    g.dwell=1.8;
+    g.state='tease';
+    g.dwell=2.25;
   } else if(type==='dash') {
     g.state=n%2?'rest':'dash';
-    g.dwell=n%2?1.24:1.04;
+    g.dwell=n%2?1.6:2.1;
   } else if(type==='dive' || pattern==='dive') {
     g.state='dive';
     y=e.y+(n%2?-.48:.28);
@@ -114,21 +148,44 @@ export function destination(s,g) {
 // Choose one witness. A serial identifies a friend even after its
 // pooled slot has been recycled for a completely different visitor.
 export function react(s,target,action,events) {
-  if(s.elapsed<(s.socialAt||0) || target.reaction==='help') return;
-  let best=null,range=action==='pull'?.57:1.17;
+  if(action==='pull') return rescue(s,target,events);
+  if(s.elapsed<(s.socialAt||0)) return;
+  let best=null,range=1.17;
   for(const g of s.ghosts) {
-    if(!g.live || g===target || g.exit || g.strain || g.reel || g.age<1.25 || g.notice>0) continue;
+    if(!g.live || g===target || g.exit || g.strain || g.reel || g.age<g.readyAt || g.wall || g.notice>0 || g.holding || g.helper) continue;
     const d=Math.hypot(g.x-target.x,g.y-target.y,g.z-target.z);
     if(d<range) {best=g;range=d;}
   }
   if(!best) return;
-  best.reaction=action==='pull'?'help':best.role.flight==='shy'?'gasp':'laugh';
-  best.notice=best.reaction==='help'?.98:1.19;
-  best.friend=target.serial;
+  best.act='';
+  best.reaction=best.role.flight==='shy'?'gasp':'laugh';
+  best.notice=1.19;
   best.looking=Math.sign(target.x-best.x);
   if(best.reaction==='gasp') best.flee=.72;
   s.socialAt=s.elapsed+1.72;
   events?.(best.reaction==='gasp'?'squeak':best.reaction,best);
+}
+
+// Dodge across the line of aim, then tire out. On a walk-up choose
+// a lane away from the player's current position, not the entry pose.
+export function bolt(s,g,ray,events) {
+  const f=s.field,e=f.eye;
+  const sign=g.x>e.x?1:-1;
+  const room=sign>0?f.right-g.x:g.x-f.left;
+  const side=room>.71?sign:-sign;
+  const up=g.y>e.y?-.51:.48;
+  let x=g.x+side*.83, z=g.z;
+  if(f.scanned) {
+    const dz=g.z-e.z;
+    const deeper=(dz>0 && f.back-g.z>.67) || g.z<.86;
+    z+=deeper?1.08:-.91;
+    if(Math.abs(ray?.dx)>.72) x=g.x+side*.39;
+  }
+  setGoal(f,g,x,g.y+up,z);
+  g.state='bolt';g.dwell=1.95;g.leader=-1;
+  g.act='';g.notice=0;g.reaction='';g.flee=0;g.wall=null;
+  g.escape=.64;g.tired=4.4;
+  events?.('escape',g);
 }
 
 function steer(s,g,dt,ray) {
@@ -137,10 +194,10 @@ function steer(s,g,dt,ray) {
   g.dwell-=dt*(1-g.strain*.78);
   if(g.dwell<=0 && !g.reel) destination(s,g);
   let x=g.tx,y=g.ty,z=g.tz;
-  if(g.leader>=0 && g.age<5.5) {
+  if(g.leader>=0 && g.age<3.5 && g.state!=='bolt') {
     for(const leader of s.ghosts) {
       if(leader.serial!==g.leader || !leader.live || leader.exit) continue;
-      x=leader.x+.163*g.side;
+      x=leader.x+.32*g.side;
       y=leader.y+.143*Math.sin(a*.69);
       z=leader.z-.083*g.side;
     }
@@ -172,29 +229,20 @@ function steer(s,g,dt,ray) {
   }
   if(g.notice>0) {
     g.notice=Math.max(0,g.notice-dt);
-    if(g.reaction==='help'){
-      let found=false;
-      for(const friend of s.ghosts) {
-        if(!friend.live || friend.exit || friend.serial!==g.friend) continue;
-        found=true;
-        x=friend.x-g.looking*(g.r+friend.r);
-        y=friend.y+.045;z=friend.z;
-      }
-      if(!found) {g.reaction='gasp';g.notice=.56;g.flee=.54;}
-    } else if(g.reaction==='laugh') y+=.084*Math.abs(Math.sin(g.notice*16));
+    if(g.reaction==='laugh') y+=.084*Math.abs(Math.sin(g.notice*16));
     if(!g.notice) g.reaction='';
   } else if(ray && !boss) {
     const interested=g.state==='inspect' || g.strain>0;
     g.looking+=(clamp((ray.x-g.x)*3,-1,1)*(interested?1:.19)-g.looking)*dt*11;
     g.lookY+=(clamp((ray.y-g.y)*3,-1,1)*(interested?1:.16)-g.lookY)*dt*11;
   }
-  if(g.state!=='rest') {
+  if(g.state!=='rest' && !g.wall) {
     y+=g.role.flight==='bounce'?.125*Math.abs(Math.sin(a*.9)):.044*Math.sin(a);
     z+=.046*Math.cos(a*.8);
   }
   // Dip under the eye-clearance bubble to cross sides on shallow setups.
   const minEye=.515+1.25*g.r;
-  if(e.z-.045<minEye && (g.x-e.x)*(x-e.x)<0)
+  if(!f.scanned && e.z-.045<minEye && (g.x-e.x)*(x-e.x)<0)
     y=Math.min(y,e.y-Math.sqrt(minEye**2-(e.z-.045)**2)-.09);
   // Flocking and hand awareness are soft accelerations, with a limit on
   // sustained speed. A fleeing ghost is available again after one dodge.
@@ -208,7 +256,7 @@ function steer(s,g,dt,ray) {
   }
   // Untethered visitors learn to duck around an unmoving airflow.
   // A small sweep or a fresh squeeze is enough to surprise them again.
-  if(!boss && s.phase==='play' && s.steady>1.7 && ray?.on && !g.strain) {
+  if(!boss && !g.wall && s.phase==='play' && s.steady>.55 && ray?.on && !g.strain) {
     const dx=g.x-ray.x,dy=g.y-ray.y,dz=g.z-ray.z;
     const along=dx*ray.dx+dy*ray.dy+dz*ray.dz;
     const across=dx-ray.dx*along,up=dy-ray.dy*along;
@@ -222,9 +270,10 @@ function steer(s,g,dt,ray) {
     x+=g.side*g.flee*.42; y+=g.flee*.142;
     g.flee=Math.max(0,g.flee-dt*1.8);
   }
-  const speed=boss?.71:g.state==='dash'?1.95:g.state==='invite'?.54:g.kind===GOLD?1.14:.91;
-  const spring=g.state==='dash'?48:17;
-  const drag=Math.exp(-dt*(g.state==='dash'?8:6));
+  const sprint=g.state==='dash' || g.state==='bolt' || g.wall;
+  const speed=boss?.71:sprint?1.84:g.kind===GOLD?1.32:1.06;
+  const spring=sprint?42:17;
+  const drag=Math.exp(-dt*(sprint?11:6));
   g.vx=(g.vx+dt*((x-g.x)*spring+ax))*drag;
   g.vy=(g.vy+dt*((y-g.y)*spring+ay))*drag;
   g.vz=(g.vz+dt*((z-g.z)*spring+az))*drag;
@@ -242,12 +291,20 @@ export function fly(s,g,dt,ray) {
     g.exit+=dt*1.13;
     if(g.exit>=1) {g.live=false;return;}
     const u=smooth(g.exit);
+    // Distant ghosts wink out where they are. A straight path home
+    // across a scanned room could run through the moving player.
+    if(f.scanned && g.ez>.045) {
+      g.x=g.ex;g.y=g.ey+.19*u;g.z=g.ez;
+      g.r=size*(1-u);
+      clearance(f,g,g);
+      return;
+    }
     g.x=mix(g.ex,d.x,u);g.y=mix(g.ey,d.y,u)+.124*Math.sin(u*Math.PI);
     g.z=mix(g.ez,d.z+.023,u);
     g.r=mix(size,d.r,u)*(1-smooth((u-.83)/.17));
     return;
   }
-  const travel=smooth((t-.44)/(boss?1.23:.91));
+  const travel=smooth((t-.44)/(boss?1.23:s.phase==='play'?1.24:.91));
   if(travel<1) {
     // First emerge straight out of the recess. Only fan out once clear of
     // the glass, so the wingmen never cut through the outer wall.
@@ -262,5 +319,12 @@ export function fly(s,g,dt,ray) {
     return;
   }
   g.r=size*(1+.068*g.meals);
-  if(!g.reel) steer(s,g,dt,ray);
+  if(g.wall && g.knock) {
+    g.x=g.tx;g.y=g.ty;g.z=g.tz;
+  }
+  if(g.holding || g.helper || (g.wall && g.knock)) {
+    // Brace in place. Keep the same head and room bounds during the tug.
+    g.vx=g.vy=g.vz=0;
+    clearance(f,g,g);
+  } else if(!g.reel) steer(s,g,dt,ray);
 }

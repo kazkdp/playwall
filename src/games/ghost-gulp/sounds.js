@@ -52,6 +52,8 @@ export function instruments(ctx) {
   slide('thump',.32,t=>49+118*exp(-32*t),(a,t)=>sin(a)*exp(-15*t));
   slide('jam',.21,(t,u)=>220+230*u+32*sin(t*141),
     (a,t,u)=>(sin(a)+.19*sin(a*3))*sin(Math.PI*u));
+  slide('raspberry',.41,(t,u)=>151-65*u+24*sin(153*t),
+    (a,t,u)=>(sin(a)+.5*sin(a*3)+.31*sin(a*6))*(.55+.45*sin(153*t))*sin(Math.PI*u));
   slide('belch',.37,(t,u)=>78+45*sin(4.5*u)+9*sin(128*t)+4*rng(),
     (a,t,u)=>(sin(a)+.55*sin(a*2)+.38*sin(a*4))*sin(Math.PI*u)*(.71+.29*sin(108*t)));
   // Formant-like harmonic envelopes. Sweep from rounded oo to open ah

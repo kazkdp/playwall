@@ -106,7 +106,22 @@ function sculpture(cast,k,small=false) {
   b.gloss=k===2||boss?1:0;
   b.oval(ink,0,-.254,.834,mw,.195,.087,small?8:16);
   b.light=0; b.gloss=.12;
-  if(!small && k===2){
+  if(!small && !boss && castList[k].flight==='bounce') {
+    // A growing sleep bubble with two specular glints.
+    b.tag=15;b.light=.82;
+    b.ring(0x9ffaff,0,0,0,.41,.033);
+    b.oval(milk,-.19,.19,0,.092,.051,.043,8,0,0,.67);
+    b.oval(milk,-.26,.045,0,.038,.038,.036,6);
+    b.light=0;
+  }
+  if(!small && castList[k].flight==='tease'){
+    // Fold the white flag into the palm when the bluff is over.
+    b.tag=16;
+    b.line(gold,0,-.21,0,0,1.04,0,.035);
+    b.oval(gold,0,1.05,0,.076,.076,.076,8);
+    b.light=.54;
+    for(let j=0;j<7;j++) b.box(milk,.077+j*.145,.671,0,.151,.56,.047);
+    b.light=0;
     b.tag=10;
     b.oval(0xff6689,0,-.39,.925,.122,.18,.052,10);
     b.line(0xb12755,0,-.31,.971,0,-.464,.977,.009,.003);
@@ -310,6 +325,14 @@ const motion=`
     p.z-=.34*(1.-gesture.w);
     p.x+=.064*sin(a*2.);
   }
+  if(part==15.) {
+    p=p*act.z+vec3(.24+.24*act.z,-.25-.18*act.z,1.02);
+  }
+  vec3 flagHand=vec3(1.16,.19,.39);
+  if(part==16.) {
+    p.y+=p.x*.095*sin(4.*a-p.x*3.);
+    p=flagHand+act.y*p;
+  }
   if(part==2. || part==14.){
     float hand=sign(p.x);
     if(part==14.) {p=vec3(hand*finish.z*1.22,-.443,.182);details.z=0.;}
@@ -318,11 +341,11 @@ const motion=`
     float paddle=.39*sin(a*1.62)+tug*(.43+.7*sin(a*4.9+hand));
     p.xy=spin(hand*paddle)*p.xy;
     p.x+=hand*.83;
-    float rescue=max(0.,gesture.y*hand);
-    p.x+=hand*.44*rescue;p.y+=.31*rescue;
 
     p=mix(p,mitten*.79+vec3(hand*.34,.12,1.01),gesture.x);
+    if(hand<0.) p.y-=.63*gesture.y*smoothstep(.08,.78,sin(a*2.));
     p=mix(p,vec3(hand*.36,-.51,.92)+mitten*.81,gesture.z);
+    if(hand>0.) p=mix(p,flagHand+mitten,act.y);
     if(part==14.) {
       vec3 socket=vec3(hand*.68*finish.z,-.124,.09);
       vec3 axis=normalize(p-socket);
@@ -404,6 +427,31 @@ const motion=`
       p=mix(p,lip,k)+sin(k*3.141593)*vec3(.7,1.,0.);
     }
   }
+  // Both mittens meet at one point in wall space. Do this after the gulp
+  // deformation so the elbows stretch while the joined hands stay together.
+  if(part==2. || part==14.) {
+    float side=sign(position.x);
+    vec4 grip=side<0.?leftPost:rightPost;
+    if(grip.w>0.){
+      vec3 joined=grip.xyz;
+      if(part==2.) {
+        joined+=position-vec3(side*1.22*act.w,-.443,.182);
+        paint+=vec3(.38,.21,.067)*grip.w;
+      } else {
+        vec3 shoulder=vec3(side*.69*act.w,-.13,.06);
+        shoulder+=lip*tug*.09;
+        vec3 elbow=vec3(0.,-.32,.13);
+        float k=position.y;
+        vec3 axis=normalize(joined-shoulder+elbow*(1.-2.*k)*3.14);
+        vec3 across=normalize(cross(axis,abs(axis.y)<.95?vec3(0.,1.,0.):vec3(0.,0.,1.)));
+        vec3 up=cross(across,axis);
+        joined=mix(shoulder,joined,k)+elbow*sin(k*3.14159)
+          +across*(position.x-side)+up*position.z;
+        n=across*normal.x+up*normal.z;
+      }
+      p=mix(p,joined,grip.w);
+    }
+  }
 `;
 // Painted glass eyes with an inset iris, reflected window and a second
 // pin light. Soft boundaries stay legible on the much smaller jar puppets.
@@ -465,11 +513,19 @@ export function troupe(parent,cast,base) {
       mesh.visible=true;
       mesh.geometry=(small?minis:bodies)[k];
       const a=t*4.2+id;
-      act.x=g?.strain||0;
+      const beat=g?.beat||0, gag=g?.act;
+      const weight=smooth(beat/.16)*(1-smooth((beat-.84)/.16));
+      const nap=gag==='nap'?weight:0, peek=gag==='peekaboo'?weight:0;
+      const feint=gag==='surrender', sneeze=gag==='sneeze';
+      const windup=sneeze?weight*(1-smooth((beat-.56)/.06)):0;
+      const surprise=feint||sneeze?smooth((beat-.57)/.06)*weight:0;
+      const panic=g?.holding?smooth(g.reach):0;
+      act.set(g?.strain||0,feint?weight*(1-smooth((beat-.5)/.12)):0,
+        nap*(.71-.32*Math.cos(beat*12.56)),castList[k].width);
       pose.set(t,tug,reel,id);
       const blink=smooth((Math.cos(a*.53)-.981)*62)*(1-tug);
       const coy=g?.state==='tease'||g?.state==='inspect';
-      const startled=Math.min(1,tug+(g?.flee??0)*2);
+      const startled=Math.min(1,tug+(g?.flee??0)*2+panic+surprise+(g?.escape||0)*2);
       const glance=Math.tanh(3*Math.sin(.61*a))*.107;
       const folded=captive<0?0:smooth((captive-.24)/.37)*(1-smooth((captive-2.1)*1.8));
       const laugh=g?.reaction==='laugh',song=(g?.singing||0)>0;
@@ -481,8 +537,17 @@ export function troupe(parent,cast,base) {
       face.set((1-.94*blink+.33*startled)*(laugh?.31:1-.38*folded),
         (song||laugh?.44+.89*flap:.74+.26*Math.sin(a*2.02)+.59*startled)*(1-.73*folded),
         1+.14*Math.cos(a)-.24*tug,k===1?.32:0);
-      gesture.set(k===0?smooth((tug-.38)*2)*(1-smooth(reel*2)):0,
-        g?.reaction==='help'?g.looking:0,folded,k===2 && (coy||laugh||tug>.1)?1-smooth(reel*3):0);
+      if(g?.wall && g.knock>1.22) {
+        expression.z=1;
+        face.x=1.27;face.y=.89;face.z=.65;
+      }
+      face.x*=1-.92*Math.max(nap,windup);
+      face.y*=1-.47*nap+.39*panic+.36*surprise;
+      face.w+=windup*.28;
+      const cover=k===0 && !g?.helper?smooth((tug-.38)*2)*(1-smooth(reel*2)):0;
+      const tongue=feint?surprise:k===2 && (coy||laugh||tug>.1)?1-smooth(reel*3):0;
+      gesture.set(Math.max(cover,peek),peek,folded,tongue);
+      if(peek) expression.w=peek;
     }
     return {mesh,animate,lip,bend,left,right,intake};
   }
@@ -491,6 +556,16 @@ export function troupe(parent,cast,base) {
     local.set(post.x,post.y,post.z+.064).sub(g).applyQuaternion(inverse).divideScalar(g.r);
     v.set(local.x,local.y,local.z,weight);
   }
+  function clasp(a,g,other,helper) {
+    const lead=helper.holding;
+    const hand=g.x<other.x?a.right:a.left;
+    local.lerpVectors(g,other,.5);
+    local.y+=(g.r+other.r)*.06+.015*Math.sin(lead.age*23);
+    local.z+=.024;
+    local.sub(g).applyQuaternion(inverse).divideScalar(g.r);
+    const reach=smooth(helper.reach)*(1-smooth((lead.reel-.07)/.29));
+    hand.set(local.x,local.y,local.z,reach);
+  }
   function update(state,eye,ray) {
     for(let i=0;i<LIMIT;i++) {
       const g=state.ghosts[i], a=actors[i], m=a.mesh;
@@ -498,9 +573,29 @@ export function troupe(parent,cast,base) {
       const t=g.age,angle=g.serial*2.4+state.elapsed*8;
       m.position.set(g.x,g.y,g.z);
       m.scale.setScalar(g.r);
-      m.rotation.set(-Math.atan2(eye.y-g.y,Math.max(.25,eye.z-g.z))*.72,
-        Math.atan2(eye.x-g.x,Math.max(.15,eye.z-g.z))+.14*Math.sin(3*t)+g.looking*.29,
+      const yaw=Math.atan2(eye.x-g.x,eye.z-g.z);
+      m.rotation.set(-Math.atan2(eye.y-g.y,Math.max(.25,Math.hypot(eye.x-g.x,eye.z-g.z)))*.72,
+        yaw+.14*Math.sin(3*t)+g.looking*.29,
         .14*Math.sin(4*t+g.serial)+g.tension*.15*Math.cos(33*t)-.24*g.vx,'YXZ');
+      if(g.wall || g.escape) {
+        const goal=g.wall?.point;
+        const turn=Math.atan2((goal?.x??g.tx)-g.x,(goal?.z??g.tz)-g.z)-yaw;
+        const weight=g.wall?1-smooth((g.knock-1.04)/.43):smooth(g.escape/.48);
+        m.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*weight;
+        if(g.wall && g.knock>1.04) m.rotation.z+=.44*(1-weight);
+      }
+      if(g.act) {
+        const u=g.beat, w=smooth(u/.16)*(1-smooth((u-.84)/.16));
+        switch(g.act) {
+          case 'bat': m.rotation.z+=Math.PI*w;break;
+          case 'bow': m.rotation.x+=1.02*w;m.rotation.y+=.44*Math.sin(u*6.28)*w;break;
+          case 'nap': m.rotation.z+=.37*w;break;
+          case 'surrender': m.rotation.z+=.21*w*Math.sin(u*25);break;
+          case 'sneeze': m.rotation.x+=w*(-.45+1.3*smooth((u-.56)/.07));break;
+          case 'peekaboo': m.rotation.z+=.31*w*Math.sin(u*10);break;
+        }
+      }
+      if(g.holding) m.rotation.z+=g.looking*g.reach*(.29+.078*Math.sin(t*26));
       const twin=g.page && state.king===16;
       a.animate(twin?16:g.kind,t,g.serial,g.tension,g.reel,g);
       a.bend.set(g.whip,g.orbit,g.crown,angle);
@@ -509,6 +604,17 @@ export function troupe(parent,cast,base) {
         const weight=g.kind===5?smooth((t-.54)/.84):0;
         pin(a.left,g,state.doors[1],weight*(1-smooth((g.strain-.25)/.06)));
         pin(a.right,g,state.doors[2],weight*(1-smooth((g.strain-.56)/.06)));
+      } else {
+        a.left.w=a.right.w=0;
+        if(g.wall && g.knock>0 && g.knock<1.22) {
+          const beat=Math.min(Math.abs(g.knock-.46),Math.abs(g.knock-.92));
+          const reach=smooth(g.knock/.28)*(1-smooth((g.knock-.98)/.24));
+          local.copy(g.wall.point).sub(g).applyQuaternion(inverse).divideScalar(g.r);
+          local.multiplyScalar(1-.48*smooth(beat/.19));
+          a.right.set(local.x,local.y,local.z,reach);
+        }
+        if(g.holding) clasp(a,g,g.holding,g);
+        if(g.helper) clasp(a,g,g.helper,g.helper);
       }
       if(ray && (g.tension || g.reel || g.crown)){
         a.lip.copy(ray).sub(m.position).applyQuaternion(inverse).divideScalar(g.r);

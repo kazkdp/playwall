@@ -1,6 +1,6 @@
 import { royal } from './cast.js';
 import { releaseGrip, resistance } from './encounters.js';
-import { destination } from './flight.js';
+import { bolt, destination } from './flight.js';
 import { clamp, smooth } from './math.js';
 
 // Contact follows the axis of the actual flared lip. Once a skirt has
@@ -9,10 +9,10 @@ import { clamp, smooth } from './math.js';
 export function contact(g,ray,power=0,pad=0) {
   const x=g.x-ray.x,y=g.y-ray.y,z=g.z-ray.z;
   const along=x*ray.dx+y*ray.dy+z*ray.dz;
-  if(along<-.17 || along>4 || ray.dz>.34) return 0;
+  if(along<-.065 || along>5.4) return 0;
   const dist=Math.sqrt(Math.max(0,x*x+y*y+z*z-along*along));
-  const width=.039+g.r*.79+Math.max(0,along)*(.132+.058*g.strain)
-    +power*.135+pad;
+  const width=.032+g.r*.74+Math.max(0,along)*(.083+.066*g.strain)
+    +power*.075+pad;
   return clamp((width-dist)/(.46*width));
 }
 
@@ -24,12 +24,23 @@ function dodge(g,events) {
 export function drawIn(s,g,ray,dt,events) {
   const boss=royal(g.kind);
   g.cooldown=Math.max(0,g.cooldown-dt);
-  const boost=boss?0:s.pressure*(s.accent>=15?1.46:s.accent>=12?1.23:1);
-  const pad=s.quiet>6?.052:0;
+  const boost=boss?0:s.pressure*(s.accent>=9?1.46:s.accent>=7?1.23:1);
+  const pad=s.quiet>8?.028:0;
   // The king braces at each new post before the next pull. A hose parked
   // at the centre can't win as he crosses it.
   const braced=!boss || Math.abs(g.tx-g.x)<.12;
-  const hit=braced && ray?.on?contact(g,ray,boost,pad):0;
+  let hit=braced && ray?.on?contact(g,ray,boost,pad):0;
+  if(s.phase==='play' && !g.strain && !g.reel) {
+    // The beam can stay on between catches, but crossing a parked beam
+    // doesn't count as aiming. A tracked pull may finish with a steady hand.
+    const eye=s.field.eye;
+    const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.88;
+    const skittish=['dash','tease','dive'].includes(g.role.flight);
+    const threatened=ray?.on && contact(g,ray,0,.10)>0;
+    if(!g.tired && !g.wall && !g.escape && s.quiet<9 &&
+       (approached || (threatened && (skittish || s.steady>.62)))) bolt(s,g,ray,events);
+    if(g.escape || s.steady>.62 || (g.wall && g.knock<1.35) || hit<.28) hit=0;
+  }
   if(!g.reel) {
     if(hit) {
       if(!g.strain && g.age>g.chirp) {
@@ -50,13 +61,14 @@ export function drawIn(s,g,ray,dt,events) {
       }
       if(g.strain>=1) {
         g.reel=.001;
+        if(g.helper) g.brace=.27;
         events?.('gulp',g);
       }
     } else {
       g.grace=ray?.on?g.grace-dt:0;
       if(g.grace<=0) {
         const held=boss?g.grips*.31:0;
-        if(!boss && !g.cooldown && !g.exit && s.phase==='play' && s.quiet<5) {
+        if(!boss && !g.escape && !g.tired && !g.wall && !g.cooldown && !g.exit && s.phase==='play' && s.quiet<5) {
           const near=ray?.on && contact(g,ray,0,.09) && g.role.flight==='tease';
           if(g.strain>.16 || near) dodge(g,events);
         }
@@ -64,7 +76,8 @@ export function drawIn(s,g,ray,dt,events) {
       }
     }
   }
-  if(g.reel && ray) {
+  if(g.brace>0) g.brace=Math.max(0,g.brace-dt);
+  else if(g.reel && ray) {
     // Slow at the cheeks. The last few centimetres snap into the inlet.
     const stuck=smooth((g.reel-.52)/.1)*(1-smooth((g.reel-.71)/.09));
     const previous=g.reel;

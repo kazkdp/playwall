@@ -55,9 +55,9 @@ function stream(parent,base,start,end,u,v) {
         toEye=eye-local;
         vec3 mint=mix(vec3(.12,.78,.86),vec3(.69,1.,.86),step(.5,id));
         hue=mix(mint,dye+.27,power.y*.45);
-        hue=mix(hue,vec3(1.,.63,.14),max(extra,step(5.,combo)*.81));
-        if(combo>=8.) hue=.56+.43*cos(phase*.51+vec3(0.,2.094,4.189)+clock*3.);
-        if(combo>=15.) hue+=.22;
+        hue=mix(hue,vec3(1.,.63,.14),max(extra,step(3.,combo)*.81));
+        if(combo>=5.) hue=.56+.43*cos(phase*.51+vec3(0.,2.094,4.189)+clock*3.);
+        if(combo>=9.) hue+=.22;
         strip=vec2(side,(1.-smoothstep(.55,1.,f))*(1.-extra+extra*power.x));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);
       }`,
@@ -101,11 +101,11 @@ function ripples(parent,base) {
   parent.add(batch);
   const normal=vec(0,0,1),dir=vec(),scale=vec(),m=new Matrix4(),color=new Color();
   let next=0;
-  function wave(p,kind,r) {
+  function wave(p,kind,r,normalSource=p) {
     const a=pool[next++%pool.length];
     a.p.copy(p);
     a.q.identity();
-    if(p.dx!=null) a.q.setFromUnitVectors(normal,dir.set(p.dx,p.dy,p.dz));
+    if(normalSource.dx!=null) a.q.setFromUnitVectors(normal,dir.set(normalSource.dx,normalSource.dy,normalSource.dz));
     a.r=r;a.c=colors[kind];a.age=0;
   }
   return {wave,update(dt){
@@ -190,7 +190,7 @@ export function airflow(parent,cast,base) {
     if(on) {
       start.copy(ray);
       along.set(ray.dx,ray.dy,ray.dz);
-      const length=clamp((start.z+.17)/Math.max(.18,-ray.dz),.23,1.75);
+      const length=ray.dz<-.1?clamp((start.z+.17)/(-ray.dz),.23,2.35):2.35;
       end.copy(start).addScaledVector(along,length);
       if(s.focus) end.lerp(s.focus,.83);
       along.subVectors(end,start);
@@ -202,7 +202,7 @@ export function airflow(parent,cast,base) {
       ribbon.power.x=s.pressure;
       ribbon.power.y+=(s.load-ribbon.power.y)*(1-Math.exp(-dt*18));
       ribbon.power.z+=dt*(11+5*s.pressure+2*s.load);
-      if(s.accent>=12 && s.pressure>.01) {
+      if(s.accent>=7 && s.pressure>.01) {
         for(let j=0;j<24;j++){
           const f=(1-(t*1.34+j/24)%1), a=f*14+t*18;
           const r=(.044+.23*f)*s.pressure;
@@ -254,7 +254,7 @@ export function airflow(parent,cast,base) {
     batch.instanceColor.needsUpdate=true;
     rings.update(dt);
   }
-  return {burst,update,reset(){
+  return {burst,update,tap:(wall,kind)=>rings.wave(wall.point,kind,.145,wall),reset(){
     for(const a of particles) a.life=0;
     for(const a of trails) a.id=-1;
     lastKick=0;rings.reset();

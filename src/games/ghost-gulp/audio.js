@@ -99,6 +99,37 @@ export function orchestra(parent,listener) {
   function event(name,g,s) {
     const now=ctx.currentTime;
     switch(name) {
+      case 'knock':case 'escape':case 'puzzled':{
+        const spot=choir[seat++%choir.length];
+        spot.emitter.position.copy(name==='knock'?g.wall.point:g);
+        if(name==='knock') {
+          play(spot.bus,'thump',1.78,.23);
+          play(spot.bus,'latch',.63,.14);
+        } else if(name==='puzzled') {
+          play(spot.bus,'oo',.89,.115);
+          play(spot.bus,'eep',.87,.10,.24);
+        } else play(spot.bus,'eep',voices[g.kind][0],.112);
+        chat=s.elapsed+.96;
+        break;
+      }
+      case 'snore':case 'raspberry':case 'sneeze':case 'wake':{
+        const spot=choir[seat++%choir.length];
+        spot.emitter.position.copy(g);
+        const f=voices[g.kind][0];
+        if(name==='snore') {
+          play(spot.bus,'mrr',.66*f,.095);
+          play(spot.bus,'oo',.53*f,.052,.59);
+        } else if(name==='raspberry') {
+          play(spot.bus,'raspberry',f,.12);
+        } else if(name==='wake') {
+          play(spot.bus,'pop',1.6,.105);
+        } else {
+          play(spot.bus,'ha',.92*f,.12);
+          play(spot.bus,'steam',.92,.134,.075);
+        }
+        chat=s.elapsed+1.25;
+        break;
+      }
       case 'squeak':case 'laugh':case 'help':case 'dodge':
         speak(g,name,s);break;
       case 'jam':
@@ -108,14 +139,14 @@ export function orchestra(parent,listener) {
         duck=now+.26;
         const n=comboNote(s);
         if(now-lastPop>.045) {
-          tool('pop',royal(g.kind)?.67:.95+.03*(s.combo%4),.32);
+          tool('pop',royal(g.kind)?.67:g.link?1+.26*g.link:.95+.03*(s.combo%4),.32);
           tool('thump',1.19,.17,.019);
           tool('glass',1.16,.088,.126);
         }
         lastPop=now;
         stage('box',pitch('box',n),.145,.061);
         if(g.kind===GOLD || s.combo>=3) stage('bell',pitch('bell',n+7),.081,.131);
-        if(g.kind===1 || royal(g.kind) || name==='practice') {
+        if(g.kind===1 || royal(g.kind) || name==='practice' || g.link===2) {
           tool('belch',royal(g.kind)?.78:1.18,.16,.178);
           tool('steam',.76,.069,.245);
         }
@@ -180,7 +211,7 @@ export function orchestra(parent,listener) {
     if(s.elapsed>chat && !load && (s.phase==='play' || s.phase==='attract')) {
       for(let i=0;i<s.ghosts.length;i++){
         const g=s.ghosts[(i+seat)%s.ghosts.length];
-        if(!g.live || g.age<.65 || g.exit || g.reel) continue;
+        if(!g.live || g.age<.65 || g.exit || g.reel || g.act || g.holding) continue;
         speak(g,'chat',s);
         chat=s.elapsed+2.75+.52*Math.sin(t*3.1);
         break;

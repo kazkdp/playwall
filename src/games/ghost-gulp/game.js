@@ -6,6 +6,7 @@ import { owner, prizes, vacuum } from './vacuum.js';
 import { airflow } from './effects.js';
 import { orchestra } from './audio.js';
 import { clamp } from './math.js';
+import { walls } from './haunts.js';
 import { playfield } from './flight.js';
 import { season } from './cast.js';
 import { newRound, step } from './round.js';
@@ -23,10 +24,10 @@ export function scan(field,boxes,inverse) {
     box.applyMatrix4(inverse);
     const x=(box.min.x+box.max.x)*.5,z=(box.min.z+box.max.z)*.5,y=box.max.y;
     if(!Number.isFinite(x+y+z) || y<field.floor || y>field.ceil-.39 || y<eye.y-1.15
-      || x<field.left+.15 || x>field.right-.15 || z<.085 || z>eye.z-.14
-      || z>field.back-.2 || Math.abs(x-eye.x)>1.37
+      || x<field.left+.15 || x>field.right-.15 || z<.085 || (!field.scanned && z>eye.z-.14)
+      || z>field.back-.2 || (!field.scanned && Math.abs(x-eye.x)>1.37)
       || Math.hypot(x-eye.x,y+.2-eye.y,z-eye.z)<.67) continue;
-    field.perches.push({x,y,z,edge:Math.max(.01,box.min.z),span:Math.min(.24,(box.max.x-box.min.x)*.4)});
+    field.perches.push({x,y,z,left:box.min.x,right:box.max.x,back:box.max.z,edge:Math.max(.01,box.min.z),span:Math.min(.24,(box.max.x-box.min.x)*.4)});
   }
 }
 
@@ -70,6 +71,7 @@ export default {
         hand?.buzz?.(.44,63);
         tool.tank.insert(g.kind);
       }
+      if(name==='knock') fx.tap(g.wall,g.kind);
       if(name==='jam') hand?.buzz?.(.19,79);
       if(name==='play') {
         fx.burst(origin.set(0,0,.01),s.room.kinds[0]);
@@ -113,6 +115,7 @@ export default {
           const f=playfield(eye,space?.());
           f.size=s.field.size;
           scan(f,room.furniture?.(),base.glass.value);
+          walls(f,world,base.glass.value);
           s.field=f;
         }
         const ray=state.ray=tool.track(hand,dt,time,s);
