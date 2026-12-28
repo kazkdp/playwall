@@ -8,7 +8,7 @@ export const matter={
   'paint-bottle':prop(.066,.155,.87,.24,4.1,0xff067d,'glass',.032),
   jug:prop(.117,.177,5.25,.21,1.18,0x00dbff,'glass',.052),
   cola:prop(.069,.161,2.05,.26,4.35,0x40150e,'glass',.029),
-  balloon:prop(.126,.126,1.32,.42,2.25,0x057cff,'balloon'),
+  balloon:prop(.126,.126,1.32,.42,2.95,0x057cff,'balloon'),
   'marble-jar':prop(.087,.128,1.43,.28,3.3,0x14aeae,'glass',.072),
   melon:prop(.121,.121,3.8,.12,3.45,0x53b839,'rind'),
   'egg-carton':prop(.146,.051,.79,.12,1.24,0xffde93,'paper'),

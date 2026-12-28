@@ -55,8 +55,12 @@ function models(parent,L) {
   const cap=batch(new T.CylinderGeometry(1,1,2,16),'Closures');
   const handle=batch(new T.TorusGeometry(1,.216,8,20),'Handles');
   const globe=batch(new T.SphereGeometry(1,20,14),'Latex',
-    wet('p.xz*=1.-.092*p.y+.041*sin(params.y+p.y*5.)*params.x;',
-      'c+=vec3(.17*gloss);alpha=.82+.17*fres;',.89,inside,true),60,6);
+    wet(`p.xz*=1.-.155*p.y;
+      vec3 axis=params.yzw;
+      float h=1.-params.x, w=inversesqrt(h);
+      p=w*p+(h-w)*dot(p,axis)*axis;
+      localNormal=normal/w+(1./h-1./w)*dot(normal,axis)*axis;`,
+      'c+=vec3(.17*gloss);alpha=.72+.26*fres;',.89,inside,true),60,6);
   const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
     wet('',`float a=atan(p.x,p.z);float u=sin(11.*a+sin(21.*p.y)*.22+.14*cos(a*53.));
       c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;
@@ -100,7 +104,7 @@ function models(parent,L) {
   function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
   function draw(b,scale=1,rack=false) {
     const {type,m,color}=b;
-    const squash=brittle(m)?0:b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
+    const squash=brittle(m)||m.material==='balloon'?0:b.squash||0, r=m.r*scale/Math.sqrt(1-squash), h=m.half*scale*(1-squash);
     q=b.q;center.copy(b.p);
     center.shift=L?frameOffset(L,b.p.x,b.p.y,b.p.z):0;
     center.y-=squash*m.half*scale;
@@ -135,10 +139,19 @@ function models(parent,L) {
           q,r*.226,r*.226,r*.226,colors[i%6]);
       }
     }else if(type==='balloon'||type==='cluster'){
-      const k=1+.05*Math.sin((b.age||0)*16)*Math.min(1,squash*7);
-      globe.put(center,q,r*k,h/k,r*k,color,squash,b.age||0);
-      cap.put(offset(0,h,0),q,r*.091,r*.12,r*.091,color);
-      handle.put(offset(0,h*1.105,0),q,r*.12,r*.092,r*.11,color);
+      // Flatten against the struck face even when the knot is sideways.
+      // Expand both tangent axes to keep the enclosed volume constant.
+      const depth=b.squash||0, spread=1/Math.sqrt(1-depth);
+      local.set(0,-1,0);
+      if(depth){
+        center.addScaledVector(b.compression,r*depth);
+        local.copy(b.compression).applyQuaternion(inverse.copy(q).invert());
+      }
+      globe.put(center,q,r,r,r,color,depth,local.x,local.y,local.z);
+      const shift=(1-depth-spread)*local.y;
+      local.multiplyScalar(shift);local.y+=spread;
+      cap.put(offset(local.x*r,local.y*r,local.z*r),q,r*.091,r*.12,r*.091,color);
+      handle.put(offset(local.x*r,(local.y+.105)*r,local.z*r),q,r*.12,r*.092,r*.11,color);
     }else if(type==='mug'){
       mug.put(center,q,r,h,r,color,local.x,local.y,local.z,damage);
       handle.put(offset(r*1.09,h*.12,0),q,r*.484,h*.57,r*.52,color);

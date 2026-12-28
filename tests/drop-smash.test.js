@@ -585,6 +585,23 @@ test('a melon bruises, then splits into solid wedges and leaves pulp without a b
   assert.ok(fruit.every(a=>a.v.length()<.1&&a.p.distanceTo(b.p)<.55));
 });
 
+test('water balloons compress and rebound on light hits, then tear and release water once',t=>{
+  const s=rig(t),b=s.spawn('balloon',s.L.pit.mid,-drop+.145,-aim);
+  b.strength=1;b.v.y=-1.5;s.launch(b);run(s,.05);
+  assert.ok(b.live&&b.squash>.1&&b.v.y>0);
+  run(s,.075);
+  assert.ok(b.squash<0);
+  assert.equal(s.fx.volume.released,0);
+  run(s,.22);
+  b.v.y=-7;s.engine.velocity(b);run(s,.06);
+  assert.equal(s.stats.cracks,0);
+  assert.equal(s.stats.breaks,1);
+  assert.ok(s.fx.crowns.some(a=>a.active&&!a.heavy));
+  run(s,1);
+  assert.ok(s.fx.volume.released>0);
+  assert.ok(Math.abs(s.fx.volume.deposited-s.fx.volume.released)<1e-6);
+});
+
 test('fruit, latex and cartons never emit glass or bottle hardware',t=>{
   for(const type of ['melon','balloon','egg-carton']){
     const s=rig(t),b=s.spawn(type,s.L.pit.mid,.2,-aim);

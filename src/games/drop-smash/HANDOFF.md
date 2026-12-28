@@ -34,11 +34,21 @@
 - Kas reported flawless Quest 3 frame pacing for Pass 4. No measured timing margin is available. All 12 original clips matched the documented CC0 sources in the audio audit.
 - Geometry checks cover seated and standing views, both eyes, side peeks and wall widths from 0.6 to 2.8 m. Seeded Havok checks cover flat resting pieces, single cola cap and opposing waves with 1,000 beads. No Quest verification of the new framing or leftovers yet.
 
+## Shipped Pass 5
+- The intact shell vanishes on the contact tick. A deep crack can shed a section. Panels can split once. Damage uses velocity at the contact point including spin about the centre of mass.
+- The five-band bottle proxy follows the shoulder and neck. Fill changes mass, balance and inertia. Slosh feeds a damped torque back into the shell.
+- A breach releases a finite moving core and sheet. Only landing deposits pigment. Same-surface pools merge and excess runs downstairs. The 900-sample performance window and secondary detail control live in `game.js`.
+- Full implementation history and timings are in the handoff at 4bb4442 and [PASS-5.md](PASS-5.md).
+
 ## Quest feedback fixes
 - Pass 5 shipped on main at 4bb4442. See [PASS-5.md](PASS-5.md) for local measurements and remaining Quest 3 performance checks. Kas reported exploding marbles, runaway pieces, fast stair motion and bottle-like melons and balloons.
-- Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 2.00 m/s. 39/39 game tests passed.
+- Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 1.89 m/s after both jar changes. 39/39 game tests passed.
 - Reduced fragment rebound, spin and flake travel. Secondary cuts open locally. No high-speed dry shockwave. Five isolated rigid drops rested within 55 cm. 39/39 passed.
 - Fast rolls lose horizontal speed and spin on tread contact. Gravity and launch motion remain unchanged. Across 54 seeded bottle and jar releases one cola rested on a tread at 9 s. 40/40 passed.
 - Melons bruise, thump and split into seven independently colliding hulls with striped rind, seeded flesh and pulp. No juice geyser. 41/41 passed and all 18 seeded stair melons split.
+- Water balloons deform along the hit normal, rebound and tear into a low water ring with coloured latex. Median downhill speed was 0.83 m/s for 18 seeded releases. 42/42 tests passed. Chromium compiled 10 impact programs. Build emitted separate Havok loader and WASM.
+- Local 90 Hz benchmark, simulation and instance prep only. Warm p95/p99 4.52/8.04 ms. 11 of 1,620 warm frames and 3 of 540 cold frames exceeded 11.11 ms. Quest 3 timing pending.
 ## Next
-1. Retest on Quest 3 at 72/90 Hz with waves and repeated rinses. Check both jambs and the rear wall while leaning, rack and ring, left targets and caps.
+1. On Quest 3, compare upright and tilted marble spills, mug and jar scatter, light and heavy melon hits, balloon rebound on the steps and rupture on nails.
+2. Check stair pace and stalls, especially cola. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.
+3. Check leaning views at both jambs and rear wall, rack and ring, left targets and caps, rail spray, runoff and sound direction.

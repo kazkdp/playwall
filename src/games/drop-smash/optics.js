@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pane } from './stage.js';
 import { clamp, containmentGLSL, frameGLSL, far, surface } from './layout.js';
-import { capacities } from './debris.js';
+import { capacities, liquidKind } from './debris.js';
 import { liquidView } from './liquids.js';
 import { marbleLimit } from './marbles-sim.js';
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3();
@@ -187,6 +187,19 @@ export function fluidsView(court,s){
     p.y=(p.y+.5)*fingers*1.56;
     p.xz*=1.+.09*cos(9.*a)+.04*sin(21.*a);
     p.xz+=p.y*params.zw;`),16,'Liquid crowns');
+  // Water runs out in a thin, breaking ring. Keep the paint and cola
+  // crowns in their opaque batch so they retain their original depth.
+  const skirt=make(new T.CylinderGeometry(1,.64,1,72,3,true),wet(`
+    float a=atan(p.z,p.x);
+    float wave=.14*sin(12.*a+params.y)+.085*sin(19.*a-params.x*4.);
+    p.xz*=1.+wave*.46;
+    p.y=uv.y*(.66+wave)+.08*sin(uv.y*3.14);
+    localNormal=normalize(vec3(p.x,.58+wave*2.,p.z));`,glint+`
+    float lip=smoothstep(.8,1.,coord.y);
+    float gaps=smoothstep(.09,.52,sin(87.*coord.x+data.y)*.5+.5);
+    alpha=(.19+.4*fres+.37*lip+.23*sun)*(1.-data.x)
+      *(1.-gaps*smoothstep(.24,.85,data.x)*coord.y);
+    c+=vec3(.36*lip);`,.6,true,true,'',bounds),16,'Water splash',5);
   // Disconnected, ragged strips retract from the original balloon skin.
   const rubber=new T.SphereGeometry(1,24,8,0,Math.PI*2,.21,2.64);
   const faces=rubber.index.array;
@@ -256,7 +269,10 @@ export function fluidsView(court,s){
     }
     for(const a of fx.crowns)if(a.active&&a.age>.02){
       const t=clamp((a.age-.02)/.33),r=a.r*(.21+.95*Math.sqrt(t));
-      crown.put(a.p,null,r,a.r*Math.sin(Math.PI*Math.sqrt(t)),r,a.color,t,a.seed,a.v.x*.08,a.v.z*.08);
+      const water=a.kind===liquidKind.water, width=water?r*1.27:r;
+      const height=a.r*Math.sin(Math.PI*Math.sqrt(t))*(water?.2:1);
+      const batch=water?skirt:crown;
+      batch.put(a.p,null,width,height,width,a.color,t,a.seed,a.v.x*.08,a.v.z*.08);
     }
     for(const a of fx.membranes)if(a.active){
       const t=a.age/.29,r=a.r*(1-t*t);

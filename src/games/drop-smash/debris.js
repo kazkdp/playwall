@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { clamp, colors, far, surface, tread } from './layout.js';
 
 export const capacities={sheets:16,shards:840,drops:432,foam:560,crowns:16,membranes:16,marks:216,trails:288};
-const tau=2*Math.PI, ribbonLife=[.265,.18,.124];
+const waterTint=0x94dcf6, tau=2*Math.PI, ribbonLife=[.265,.18,.124];
 export const liquidKind={paint:0,water:1,cola:2};
 export const lift=slot=>.003+(slot%40)*.00018;
 
@@ -115,7 +115,7 @@ export function debrisField(s) {
     r.width=Math.sqrt(a.amount)*(.09+.18*a.energy)*(a.kind===1?1.42:1);
     r.yaw=Math.atan2(a.v.x,a.v.z);
     r.reach=Math.min(.64,.17+Math.hypot(a.v.x,a.v.z)*r.life);
-    r.rise=Math.min(.44,.08+.33*a.energy);
+    r.rise=a.kind===liquidKind.water?.035+.074*a.energy:.08+.33*a.energy;
     r.seed=sheet*2.4;r.torn=false;
   }
   function stretch(r,dt){
@@ -173,12 +173,12 @@ export function debrisField(s) {
   function breach(b,nail,E,chip=false){
     const small=b.type==='cluster',fizzy=b.type==='cola',water=b.material==='balloon';
     const kind=fizzy?liquidKind.cola:water?liquidKind.water:liquidKind.paint;
-    const color=fizzy?0xfffdf7:b.color;
+    const color=fizzy?0xfffdf7:water?waterTint:b.color;
     const a=flights[flight++%flights.length],zone=b.zone;
     const amount=b.liquid?b.fill*(chip?.075:1):.76;
     if(b.liquid)b.fill-=amount;
     volume.released+=amount;
-    const size=small?.35:b.type==='jug'||water?1.18:fizzy?.97:.78;
+    const size=small?.35:water?.77:b.type==='jug'?1.18:fizzy?.97:.78;
     a.active=true;a.zone=zone;a.color=color;a.kind=kind;a.age=0;
     a.amount=amount;a.chip=chip;a.small=small;a.energy=E;
     a.r=size*(.19+.81*E)*Math.sqrt(amount/.76);
@@ -187,7 +187,7 @@ export function debrisField(s) {
     a.p.z=clamp(a.p.z,-far+.01,-.01);
     const g=surface(L,a.p.x,-a.p.z);
     const flat=b.normal.y<-.78 && b.strike.y< -2;
-    a.jet=!chip && E>=.75 && (flat||nail);
+    a.jet=!water&&!chip && E>=.75 && (flat||nail);
     a.v.copy(b.strike).multiplyScalar(.68).addScaledVector(b.incoming,.17);
     // Retain tangential momentum. Deflect the blocked component back
     // into the lane, with the free surface trailing shell acceleration.
@@ -211,7 +211,7 @@ export function debrisField(s) {
     const scale=Math.sqrt(E);
     const kind=fizzy?liquidKind.cola:latex?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
-    const color=fizzy?0xfffdf7:b.color;
+    const color=fizzy?0xfffdf7:latex?waterTint:b.color;
     const x=clamp(b.hit.x,b.zone.min+.01,b.zone.max-.01),z=clamp(b.hit.z,-far+.01,-.01);
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
@@ -240,7 +240,7 @@ export function debrisField(s) {
       }
       if(latex){
         const m=membranes[tear++%16];
-        paint(m,x,z,g,color,b.m.r);m.p.copy(b.p);m.v.copy(b.incoming);
+        paint(m,x,z,g,b.color,b.m.r);m.p.copy(b.p);m.v.copy(b.v).multiplyScalar(.25);
       }
     }
     // Keep low-energy bursts local even when the secondary budget is full.
@@ -252,11 +252,17 @@ export function debrisField(s) {
       v.set(Math.cos(angle)*speed,random()*3.45*scale,Math.sin(angle)*speed);
       if(packet&&i<count){
         axis.copy(v);
-        if(!packet.jet){
+        if(latex){
+          // Water spreads out from beneath the flattening membrane.
+          axis.multiplyScalar(nail?.32:.84);
+          axis.x+=packet.v.x*.48;axis.z+=packet.v.z*.48;
+          axis.y=.26+v.y*.34;
+        }else if(!packet.jet){
           axis.multiplyScalar(.52).add(packet.v);
           axis.y=Math.min(axis.y,1.2);
         }
-        drops.emit(b.zone,p,axis,(random()*.014+.008)*scale,color|(kind<<24),1.76);
+        const radius=(random()*.014+.008)*scale;
+        drops.emit(b.zone,p,axis,latex?radius*.65:radius,color|(kind<<24),1.76);
       }
       if(i<flakes){
         // Fine chips slide and skip near the strike instead of following
@@ -335,6 +341,7 @@ export function debrisField(s) {
         for(let j=0;j<Math.round(6*a.energy*s.budget);j++){
           const theta=random()*tau;
           v.set(1.7*Math.cos(theta),random()*2.2+.6,1.7*Math.sin(theta));
+          if(a.kind===liquidKind.water){v.x*=1.32;v.z*=1.32;v.y*=.34;}
           p.copy(a.p).addScaledVector(v,t);drops.emit(a.zone,p,v,.015,a.color,1.3);
         }
       }
@@ -346,7 +353,12 @@ export function debrisField(s) {
         }
       }
     }
-    for(const a of membranes) if(a.active && (a.age+=dt)>.29)a.active=false;
+    for(const a of membranes)if(a.active){
+      if((a.age+=dt)>.29){a.active=false;continue;}
+      a.v.y-=9.81*dt;a.p.addScaledVector(a.v,dt);
+      const g=surface(L,a.p.x,-a.p.z);
+      if(g)a.p.y=Math.max(g.y+.78*a.r*(1-(a.age/.29)**2),a.p.y);
+    }
     for(const a of flows)if(a.active){
       a.age+=dt;
       if(s.wash>=0 && -a.p.z<s.wash*far){a.active=false;continue;}

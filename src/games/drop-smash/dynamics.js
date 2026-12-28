@@ -11,7 +11,7 @@ import { debrisField } from './debris.js';
 function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
     properties:[[0,0,0],0,[0,0,0],[0,0,0,1]],localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
-    hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
+    compression:new Vector3(),hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
 const impactInterval=.070;
@@ -61,7 +61,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.rollAt=b.sloshAt=0;b.supported=false;
     b.sweepAfter=0;b.lastImpactTime=-Infinity; b.broken=false; b.impactSpeed=b.energy=0;
     b.damage=b.impulse=b.breakAt=b.rocket=b.jet=b.wet=0;
-    b.nextTrail=0; b.carry=false; b.unsealed=false; b.neckChecked=false; b.hitMaterial=''; b.squash=0; b.fill=.67+random()*.19;
+    b.nextTrail=0; b.carry=false; b.unsealed=false; b.neckChecked=false; b.hitMaterial=''; b.squash=b.recoil=0; b.compression.set(0,-1,0); b.fill=.67+random()*.19;
     return b;
   }
   function launch(b) {
@@ -191,7 +191,7 @@ export function simulation(L,play=mute,random=Math.random) {
     const key=b.type==='melon'?'split':b.type==='egg-carton'?'egg':b.material==='balloon'?'pop':
       b.type==='mug'?'ceramic':'fracture';
     play(key,b.hit,Math.sqrt(E)*.98,b.type==='jug'?.74:1);
-    if(E>.45)play('thud',b.hit,.94*E);
+    if(E>.45&&b.material!=='balloon')play('thud',b.hit,.94*E);
     if(b.type==='cola')play('fizz',b.hit,.89*E);
 
     if(b.type==='cluster')return;
@@ -244,6 +244,19 @@ export function simulation(L,play=mute,random=Math.random) {
       else play('thud',b.hit,clamp(speed*.22,.1,.7),.69);
       return;
     }
+    if(b.material==='balloon'){
+      // Tension builds on successive hard bounces. Small impacts store
+      // elastic deformation without leaving permanent glass cracks.
+      b.compression.copy(b.normal);
+      b.damage+=.12*Math.max(0,stress-1.05)**2;
+      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      else{
+        b.squash=Math.min(.21,stress*.086);
+        b.recoil=Math.min(5,stress*2.4);
+        play('slosh',b.hit,clamp(speed*.12,.07,.4),.84);
+      }
+      return;
+    }
     const bottle=standard(b.type);
     if(stress>.68){
       b.damage+=bottle ? .028*stress*stress : .17*stress/b.m.strength;
@@ -258,7 +271,7 @@ export function simulation(L,play=mute,random=Math.random) {
       detach(b,0,0,true);
       b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
       play('fizz',b.hit,.72);s.fx.jet(b,true);
-    }else if(fatal||(nail&&b.material==='balloon')||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
+    }else if(fatal||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
       rupture(b,nail);
     }else{
       // A deep, nonfatal crack sheds one section. The rest stays
@@ -369,7 +382,12 @@ export function simulation(L,play=mute,random=Math.random) {
       if(s.clock>=b.breakAt) fragment(b);
       return;
     }
-    b.age+=tick; b.squash*=.82;
+    b.age+=tick;
+    if(b.material==='balloon'){
+      // Damped spring, in the direction of the last contact.
+      b.recoil-=(1150*b.squash+18*b.recoil)*tick;
+      b.squash+=b.recoil*tick;
+    }else b.squash*=.82;
     if(b.liquid){
       slosh(b,tick);
       reactLiquid(b,tick,s.engine);
