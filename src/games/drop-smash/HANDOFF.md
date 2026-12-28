@@ -37,5 +37,6 @@
 ## Quest feedback fixes
 - Pass 5 shipped on main at 4bb4442. See [PASS-5.md](PASS-5.md) for local measurements and remaining Quest 3 performance checks. Kas reported exploding marbles, runaway pieces, fast stair motion and bottle-like melons and balloons.
 - Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 2.00 m/s. 39/39 game tests passed.
+- Reduced fragment rebound, spin and flake travel. Secondary cuts open locally. No high-speed dry shockwave. Five isolated rigid drops rested within 55 cm. 39/39 passed.
 ## Next
 1. Retest on Quest 3 at 72/90 Hz with waves and repeated rinses. Check both jambs and the rear wall while leaning, rack and ring, left targets and caps.

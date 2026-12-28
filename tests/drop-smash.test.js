@@ -516,6 +516,7 @@ test('broken walls preserve the parent finish, shed the correct closure or handl
     assert.equal(court.getObjectByName('Closures').count,0);
     for(const a of parts){
       assert.equal(a.color,a.part===0?closure:pigment);
+      assert.ok(Math.hypot(a.p.x-s.L.pit.mid,a.p.z+aim)<.55,a.type);
       assert.ok(a.piece&&a.w.length()<.05&&a.v.length()<.02,a.type+' '+a.w.length());
       const mesh=court.getObjectByName(a.type);
       assert.equal(mesh.count,a.m.part.whole?5:1);

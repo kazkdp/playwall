@@ -198,8 +198,8 @@ export function physics(H,L,pool,contact) {
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
     weigh(a);
     // Pooled IDs can return as intact bottles on the next wave.
-    H.HP_Body_SetAngularDamping(a.id,a.m.part?3.4:.055);
-    H.HP_Body_SetLinearDamping(a.id,a.m.part?.48:.025);
+    H.HP_Body_SetAngularDamping(a.id,a.m.part?5.5:.055);
+    H.HP_Body_SetLinearDamping(a.id,a.m.part?1.65:.025);
     pose(a); velocity(a);
     add(a,asleep);
   }

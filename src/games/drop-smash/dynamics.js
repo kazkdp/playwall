@@ -280,19 +280,33 @@ export function simulation(L,play=mute,random=Math.random) {
     // Inherit the solved velocity at the new centre, including the
     // offset between the bottle origin and its physical centre of mass.
     force.copy(b.localCOM).applyQuaternion(b.q);
-    a.v.crossVectors(b.w,point.sub(force)).add(b.v);
+    a.v.crossVectors(b.w,point.sub(force));
     a.w.copy(b.w);
-    if(pop)a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
-    else if(part.wall){
-      const axis=a.axis.set(0,0,1).applyQuaternion(a.q);
-      // Separate the matching cut faces along the axis too, so
-      // their proxies don't settle wedged into one another.
-      const release=.28+Math.min(1,b.impactSpeed*.11)*(index>1?.8:1);
-      a.v.addScaledVector(axis,release);
-      a.p.addScaledVector(axis,b.piece?.002:b.broken?.012:.042);
-      a.v.y+=.12+random()*.27;
-      if(index>1)a.v.addScaledVector(axis.set(0,1,0).applyQuaternion(a.q),index%2?.23:-.23);
-      a.w.x+=random()*7-3;a.w.z+=random()*9-4;
+    if(pop){
+      a.v.add(b.v).addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
+    }else{
+      // Fracture absorbs much of the solver's rebound. Keep travel along
+      // the striking surface, with only a small part of the parent's spin.
+      a.v.multiplyScalar(.38).addScaledVector(b.v,.69);
+      a.v.addScaledVector(b.normal,-.72*Math.min(0,a.v.dot(b.normal)));
+      a.w.multiplyScalar(.46);
+      if(!part.wall&&parent==='mug'){
+        // The handle projects through the wall proxy at its attachments.
+        // Let the lower joint peel away and tip onto the broad face.
+        const hinge=a.axis.set(1,0,0).applyQuaternion(a.q);
+        a.p.addScaledVector(hinge,.026);
+        a.v.addScaledVector(hinge,.32);
+        a.w.addScaledVector(hinge,5);
+      }
+      if(part.wall){
+        const axis=a.axis.set(0,0,1).applyQuaternion(a.q);
+        // Give cut faces space to separate without a second launch.
+        const release=b.piece?.04:.13+Math.min(.54,b.impactSpeed*.073);
+        a.v.addScaledVector(axis,release);
+        a.p.addScaledVector(axis,b.piece?.002:b.broken?.012:.042);
+        if(index>1)a.v.addScaledVector(axis.set(0,1,0).applyQuaternion(a.q),index%2?.09:-.09);
+        a.w.x+=random()*4-2;a.w.z+=random()*4-2;
+      }
     }
     s.engine.launch(a);
     return true;

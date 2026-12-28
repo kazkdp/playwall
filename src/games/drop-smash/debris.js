@@ -208,7 +208,7 @@ export function debrisField(s) {
   function impact(b,nail,E) {
     const type=b.type, fizzy=type==='cola', melon=type==='melon', latex=b.material==='balloon';
     const small=type==='cluster', carton=type==='egg-carton';
-    const heavy=E>=.75, scale=Math.sqrt(E);
+    const scale=Math.sqrt(E);
     const kind=fizzy?liquidKind.cola:latex?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
     const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
@@ -216,7 +216,7 @@ export function debrisField(s) {
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
     const packet=liquid&&!carton?breach(b,nail,E):null;
-    if(heavy&&!packet)s.spray?.burst(p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
+    // Only a liquid landing produces the high-speed GPU spray.
     if(liquid){
       if(carton){
         for(let j=0;j<12;j++){
@@ -248,8 +248,14 @@ export function debrisField(s) {
         }
         drops.emit(b.zone,p,axis,(random()*.014+.008)*scale,color|(kind<<24),1.76);
       }
-      if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
-        type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
+      if(i<flakes){
+        // Fine chips slide and skip near the strike instead of following
+        // the faster liquid fan, especially on the spike board.
+        v.multiplyScalar(nail?.105:.24).addScaledVector(b.v,.28);
+        v.y=Math.min(v.y,.86);
+        shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
+          type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
+      }
     }
     if(fizzy)for(let j=0;j<118*E*s.budget;j++){
       v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);
@@ -277,7 +283,7 @@ export function debrisField(s) {
           if(stamp[i]) trail(x,z,g,color[i],.032+random()*.041);
           life[i]=0;
         } else {
-          pos[k+1]=g.y+.007; vel[k+1]=Math.abs(vel[k+1])*(batch===foam?.14:.48);
+          pos[k+1]=g.y+.007; vel[k+1]=Math.abs(vel[k+1])*(batch===foam?.14:.26);
           vel[k]*=.78;vel[k+2]*=.78;
         }
       }
