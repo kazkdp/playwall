@@ -1,41 +1,44 @@
 import { Vector3 } from 'three';
-import { clamp, colors, far, railX, surface, tread } from './layout.js';
+import { clamp, colors, far, surface, tread } from './layout.js';
 
 export const capacities={shards:840,drops:432,foam:560,crowns:16,membranes:16,marks:216,trails:288};
 const tau=2*Math.PI;
 export const liquidKind={paint:0,water:1,cola:2};
-const railInset=railX+.028;
 export const lift=slot=>.003+(slot%40)*.00018;
 
-function particles(n) {
+function particles(n,L) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
   const color=new Uint32Array(n),life=new Float32Array(n),stamp=new Uint8Array(n);
+  const right=new Uint8Array(n);
   let cursor=0;
-  function emit(p,v,r,c,duration,dot=false){
+  function emit(zone,p,v,r,c,duration,dot=false){
     const i=cursor++%n;
-    p.toArray(pos,i*3);v.toArray(vel,i*3);
+    right[i]=zone===L.stairs;
+    pos[3*i]=clamp(p.x,zone.min+r,zone.max-r);pos[3*i+1]=p.y;
+    pos[3*i+2]=clamp(p.z,-far+r,-r);v.toArray(vel,i*3);
     rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=dot;
   }
-  return {pos,vel,rad,color,life,stamp,emit};
+  return {pos,vel,rad,color,life,stamp,right,emit};
 }
 function rings(n,start=0) {
   return Array.from({length:n},(_,i)=>({slot:i+start,active:false,p:new Vector3(),v:new Vector3()}));
 }
 export function debrisField(s) {
   const {L,random}=s;
-  const shards=particles(capacities.shards),drops=particles(capacities.drops),foam=particles(capacities.foam);
+  const minX=L.rails[0]+.028,maxX=L.rails[1]-.028;
+  const shards=particles(capacities.shards,L),drops=particles(capacities.drops,L),foam=particles(capacities.foam,L);
   const marks=rings(capacities.marks),trails=rings(capacities.trails,capacities.marks),crowns=rings(16),membranes=rings(16);
   const eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs];
   const p=new Vector3(), v=new Vector3(), axis=new Vector3();
   let eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
   function paint(a,x,z,g,c,r,kind=liquidKind.paint){
     const stair=g.id>=0;
-    if(stair)x=clamp(x,railInset+.004,L.lane-railInset-.004);
+    if(stair)x=clamp(x,minX+.004,maxX-.004);
     a.p.set(x,g.y+lift(a.slot),z);
     a.g=g;a.color=c;a.kind=kind;a.foam=kind===liquidKind.cola;
     // Restrict the footprint before rasterizing. At an edge the shader
     // clips the shorter side without moving the impact to the tread centre.
-    a.r=stair?Math.min(r,.32,L.lane*.31):r;
+    a.r=stair?Math.min(r,.32,L.stairs.width*.31):r;
     a.rz=stair?Math.min(a.r,.49*tread):a.r;
     a.birth=s.clock;a.age=0;a.active=true;a.seed=random()*6;a.dirty=true;
   }
@@ -54,11 +57,11 @@ export function debrisField(s) {
   function jet(b,cap=false){
     axis.set(0,1,0).applyQuaternion(b.q);
     p.copy(b.p).addScaledVector(axis,b.m.half);
-    if(cap) shards.emit(p,v.copy(axis).multiplyScalar(5),.036,0xef2522,2);
+    if(cap) shards.emit(b.zone,p,v.copy(axis).multiplyScalar(5),.036,0xef2522,2);
     for(let j=0;j<(cap?38:5);j++){
       v.copy(axis).multiplyScalar(3+random()*5);
       v.x+=random()*2-1;v.y+=random();v.z+=random()*2-1;
-      foam.emit(p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
+      foam.emit(b.zone,p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
     }
   }
   function impact(b,nail,E) {
@@ -68,7 +71,7 @@ export function debrisField(s) {
     const kind=fizzy?liquidKind.cola:type==='balloon'?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
     const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
-    const x=clamp(b.hit.x,-L.pitWidth+.01,L.lane-.01),z=clamp(b.hit.z,-far+.01,-.01);
+    const x=clamp(b.hit.x,b.zone.min+.01,b.zone.max-.01),z=clamp(b.hit.z,-far+.01,-.01);
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
     if(heavy)s.spray?.burst(p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
@@ -77,7 +80,7 @@ export function debrisField(s) {
         for(let j=0;j<12;j++){
           const e=eggs[eggIndex++%eggs.length];
           const dx=j%4-1.5, dz=Math.floor(j/4)-1;
-          e.active=true;e.color=colors[j%6];e.side=b.p.x<0?-1:1;e.energy=E;
+          e.active=true;e.color=colors[j%6];e.zone=b.zone;e.energy=E;
           e.p.copy(p);e.p.y+=.059;
           e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27).multiplyScalar(scale);
           s.stats.eggs++;
@@ -89,7 +92,7 @@ export function debrisField(s) {
       }
       const a=crowns[crown++%16];
       paint(a,x,z,g,color,(small ? .21 : .56)*scale,kind);
-      a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.energy=E;
+      a.zone=b.zone;a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.energy=E;
       a.fingers=a.geyser=0;
       if(latex){
         const m=membranes[tear++%16];
@@ -98,7 +101,7 @@ export function debrisField(s) {
       if(g.id>=0&&!carton){
         const f=flows[flow++%flows.length], spill=marks[(mark-1)%marks.length];
         const width=Math.min(.014+.013*E,spill.r*.16);
-        paint(f,clamp(x,railInset+width,L.lane-railInset-width),z,g,color,width,kind);
+        paint(f,clamp(x,minX+width,maxX-width),z,g,color,width,kind);
         f.tail=0;f.ink=color|(kind<<24);
       }
     }
@@ -109,22 +112,27 @@ export function debrisField(s) {
     for(let i=0;i<Math.max(count,flakes);i++){
       const angle=random()*tau,speed=((nail?5:1.5)+random()*(nail?6:3))*scale;
       v.set(Math.cos(angle)*speed,random()*3.45*scale,Math.sin(angle)*speed);
-      if(liquid&&!carton&&i<count)drops.emit(p,v,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
-      if(i<flakes)shards.emit(p,v,(random()*.022+.012)*scale,melon?0x321e1c:carton?0xfff6ce:
+      if(liquid&&!carton&&i<count)drops.emit(b.zone,p,v,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
+      if(i<flakes)shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x321e1c:carton?0xfff6ce:
         b.type==='mug'?color:0xb9eeff,1.6+random()*1.6);
     }
     if(fizzy)for(let j=0;j<118*E;j++){
       v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);
-      foam.emit(p,v,(.027+.068*random())*scale,0xfffbf1,.69+random()*1.58);
+      foam.emit(b.zone,p,v,(.027+.068*random())*scale,0xfffbf1,.69+random()*1.58);
     }
   }
   function move(batch,dt){
-    const {pos,vel,life,stamp,color}=batch;
+    const {pos,vel,life,stamp,color,right,rad}=batch;
     for(let i=0;i<life.length;i++) if(life[i]>0){
       life[i]-=dt;
       const k=i*3;
       vel[k+1]-=dt*(batch===foam?7:9.81);
-      const x=pos[k]+=vel[k]*dt, y=pos[k+1]+=vel[k+1]*dt, z=pos[k+2]+=vel[k+2]*dt;
+      const zone=right[i]?L.stairs:L.pit, r=rad[i];
+      const tx=pos[k]+vel[k]*dt,tz=pos[k+2]+vel[k+2]*dt;
+      const x=pos[k]=clamp(tx,zone.min+r,zone.max-r);
+      const z=pos[k+2]=clamp(tz,-far+r,-r), y=pos[k+1]+=vel[k+1]*dt;
+      if(tx!==x)vel[k]*=-.48;
+      if(tz!==z)vel[k+2]*=-.48;
       const g=surface(L,x,-z);
       if(!g){life[i]=0;continue;}
       if(y<g.y){
@@ -143,7 +151,7 @@ export function debrisField(s) {
     for(const e of eggs) if(e.active){
       e.v.y-=9.81*dt;
       e.p.addScaledVector(e.v,dt);
-      e.p.x=e.side*clamp(e.side*e.p.x,.03,(e.side<0?L.pitWidth:L.lane)-.03);
+      e.p.x=clamp(e.p.x,e.zone.min+.03,e.zone.max-.03);
       e.p.z=clamp(e.p.z,-far+.03,-.03);
       const g=surface(L,e.p.x,-e.p.z);
       if(e.p.y>g.y+.03)continue;
@@ -151,7 +159,7 @@ export function debrisField(s) {
       s.play('egg',e.p,.46*e.energy);
       for(let k=0;k<9*e.energy;k++){
         v.set(random()*3-1.5,random()*2.7,random()*3-1.5);
-        drops.emit(e.p,v,.018,e.color,1.8,true);
+        drops.emit(e.zone,e.p,v,.018,e.color,1.8,true);
       }
       e.active=false;
     }
@@ -163,14 +171,14 @@ export function debrisField(s) {
         for(let j=0;j<Math.round(6*a.energy);j++){
           const theta=random()*tau;
           v.set(1.7*Math.cos(theta),random()*2.2+.6,1.7*Math.sin(theta));
-          p.copy(a.p).addScaledVector(v,t);drops.emit(p,v,.015,a.color,1.3);
+          p.copy(a.p).addScaledVector(v,t);drops.emit(a.zone,p,v,.015,a.color,1.3);
         }
       }
       if(a.heavy && t>=.04 && t<.24 && t>=a.geyser){
         a.geyser=t+.012;
         for(let j=0;j<Math.round(6*a.energy);j++){
           v.set(random()-.5,5.46+random()*1.09,random()-.5);
-          drops.emit(a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87,j%2===0);
+          drops.emit(a.zone,a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87,j%2===0);
         }
       }
     }

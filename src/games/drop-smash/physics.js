@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { matter } from './palette.js';
-import { aim, drop, far, gateZ, railX, railStart, railY, slope, tread } from './layout.js';
+import { aim, drop, far, gateZ, railStart, railY, slope, tread, wall, clamp } from './layout.js';
 
 export const tick=1/120, capacity=60;
 const zero=[0,0,0], identity=[0,0,0,1], unit=[1,1,1];
@@ -87,37 +87,35 @@ export function physics(H,L,pool,contact) {
     if(visible) add(a);
     return a;
   }
-  const w=L.lane;
-  fixed(box(L.pitWidth,.24,far),'concrete',L.leftPitCenterX,-drop-.12,-far/2);
-  for(const step of L.steps) fixed(box(w,.42,tread,.08,.22),'concrete',w/2,step.y-.21,-step.near-tread/2);
-  const land=L.landing;
-  fixed(box(w,.35,far-land.near,.21,.2),'concrete',w/2,land.y-.175,-(land.near+far)/2);
-  for(const x of [-L.pitWidth-.06,w+.06]) fixed(box(.12,5,far),'concrete',x,-1.25,-far/2);
-  fixed(box(w+L.pitWidth,5,.16),'concrete',(w-L.pitWidth)/2,-1.25,-far-.08);
-  fixed(box(L.pitWidth,drop,.07),'concrete',L.leftPitCenterX,-drop/2,.035);
-  for(const step of L.steps) fixed(box(.042,drop+step.y+.18,tread),'concrete',
-    0,(step.y+.18-drop)/2,-step.near-tread/2);
-  fixed(box(.042,.78,far-land.near),'concrete',0,-drop+.39,-(land.near+far)/2);
-  for(const x of [railX,w-railX]) {
-    for(const dy of [0,-.31]){
-      const id=shape(H.HP_Shape_CreateCapsule([0,railY(railStart)+dy,-railStart],[0,railY(land.near)+dy,-land.near],.027),.12,.42);
-      fixed(id,'steel_rail',x,0,0);
-    }
+  const {pit,stairs,landing:land,edge}=L;
+  fixed(box(pit.width,.24,far),'concrete',pit.mid,-drop-.12,-far/2);
+  for(const step of L.steps)fixed(box(stairs.width,.42,tread,.08,.22),'concrete',stairs.mid,step.y-.21,-step.near-tread/2);
+  fixed(box(stairs.width,.35,land.grass-land.near,.21,.2),'concrete',stairs.mid,land.y-.175,-(land.near+land.grass)/2);
+  fixed(box(stairs.width,.35,far-land.grass,.74,.08),'grass',stairs.mid,land.y-.175,-(land.grass+far)/2);
+  // Extend the cheek faces above the coping for high throws and jets.
+  // Single uninterrupted planes avoid seams at every tread.
+  for(const x of [-edge,L.split,edge])
+    fixed(box(2*wall,10,far),'concrete',x,0,-far/2);
+  fixed(box(2*edge,10,.2),'concrete',0,0,-far-.1);
+  fixed(box(2*edge,drop-.23,.07),'concrete',0,(-drop-.23)/2,.035);
+  for(const x of L.rails) {
+    const id=shape(H.HP_Shape_CreateCapsule([0,railY(railStart),-railStart],[0,railY(land.near),-land.near],.027),.12,.42);
+    fixed(id,'steel_rail',x,0,0);
     for(let i=0;i<=16;i+=4) {
       const d=i?i*tread:railStart, foot=L.steps[i||1]?.y??land.y;
       fixed(box(.042,railY(d)-foot,.042,.12,.42),'steel_rail',x,(railY(d)+foot)/2,-d);
     }
   }
   const depth=L.front, pitch=-Math.atan(slope);
-  fixed(box(2*w,.052,depth*Math.hypot(1,slope),.041,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
-  fixed(box(.026,.14,depth*Math.hypot(1,slope)),'wood_ramp',0,slope*depth/2+.055,depth/2,pitch);
-  const gates=[-1,1].map(side=>fixed(box(w-.03,.085,.036),'wood_ramp',side*w/2,.047,gateZ,0,KINEMATIC));
+  fixed(box(2*edge,.052,depth*Math.hypot(1,slope),.041,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
+  fixed(box(.026,.14,depth*Math.hypot(1,slope)),'wood_ramp',L.split,slope*depth/2+.055,depth/2,pitch);
+  const gates=[pit,stairs].map(section=>fixed(box(section.width-.055,.085,.036),'wood_ramp',section.mid,.047,gateZ,0,KINEMATIC));
   const nails=compound();
   const spike=shape(H.HP_Shape_CreateCylinder([0,0,0],[0,.116,0],.016));
   for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)
     H.HP_Shape_AddChild(nails,spike,[[i*L.boardWidth/16,0,j*.102],identity,unit]);
   H.HP_Shape_AddChild(nails,box(L.boardWidth,.063,1.56),[[0,-.032,0],identity,unit]);
-  const board=fixed(nails,'nail',L.leftPitCenterX,-drop+.064,-aim,0,KINEMATIC,false);
+  const board=fixed(nails,'nail',pit.mid,-drop+.064,-aim,0,KINEMATIC,false);
   const hands=Array.from({length:4},(_,i)=>fixed(sphere((i%2?.026:.052)/L.size,.63,.03),'hand',0,0,0,0,KINEMATIC,false));
 
   // Havok 1.3.14's public Embind pose getters allocate nested arrays on
@@ -135,7 +133,22 @@ export function physics(H,L,pool,contact) {
     a.w.toArray(H.HEAPF32,base);
     H._HP_Body_SetAngularVelocity(a.id[0],ptr);
   }
+  // The solver can tunnel through a thin divider at high speed. Preserve
+  // the launch side even for off-axis kicks, hand overlap or new fragments
+  // born inside a wall. Ordinary collisions stay entirely in Havok.
+  function contain(a){
+    const {p,v,zone,m}=a, margin=Math.min(m.half,m.r);
+    const x=clamp(p.x,zone.min+margin,zone.max-margin);
+    if(p.z<=-margin)a.entered=true;
+    const z=clamp(p.z,-far+margin,a.entered?-margin:L.front);
+    if(x===p.x && z===p.z)return false;
+    if((p.x-x)*v.x>0)v.x*=-m.bounce;
+    if((p.z-z)*v.z>0)v.z*=-m.bounce;
+    p.x=x;p.z=z;
+    return true;
+  }
   function launch(a,asleep=false) {
+    contain(a);
     const model=models[a.type];
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
@@ -178,6 +191,7 @@ export function physics(H,L,pool,contact) {
       a.v.fromArray(H.HEAPF32,base);
       H._HP_Body_GetAngularVelocity(a.id[0],ptr);
       a.w.fromArray(H.HEAPF32,base);
+      if(contain(a)){pose(a);velocity(a);}
     }
     // CollisionEvent layout in the pinned wasm32 build: header, two
     // 64-byte ContactPoints, then impulse. Body handles fit in the low

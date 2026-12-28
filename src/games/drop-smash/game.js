@@ -43,7 +43,7 @@ export default {
         stats:s.stats,
         get targets(){return Object.fromEntries(input.targets.map(t=>[t.key,t.p.toArray()]));},
         get held(){return input.grips.filter(g=>g.t).map(g=>g.t.key);},
-        get motion(){return {slow:s.slow,speed:s.speed,bars:Array.from(s.bars),wash:s.wash,clock:s.clock,budget:s.budget};},
+        get motion(){return {bars:Array.from(s.bars),wash:s.wash,clock:s.clock,budget:s.budget};},
         get counts(){return {bodies:s.pool.filter(b=>b.live).length,rows:s.pool.filter(b=>b.mode==='row').length,
           marbles:s.marbles.count,marks:s.fx.marks.filter(a=>a.active).length,
           foam:s.fx.foam.life.filter(x=>x>0).length};},

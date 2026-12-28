@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { pane } from './stage.js';
-import { clamp, railX, rise } from './layout.js';
+import { clamp, rise } from './layout.js';
 import { lift } from './debris.js';
 
 // Decals and runoff share the same liquid response. Geometry never writes
@@ -102,7 +102,7 @@ function material(clock,runoff=false) {
           alpha=mix(.89,.99,collar);
         }
         vec2 seam=abs(fract(hit/.45)-.5);
-        if(hit.x<0.)c*=1.-.24*smoothstep(.481,.5,max(seam.x,seam.y));
+        if(bounds.y<0.)c*=1.-.24*smoothstep(.481,.5,max(seam.x,seam.y));
         c+=vec3(1.,.98,.92)*(1.45*spec+.12*rim*fres);
         gl_FragColor=vec4(c,coverage*alpha);
         #include <colorspace_fragment>
@@ -131,10 +131,10 @@ export function liquidView(court,s,instances){
         m.instanceMatrix.array.fill(0,a.slot*16,(a.slot+1)*16);
         continue;
       }
-      const g=a.g, pit=g.id===-2, inset=g.id>=0?railX+.028:0;
+      const g=a.g, zone=g===L.deck?L.pit:L.stairs;
       m.count=a.slot;
       films.put(a.p,null,a.r,1,a.rz,a.color,a.seed,a.kind,a.birth,0,
-        pit?-L.pitWidth:inset,pit?0:L.lane-inset,g.near,g.far);
+        g.id>=0?L.rails[0]+.028:zone.min,g.id>=0?L.rails[1]-.028:zone.max,g.near,g.far);
     }
     m.count=count;m.visible=count>0;
     if(dirty)films.finish();

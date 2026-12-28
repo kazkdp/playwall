@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { clamp, colors, far, railX, railStart, railY, railSlope, surface } from './layout.js';
+import { clamp, colors, far, railStart, railY, railSlope, surface } from './layout.js';
 
 export const marbleLimit=1000, marbleStep=1/180;
 const cells=8192, invCell=20;
@@ -10,6 +10,7 @@ export function marbles(s) {
   const pos=new Float32Array(3*n), vel=new Float32Array(3*n);
   const rad=new Float32Array(n), color=new Float32Array(n), sleep=new Float32Array(n);
   const head=new Int32Array(cells), next=new Int32Array(n), birth=new Uint32Array(n);
+  const right=new Uint8Array(n);
   const wet=new Float32Array(n), ink=new Uint32Array(n);
   const p=new Vector3(), kick=new Vector3();
   let serial=0, cursor=0, count=0, debt=0, noise=0;
@@ -24,13 +25,15 @@ export function marbles(s) {
     return settled<0 ? oldest:settled;
   }
   function spill(b,total) {
+    const zone=b.zone;
     for(let j=0;j<total;j++){
       const i=acquire(), k=i*3;
       const x=(j%6-2.5)*.035, z=(Math.floor(j/6)%6-2.5)*.035, y=Math.floor(j/36)*.036;
       rad[i]=.012+random()*.005;
-      pos[k]=clamp(b.p.x+x,b.p.x<0?-L.pitWidth+.025:.05,b.p.x<0?-.05:L.lane-.025);
+      right[i]=zone===L.stairs;
+      pos[k]=clamp(b.p.x+x,zone.min+.019,zone.max-.019);
       pos[k+1]=b.p.y+y+.01;
-      pos[k+2]=Math.min(-.03,b.p.z+z);
+      pos[k+2]=clamp(b.p.z+z,-far+.019,-.019);
       vel[k]=b.v.x+x*17+random()-.5;
       vel[k+1]=.36+random()*2.4;
       vel[k+2]=b.v.z+z*18+random()-.5;
@@ -71,6 +74,13 @@ export function marbles(s) {
     if(imp*d>.08) sleep[i]=0;
     return imp;
   }
+  function contain(i,k){
+    const zone=right[i]?L.stairs:L.pit, r=rad[i]+1e-6;
+    const x=clamp(pos[k],zone.min+r,zone.max-r), z=clamp(pos[k+2],-far+r,-r);
+    if((pos[k]-x)*vel[k]>0)vel[k]*=-.7;
+    if((pos[k+2]-z)*vel[k+2]>0)vel[k+2]*=-.68;
+    pos[k]=x;pos[k+2]=z;
+  }
   function step(dt) {
     head.fill(-1);
     for(let i=0;i<n;i++){
@@ -80,17 +90,14 @@ export function marbles(s) {
         const old=surface(L,pos[k],-pos[k+2]);
         vel[k+1]-=9.81*dt;
         pos[k]+=vel[k]*dt; pos[k+1]+=vel[k+1]*dt; pos[k+2]+=vel[k+2]*dt;
-        const side=pos[k]-vel[k]*dt<0?-1:1;
-        const xx=side*clamp(side*pos[k],r+.022,(side<0?L.pitWidth:L.lane)-r);
-        if(xx!==pos[k]) {pos[k]=xx;vel[k]*=-.7;}
-        const zz=clamp(pos[k+2],-far+r,-r);
-        if(zz!==pos[k+2]) {pos[k+2]=zz;vel[k+2]*=-.68;}
+        contain(i,k);
+        const xx=pos[k],zz=pos[k+2];
         let g=surface(L,xx,-zz);
         if(old && g.y>old.y && pos[k+1]<g.y-r) {
           pos[k+2]=-old.near-r; vel[k+2]*=-.6; g=old;
         }
-        if(side>0 && -zz>=railStart && -zz<L.landing.near) {
-          const dx=xx-(xx<L.lane*.5?railX:L.lane-railX);
+        if(right[i] && -zz>=railStart && -zz<L.landing.near) {
+          const dx=xx-(xx<L.stairs.mid?L.rails[0]:L.rails[1]);
           for(let j=0;j<2;j++){
             const dy=(pos[k+1]-railY(-zz)+j*.31)/(1+railSlope*railSlope);
             bounce(i,k,dx,dy,-railSlope*dy,r+.027,0,0,0);
@@ -124,6 +131,9 @@ export function marbles(s) {
         if(imp>.6 && b.piece) s.engine.impulse(b,p.fromArray(pos,k),kick.set(dx,dy,dz).multiplyScalar(-imp*.009));
       }
     }
+    // Pair separation moves earlier entries too. Finish after all pushes,
+    // including kicks to sleeping beads at the foot of the steps.
+    for(let i=0;i<n;i++)if(rad[i])contain(i,3*i);
   }
   function update(dt){
     debt+=dt;

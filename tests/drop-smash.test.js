@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3, Raycaster } from 'three';
 import { OneHandGrabbable, PokeInteractable, RayInteractable } from '@iwsdk/core';
 import game from '../src/games/drop-smash/game.js';
-import { aim, controls, drop, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
+import { aim, controls, drop, far, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
 import { loadHavok, capacity, tick } from '../src/games/drop-smash/physics.js';
 import { instances } from '../src/games/drop-smash/optics.js';
 import { liquidView } from '../src/games/drop-smash/liquids.js';
@@ -79,16 +79,27 @@ test('all batches exist before ready, late initialization and repeated exit are 
 test('one sill, flush rack, inboard controls and fixed geometry across wall sizes',()=>{
   for(const width of [.6,.82,1.1,1.85,2.8])for(const centre of [.4,1.1,1.6]){
     const L=layout(width,1.6,centre);
-    const front=new Vector3(L.lane,0,L.front).applyMatrix4(L.dock);
+    const front=new Vector3(L.edge,0,L.front).applyMatrix4(L.dock);
     assert.ok(front.z-L.glassZ>=.22&&front.z-L.glassZ<=.26);
     assert.ok(Math.abs(front.x-width*.5)<1e-6);
     assert.equal(L.rack.elements[12],L.post);
     assert.equal(L.slots.length,8);
     for(const p of L.slots)assert.ok(p.x<L.post&&p.x>L.post-.51);
-    assert.equal(controls.length,6);
+    assert.deepEqual(controls,['leftWave','pit','rinse','rightWave','stairs']);
+    const pitch=L.handles.pit.x-L.handles.leftWave.x;
+    assert.ok(pitch>2.3*L.pad);
+    for(let i=1;i<controls.length;i++)
+      assert.ok(Math.abs(L.handles[controls[i]].x-L.handles[controls[i-1]].x-pitch)<1e-6);
+    assert.ok(L.slots[6].y>L.origin.y+.04);
+    assert.ok(L.stairs.width/(2*L.edge)>.52);
+    assert.ok(Math.abs(L.pit.width/(2*L.edge)-.43)<1e-6);
+    assert.equal(L.pit.right,L.stairs.left);
+    assert.equal(L.split,L.stairs.left);
+    assert.equal(surface(L,L.split+.001,.05),L.steps[0]);
+    assert.equal(surface(L,L.split-.001,.05),L.deck);
     const ringX=width/2+.045,ringY=Math.min(1.4,Math.max(.85,centre))-centre;
     for(const [key,p] of Object.entries(L.handles)){
-      assert.ok(Math.hypot(p.x-ringX,p.y-ringY)>.22+(key.endsWith('Bar')?.037:L.pad),key);
+      assert.ok(Math.hypot(p.x-ringX,p.y-ringY)>.22+(key.endsWith('Bar')?.037:1.15*L.pad),key);
       assert.ok(Math.abs(p.x)<width/2);
     }
   }
@@ -118,11 +129,11 @@ test('both eyes see the actual drop path, pit and all sixteen tread lips over th
       }
       let last=-Infinity;
       for(const g of L.steps){
-        const y=visible(L.lane*.5,g.y,g.far-.013);
+        const y=visible(L.stairs.mid,g.y,g.far-.013);
         assert.ok(y>last);last=y;
       }
-      for(let i=1;i<=8;i++)visible(-L.lane*(.5+i/8),-drop*(i/8)**2,aim*i/8);
-      visible(L.leftPitCenterX,-drop,4);
+      for(let i=1;i<=8;i++)visible(L.pit.mid,-drop*(i/8)**2,aim*i/8);
+      visible(L.pit.mid,-drop,4);
     }
   }
 });
@@ -132,8 +143,8 @@ test('the nail board bisects the paving and both steel rails clear the glass',()
     const L=layout(width,height),court=new Group();
     stage(new Group(),court,{L,pop:1,pitTarget:'nails'})();
     const board=court.getObjectByName('Nail board');
-    assert.equal(board.position.x,-L.pitWidth/2);
-    assert.equal(board.position.x,L.leftPitCenterX);
+    assert.equal(board.position.x,(L.split-L.edge)/2);
+    assert.equal(board.position.x,L.pit.mid);
     assert.ok(-board.position.z>=2.4 && -board.position.z<=3.2);
     assert.equal(surface(L,board.position.x,-board.position.z),L.deck);
     const {position,pigment}=court.getObjectByName('Terrazzo stair and court').geometry.attributes;
@@ -141,10 +152,36 @@ test('the nail board bisects the paving and both steel rails clear the glass',()
     let sides=0;
     for(let i=0;i<position.count;i++)if(pigment.getW(i)===3){
       vertex.fromBufferAttribute(position,i);
-      sides|=vertex.x<L.lane/2?1:2;
+      sides|=vertex.x<L.stairs.mid?1:2;
       assert.ok(vertex.applyMatrix4(L.matrix).z<L.glassZ-.04);
     }
     assert.equal(sides,3);
+  }
+});
+
+test('both pit stacks and the launch rows follow the asymmetric divider',t=>{
+  for(const width of [.82,1.4,2.8]){
+    const L=layout(width),s=rig(t,L);
+    s.press('pit');
+    for(const count of [25,12]){
+      s.press('pit');
+      const stack=s.pool.filter(b=>b.live && b.role==='pit');
+      assert.equal(stack.length,count);
+      const centre=stack.reduce((x,b)=>x+b.p.x,0)/count;
+      assert.ok(Math.abs(centre-L.pit.mid)<1e-6);
+      for(const b of stack){
+        assert.ok(b.p.x-b.m.r>=L.pit.min && b.p.x+b.m.r<=L.pit.max);
+        assert.ok(Math.abs(b.p.z+aim)<.45);
+      }
+    }
+    for(const type of stock){
+      s.waveType=type;s.press('leftWave');s.press('rightWave');
+      for(const b of s.pool)if(b.mode==='row'){
+        const zone=b.side>0?L.stairs:L.pit;
+        const r=b.side>0&&b.m.neck?b.m.half:b.m.r;
+        assert.ok(b.p.x-r>=zone.min && b.p.x+r<=zone.max,type);
+      }
+    }
   }
 });
 
@@ -237,7 +274,10 @@ test('overlapping wet marks keep fixed slots, tread bounds and depth bias throug
   for(let i=0;i<40;i++){
     assert.ok(Math.abs(data[16*i+13]-(g.y+.003+i*.00018))<1e-6);
     assert.ok(data[16*i+10]<=tread/2);
-    assert.ok(data[16*i]<s.L.lane/2);
+    assert.ok(data[16*i]<s.L.stairs.width/2);
+    const bounds=films.geometry.attributes.aux;
+    assert.ok(bounds.getX(i)>s.L.stairs.min && bounds.getX(i)<0);
+    assert.ok(bounds.getY(i)<s.L.stairs.max && bounds.getY(i)>s.L.stairs.mid);
   }
   const first=data.slice(0,16);
   for(let i=0;i<=s.fx.trails.length;i++)s.fx.trail(.35,b.p.z,g,0xee0099);
@@ -289,7 +329,7 @@ test('a full pit wave lands on the raised board and each bottle breaks once',t=>
     s.update(tick);
     for(const b of pending)if(b.broken){
       assert.equal(b.hitMaterial,'nail');
-      assert.ok(Math.abs(b.hit.x-s.L.leftPitCenterX)<s.L.boardWidth/2);
+      assert.ok(Math.abs(b.hit.x-s.L.pit.mid)<s.L.boardWidth/2);
       pending.delete(b);
     }
   }
@@ -299,7 +339,7 @@ test('a full pit wave lands on the raised board and each bottle breaks once',t=>
 test('nail strikes trigger a pressurized cola rocket and immediate balloon rupture',t=>{
   for(const type of ['cola','balloon']){
     const s=rig(t);s.press('pit');assert.equal(s.pitTarget,'nails');run(s,.4);
-    const b=s.spawn(type,s.L.leftPitCenterX,.35,-aim);s.launch(b);
+    const b=s.spawn(type,s.L.pit.mid,.35,-aim);s.launch(b);
     run(s,.95);
     if(type==='cola'){
       assert.ok(b.unsealed&&b.rocket>0&&b.rocket<=.95);
@@ -346,20 +386,79 @@ test('spatial grid resolves contacts, preserves moving beads on overflow and was
   s.press('rinse');run(s,1.4);assert.equal(m.count,0);
 });
 
-test('open-hand pad and sweep, then slow motion, fixed targets after crouching',async()=>{
-  const {app,state,head,frame}=create();await app.ready;
+test('stair waves, fast crosswise throws and fragments stay in the catch box',t=>{
+  const s=rig(t),{stairs,landing}=s.L;
+  for(const type of ['paint-bottle','jug','cola','egg-carton'])wave(s,type,'right');
+  for(const direction of [-1,1]){
+    const b=s.spawn('jug',stairs.mid,.85,-landing.near);
+    b.v.set(direction*12,2,-11);
+    s.launch(b);
+  }
+  let fragments=0,bursts=0;
+  for(let i=0;i<720;i++){
+    s.update(tick);
+    for(const b of s.pool)if(b.mode==='free'){
+      assert.equal(b.zone,stairs);
+      assert.ok(b.p.x>=stairs.min && b.p.x<=stairs.max && b.p.z>=-far);
+      if(b.entered)assert.ok(b.p.z<=0);
+      if(b.piece)fragments++;
+    }
+    for(const {pos,life} of [s.fx.shards,s.fx.drops,s.fx.foam]){
+      for(let j=0;j<life.length;j++)if(life[j]>0){
+        const k=j*3;
+        assert.ok(pos[k]>=stairs.min && pos[k]<=stairs.max && pos[k+2]>=-far && pos[k+2]<=0);
+        bursts++;
+      }
+    }
+    for(const list of [s.fx.eggs,s.fx.marks,s.fx.trails,s.fx.flows]){
+      for(const a of list)if(a.active){
+        assert.ok(a.p.x>=stairs.min && a.p.x<=stairs.max && a.p.z>=-far && a.p.z<=0);
+      }
+    }
+  }
+  assert.ok(fragments && bursts && s.stats.breaks);
+});
+
+test('1000 beads stay inside the stair faces after high-speed kicks and pair separation',t=>{
+  const s=rig(t),m=s.marbles,{stairs,landing}=s.L;
+  const jar=s.spawn('marble-jar',stairs.min+.06,.22,-.08);
+  m.spill(jar,600);
+  jar.p.set(stairs.max-.04,landing.y+.1,-far+.02);
+  m.spill(jar,400);
+  s.retire(jar);
+  assert.equal(m.count,1000);
+  for(let j=0;j<m.count;j++){
+    m.vel[3*j]=j%2?13:-13;
+    m.vel[3*j+2]=-6;
+  }
+  for(let tick=0;tick<450;tick++){
+    m.update(1/180);
+    for(let j=0;j<m.count;j++){
+      const k=3*j,r=m.rad[j];
+      assert.ok(m.pos[k]-r>=stairs.min && m.pos[k]+r<=stairs.max);
+      assert.ok(m.pos[k+2]-r>=-far && m.pos[k+2]+r<=0);
+    }
+  }
+  assert.ok(m.pos.filter((v,i)=>i%3===2 && -v>=landing.near).length>400);
+});
+
+test('five spring caps, open-hand wave and sweep, fixed targets after crouching',async()=>{
+  const {app,state,group,head,frame}=create();await app.ready;
   const targets=state.targets;
+  assert.ok(!('slow' in targets || 'slow' in state.motion || 'speed' in state.motion));
+  assert.equal(Object.keys(targets).length,stock.length+2+5);
+  const cap=group.getObjectByName('rightWave'),rest=cap.position.z;
   head.position.set(.23,-.11,1.01);frame();
   assert.deepEqual(state.targets,targets);
-  frame(open(targets.rightWave));frame(null,10);
+  frame(open(targets.rightWave),18);
+  assert.ok(cap.position.z<rest-.01);
+  frame(null,24);
+  assert.equal(cap.position.z,rest);
   assert.equal(state.counts.rows,6);
   const [x,y,z]=targets.rightBar;
   frame(open([x,y+.05,z+.071]));frame(null,3);
   assert.equal(state.stats.sweeps,1);
   assert.equal(state.stats.sent,6);
-  frame(open(targets.slow));frame(null,48);
-  assert.ok(state.motion.slow&&Math.abs(state.motion.speed-.2)<.01);
-  frame(open(targets.slow));frame(null,48);assert.ok(state.motion.speed>.98);
   app.dispose();
 });
 test('SDK proxies, pinch reach assist, tracking loss, refill and trigger release',async()=>{
@@ -370,8 +469,8 @@ test('SDK proxies, pinch reach assist, tracking loss, refill and trigger release
     created.push(e);return e;
   }};
   const {app,state,frame}=create(world);await app.ready;
-  assert.equal(created.filter(e=>e.tags.has(PokeInteractable)&&e.tags.has(RayInteractable)).length,8);
-  assert.ok(created.some(e=>e.tags.get(OneHandGrabbable)?.rotate===false));
+  assert.equal(created.filter(e=>e.tags.has(PokeInteractable)&&e.tags.has(RayInteractable)).length,7);
+  assert.equal(created.filter(e=>e.tags.has(OneHandGrabbable)).length,stock.length);
   const p=state.targets.jug,eye=state.view.eye;
   const tip=p.map((v,i)=>(v+eye[i])/2),h=open(tip);h.shape.pinch=.95;
   frame(h);assert.deepEqual(state.held,['jug']);assert.equal(state.waveType,'jug');
@@ -417,10 +516,9 @@ test('a launch from the upper flight scatters beads all the way to the landing',
 
 test('sustained mixed waves share the same bounded world with both target sets',t=>{
   const s=rig(t);s.press('pit');s.press('pit');s.press('stairs');
-  s.slow=true;
+  assert.ok(!('slow' in s || 'speed' in s));
   for(let i=0;i<45;i++)s.update(1/90);
-  assert.ok(s.clock<.21);
-  s.slow=false;
+  assert.ok(Math.abs(s.clock-.5)<.001);
   for(const type of ['marble-jar','jug','cola','melon']){
     wave(s,type);wave(s,type,'right');run(s,1.55);
     assert.ok(s.pool.filter(b=>b.live).length<=60);

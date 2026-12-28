@@ -13,7 +13,7 @@ function proxies(world,root,targets){
     const proxy=new T.Mesh(new T.SphereGeometry(t.radius,8,6),mat);
     proxy.position.y=-100;
     const e=world.createTransformEntity(proxy);
-    if(t.item||t.key==='slow')e.addComponent(OneHandGrabbable,{translate:true,rotate:!!t.item});
+    if(t.item)e.addComponent(OneHandGrabbable,{translate:true,rotate:true});
     if(!t.item)e.addComponent(PokeInteractable).addComponent(RayInteractable);
     t.e=e;t.proxy=proxy;
   }
@@ -30,11 +30,6 @@ function proxies(world,root,targets){
           o.position.copy(point);o.quaternion.copy(facing);
           if(t.item?.cool>0)o.position.y=-100;
         }else if(t.item)t.rotation.copy(inv).multiply(o.quaternion);
-        else{
-          // Bound the invisible grab target to the switch's short travel.
-          const y=clamp(o.position.y-point.y,-.018,.018);
-          o.position.copy(point);o.position.y+=y;o.quaternion.copy(facing);
-        }
       }
     },
     dispose(){
@@ -51,7 +46,7 @@ export function controls(s,root,world,eye) {
   });
   const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:key.endsWith('Bar')?.037:L.pad*.86}));
   for(const item of rack)targets.push({key:item.type,p:item.p,item,radius:Math.max(.048,item.m.r*L.rackScale*.81)});
-  for(const t of targets){t.rotation=new T.Quaternion();t.down=false;t.captured=false;}
+  for(const t of targets){t.rotation=new T.Quaternion();t.down=false;t.captured=false;t.cooldown=0;t.returnAge=1;}
   const sdk=proxies(world,root,targets),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
   const grips=sides.map(id=>({id,t:null,b:null,lost:0,closed:false,interrupted:false,
     last:new T.Vector3(),base:new T.Vector3(),offset:new T.Vector3(),v:new T.Vector3(),
@@ -90,7 +85,7 @@ export function controls(s,root,world,eye) {
         b.p.applyMatrix4(inverse);
         b.v.copy(g.v).divideScalar(L.size).clampLength(0,5.4);
         b.w.set(b.v.z*1.9,b.v.x*1.6,-b.v.x*2);
-        if(b.p.z>=0 && Math.abs(b.p.x)<=L.lane){
+        if(b.p.z>=0 && Math.abs(b.p.x)<=L.edge){
           b.p.z=Math.min(b.p.z,L.front-.045);
           b.p.y=Math.max(b.p.y,slope*b.p.z+b.m.half+.011);
         }
@@ -100,8 +95,8 @@ export function controls(s,root,world,eye) {
     sdk?.release(t);g.t=g.b=null;
   }
   function tap(t) {
-    if(!t.down && !(s.pressed[t.key]>0)){
-      s.press(t.key);s.pressed[t.key]=1;
+    if(!t.down && !t.cooldown){
+      s.press(t.key);t.cooldown=.17;t.returnAge=0;
     }
     t.touch=true;
   }
@@ -121,7 +116,7 @@ export function controls(s,root,world,eye) {
   function sweep(index,pose){
     if(pose){
       hit.copy(pose).applyMatrix4(inverse);
-      if(Math.abs(hit.x)<L.lane+.1&&hit.y>-.055&&hit.y<.68&&hit.z>-.13&&hit.z<L.front+.13){
+      if(Math.abs(hit.x)<L.edge+.1&&hit.y>-.055&&hit.y<.68&&hit.z>-.13&&hit.z<L.front+.13){
         s.hand(index,hit);return;
       }
     }
@@ -133,7 +128,7 @@ export function controls(s,root,world,eye) {
     }
     sdk?.sync();
     for(const t of targets)if(!t.item){
-      s.pressed[t.key]=Math.max(0,(s.pressed[t.key]||0)-dt*5);
+      t.cooldown=Math.max(0,t.cooldown-dt);
       t.touch=false;
       if(t.poked||t.captured)tap(t);
     }
@@ -177,7 +172,13 @@ export function controls(s,root,world,eye) {
       if(end)release(g,false);
       else g.last.copy(point);
     }
-    for(const t of targets)if(!t.item)t.down=t.touch;
+    for(const t of targets)if(!t.item){
+      t.down=t.touch;
+      // Keep the plunger down under the fingertip, then damp its rebound.
+      if(!t.down)t.returnAge+=dt;
+      const u=Math.max(0,t.returnAge-.03);
+      s.pressed[t.key]=u>.26?0:Math.exp(-22*u)*Math.cos(31*u);
+    }
   }
   return {targets,rack,grips,update,dispose(){sdk?.dispose();}};
 }

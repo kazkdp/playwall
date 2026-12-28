@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { containmentGLSL } from './layout.js';
 import { pane } from './stage.js';
 
 export const sprayLimit=1920;
@@ -13,6 +14,7 @@ export function gpuSpray(root,s) {
   const time={value:0};
   const mat=new T.ShaderMaterial({...pane,uniforms:{time},transparent:false,depthWrite:true,
     vertexShader:`
+      ${containmentGLSL(s.L)}
       uniform float time;
       attribute vec4 launch,motion,pigment;
       varying vec3 rgb;
@@ -31,13 +33,18 @@ export function gpuSpray(root,s) {
           vel.y=up-9.81*u;
           vel.xz*=.55;
         }
+        vec3 boundary=contain(p,launch.x);
+        vec3 overshoot=p-boundary;
+        p=boundary-.38*overshoot;
+        if(overshoot.x!=0.)vel.x*=-.38;
+        if(overshoot.z!=0.)vel.z*=-.38;
         vec3 center=(modelViewMatrix*vec4(p,1.)).xyz;
         float r=pigment.a*(1.-smoothstep(.24,.94,t))*smoothstep(.16,.55,length(center));
-        if(p.y<motion.w || p.z>0. || p.x<-${s.L.pitWidth.toFixed(5)} || p.x>${s.L.lane.toFixed(5)})r=0.;
+        if(p.y<motion.w)r=0.;
         vec3 dir=normalize(vel+vec3(.0001));
         vec3 off=position+dir*dot(position,dir)*length(vel)*.91;
         rgb=pigment.rgb+vec3(pow(max(0.,normal.y),6.));
-        gl_Position=projectionMatrix*(vec4(center,1.)+modelViewMatrix*vec4(off*r,0.));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(contain(p+off*r,launch.x),1.);
       }`,
     fragmentShader:`varying vec3 rgb;
       void main(){

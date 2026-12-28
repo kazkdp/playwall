@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { colors, clamp } from './layout.js';
+import { colors, clamp, containmentGLSL } from './layout.js';
 import { fruitPatch, lathe } from './fracture.js';
-import { instances, wet } from './optics.js';
+import { instances, wet as material } from './optics.js';
 
 const profiles={
   'paint-bottle':[[.84,-1],[.98,-.96],[1,-.89],[1,.31],[.95,.4],[.51,.62],[.47,.86],[.56,.9],[.56,.98],[.38,1],[.37,.9]],
@@ -18,11 +18,14 @@ const fissure=`
     if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
   }`;
 
-function models(parent,inside) {
+function models(parent,inside,bounds='') {
+  const center=new T.Vector3();
+  const wet=(vertex,fragment,alpha,clip,double,functions)=>
+    material(vertex,fragment,alpha,clip,double,functions,bounds);
   const batches=[], glass={},liquid={};
   const solid=wet('','',1,inside);
   function batch(g,label,material=solid,n=100,order=0){
-    const a=instances(parent,g,material,n,label,order);batches.push(a);return a;
+    const a=instances(parent,g,material,n,label,order,center);batches.push(a);return a;
   }
   const crystal=wet('','alpha=.14+.62*fres+.44*gloss;'+fissure,.36,inside,true);
   for(const [key,path] of Object.entries(profiles)){
@@ -58,7 +61,7 @@ function models(parent,inside) {
     const g=fruitPatch(j);
     fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),32));
   }
-  const spot=new T.Vector3(), center=new T.Vector3(), local=new T.Vector3();
+  const spot=new T.Vector3(), local=new T.Vector3();
   let q;
   function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
   function draw(b,scale=1,rack=false) {
@@ -116,7 +119,7 @@ function models(parent,inside) {
   return {draw,begin(){for(const a of batches)a.m.count=0;},end(){for(const a of batches)a.finish();}};
 }
 export function objectView(root,court,s) {
-  const room=models(root,false), world=models(court,true),{L}=s;
+  const room=models(root,false), world=models(court,true,containmentGLSL(s.L)),{L}=s;
   const pose={p:new T.Vector3(),q:new T.Quaternion()}, tilt=new T.Quaternion(),axis=new T.Vector3(1,0,0);
   return rack=>{
     room.begin();world.begin();
@@ -131,6 +134,7 @@ export function objectView(root,court,s) {
         tilt.setFromAxisAngle(axis,L.angle*clamp(-b.p.z/.105));
         pose.p.copy(b.p);pose.q.copy(b.q);
         b.p.applyQuaternion(tilt).applyMatrix4(L.dock);b.q.premultiply(tilt);
+        b.p.x+=L.skew*(b.p.z-L.origin.z)*clamp(-pose.p.z/.105);
         room.draw(b,L.size);
         b.p.copy(pose.p);b.q.copy(pose.q);
       }

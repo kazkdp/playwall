@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { pane } from './stage.js';
-import { clamp, far, surface } from './layout.js';
+import { clamp, containmentGLSL, far, surface } from './layout.js';
 import { capacities } from './debris.js';
 import { liquidView } from './liquids.js';
 import { marbleLimit } from './marbles-sim.js';
@@ -8,7 +8,7 @@ const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3(), flat=ne
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
 
 // A batch owns its geometry (including per-instance animation channels).
-export function instances(parent,geometry,material,limit,name,order=0) {
+export function instances(parent,geometry,material,limit,name,order=0,owner=null) {
   const m=new T.InstancedMesh(geometry,material,limit);
   const attr=()=>new T.InstancedBufferAttribute(new Float32Array(limit*4),4).setUsage(T.DynamicDrawUsage);
   const a=attr(), b=attr();
@@ -24,13 +24,15 @@ export function instances(parent,geometry,material,limit,name,order=0) {
   const ranges=attributes.map(()=>({start:0,count:0}));
   return {
     m,
-    put(p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=0) {
+    put(p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=owner?owner.x:p.x) {
       if (m.count===limit) return;
       const i=m.count++;
       matrix.compose(p,q??flat,size.set(x,y,z));
       m.setMatrixAt(i,matrix);
       m.setColorAt(i,color.set(c));
       a.setXYZW(i,f,g,h,k);
+      // For bounded solids, aux.w identifies the side of the parent body
+      // even if a handle or a cap projects across the divider.
       b.setXYZW(i,l,o,r,t);
     },
     finish(){
@@ -48,7 +50,7 @@ export function instances(parent,geometry,material,limit,name,order=0) {
 
 // The two cream rectangles are reflections of sunlit archways. The dark
 // cobalt horizon and thin rim give transparent shells thickness over any room.
-export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='') {
+export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='',bounds='') {
   const mat = new T.ShaderMaterial({
     ...(clipped ? pane : {}), transparent:opacity<1, depthWrite:opacity>=1,
     side:double?T.DoubleSide:T.FrontSide,
@@ -58,6 +60,7 @@ export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=f
       varying vec3 tint,p,v,n;
       varying vec2 coord;
       ${vertexFunctions}
+      ${bounds}
       void main(){
         data=params; extra=aux; tint=instanceColor; coord=uv;
         p=position;
@@ -65,7 +68,9 @@ export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=f
         ${vertex}
         vec3 center=(modelViewMatrix*instanceMatrix[3]).xyz;
         ${clipped?'p*=smoothstep(.12,.55,length(center));':''}
-        vec4 mv=modelViewMatrix*instanceMatrix*vec4(p,1.);
+        vec4 local=instanceMatrix*vec4(p,1.);
+        ${bounds?'local.xyz=contain(local.xyz,aux.w);':''}
+        vec4 mv=modelViewMatrix*local;
         n=normalMatrix*mat3(instanceMatrix)*localNormal;
         v=-mv.xyz;
         gl_Position=projectionMatrix*mv;
@@ -110,7 +115,8 @@ export function fluidsView(court,s){
   function make(g,m,n,label,order){
     const a=instances(court,g,m,n,label,order);batches.push(a);return a;
   }
-  const opaque=(fragment,vertex='')=>wet(vertex,fragment,1,true,true);
+  const bounds=containmentGLSL(L);
+  const opaque=(fragment,vertex='')=>wet(vertex,fragment,1,true,true,'',bounds);
   const beads=make(new T.IcosahedronGeometry(1,1),opaque(glint+`
     float stripe=abs(sin(4.*p.y+2.*p.x*p.z+data.x));
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
@@ -126,8 +132,16 @@ export function fluidsView(court,s){
   const shadow=make(flatPlane(),wet('',`
     vec2 offset=coord*2.-1.;
     float d=length(offset);
-    if(d>1. || -extra.y+offset.y*extra.x<data.z || -extra.y+offset.y*extra.x>data.w)discard;
-    alpha=data.x*(1.-smoothstep(.51,1.,d));c=vec3(.048,.04,.079);`,.7,true),60,'Contact shadows',3);
+    float x=extra.z+offset.x*extra.x,depth=-extra.y+offset.y*extra.x;
+    if(d>1. || depth<data.z || depth>data.w || x<data.y || x>extra.w)discard;
+    alpha=data.x*(1.-smoothstep(.57,1.,d));c=vec3(.022,.018,.037);`,.75,true),
+    60+marbleLimit,'Contact shadows',3);
+  function contact(p,g,r,h){
+    const zone=g===L.deck?L.pit:L.stairs;
+    const radius=r*(1.075+.38*h);
+    pos.set(p.x,g.y+.004,p.z);
+    shadow.put(pos,null,radius,1,radius,0,.79/(1+6*h),zone.min,g.near,g.far,radius,p.z,p.x,zone.max);
+  }
   const crown=make(new T.CylinderGeometry(1,.52,1,88,4,true),opaque(glint,`
     float a=atan(p.z,p.x), t=params.x;
     float fingers=.56+.18*sin(7.*a)+.19*cos(17.*a+t)+.21*sin(23.*a+params.y);
@@ -157,15 +171,17 @@ export function fluidsView(court,s){
       const r=marbles.rad[i];
       pos.fromArray(marbles.pos,i*3);
       beads.put(pos,null,r,r,r,marbles.color[i],pos.x*21+pos.z*17);
+      const g=surface(L,pos.x,-pos.z), h=pos.y-g.y-r;
+      if(h<.045)contact(pos,g,r,Math.max(0,h));
     }
     for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
     films();
     for(const b of s.pool)if(b.mode==='free'){
       const g=surface(L,b.p.x,-b.p.z);
       if(!g)continue;
-      const h=Math.max(0,b.p.y-g.y-b.m.r),r=b.m.r*(1.21+.48*h);
-      pos.set(b.p.x,g.y+.005,b.p.z);
-      shadow.put(pos,null,r,1,r,0,.52/(1+.59*h),0,g.near,g.far,r,b.p.z);
+      const upright=Math.abs(1-2*(b.q.x*b.q.x+b.q.z*b.q.z));
+      const bottom=b.m.r+(b.m.half-b.m.r)*upright;
+      contact(b.p,g,b.m.r,Math.max(0,b.p.y-g.y-bottom));
     }
     for(const a of fx.crowns)if(a.active&&a.age>.02){
       const t=clamp((a.age-.02)/.33),r=a.r*(.21+.95*Math.sqrt(t));
@@ -176,7 +192,8 @@ export function fluidsView(court,s){
       film.put(a.p,null,r,r,r,a.color,t);
     }
     if(s.wash>=0)for(let i=0;i<144;i++){
-      const x=i%48<24 ? -((i%24+.5)/24)*L.pitWidth:((i%24+.5)/24)*L.lane;
+      const zone=i%48<24?L.pit:L.stairs;
+      const x=zone.min+(i%24+.5)/24*(zone.max-zone.min);
       const d=s.wash*far-.36*(i/144)+.071*Math.sin(i*26+s.clock*16);
       const g=surface(L,x,d);if(!g)continue;
       pos.set(x,g.y+.032+.03*Math.cos(i+s.clock*19),-d);

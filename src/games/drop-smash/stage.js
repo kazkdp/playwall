@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { aim, drop, far, railX, railStart, railY, tread } from './layout.js';
+import { aim, drop, far, railStart, railY, tread, wall } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -60,9 +60,10 @@ export function batch() {
   };
 }
 
-export function finish(inside = true) {
+export function finish(inside = true, split = 0) {
   return new T.ShaderMaterial({
     ...(inside ? pane : {}),
+    uniforms:{split:{value:split},farEdge:{value:far}},
     vertexShader: `
       attribute vec4 pigment;
       varying vec4 paint;
@@ -75,6 +76,7 @@ export function finish(inside = true) {
         gl_Position=projectionMatrix*v;
       }`,
     fragmentShader: `
+      uniform float split,farEdge;
       varying vec4 paint;
       varying vec3 n,p,eye;
       float hash(vec2 a){vec3 q=fract(a.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -92,10 +94,10 @@ export function finish(inside = true) {
           c*=.94+.07*grain(uv*11.)+.104*grain(uv*296.);
           vec2 joint=abs(fract(p.xz/.45)-.5);
           float seam=smoothstep(.484,.499,max(joint.x,joint.y));
-          if(p.x<0. && N.y>.45)c*=1.-.49*seam;
-          float contact=min(abs(p.x),abs(p.z+5.55));
+          if(p.x<split && N.y>.45)c*=1.-.49*seam;
+          float contact=min(abs(p.x-split),abs(p.z+farEdge));
           c*=mix(vec3(.62,.69,.83),vec3(1.),smoothstep(.0,.18,contact));
-          if(p.x>0. && p.z<0.) c*=.82+.2*smoothstep(.0,.2,fract(-p.z/.26));
+          if(p.x>split && p.z<0.) c*=.82+.2*smoothstep(.0,.2,fract(-p.z/.26));
         }else if(k<1.5){
           spec=.49; power=52.;
           c*=.9+.16*grain(uv*30.);
@@ -124,7 +126,7 @@ export function finish(inside = true) {
 
 // Handrail runs and posts use the same centre lines as the capsule shapes.
 export function stage(root,court,s){
-  const {L}=s, w=L.lane, b=batch(), material=finish();
+  const {L}=s, {pit,stairs,rearTop}=L, w=stairs.width, b=batch(), material=finish(true,L.split);
   opening(root,L);
   const sky=mesh(root,new T.PlaneGeometry(48,32),new T.ShaderMaterial({...pane,
     vertexShader:`varying vec3 ray;
@@ -133,31 +135,38 @@ export function stage(root,court,s){
     fragmentShader:`varying vec3 ray;
       void main(){
         vec3 u=normalize(ray);
-        vec3 c=mix(vec3(.99,.94,.77),vec3(.068,.52,.99),smoothstep(-.4,.25,u.y));
+        vec3 c=mix(vec3(.68,.88,1.),vec3(.045,.47,1.),smoothstep(-.45,.4,u.y));
         c+=.16*pow(max(0.,dot(u,normalize(vec3(-.48,.35,-1.)))),12.);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`}),0,0,-9);
   sky.name='Summer sky';
-  b.box(0xd8d1c5,L.leftPitCenterX,-drop-.12,-far/2,L.pitWidth,.24,far);
+  b.box(0xd8d1c5,pit.mid,-drop-.12,-far/2,pit.width,.24,far);
   const end=L.landing.near;
   for(const g of L.steps){
-    b.box(0xdad4c9,w/2,g.y-.21,-g.near-tread/2,w,.42,tread);
-    b.box(0xf9efdb,w/2,g.y-.009,-g.far+.012,w,.023,.027,1,.004);
-    b.box(0x9e8d7b,w/2,g.y-.003,-g.far+.037,w,.008,.007,1);
-    b.box(0xf0dec2,0,(g.y+.18-drop)/2,-g.near-tread/2,.042,g.y+.18+drop,tread);
-    b.box(0xffefd2,0,g.y+.179,-g.near-tread/2,.057,.023,tread,1,.005);
+    b.box(0xdad4c9,stairs.mid,g.y-.21,-g.near-tread/2,w,.42,tread);
+    b.box(0xf9efdb,stairs.mid,g.y-.009,-g.far+.012,w,.023,.027,1,.004);
+    b.box(0x9e8d7b,stairs.mid,g.y-.003,-g.far+.037,w,.008,.007,1);
   }
-  b.box(0xdbd7c9,w/2,L.landing.y-.175,-(end+far)/2,w,.35,far-end);
-  b.box(0x8b9e67,w/2,L.landing.y-.005,-far+.389,w,.012,.778,5);
-  b.box(0xeddabd,0,-drop+.39,-(end+far)/2,.042,.78,far-end);
-  for(const x of [railX,w-railX]){
+  // Capped cheek walls share their inner faces with the physics planes.
+  // A deeper, continuous parapet encloses the landing around the last post.
+  function cheeks(g,height){
+    const depth=g.far-g.near, d=-(g.near+g.far)/2, top=g.y+height;
+    for(const x of [L.split,L.edge]){
+      b.box(0xe1cba9,x,(top-drop)/2,d,2*wall,top+drop,depth);
+      b.box(0xffeac8,x,top+.012,d,2*wall+.009,.026,depth,1,.004);
+    }
+  }
+  for(const g of L.steps)cheeks(g,.315);
+  cheeks(L.landing,.74);
+  b.box(0xdbd7c9,stairs.mid,L.landing.y-.175,-(end+far)/2,w,.35,far-end);
+  const grass=L.landing.grass;
+  b.box(0x8b9e67,stairs.mid,L.landing.y-.005,-(far+grass)/2,w,.012,far-grass,5);
+  for(const x of L.rails){
     const run=end-railStart, fall=railY(railStart)-railY(end), mid=(end+railStart)/2;
     const slope=Math.atan2(run,fall),length=Math.hypot(run,fall);
-    for(const dy of [0,-.31]){
-      b.pin(0xd2e6ed,x,railY(mid)+dy,-mid,.027,length,3,slope);
-      for(const d of [railStart,end]) b.ball(0xd2e6ed,x,railY(d)+dy,-d,.028,3);
-    }
+    b.pin(0xd2e6ed,x,railY(mid),-mid,.027,length,3,slope);
+    for(const d of [railStart,end]) b.ball(0xd2e6ed,x,railY(d),-d,.028,3);
     for(let i=0;i<=16;i+=4){
       const d=i?i*tread:railStart;
       const foot=L.steps[i||1]?.y??L.landing.y, height=railY(d)-foot;
@@ -165,26 +174,25 @@ export function stage(root,court,s){
       b.pin(0x788c8f,x,foot+.011,-d,.042,.022);
     }
   }
-  // Paired treads share one dressed stone course and a pale coping.
-  b.box(0xedd7b1,-L.pitWidth-.06,-drop+.58,-far/2,.12,1.16,far);
+  // Paving outside the parapets prevents sky gaps at oblique angles.
+  b.box(0xedd7b1,-L.edge-.035,-drop+.58,-far/2,.12,1.16,far);
+  b.box(0xdbc4a6,-L.edge-2,-drop-.15,-far/2,4,.3,far);
   for(let i=0;i<16;i+=2){
-    const g=L.steps[i], top=g.y+.24, d=g.near+tread;
-    b.box(0xe5cdb0,w+1.5,top-.48,-d,3,.96,2*tread);
-    b.box(0xffebcd,w+.094,top+.021,-d,.20,.046,2*tread,1,.006);
-    b.box(0xb2997c,w+.102,top+.002,-d,.014,.006,2*tread);
+    const g=L.steps[i], top=g.y+.18, d=g.near+tread;
+    b.box(0xe5cdb0,L.edge+1.52,top-.48,-d,3,.96,2*tread);
+    b.box(0xffebcd,L.edge+.115,top+.021,-d,.18,.046,2*tread,1,.006);
   }
-  b.box(0xe5cdb0,w+1.5,L.landing.y-.077,-(end+far)/2,3,.54,far-end);
-  b.box(0xffebcd,w+.094,L.landing.y+.211,-(end+far)/2,.2,.04,far-end,1,.006);
-  b.box(0xecd4b6,0,-2.38,-far-.09,16,3.24,.18);
-  b.box(0xffedc9,0,-.73,-far-.09,16,.08,.25,1,.012);
+  b.box(0xe5cdb0,L.edge+1.52,L.landing.y-.077,-(end+far)/2,3,.54,far-end);
+  b.box(0xecd4b6,0,(rearTop-drop)/2,-far-.09,16,drop+rearTop,.18);
+  b.box(0xffedc9,0,rearTop,-far-.09,16,.08,.25,1,.012);
   for(let i=-12;i<=12;i++){
     const x=i*.48;
-    b.box(0xdfbe9c,x,-1.81,-far-.002,.018,2.04,.014);
-    if(i%4===0)b.box(0xffdec1,x,-1.85,-far-.01,.156,2.32,.19,1,.01);
+    b.box(0xdfbe9c,x,(rearTop-drop)/2,-far-.002,.018,drop+rearTop,.014);
+    if(i%4===0)b.box(0xffdec1,x,(rearTop-drop)/2,-far-.01,.156,drop+rearTop+.08,.19,1,.01);
     for(let j=0;j<3;j++){
-      const h=.23+.09*Math.sin(i*7+j);
+      const h=.17+.06*Math.sin(i*7+j);
       b.add(new T.IcosahedronGeometry(h,0),[0x66784c,0x879a60,0xadc180][j],
-        x+j*.14,-.6+.12*Math.sin(i)+j*.06,-far-.5,5);
+        x+j*.14,rearTop+.03+.1*Math.sin(i)+j*.04,-far-.34,5);
     }
   }
   b.finish(court,material).name='Terrazzo stair and court';
@@ -194,7 +202,7 @@ export function stage(root,court,s){
     spikes.add(new T.ConeGeometry(.028,.125,8),0xd6e9fa,i*L.boardWidth/16,.062,j*.102,3);
   const board=spikes.finish(court,material);
   board.name='Nail board';
-  board.position.set(L.leftPitCenterX,-drop+.064,-aim);
+  board.position.set(pit.mid,-drop+.064,-aim);
   return ()=>{
     board.visible=s.pitTarget==='nails';
     board.position.y=-drop+.064-.2*(1-s.pop);

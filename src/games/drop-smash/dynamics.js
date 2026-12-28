@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { aim, clamp, colors, drop, far, pits, slope, surface, tread } from './layout.js';
+import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
 import { matter, rainbow, secondary } from './palette.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
@@ -20,7 +20,7 @@ export function impactEnergy(mass,speed){
 export function simulation(L,play=mute,random=Math.random) {
   const pool=Array.from({length:capacity},body);
   const bars=new Float32Array(2), opening=new Float32Array(2);
-  const s={L,pool,play,random,bars,clock:0,budget:1,slow:false,speed:1,wash:-1,waveType:'paint-bottle',
+  const s={L,pool,play,random,bars,clock:0,budget:1,wash:-1,waveType:'paint-bottle',
     pitTarget:'bare',stairMode:'open',pop:0,stats:{sent:0,breaks:0,stepHits:0,clangs:0,washed:0,
       spilled:0,thrusts:0,rockets:0,sweeps:0,cracks:0,eggs:0,impacts:0},engine:null};
   const inv=new Quaternion(), point=new Vector3(), force=new Vector3();
@@ -39,6 +39,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.type=type; b.m=matter[type]; b.material=b.m.material; b.piece=secondary(type);
     b.role=role; b.serial=++serial; b.mode='free'; b.age=0;
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
+    b.zone=sectionAt(L,x);b.entered=false;
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
     b.strength=.72+.73*random();
@@ -48,11 +49,12 @@ export function simulation(L,play=mute,random=Math.random) {
     return b;
   }
   function launch(b) {
-    if(b.m.neck && b.p.x>0 && b.p.x<L.lane && b.p.z>=0 && b.p.z<=L.front){
+    b.zone=sectionAt(L,b.p.x);
+    if(b.m.neck && b.zone===L.stairs && b.p.x<L.edge && b.p.z>=0 && b.p.z<=L.front){
       if(b.mode==='held' && b.v.lengthSq()<1.1 && b.p.y<=slope*b.p.z+b.m.half+.09){
         // A gentle set-down catches against the same stop as a wave.
         opening[1]=bars[1]=0;
-        b.p.x=clamp(b.p.x,b.m.half+.035,L.lane-b.m.half-.035);
+        b.p.x=clamp(b.p.x,L.stairs.min+b.m.half+.01,L.stairs.max-b.m.half-.01);
         b.p.z=.075+b.m.r;
         b.p.y=slope*b.p.z+b.m.r*Math.hypot(1,slope)+.004;
         b.v.setScalar(0);b.w.setScalar(0);b.q.copy(sideways);
@@ -64,7 +66,7 @@ export function simulation(L,play=mute,random=Math.random) {
         b.q.setFromAxisAngle(vertical,yaw).multiply(sideways);
       }
     }
-    if(b.mode==='held' && b.p.z>=0 && Math.abs(b.p.x)<=L.lane)press(b.p.x<0?'leftBar':'rightBar');
+    if(b.mode==='held' && b.p.z>=0 && Math.abs(b.p.x)<=L.edge)press(b.zone===L.pit?'leftBar':'rightBar');
     b.mode='free'; b.carry=b.p.z>-.03;
     s.engine.launch(b); s.stats.sent++;
   }
@@ -74,10 +76,11 @@ export function simulation(L,play=mute,random=Math.random) {
     for(const b of pool) if(b.mode==='row' && b.side===side) retire(b);
     const count=type==='jug'?2:type==='egg-carton'?1:6;
     const roll=side>0 && m.neck>0;
-    const cols=Math.min(count,Math.floor((L.lane-.06)/((roll?m.half:m.r)*2+.008)));
+    const zone=side>0?L.stairs:L.pit, span=zone.max-zone.min-.014;
+    const cols=Math.min(count,Math.floor(span/((roll?m.half:m.r)*2+.008)));
     for(let j=0;j<count;j++){
       const row=Math.floor(j/cols), n=Math.min(cols,count-row*cols);
-      const x=side*(.03+(L.lane-.06)*((j%cols)+.5)/n);
+      const x=zone.mid+span*(((j%cols)+.5)/n-.5);
       const first=m.r+(roll ? .075 : .052);
       const z=first+row*(m.r*2+(roll ? .058 : .01));
       const stacked=row>0 && z>L.front-.044;
@@ -104,21 +107,22 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function targets(role) {
     for(const b of pool) if(b.mode!=='idle'&&b.role===role) retire(b);
-    const mid=L.lane/2;
+    const {mid,width}=L.stairs;
     if(role==='bowling'){
       if(s.stairMode==='bowling') for(let j=0;j<10;j++){
-        const g=L.steps[(j%8)*2+1], x=mid+(j>=8?.232:j<2?-.145:.11*Math.sin(j*3.7));
+        const g=L.steps[(j%8)*2+1];
+        const x=mid+width*(j>=8 ? .245 : j<2 ? -.17 : .145*Math.sin(j*3.7));
         const b=spawn('paint-bottle',x,g.y+.155,-g.near-tread/2,colors[j%6],role);
         if(b) s.engine.launch(b,true);
       }
     } else {
       s.pop=0;
       if(s.pitTarget==='balloons') for(let j=0;j<25;j++){
-        const b=spawn('cluster',L.leftPitCenterX+(j%5-2)*.198,-drop+.095,-aim+(Math.floor(j/5)-2)*.198,colors[j%6],role);
+        const b=spawn('cluster',L.pit.mid+(j%5-2)*.189,-drop+.095,-aim+(Math.floor(j/5)-2)*.198,colors[j%6],role);
         if(b) s.engine.launch(b,true);
       }
       if(s.pitTarget==='tower') for(let tier=0;tier<3;tier++)for(let j=0;j<5-tier;j++){
-        const b=spawn(tier===2?'paint-bottle':'mug',L.leftPitCenterX+(j-2+tier*.5)*.165,
+        const b=spawn(tier===2?'paint-bottle':'mug',L.pit.mid+(j-2+tier*.5)*.165,
           -drop+tier*.178+(tier===2?.155:.089),-aim,colors[(tier+j)%6],role);
         if(b) s.engine.launch(b,true);
       }
@@ -126,7 +130,6 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function press(key) {
     switch(key){
-      case 'slow':s.slow=!s.slow;break;
       case 'leftWave':wave(-1);break;
       case 'rightWave':wave(1);break;
       case 'leftBar':release(-1);break;
@@ -169,7 +172,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.type==='cola')play('fizz',b.hit,.89*E);
     else if(b.type!=='mug'&&b.type!=='marble-jar')play('splash',b.hit,.7*E);
     if(b.type==='cluster')return;
-    if(s.pitTarget==='balloons' && b.p.x<0 && b.p.y<-drop+.56){
+    if(s.pitTarget==='balloons' && b.zone===L.pit && b.p.y<-drop+.56){
       for(const a of pool)if(a.type==='cluster' && a.live){
         a.hit.copy(a.p); a.hit.y=-drop;
         a.impactSpeed=b.impactSpeed*.4; rupture(a);
@@ -226,6 +229,7 @@ export function simulation(L,play=mute,random=Math.random) {
       for(let j=0;j<(cut?3:2);j++){
         const a=spawn(cut??(j?'neck':'base'),b.p.x,b.p.y,b.p.z,b.color,'piece');
         if(!a) break;
+        a.zone=b.zone;
         a.q.copy(b.q); a.axis.set(0,1,0).applyQuaternion(a.q);
         if(!cut) a.p.addScaledVector(a.axis,(j?1:-1)*(b.m.half-a.m.half));
         else {a.p.x+=.087*(j-1);a.p.y+=j===1?.094:0;}
@@ -244,16 +248,13 @@ export function simulation(L,play=mute,random=Math.random) {
       return;
     }
     b.age+=tick; b.squash*=.82;
-    if(b.p.y<-drop-1||b.p.x < -L.pitWidth-1||b.p.x>L.lane+1||b.p.z>L.front+.55||b.p.z<-far-.5){retire(b);return;}
+    if(b.p.y<-drop-1){retire(b);return;}
     // Only the left spring plank supplies carry across the blind strip.
     // The stair lane has no launch velocity or downhill correction.
     if(b.carry && b.p.z<.012){
       b.carry=false;
-      if(b.p.x<0){
+      if(b.zone===L.pit){
         const t=(b.v.y+Math.sqrt(b.v.y*b.v.y+19.62*Math.max(.1,b.p.y+drop)))/9.81;
-        // Shift the row by the offset between the plank and paving centres.
-        // Preserve lateral spread and any velocity from the player's throw.
-        b.v.x+=(L.leftPitCenterX+L.lane/2)/t;
         b.v.z=Math.min(b.v.z,-(aim+b.p.z)/t);
         s.engine.velocity(b);
       }
@@ -294,8 +295,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }
   }
   function update(dt){
-    s.speed+=((s.slow?.2:1)-s.speed)*(1-Math.exp(-dt*11));
-    const delta=Math.min(6*tick,dt*s.speed);
+    const delta=Math.min(6*tick,dt);
     debt+=delta;
     while(debt+1e-10>=tick){debt-=tick;step();}
     // Independent 180 Hz accumulator: two steps per 90 Hz frame.
