@@ -8,6 +8,7 @@ import { lunarBasin, orbit } from './basin.js';
 const air=`
   varying vec3 ray;
   uniform sampler2D weather;
+  uniform vec3 visitLight;
   uniform float time;
 `;
 const surface=air+`
@@ -70,7 +71,7 @@ function fragment(cloud){
         }
         c*=1.-shadow*vec3(.4,.4,.27);
       }
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(c*visitLight,1.);
       #include <colorspace_fragment>
     }
   `;

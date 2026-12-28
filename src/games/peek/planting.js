@@ -1,5 +1,5 @@
 import { landscapeKit } from './terrain.js';
-import { floor } from './nooks.js';
+import { floor, material } from './nooks.js';
 import { PALM,HOLLOW,MOON,HILL,CLOUD,SNOW,WOOD,MESA,CORAL,KEEP } from './hunt.js';
 
 const {sin,cos,PI,pow}=Math,tau=PI*2;
@@ -10,8 +10,8 @@ const meadow=[0x3a6a39,0x69962e,0xa5cb39,0xffed79];
 
 // All the small shapes in a thicket share a root. Work in fractions of
 // its footprint so the edge details and the hand target travel together.
-export function planting(id,beds){
-  const kit=landscapeKit(9181+id*311);
+export function planting(id,beds,version=0){
+  const kit=landscapeKit(9181+id*311+892*version);
   const {rings,quad,random}=kit;
   let part=0,ox,oz,W,H,D;
   function root(x,z,w,h,d){
@@ -222,22 +222,98 @@ export function planting(id,beds){
         break;
     }
   }
-  // Irregular drifts continue behind the hand-sized clusters. Keep the
-  // centre open for the look across the valley and the high-five.
+  // Carry the scenery up the banks, framing the clear hand lane. The
+  // cut ends of the fallen trunks face the opening at an oblique angle.
+  function trunk(side,wood){
+    const start=.338+.045*random();
+    rings(15,9,(j,i,a)=>{
+      const r=[0,.28,.34,.61,.67,.91,1,1,1][j]*(.062+.014*sin(3*a));
+      const len=[0,0,0,0,0,0,0,.12,.48][j];
+      const c=[0xae6438,0xe7aa64,0x935635,0xeaac62,0xa56532,0xf4bc72,wood,wood,wood][j];
+      return kit.point(side*(start+len*.82+r*cos(a)*.57),floor+.041+r*sin(a)+.15*len,
+        -.237-.58*len+r*.82*cos(a),c,.86+.33*sin(a));
+    });
+  }
   for(const side of [-1,1]){
-    for(let j=0;j<6;j++){
-      const x=side*(.35+.042*j),z=-.43-.11*random(),s=.06+random()*.077;
-      root(x,z,s,.066+.13*random(),s*.84);
-      if(id===SNOW || id===CLOUD)bud(id===SNOW?0xbad4ff:0xfcd3e0,0,0,0,1.21,1,.91,-.23*side);
-      else if(id===MOON)crystal(0,0,.63,.81,0x8177ce,.41*side);
-      else if(id===MESA || id===KEEP)stone(0,0,0,.9,.62,.85,id===MESA?0xc95828:0x808166);
-      else sprig(id===HOLLOW || id===CORAL?teal:id===HILL?meadow:moss);
+    const edge=.39+.071*random();
+    if(id===WOOD || id===PALM){
+      if(side===(version===1?1:-1))trunk(side,id===WOOD?0x713e33:0xb38252);
+      for(let j=0;j<4;j++){
+        root(side*(edge+.08*j),-.46-.071*j,.091,.29+random()*.16,.079);
+        if(id===WOOD){
+          for(let i=0;i<7;i++)blade(.08*i,.09*i,0,side*(.95-.075*i),.19,.42,.13,moss,.038);
+        }else blade(0,0,0,-side,.96,.12,.59,moss,.11,.44);
+      }
+    }else if(id===HOLLOW){
+      for(let j=0;j<6;j++){
+        const x=side*(edge+.069*j),length=.29+random()*.43;
+        root(x,-.65-.067*j,.064,1,.05);
+        const vine=[0x0b404e,0x138876,0x46cbb1,cream];
+        blade(0,1.05,0,.42,-length,.1,.043,vine,.015);
+        for(let m=0;m<6;m++)blade(.068*m,1.04-length*m/6,.05,m%2?.64:-.64,-.09,.27,.24,vine,0);
+        bud(0xffee76,.44,1.05-length,.12,.075,.006,.076);
+        bud(0x2b9686,-.4,.018,.12,1.6,.018,1.4);
+      }
+    }else if(id===KEEP){
+      root(side*edge,-.57,.102,.52,.107);
+      for(let j=0;j<6;j++)stone(.09*sin(j),.142*j,0,1,.148,.9,0x916777);
+      // Forked pennant with a stitched border and a gold lozenge.
+      for(let j=0;j<12;j++){
+        const v=j/12,w=(j+1)/12;
+        const at=(s,t)=>tip((t-.5)*1.24,s?.82:.5+.074*(1-Math.abs(t*2-1)),1.08+.09*sin(t*9),j===0||j===11?amber:0xb52b56);
+        quad(at(0,v),at(0,w),at(1,w),at(1,v));
+      }
+      quad(tip(0,.6,1.2,amber),tip(.23,.68,1.2,amber),tip(0,.76,1.2,cream),tip(-.23,.68,1.2,amber));
+      for(let j=0;j<10;j++)blade(.8*sin(j*.7),.52-j*.044,1.1,j%2?.37:-.32,-.1,.2,.23,moss,0);
+    }else if(id===SNOW){
+      root(side*(edge+.13),-.65,.17,.68,.166);
+      pine(false);
+      for(let j=0;j<5;j++){
+        root(side*(edge+.038*j),-.37-j*.06,.16,.11+.18*random(),.14);
+        bud(0xe3f5ff,0,0,0,1.25,.85,1,side*.21,14);
+      }
+    }else if(id===CORAL || id===HILL){
+      for(let j=0;j<13;j++){
+        root(side*(edge+.33*random()),-.33-.053*j,.076,.21+.29*random(),.049);
+        if(id===CORAL){
+          for(let l=-1;l<=1;l++)blade(0,0,0,.69*l,.93-.16*l*l,.57,.22,teal,.06,.12);
+        }else{
+          for(let m=0;m<4;m++)blade(0,0,0,random()*2-1,.38+.55*random(),.13,.083,meadow,.035);
+          flower(0,.63,.32,.36,j%2?cream:amber,0xf39119);
+        }
+      }
+    }else if(id===MOON || id===MESA){
+      for(let j=0;j<5;j++){
+        root(side*(edge+.112*j),-.52-.08*j,.149,.151+.26*random(),.133);
+        for(let i=0;i<3;i++)stone(.04*i,i*.266,0,1-.14*i,.275,1,
+          id===MOON?[0x3a315f,0x574787,0x907eb9][i]:[0x9f3826,0xcd522b,0xf78643][i],.09*side);
+        if(id===MESA)sprig(teal);
+      }
+    }else{
+      for(let j=0;j<7;j++){
+        root(side*(edge+.092*j),-.54-.09*j,.192,.15+.21*random(),.22);
+        bud(0xffdbd9,.2,.06,0,1.23,1,.9,side*.21,16);
+      }
     }
   }
   for(const [i,p] of beds.entries()){
     part=i+1;
     root(p.x,p.z,p.width,p.height,p.depth);
     cover(p.style);
+    // A pair of folded leaves, visible only during the decoy trick.
+    part=i+7;
+    for(const side of [-1,1])blade(.09*side,.82,-.18,.29*side,.39,.27,.156,
+      [0x536735,0x91a64a,0xe4b662,0xffdda2],.013);
+    // Small contact particles share the foreground draw. Each diamond
+    // carries its own launch seed in the fractional part of coverId.
+    const substance=material(p.style);
+    for(let j=0;j<14;j++){
+      part=i+4+(j+1)/32;
+      const c=[id===HILL?amber:0x98df63,0xfff2eb,ice,id===MESA?0xffae54:0xffde98,0x9cfaff][substance];
+      const r=substance===0?.009:.005;
+      const v=(a,b)=>kit.point(p.x+a*r,p.y+b*r,p.z,c,1.21,part);
+      quad(v(0,-1),v(.57,0),v(0,1),v(-.57,0));
+    }
   }
   part=0;
   // Continue the terrain across the lip and around both flanks. Low details

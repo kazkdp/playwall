@@ -10,7 +10,7 @@ export function earFlyer(parent){
   const paw=new T.Vector3(),wrist=new T.Vector3();
   const {face,night}=mesh.material.uniforms;
   function pose(t,lookX,lookY,wave,joy,fold,dark=false,side=1,invite=0,mood={}){
-    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0,talk=null,hiding=0}=mood;
+    const {tug=0,tongue=0,inhale=0,achoo=0,flight=0,talk=null,hiding=0,cover=0,wake=0,nerves=0}=mood;
     const breath=Math.sin(t*4),laugh=Math.sin(t*17)*joy;
     const blink=ease((Math.sin(t*2.38)-.967)/.033);
     const surprise=inhale>.35;
@@ -24,7 +24,7 @@ export function earFlyer(parent){
       lookX*.4,Math.sin(t*2.2)*.061+wave*.104*side-joy*.125);
     bones[tail].rotation.set(.14*Math.sin(t*4)+.26*flight,.82*Math.sin(t*3.2)+.28*joy,.12*breath);
     for(const {s,arm,elbow,paw:hand,eye,ear,foot} of sides){
-      const lid=Math.max(.056,(1-blink)*(1-.64*joy)*(1-achoo));
+      const lid=Math.max(.056,(1-wake)*(1-blink)*(1-.64*joy)*(1-achoo));
       bones[eye].scale.y=lid;
       bones[eye].position.x=(s*43+lookX*4.1)*UNIT;
       bones[eye].position.y=(78-12+lookY*3)*UNIT;
@@ -39,7 +39,7 @@ export function earFlyer(parent){
           reach*(.42*tuck-(.69+(s<0?.42:0))*hiding+.086*beat+.17*achoo),
           s*reach*(.62*tuck-.44*hiding+.06*beat+.09*flight),
           s*reach*(.057*Math.sin(t*3-.31*j+s)+beat*(.27*flight+.15*joy)
-            +.119*twitch-.71*tug+.21*fold+.35*hiding+.18*inhale-.33*achoo));
+            +.18*nerves*Math.sin(t*23-j*.83+s)+.119*twitch-.71*tug+.21*fold+.35*hiding+.18*inhale-.33*achoo));
       }
       bones[foot].rotation.set(.16*joy*s+.63*flight+.061*Math.sin(t*4+s),.17*s,s*(.12*joy-.05));
       const hello=s===side?wave:0;
@@ -49,14 +49,19 @@ export function earFlyer(parent){
         -56+119*lift+44*flight+12*hello*Math.sin(t*14)+2*breath,
         9+36*lift+72*offer);
       wrist.x+=(s*104-wrist.x)*tug;wrist.y+=(96-wrist.y)*tug;wrist.z+=(46-wrist.z)*tug;
-      const bend=Math.max(lift,tug);
+      // Both paws can hide the eyes. Bring the wrist in front of the
+      // cheek before folding the elbow. Retain the true wrist tag point.
+      wrist.x+=(s*45-wrist.x)*cover;
+      wrist.y+=(73-wrist.y)*cover;
+      wrist.z+=(100-wrist.z)*cover;
+      const bend=Math.max(lift,tug,cover);
       const mid=bones[elbow];
       mid.position.set((wrist.x-s*36)*.5+s*(18*bend),
         (wrist.y+12)*.5-13*bend,wrist.z*.46).multiplyScalar(UNIT);
       mid.rotation.z=s*(.94*lift+.33*flight+.75*tug);
       const joint=bones[hand];
       joint.position.set(wrist.x-s*36,wrist.y+12,wrist.z).multiplyScalar(UNIT);
-      joint.rotation.z=s*(1.63*lift+.33*flight+1.05*tug);
+      joint.rotation.z=s*(1.63*lift+.33*flight+1.05*tug+1.34*cover);
       if(s===side){
         paw.set(s*7*UNIT,0,5*UNIT).applyQuaternion(joint.quaternion)
           .add(joint.position).add(bones[arm].position)

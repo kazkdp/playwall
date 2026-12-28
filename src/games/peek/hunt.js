@@ -80,7 +80,7 @@ export function headingOf(forward) {
 }
 
 export const PALM=0,HOLLOW=1,MOON=2,HILL=3,CLOUD=4,SNOW=5,WOOD=6,MESA=7,CORAL=8,KEEP=9;
-export const portals=found=>found===0?4:5;
+export const portals=()=>5;
 function shuffle(a,random){
   for(let i=a.length-1;i>0;i--){
     const j=Math.floor(random()*(i+1));
@@ -105,9 +105,11 @@ export function round(n,random=Math.random,previous=null){
   // The gate positions and Pip's hiding place are independent of the tour.
   const themes=shuffle(next,random);
   const target=n?Math.floor(random()*n):-1;
-  return {themes,order,visited,target,spot:n?Math.floor(random()*nooks[themes[target]].length):-1,
-    bolt:random()<.25,revealed:false,seen:new Set(),
-    visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};
+  const spot=n?Math.floor(random()*nooks[themes[target]].length):-1,bolt=random()<.25;
+  const mood=['startled','shy','sleep','glee'][Math.floor(4*random())];
+  return {themes,order,visited,target,mood,spot,bolt,
+    revealed:false,seen:new Set(),
+    visits:themes.map(()=>({moves:[0,0,0],flex:[0,0,0],variant:Math.floor(random()*3)}))};
 }
 
 // PlayWall supplies tracking-gated palm, fingertip and aim in stage space.
@@ -137,4 +139,30 @@ export function tag(point,eye,hands,tips,windowOnly) {
         Math.hypot(x-u*vx,y-u*vy,z-u*vz)<.105) return h;
   }
   return null;
+}
+
+export function openingRound(count,number,previous,random=Math.random){
+  const search=round(number<2?portals():count,random,previous);
+  // With just one window, keep a route to the other four worlds. Visit
+  // each in turn, with Pip in the last one and the order shuffled.
+  if(count===1 && number<2){
+    search.target=search.themes.length-1;
+    search.spot=Math.floor(random()*nooks[search.themes[search.target]].length);
+  }
+  return search;
+}
+
+// In a constrained scan reuse a checked, empty portal only after the
+// player has left it. Keep its unused worlds in the same five-world deal.
+export function refill(search,count,gate){
+  if(gate<0 || gate===search.target || !search.seen.has(gate))return;
+  const next=search.nextSlot??count;
+  if(next>=search.themes.length)return;
+  for(const list of [search.themes,search.visits]){
+    [list[gate],list[next]]=[list[next],list[gate]];
+  }
+  search.seen.delete(gate);
+  search.seen.add(next);
+  if(next===search.target)search.target=gate;
+  search.nextSlot=next+1;
 }

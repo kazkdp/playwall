@@ -21,6 +21,12 @@ export const orbit=`
       float size=.049+.05*rnd.x;
       c+=vec3(.67,.79,1.)*step(.89,rnd.y)*(1.-smoothstep(.0,size,star));
     }
+    // A short, infrequent meteor crossing above the far rim.
+    float age=mod(time+3.,21.);
+    vec2 trail=st-vec2(.73-.52*age,.68-.21*age);
+    float tail=length(vec2(trail.x*.019,trail.y-.405*trail.x));
+    c+=vec3(.62,.85,1.)*(1.-smoothstep(.0,.006,tail))*step(0.,trail.x)
+       *smoothstep(0.,.17,age)*(1.-smoothstep(.96,1.34,age));
     vec3 axis=normalize(vec3(-.38,.46,-1.));
     vec3 right=normalize(cross(axis,vec3(0.,1.,0.)));
     vec2 q=vec2(dot(d,right),dot(d,cross(right,axis)))/.282;
@@ -47,7 +53,7 @@ export const orbit=`
         c=mix(c,ice,edge*gap*(.67+.14*cos(141.*ring)));
       }
     }
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(c*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;

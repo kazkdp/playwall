@@ -21,6 +21,7 @@ const air=`
   uniform float theme,time;
   uniform vec3 zenith,horizon,haze,sun;
   uniform sampler2D weather;
+  uniform vec3 visitLight;
   varying vec3 ray;
 `;
 const skyFragment=air+`
@@ -54,13 +55,17 @@ const skyFragment=air+`
           c+=vec3(.034,.56,.48)*exp(-abs(a+.38*ribbon-.21)*11.)*ribbon;
         }
       }
+      // Distant weather stays at the horizon, behind the ridges.
+      float bank=texture2D(weather,vec2(d.x*.37+d.z*.22+.003*time,.71)).r;
+      float curtain=smoothstep(.47,.77,bank)*(1.-smoothstep(.12,.43,y));
       c=mix(c,tint,clouds*.8);
+      c=mix(c,haze*.78,.61*curtain);
       vec3 light=theme==1.?vec3(.56,.9,1.):vec3(1.,.67,.25);
       c+=light*(.23*exp(-dist*3.)+.53*exp(-dist*13.));
       float radius=theme==7.?.108:.067;
       c=mix(c,theme==1.?vec3(.79,.98,1.):vec3(1.,1.,.78),1.-smoothstep(radius,radius+.003,dist));
     }
-    gl_FragColor=vec4(mix(haze,c,smoothstep(-.15,.05,d.y)),1.);
+    gl_FragColor=vec4(mix(haze,c,smoothstep(-.15,.05,d.y))*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;
@@ -76,7 +81,7 @@ const vertexShader=surface+`
     pigment=color;
     tag=kind;
     if(kind==5. && surround)p=vec3(0.);
-    if(kind==2.)p.x+=.021*sin(time*.94+p.x*3.4+p.z*3.7);
+    if(kind==2.)p.x+=(.021+.018*sin(.83*time+p.x*.76+p.z))*sin(time*1.4+p.x*2.+p.z*3.);
     if(kind==6.){
       float phase=p.z*2.6+p.x*1.41+time*.47;
       p+=vec3(.1*sin(phase),.086*sin(phase*1.2),.12*cos(phase));
@@ -130,6 +135,8 @@ const fragmentShader=surface+`
     vec3 c=pigment;
     if(tag<2.5){
       c*=.68+.22*grain.g+.45*shade.r;
+      float gust=texture2D(weather,q*.047+vec2(time*.005,0.)).r;
+      c*=mix(.79,1.14,smoothstep(.33,.68,gust));
       if(theme==7. && tag<.5){
         float strata=sin(local.y*26.+3.1*shade.b+1.6*grain.r);
         c*=.86+.13*strata+.14*smoothstep(.53,.8,grain.r);
@@ -174,7 +181,7 @@ const fragmentShader=surface+`
       float shaft=texture2D(weather,vec2(.78*(d.x+.4*d.y)+time*.003,.25)).r;
       c+=vec3(.04,.18,.21)*smoothstep(.46,.74,shaft)*smoothstep(.65,9.,r);
     }
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(c*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;

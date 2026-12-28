@@ -18,8 +18,8 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
         import { XRDevice,metaQuest3 } from 'iwer';
         import game from './game.js';
         import { inRoom } from './search.js';
-        import { nooks } from './nooks.js';
-        window.exercise=()=> (${exercise.toString()})(T,XRDevice,metaQuest3,game,inRoom,nooks);
+        import { places } from './nooks.js';
+        window.exercise=()=> (${exercise.toString()})(T,XRDevice,metaQuest3,game,inRoom,places);
       `},
       bundle:true,format:'esm',write:false,platform:'browser',target:'chrome120',
       define:{'import.meta.env.DEV':'false'},logLevel:'silent'
@@ -55,7 +55,7 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
     } finally {await browser.close();}
   });
 
-async function exercise(T,XRDevice,metaQuest3,game,inRoom,nooks){
+async function exercise(T,XRDevice,metaQuest3,game,inRoom,places){
   const device=new XRDevice(metaQuest3);
   device.installRuntime({forceInstall:true});
   device.primaryInputMode='hand';
@@ -145,7 +145,7 @@ async function exercise(T,XRDevice,metaQuest3,game,inRoom,nooks){
   const toy=group.getObjectByName('Peek');
   if(!tip)throw Error('Missing emulated right hand');
   const hidden=toy.visible && toy.position.z<gate.z-.6 && !state.search.revealed;
-  const cover=inRoom(new T.Vector3(),gate,nooks[state.search.themes[0]][2]);
+  const cover=inRoom(new T.Vector3(),gate,places(state.search.themes[0],state.search.visits[0])[2]);
   const hand=device.hands.right.position;
   async function touch(p){
     const offset=p.clone().sub(tip);

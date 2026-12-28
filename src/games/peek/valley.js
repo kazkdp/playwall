@@ -38,6 +38,7 @@ function moonMoth({point,tri,quad}){
 const air=`
   uniform float time;
   uniform sampler2D weather;
+  uniform vec3 visitLight;
   varying vec3 ray;
   const vec3 sun=vec3(.264,.327,-.907);
   vec3 mist(vec3 d){
@@ -61,7 +62,7 @@ const skyFragment=air+`
     sky=mix(sky,vec3(1.,1.,.84),1.-smoothstep(.057,.061,dist));
     sky=mix(gold,sky,smoothstep(.01,.245,d.y));
     sky=mix(sky,vec3(.037,.096,.129),1.-smoothstep(-.45,-.04,d.y));
-    gl_FragColor=vec4(sky,1.);
+    gl_FragColor=vec4(sky*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;
@@ -77,7 +78,7 @@ const valleyVertex=air+`
     ground=kind==1.?1.:0.;
     pigment=color;
     if(kind==2.){
-      p.x+=.008*sin(1.3*time+4.*p.x+6.*p.z);
+      p.x+=(.012+.021*sin(time*.77+p.x*.6+p.z*.85))*sin(1.3*time+2.*p.x+3.*p.z);
     }else if(kind==3.){
       float t=mod(time+5.,68.);
       float u=t/29.;
@@ -127,6 +128,8 @@ const valleyFragment=air+`
     c*=.91+.18*grain.g;
     if(ground>.5){
       c*=.68+.56*grain.b+.27*brush.b;
+      float sunPatch=texture2D(weather,.092*q+vec2(.008*time,.002*time)).r;
+      c*=mix(vec3(.67,.79,.92),vec3(1.25,1.15,1.),smoothstep(.36,.67,sunPatch));
       float contact=0.;
       for(int i=0;i<3;i++){
         vec2 p=(local.xz-roots[i].xz)*(.114/roots[i].y);
@@ -141,7 +144,7 @@ const valleyFragment=air+`
     float shaft=texture2D(weather,vec2((d.x-.5*d.y)*.81+time*.001,.2)).r;
     c+=vec3(1.,.67,.28)*smoothstep(.36,.72,shaft)*pow(glow,9.)*.32*smoothstep(1.,12.,r);
     c=mix(c,mist(d),smoothstep(12.,42.,r)*.72);
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(c*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;

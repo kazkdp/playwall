@@ -25,3 +25,37 @@ export function tucked(out,p){
   // The head sits just under the crest. A sideways lean reveals a cheek.
   return out.set(p.x*1.19,Math.max(-.244,floor+p.height-.176)+(lift[p.style]||0),p.z-p.depth-.076);
 }
+
+// Each world has three authored arrangements. The second brings a tall
+// piece forward, the third changes the dominant side and the gaps between
+// clusters. Slots stay in reach even when the tallest cover moves sideways.
+export const arrangements=nooks.map((beds,id)=>{
+  const layouts=[beds];
+  for(const version of [1,2]){
+    const two=beds.length===2;
+    layouts.push(beds.map((p,i)=>{
+      const slot=two?1-i:(i+version)%3;
+      const x=two?(version===1?[-.156,.134]:[-.124,.162])[slot]
+        :(version===1?[-.207,-.014,.216]:[-.217,.014,.211])[slot];
+      const z=two?(version===1?[-.264,-.217]:[-.218,-.269])[slot]
+        :(version===1?[-.207,-.26,-.224]:[-.257,-.205,-.248])[slot];
+      const height=Math.min(.355,p.height*(1+.072*Math.sin(id*4+slot*2+version*2)));
+      return bed(p.style,x,Math.min(z,-.116-p.depth),Math.min(p.width,two?.154:.112),height,p.depth);
+    }));
+  }
+  return layouts;
+});
+export function places(theme,visit){
+  return arrangements[theme][visit.layout??0];
+}
+
+export const LEAF=0,CLOUD_PUFF=1,POWDER=2,SOLID=3,REEF=4;
+export function material(style){
+  switch(style){
+    case 'cumulus':case 'cirrus':return CLOUD_PUFF;
+    case 'pine':case 'fir':case 'drift':return POWDER;
+    case 'meteor':case 'quartz':case 'tower':case 'strata':case 'conch':case 'cap':return SOLID;
+    case 'anemone':case 'fan':case 'kelp':return REEF;
+    default:return LEAF;
+  }
+}

@@ -10,9 +10,9 @@ export const sunset=`
     vec3 horizon=mix(vec3(.91,.34,.49),vec3(1.,.73,.37),exp(-dist*1.9));
     vec3 c=mix(horizon,vec3(.154,.13,.536),smoothstep(.016,.81,h));
     vec2 q=d.xz/(abs(h)+.123);
-    vec2 drift=vec2(time*.0016,0.);
+    vec2 drift=vec2(time*.0021,.001*time);
     vec3 n=texture2D(weather,q*.119+drift).rgb;
-    float w=n.r+.22*texture2D(weather,q*.33+drift).b;
+    float w=n.r+.22*texture2D(weather,q*.33+drift*2.45).b;
     if(h>0.){
       vec3 lit=mix(vec3(.61,.27,.54),vec3(1.,.73,.58),smoothstep(.47,.66,w));
       c=mix(c,lit,smoothstep(.48,.735,w)*.79*smoothstep(.01,.19,h));
@@ -24,7 +24,7 @@ export const sunset=`
       c=mix(horizon,bed,smoothstep(0.,.265,-h));
     }
     c=mix(horizon,c,smoothstep(.0,.042,abs(h)));
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(c*visitLight,1.);
     #include <colorspace_fragment>
   }
 `;

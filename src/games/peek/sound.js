@@ -16,7 +16,7 @@ export function voice(group, listener) {
     return all[i];
   }
   const ear=listener?.();
-  if(!ear?.context)return {say:kind=>pick(kind)[1],talk:()=>0,move(){},squeak(){},dispose(){}};
+  if(!ear?.context)return {say:kind=>pick(kind)[1],talk:()=>0,move(){},squeak(){},giggle(){},dispose(){}};
   const ctx=ear.context;
   const src=new PositionalAudio(ear);
   src.setRefDistance(1);src.setRolloffFactor(.7);
@@ -33,19 +33,19 @@ export function voice(group, listener) {
     node.onended=()=>{node.disconnect();live.delete(node);if(line===node)line=null;};
     node.start(start,offset,length);
   }
-  function squeak(pos,happy=false){
+  function squeak(pos,happy=false,quiet=false){
     if(ctx.state!=='running' || live.size>6)return;
     line?.stop();line=null;
     src.position.copy(pos);
     for(let i=0;i<(happy?4:2);i++){
       const start=ctx.currentTime+.01+i*.128;
       const osc=ctx.createOscillator(), gain=ctx.createGain();
-      const f=(happy?750:558)*(1+Math.sin(i*2.4)*.13);
+      const f=(happy?750:quiet?465:558)*(1+Math.sin(i*2.4)*.13);
       osc.frequency.setValueAtTime(f*.7,start);
       osc.frequency.exponentialRampToValueAtTime(f*1.34,start+.042);
       osc.frequency.exponentialRampToValueAtTime(f*.82,start+.121);
       gain.gain.setValueAtTime(0,start);
-      gain.gain.linearRampToValueAtTime(.058,start+.019);
+      gain.gain.linearRampToValueAtTime(quiet?.014:.058,start+.019);
       gain.gain.exponentialRampToValueAtTime(.0001,start+.132);
       osc.connect(gain);gain.connect(input);live.add(osc);
       osc.onended=()=>{osc.disconnect();gain.disconnect();live.delete(osc);};
@@ -54,6 +54,7 @@ export function voice(group, listener) {
   }
   return {
     squeak,
+    giggle(pos){if(!line)squeak(pos,false,true);},
     move(pos){src.position.copy(pos);},
     // Speaks a line from `pos` and returns how long it takes in seconds.
     say(kind,pos){

@@ -79,7 +79,8 @@ export function layers(parent,kit,time,moves,surround,id,{
 }){
   const roots=nooks[id].map(p=>new T.Vector3(p.x,p.width,p.z));
   if(roots.length<3)roots.push(new T.Vector3(100,.1,0));
-  const uniforms={time,moves,surround,roots:{value:roots},weather:{value:weather},...params};
+  const visitLight={value:new T.Vector3(1,1,1)};
+  const uniforms={time,moves,surround,visitLight,roots:{value:roots},weather:{value:weather},...params};
   const sky=new T.Mesh(new T.SphereGeometry(12,24,16),windowed(new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`
@@ -100,7 +101,11 @@ export function layers(parent,kit,time,moves,surround,id,{
   sky.visible=hills.visible=false;
   parent.add(sky,hills);
   return {
-    show(active,inside){
+    arrange(beds){
+      beds.forEach((p,i)=>roots[i].set(p.x,p.width,p.z));
+    },
+    show(active,inside,tint){
+      if(tint)visitLight.value.copy(tint);
       sky.visible=hills.visible=active;
       if(active){windowed(sky.material,inside);windowed(hills.material,inside);}
     }
