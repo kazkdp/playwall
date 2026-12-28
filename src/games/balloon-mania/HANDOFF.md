@@ -21,16 +21,17 @@ the agreed design, measurements, headset checklist and open sign-off.
   earlier than held animals. tether.js shares cord points between drawing
   and two grips. SDK rigid handles cannot follow two points on a flexible
   cord. Brief tracking loss holds the animal, longer loss drops it.
-- home.js assigns ring i to animal i. Loop and ring share a colour.
-  Only a held animal raises a pulsing target 12 cm in front of the board.
-  The magnet needs 4 cm of recent approach from the tracked grip.
-  Allow a softer grip near the ring. Allow up to 24 cm laterally
-  and 42 cm from the board. Trim the zone near neighbouring pins.
-  No distance push, loose-end trigger or release. Body grip still works.
-  Tracking loss resets approach. Resting inside cannot score.
-  The end clicks onto its pin first. The animal stays above it.
-- meadow.js paints the flat scene. animals.js uses one body and one cord
-  batch. panel.js and panel-geometry.js reuse cached digits and prompts.
+- home.js defines one magnetic ring. A tracked grip must move 3.5 cm
+  closer since pickup or recovery, within 44 cm of the board and a
+  lateral radius of at least 25 cm. A loose end alone cannot trigger it.
+  Slow approaches and soft grips work. Opening the hand drops the animal.
+  A hand can catch again after opening or 0.35 s, whichever comes first.
+- Each hand has its own path through the ring. The string goes in first.
+  At 55% of the 0.82 s trip the animal enters the recessed meadow.
+  Its id determines where it settles. There is no slot reservation.
+- meadow.js draws the sky, scenery and ring. animals.js batches the room
+  and the meadow separately. Keep stencil bit 0x80 for the window.
+  panel.js and panel-geometry.js reuse cached digits and prompts.
 - balloon-system.js draws the satin rubber, strings, shadows and confetti.
   Keep instanced shaders off generic prewarm meshes. hand-cutout.js handles
   passthrough fingers. audio.js uses the SDK listener and caps spatial voices
