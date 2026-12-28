@@ -51,6 +51,8 @@
 - Egg trays thud and crease on light contact, then release 12 paint eggs from the moving cups. Removed the glass clink, crack count and coloured chip burst. 45/45 passed.
 - Balloon targets pop under load without automatically breaking the incoming vessel. Heavy jars hit the paving before spilling. All 25 targets popped for each prop at 72 and 90 Hz. 46/46 passed.
 - Ran eight props across bare pit, nails, balloon pad, tower, stairs and bowling at simulated 72/90 Hz. 468 wave props, 96 rinses, no lane escapes or missing wave props. 2 mugs stopped on open stairs. Bowling stopped 6 mugs, 1 paint bottle and 1 cola at 9 s.
+- Cola jet foam measured up to 12 cm wide in the stair replay. Reduced to 3.2 cm with air drag. 46/46 tests and production build passed with separate Havok loader and WASM.
+- Node CPU only, 90 Hz warm p95/p99 5.22/7.37 ms. 9/540 cold and 7/1,620 warm frames exceeded 11.11 ms. Verify on Quest 3.
 ## Next
 1. On Quest 3, compare upright and tilted marble spills, mug and jar scatter, light and heavy melon hits, balloon rebound on the steps and rupture on nails.
 2. Check stair pace, mug stops, cola foam size, egg tray releases and the tower and balloon pad chain reactions. Measure `state.performance` at 72/90 Hz during three jars, both waves, rockets and repeated rinses.
