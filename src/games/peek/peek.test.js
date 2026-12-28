@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Box3, BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
-import { PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
+import { HILL, MESA, KEEP, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
 import { inRoom,spots,pushes } from './search.js';
 import { scenery } from './scenery.js';
@@ -208,15 +208,15 @@ test('four then five choices, all distinct, with independent spot, world and esc
   }
 });
 
-test('the first game deals all seven finished worlds even when the room changes size',()=>{
-  const order=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL];
+test('the first game deals all ten worlds even when the room changes size',()=>{
+  const order=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
   for(let n=1;n<=4;n++){
     for(const draw of [round(n,Math.random,0),round(n,Math.random,null,true)]){
       assert.ok(draw.themes.includes(WOOD));
       if(n>=3)assert.ok(draw.themes.includes(MOON) && draw.themes.includes(CLOUD));
     }
   }
-  for(const sizes of [[4,5],[1,1,1,1,1,1,1],[2,0,3,2],[3,1,5]]){
+  for(const sizes of [[4,5,5],Array(10).fill(1),[2,0,3,2,3],[3,1,5,1]]){
     const offered=new Set();
     let offset=0;
     for(const n of sizes){
@@ -246,9 +246,9 @@ test('the full reach path fits the lean limit at every bearing, including the de
   }
 });
 
-test('each coastal, woodland and sky cover surrounds its push target and stays within its lane and lean clearance',()=>{
+test('each cover surrounds its push target and stays within its lane and lean clearance',()=>{
   const p=new Vector3();
-  for(const theme of [PALM,CORAL,HOLLOW,WOOD,MOON,CLOUD]){
+  for(const theme of [PALM,CORAL,HOLLOW,WOOD,MOON,CLOUD,SNOW,HILL,MESA,KEEP]){
     const g=scenery(theme);
     const {position,coverId}=g.attributes;
     const bounds=spots.map(()=>new Box3());
@@ -391,7 +391,7 @@ test('only an actual push reveals Peek, a separate tag scores and new gates keep
     assert.equal(state.gates.length,n===1?4:5);
     const before=state.gates.slice(),search=state.search;
     if(n===1)assert.deepEqual(new Set(search.themes),new Set([MOON,CLOUD,HOLLOW,WOOD]));
-    if(n===2)assert.deepEqual(new Set(search.themes),new Set([SNOW,PALM,CORAL,WOOD,MOON]));
+    if(n===2)assert.deepEqual(new Set(search.themes),new Set([SNOW,PALM,CORAL,HILL,MESA]));
     search.spot=n-1;search.bolt=false;
     const empty=(search.target+1)%before.length;
     approach(empty);ticks(60);

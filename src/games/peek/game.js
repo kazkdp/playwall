@@ -1,13 +1,11 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW, HOLLOW } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, THEMES, HOLLOW } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { exposed, inRoom, pushes, spots } from './search.js';
 import { fractures, windowed } from './fracture.js';
-import { landscape, paints } from './scenery.js';
+import { landscape } from './scenery.js';
 import { earFlyer } from './peek.js';
-import { woodlandSound } from './woodland.js';
-import { seaSound } from './tide.js';
 import { spill } from './spill.js';
 import { voice } from './sound.js';
 import { watch, bestScore } from './watch.js';
@@ -227,10 +225,6 @@ export default {
       const gate=gates[active],theme=search.themes[active],here=search.visits[active];
       const target=active===search.target,spread=list[active].uniforms.spread.value;
       local.copy(eye).sub(hall.position).applyAxisAngle(up,-gate.yaw);
-      if(theme===SNOW && visit%5.4<.83 && visit%5.4+dt>=.83)
-        sfx.noise({type:'highpass',f:3800,f2:810,d:.21,peak:.026});
-      if(theme===PALM || theme===CORAL)seaSound(theme,visit,dt);
-      if(theme===HOLLOW)woodlandSound(visit,dt);
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
       drift(visit,gate,theme,eye,scan.floor,here.variant);
@@ -243,7 +237,7 @@ export default {
       }
       for(let i=0;i<moves.length;i++)if(moves[i])moves[i]=Math.min(1,moves[i]+dt/.39);
       const progress=target?moves[search.spot]:0;
-      land.show(theme,time,state.inside,here,visit,target && !progress?search.spot:-1);
+      land.show(theme,time,state.inside,here,target && !progress?search.spot:-1);
       if(!progress)return;
 
       const spot=spots[search.spot],u=ease((progress-.13)/.87);
@@ -278,7 +272,7 @@ export default {
         }
         lastEye.copy(eye);
         if(!voiceBox)voiceBox=voice(stage,listener);
-        if(prepared<paints.length)land.prepare(prepared++);
+        if(prepared<THEMES.length)land.prepare(prepared++);
         if(!shown)return;
         stage.visible=true;
         if(!met){met=true;begun.copy(eye);ahead(home,.61,0,-.115);}

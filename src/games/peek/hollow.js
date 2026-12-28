@@ -1,6 +1,6 @@
-const floor=-.345,cream=0xfffadd,ink=0x1b1743;
+const floor=-.345,cream=0xfffadd;
 
-// Modelled in metres. The same firefly visits the frog and the real room.
+// Modelled in metres.
 export function firefly({ball,lathe}){
   lathe(0xe6ff51,0,-.009,0,.016,.023,.016);
   ball(0x382454,0,.012,.002,.015);
@@ -10,74 +10,9 @@ export function firefly({ball,lathe}){
   }
 }
 
-function frog(art){
-  const {ball,part,lathe}=art;
-  const green=0x39d89d,lime=0x86ec76;
-  part(4);
-  // Folded legs and splayed toes on a water lily.
-  lathe(green,0,.131,0,.204,.154,.161);
-  lathe(0xffeb90,0,.118,.059,.152,.12,.122);
-  for(const s of [-1,1]){
-    lathe(0x1aaa83,s*.206,.101,0,.079,.141,.092,-s*.77);
-    lathe(green,s*.135,.103,.115,.045,.109,.047,-s*.2);
-    for(let j=-1;j<=1;j++)lathe(lime,s*.123+j*.034,.027,.157,.024,.023,.065,-j*.16);
-  }
-  lathe(green,0,.278,0,.286,.16,.2,0,undefined,18);
-  lathe(lime,0,.244,.055,.259,.115,.162,0,undefined,16);
-  lathe(ink,0,.219,.213,.052,.031,.013);
-  lathe(0xff7981,0,.211,.223,.034,.015,.007);
-  for(const s of [-1,1]){
-    ball(green,s*.135,.39,.024,.119);
-    ball(cream,s*.135,.397,.076,.096);
-    ball(0x277663,s*.032,.318,.19,.009);
-    part(7);
-    ball(ink,s*.13,.391,.15,.052);
-    ball(0xffffff,s*.13-.014,.411,.192,.015);
-    part(8);
-    lathe(0x70ed85,s*.195,.252,.133,.073,.064,.054);
-    lathe(0xff9f8f,s*.195,.258,.182,.041,.019,.011);
-    part(4);
-  }
-  // Keep the bug separate from the frog so it can fly away on the puff.
-  part(9);firefly(art);part(0);
-}
-
 export function fireflyHollow(art,spots){
   const {part,lathe,ball,post,box}=art;
   const [bells,lamp,fern]=spots;
-  // Dark banks, cattails and lily pads below the moon.
-  lathe(0x11605e,0,floor,-1.13,.57,.052,.37,0,undefined,20);
-  lathe(0x31ad83,0,floor+.042,-1.13,.56,.023,.366,0,undefined,20);
-  for(const s of [-1,1]){
-    const x=s*.83;
-    lathe(0x213669,x,floor,-.85,.35,.19,.45);
-    for(let i=0;i<5;i++){
-      const a=i*.71,px=x+.085*(i-2),z=-.96+.147*Math.cos(a);
-      const h=.48+.21*Math.sin(4*i+s);
-      post(0x258c89,px,floor,z,.012,h);
-      lathe(0x964177,px,floor+h,z,.039,.122,.039);
-      lathe(0xffb456,px,floor+h+.065,z,.031,.061,.032);
-      lathe(0x19afa0,px+s*.063,-.096,z+.035,.036,.256,.034,-s*.3);
-    }
-    for(let j=0;j<3;j++){
-      const px=s*(.43+j*.24),z=-.54-.45*j;
-      lathe(0x198b80,px,floor+.016,z,.14,.021,.135);
-      for(let k=0;k<7;k++){
-        const a=k*Math.PI*2/7;
-        lathe(k%2?0xb88bff:0xfdafef,px+.049*Math.sin(a),floor+.071,z+.049*Math.cos(a),
-          .033,.063,.027,-.87*Math.sin(a));
-      }
-      ball(0xffdc6c,px,floor+.097,z,.033);
-    }
-  }
-  // Drifting lights get an explicit part. Never animate bright surfaces on
-  // a cover, the ear or a visitor as if they were free fireflies.
-  part(10);
-  for(let i=0;i<58;i++){
-    const a=i*2.4,r=1.38+.66*Math.sin(7*i);
-    ball(0xffef61,r*Math.sin(a),.35+.57*Math.sin(1.74*i),r*Math.cos(a),.009+.004*Math.cos(i));
-  }
-
   // Three drooping moonbells on a leafy tuft.
   part(1);
   for(let i=-1;i<=1;i++){
@@ -126,5 +61,4 @@ export function fireflyHollow(art,spots){
     }
   }
   part(0);
-  frog(art);
 }

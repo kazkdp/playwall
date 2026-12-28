@@ -21,9 +21,9 @@ function wildlife(parent){
     mesh.name=name;parent.add(mesh);
     return mesh;
   }
-  const fish=pool(reefFish,5,'Coral Garden fish');
-  const crabs=pool(art=>crab(art,true),3,'Palm Cay crabs');
-  const flies=pool(firefly,9,'Firefly Hollow swarm');
+  const fish=pool(reefFish,3,'Coral Garden fish');
+  const crabs=pool(crab,2,'Palm Cay crabs');
+  const flies=pool(firefly,5,'Firefly Hollow swarm');
   const caps=pool(button,3,'Toadstool Wood mushrooms');
   const planets=pool(planet,2,'Moonrise planets');
   const planes=pool(glider,2,'Cloud Sea planes');
@@ -100,7 +100,7 @@ function wildlife(parent){
     if(!gate || (id!==PALM && id!==CORAL))return;
     const swim=id===CORAL,school=swim?fish:crabs;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
-    const cycle=swim?4.9:6.2;
+    const cycle=swim?9:12;
     let n=0;
     for(let i=0;i<school.instanceMatrix.count;i++){
       const age=t-i*(swim?.52:1.1);
@@ -108,7 +108,7 @@ function wildlife(parent){
       const u=(age%cycle)/cycle,side=(i+variant)%2?1:-1;
       const wave=age*3.4+i*1.7;
       // Lower than the opening's centre, then curve out to each side.
-      const x=side*(.124+.62*u+.035*Math.sin(wave));
+      const x=side*(.35+.62*u+.035*Math.sin(wave));
       const z=.035+.48*u+.08*Math.sin(Math.PI*u);
       const y=swim?Math.max(floor+.12,gate.y-.395+.069*(i%3)+.055*Math.sin(wave)):
         floor+.04+.003*Math.sin(wave*4);
@@ -223,16 +223,14 @@ export function spill(parent){
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
     const falls=id===0 || id===5 || id===7 || id===WOOD;
     const sky=id===MOON || id===CLOUD;
-    const count=sky?5:id===HOLLOW?0:id===5?max:id===WOOD?5:22;
-    const cycle=id===WOOD || sky?7:id===5?3.8:2.5;
+    const count=id===HOLLOW?0:id===5?14:5;
+    const cycle=id===5?6:7;
     for(let j=0;j<count;j++){
       const seed=j*7.7,age=t-cycle*j/count;
       if(age<0)continue;
       const u=(age%cycle)/cycle;
-      const side=Math.sin(seed);
-      const dx=side*(.21+.19*u)+.046*Math.cos(6*u+seed);
       const front=.018+u*(.48+.14*Math.sin(seed*3));
-      const lateral=id===WOOD || sky?(j%2?1:-1)*(.49+.09*Math.sin(age+seed)):dx;
+      const lateral=(j%2?1:-1)*(.49+.09*Math.sin(age+seed));
       const x=gate.x+c*lateral+s*front,z=gate.z-s*lateral+c*front;
       const start=sky?gate.y-.46-.155*Math.cos(seed*1.7):gate.y+.28*Math.sin(seed*1.7);
       const y=sky?Math.max(floor+.05,start+(id===MOON?.17:-.16)*u+.068*Math.sin(6*u+seed)):

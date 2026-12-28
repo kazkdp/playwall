@@ -74,9 +74,9 @@ export function weatherMap(random){
 // Only the active backdrop draws. Both meshes follow the same portal mask,
 // and PlayWall frees their geometry, materials and texture on game exit.
 export function layers(parent,kit,time,moves,surround,{
-  name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(kit.random)
+  name,skyFragment,vertexShader,fragmentShader,weather=weatherMap(kit.random),params={}
 }){
-  const uniforms={time,moves,surround,weather:{value:weather}};
+  const uniforms={time,moves,surround,weather:{value:weather},...params};
   const sky=new T.Mesh(new T.SphereGeometry(12,24,16),windowed(new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`

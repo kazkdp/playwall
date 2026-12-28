@@ -78,7 +78,7 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
-export const PALM=0,HOLLOW=1,MOON=2,CLOUD=4,SNOW=5,WOOD=6,CORAL=8;
+export const PALM=0,HOLLOW=1,MOON=2,HILL=3,CLOUD=4,SNOW=5,WOOD=6,MESA=7,CORAL=8,KEEP=9;
 export const portals=found=>found===0?4:5;
 function shuffle(a,random){
   for(let i=a.length-1;i>0;i--){
@@ -87,9 +87,9 @@ function shuffle(a,random){
   }
   return a;
 }
-// Deal the seven completed worlds in order during the first game. Count
+// Deal the ten worlds in order during the first game. Count
 // only gates that actually fit, so even a one-window room skips nothing.
-const firstGame=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL];
+const firstGame=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
 function worlds(n,random,offset,replayStart){
   if(offset!==null)return Array.from({length:n},(_,i)=>firstGame[(offset+i)%firstGame.length]);
   // Tagging Peek for a replay restores the regular Quest review mix.
