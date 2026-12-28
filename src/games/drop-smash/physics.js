@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { matter } from './palette.js';
-import { aim, drop, far, gateZ, railX, railY, slope, tread } from './layout.js';
+import { aim, drop, far, gateZ, railX, railStart, railY, slope, tread } from './layout.js';
 
 export const tick=1/120, capacity=60;
 const zero=[0,0,0], identity=[0,0,0,1], unit=[1,1,1];
@@ -28,7 +28,7 @@ export function physics(H,L,pool,contact) {
   H.HP_World_SetGravity(world,[0,-9.81,0]);
   H.HP_World_SetIdealStepTime(world,tick);
   H.HP_World_SetSpeedLimit(world,19,84);
-  function shape(result,friction=.42,bounce=.33) {
+  function shape(result,friction=.42,bounce=.24) {
     const id=result[1];
     shapes.push(id);
     H.HP_Shape_SetMaterial(id,[friction,friction,bounce,H.MaterialCombine.GEOMETRIC_MEAN,H.MaterialCombine.MAXIMUM]);
@@ -43,8 +43,8 @@ export function physics(H,L,pool,contact) {
     if(m.neck) {
       id=compound();
       const shoulder=h*(type==='marble-jar'?.69:.34);
-      const belly=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,shoulder,0],r),.33,b);
-      const neck=shape(H.HP_Shape_CreateCylinder([0,shoulder,0],[0,h,0],m.neck),.31,b);
+      const belly=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,shoulder,0],r),.09,b);
+      const neck=shape(H.HP_Shape_CreateCylinder([0,shoulder,0],[0,h,0],m.neck),.09,b);
       H.HP_Shape_AddChild(id,belly,child);
       H.HP_Shape_AddChild(id,neck,child);
     } else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
@@ -77,7 +77,7 @@ export function physics(H,L,pool,contact) {
     register(a);
     H.HP_Body_SetEventMask(a.id,H.EventType.COLLISION_STARTED.value|H.EventType.COLLISION_CONTINUED.value);
     H.HP_Body_SetLinearDamping(a.id,.025);
-    H.HP_Body_SetAngularDamping(a.id,.095);
+    H.HP_Body_SetAngularDamping(a.id,.055);
   }
   function fixed(id,material,x,y,z,rx=0,motion=STATIC,visible=true) {
     const a=register({material,p:new Vector3(x,y,z),q:new Quaternion(Math.sin(rx/2),0,0,Math.cos(rx/2))});
@@ -88,22 +88,25 @@ export function physics(H,L,pool,contact) {
     return a;
   }
   const w=L.lane;
-  fixed(box(w,.24,far),'concrete',-w/2,-drop-.12,-far/2);
-  for(const step of L.steps) fixed(box(w,.42,tread,.024,.4),'concrete',w/2,step.y-.21,-step.near-tread/2);
+  fixed(box(L.pitWidth,.24,far),'concrete',L.leftPitCenterX,-drop-.12,-far/2);
+  for(const step of L.steps) fixed(box(w,.42,tread,.08,.22),'concrete',w/2,step.y-.21,-step.near-tread/2);
   const land=L.landing;
-  fixed(box(w,.35,far-land.near),'concrete',w/2,land.y-.175,-(land.near+far)/2);
-  for(const x of [-w-.06,w+.06]) fixed(box(.12,5,far),'concrete',x,-1.25,-far/2);
-  fixed(box(w*2,5,.16),'concrete',0,-1.25,-far-.08);
-  fixed(box(w,drop,.07),'concrete',-w/2,-drop/2,.035);
+  fixed(box(w,.35,far-land.near,.21,.2),'concrete',w/2,land.y-.175,-(land.near+far)/2);
+  for(const x of [-L.pitWidth-.06,w+.06]) fixed(box(.12,5,far),'concrete',x,-1.25,-far/2);
+  fixed(box(w+L.pitWidth,5,.16),'concrete',(w-L.pitWidth)/2,-1.25,-far-.08);
+  fixed(box(L.pitWidth,drop,.07),'concrete',L.leftPitCenterX,-drop/2,.035);
   for(const step of L.steps) fixed(box(.042,drop+step.y+.18,tread),'concrete',
     0,(step.y+.18-drop)/2,-step.near-tread/2);
   fixed(box(.042,.78,far-land.near),'concrete',0,-drop+.39,-(land.near+far)/2);
   for(const x of [railX,w-railX]) {
     for(const dy of [0,-.31]){
-      const id=shape(H.HP_Shape_CreateCapsule([0,railY(0)+dy,0],[0,railY(land.near)+dy,-land.near],.027),.23,.51);
+      const id=shape(H.HP_Shape_CreateCapsule([0,railY(railStart)+dy,-railStart],[0,railY(land.near)+dy,-land.near],.027),.12,.42);
       fixed(id,'steel_rail',x,0,0);
     }
-    for(let i=0;i<=16;i+=4) fixed(box(.042,.46,.042),'steel_rail',x,railY(i*tread)-.23,-i*tread);
+    for(let i=0;i<=16;i+=4) {
+      const d=i?i*tread:railStart, foot=L.steps[i||1]?.y??land.y;
+      fixed(box(.042,railY(d)-foot,.042,.12,.42),'steel_rail',x,(railY(d)+foot)/2,-d);
+    }
   }
   const depth=L.front, pitch=-Math.atan(slope);
   fixed(box(2*w,.052,depth*Math.hypot(1,slope),.041,.08),'wood_ramp',0,slope*depth/2-.028,depth/2,pitch);
@@ -111,10 +114,10 @@ export function physics(H,L,pool,contact) {
   const gates=[-1,1].map(side=>fixed(box(w-.03,.085,.036),'wood_ramp',side*w/2,.047,gateZ,0,KINEMATIC));
   const nails=compound();
   const spike=shape(H.HP_Shape_CreateCylinder([0,0,0],[0,.116,0],.016));
-  for(let i=-5;i<=5;i++)for(let j=-7;j<=7;j++)
-    H.HP_Shape_AddChild(nails,spike,[[i*w*.082,0,j*.102],identity,unit]);
-  H.HP_Shape_AddChild(nails,box(.92*w,.063,1.56),[[0,-.032,0],identity,unit]);
-  const board=fixed(nails,'nail',-w/2,-drop+.064,-aim,0,KINEMATIC,false);
+  for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)
+    H.HP_Shape_AddChild(nails,spike,[[i*L.boardWidth/16,0,j*.102],identity,unit]);
+  H.HP_Shape_AddChild(nails,box(L.boardWidth,.063,1.56),[[0,-.032,0],identity,unit]);
+  const board=fixed(nails,'nail',L.leftPitCenterX,-drop+.064,-aim,0,KINEMATIC,false);
   const hands=Array.from({length:4},(_,i)=>fixed(sphere((i%2?.026:.052)/L.size,.63,.03),'hand',0,0,0,0,KINEMATIC,false));
 
   // Havok 1.3.14's public Embind pose getters allocate nested arrays on
@@ -149,7 +152,7 @@ export function physics(H,L,pool,contact) {
     }
     a.p.copy(p);
   }
-  const point=new Vector3();
+  const point=new Vector3(), normal=new Vector3();
   function step(bars,nailHeight) {
     for(let i=0;i<2;i++){
       const a=gates[i], u=bars[i]*Math.PI*.5;
@@ -182,8 +185,8 @@ export function physics(H,L,pool,contact) {
     const u=H.HEAPU32, f=H.HEAPF32;
     for(let e=H.HP_World_GetCollisionEvents(world)[1];e;e=H.HP_World_GetNextCollisionEvent(world,e)){
       const k=e>>2, a=lookup.get(u[k+2]), b=lookup.get(u[k+18]);
-      if(a.m) contact(a,b,point.fromArray(f,k+10),f[k+34]);
-      if(b.m) contact(b,a,point.fromArray(f,k+26),f[k+34]);
+      if(a.m) contact(a,b,point.fromArray(f,k+10),f[k+34],normal.fromArray(f,k+13));
+      if(b.m) contact(b,a,point.fromArray(f,k+26),f[k+34],normal.fromArray(f,k+29));
     }
   }
   function dispose() {

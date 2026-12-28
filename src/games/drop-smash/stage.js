@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { aim, drop, far, railX, railY, tread } from './layout.js';
+import { aim, drop, far, railX, railStart, railY, tread } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -139,7 +139,7 @@ export function stage(root,court,s){
         #include <colorspace_fragment>
       }`}),0,0,-9);
   sky.name='Summer sky';
-  b.box(0xd8d1c5,-w*1.5,-drop-.12,-far/2,3*w,.24,far);
+  b.box(0xd8d1c5,L.leftPitCenterX,-drop-.12,-far/2,L.pitWidth,.24,far);
   const end=L.landing.near;
   for(const g of L.steps){
     b.box(0xdad4c9,w/2,g.y-.21,-g.near-tread/2,w,.42,tread);
@@ -149,30 +149,32 @@ export function stage(root,court,s){
     b.box(0xffefd2,0,g.y+.179,-g.near-tread/2,.057,.023,tread,1,.005);
   }
   b.box(0xdbd7c9,w/2,L.landing.y-.175,-(end+far)/2,w,.35,far-end);
-  b.box(0x82c537,w/2,L.landing.y+.003,-far+.389,w,.012,.778,5);
+  b.box(0x8b9e67,w/2,L.landing.y-.005,-far+.389,w,.012,.778,5);
   b.box(0xeddabd,0,-drop+.39,-(end+far)/2,.042,.78,far-end);
   for(const x of [railX,w-railX]){
-    const slope=Math.atan2(end,railY(0)-railY(end)),length=Math.hypot(end,railY(0)-railY(end));
+    const run=end-railStart, fall=railY(railStart)-railY(end), mid=(end+railStart)/2;
+    const slope=Math.atan2(run,fall),length=Math.hypot(run,fall);
     for(const dy of [0,-.31]){
-      b.pin(0xd2e6ed,x,railY(end/2)+dy,-end/2,.027,length,3,slope);
-      for(const d of [0,end]) b.ball(0xd2e6ed,x,railY(d)+dy,-d,.028,3);
+      b.pin(0xd2e6ed,x,railY(mid)+dy,-mid,.027,length,3,slope);
+      for(const d of [railStart,end]) b.ball(0xd2e6ed,x,railY(d)+dy,-d,.028,3);
     }
     for(let i=0;i<=16;i+=4){
-      b.pin(0xbacfd5,x,railY(i*tread)-.23,-i*tread,.021,.46);
-      b.pin(0x788c8f,x,railY(i*tread)-.392,-i*tread,.042,.022);
+      const d=i?i*tread:railStart;
+      const foot=L.steps[i||1]?.y??L.landing.y, height=railY(d)-foot;
+      b.pin(0xbacfd5,x,foot+height/2,-d,.021,height);
+      b.pin(0x788c8f,x,foot+.011,-d,.042,.022);
     }
   }
-  // A low sandstone parapet encloses the far garden. Layered hedges
-  // leave the upper window open and hide the ends of the paving.
-  // Continue the tile field and grass outside the guards. High walls
-  // alongside the steps would hide the court at oblique viewing angles.
-  b.box(0xe4d1b6,-w-.032,-drop+.068,-far/2,.064,.136,far,1,.009);
-  b.box(0xedd7b1,-3*w,-drop+.58,-far/2,.12,1.16,far);
-  for(const g of L.steps){
-    b.box(0x84b735,w+1.52,g.y-.22,-g.near-tread/2,3.04,.36,tread,5);
-    b.box(0xf3ddba,w+.028,g.y-.034,-g.near-tread/2,.056,.21,tread,1);
+  // Paired treads share one dressed stone course and a pale coping.
+  b.box(0xedd7b1,-L.pitWidth-.06,-drop+.58,-far/2,.12,1.16,far);
+  for(let i=0;i<16;i+=2){
+    const g=L.steps[i], top=g.y+.24, d=g.near+tread;
+    b.box(0xe5cdb0,w+1.5,top-.48,-d,3,.96,2*tread);
+    b.box(0xffebcd,w+.094,top+.021,-d,.20,.046,2*tread,1,.006);
+    b.box(0xb2997c,w+.102,top+.002,-d,.014,.006,2*tread);
   }
-  b.box(0x7fae34,w+1.52,L.landing.y-.052,-(end+far)/2,3.04,.1,far-end,5);
+  b.box(0xe5cdb0,w+1.5,L.landing.y-.077,-(end+far)/2,3,.54,far-end);
+  b.box(0xffebcd,w+.094,L.landing.y+.211,-(end+far)/2,.2,.04,far-end,1,.006);
   b.box(0xecd4b6,0,-2.38,-far-.09,16,3.24,.18);
   b.box(0xffedc9,0,-.73,-far-.09,16,.08,.25,1,.012);
   for(let i=-12;i<=12;i++){
@@ -181,17 +183,18 @@ export function stage(root,court,s){
     if(i%4===0)b.box(0xffdec1,x,-1.85,-far-.01,.156,2.32,.19,1,.01);
     for(let j=0;j<3;j++){
       const h=.23+.09*Math.sin(i*7+j);
-      b.add(new T.IcosahedronGeometry(h,0),[0x628a27,0x86b736,0xb5d54c][j],
+      b.add(new T.IcosahedronGeometry(h,0),[0x66784c,0x879a60,0xadc180][j],
         x+j*.14,-.6+.12*Math.sin(i)+j*.06,-far-.5,5);
     }
   }
   b.finish(court,material).name='Terrazzo stair and court';
   const spikes=batch();
-  spikes.box(0xba642c,0,-.032,0,.92*w,.063,1.56,2,.014);
-  for(let i=-5;i<=5;i++) for(let j=-7;j<=7;j++)
-    spikes.add(new T.ConeGeometry(.028,.125,8),0xd6e9fa,i*.082*w,.062,j*.102,3);
+  spikes.box(0xba642c,0,-.032,0,L.boardWidth,.063,1.56,2,.014);
+  for(let i=-7;i<=7;i++) for(let j=-7;j<=7;j++)
+    spikes.add(new T.ConeGeometry(.028,.125,8),0xd6e9fa,i*L.boardWidth/16,.062,j*.102,3);
   const board=spikes.finish(court,material);
-  board.position.set(-w/2,-drop+.064,-aim);
+  board.name='Nail board';
+  board.position.set(L.leftPitCenterX,-drop+.064,-aim);
   return ()=>{
     board.visible=s.pitTarget==='nails';
     board.position.y=-drop+.064-.2*(1-s.pop);

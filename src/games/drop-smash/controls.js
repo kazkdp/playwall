@@ -93,7 +93,6 @@ export function controls(s,root,world,eye) {
         if(b.p.z>=0 && Math.abs(b.p.x)<=L.lane){
           b.p.z=Math.min(b.p.z,L.front-.045);
           b.p.y=Math.max(b.p.y,slope*b.p.z+b.m.half+.011);
-          s.press(b.p.x<0?'leftBar':'rightBar');
         }
         s.launch(b);
       }

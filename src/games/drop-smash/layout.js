@@ -6,7 +6,7 @@ export const colors=[0xff067d,0x01dfff,0x96fa12,0xffdf00,0xff5900,0x923aff];
 export const pits=['bare','nails','balloons','tower'];
 export const controls=['slow','leftWave','pit','rinse','rightWave','stairs'];
 export const slope=.38, rise=.185, tread=.26, drop=3.56, far=5.55, aim=2.86;
-export const railX=.045, railHeight=.41;
+export const railX=.022, railHeight=.41, railStart=.46;
 export const railSlope=rise/tread;
 export const railY=d=>railHeight-railSlope*d;
 export const rackAngle=Math.PI/9;
@@ -26,6 +26,9 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   const dock=new Matrix4().makeScale(size,size,size).setPosition(origin);
   const matrix=new Matrix4().makeRotationX(angle).scale(new Vector3(size,size,size)).setPosition(origin);
   const steps=Array.from({length:16},(_,id)=>({id,near:id*tread,far:(id+1)*tread,y:-.055-id*rise}));
+  // The visible paving spans three launch widths. Keep physics, targets
+  // and runoff in the same frame as the outside parapet.
+  const pitWidth=3*lane, leftPitCenterX=-pitWidth/2, boardWidth=1.35*lane;
   const deck={id:-2,y:-drop,near:0,far};
   const landing={id:-1,y:-.055-16*rise,near:16*tread,far};
   const post=-half-.018;
@@ -41,11 +44,11 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   handles.leftBar=new Vector3(-half*.52,y+.046,origin.z+gateZ*size);
   handles.rightBar=new Vector3(barX,y+.046,origin.z+gateZ*size);
   const bottom=y-.01, top=y+clamp(h*.76,.87,1.42);
-  return {PW,PH,half,lane,size,origin,glassZ,eye,front,angle,dock,matrix,steps,landing,deck,
+  return {PW,PH,half,lane,pitWidth,leftPitCenterX,boardWidth,size,origin,glassZ,eye,front,angle,dock,matrix,steps,landing,deck,
     bottom,top,post,rack,rackScale,slots,handles,pad};
 }
 export function surface(L,x,d) {
-  if(d<0 || d>far || Math.abs(x)>L.lane) return null;
+  if(d<0 || d>far || x < -L.pitWidth || x>L.lane) return null;
   return x<0 ? L.deck : L.steps[Math.floor(d/tread)]??L.landing;
 }
 export function project(L,eye,x,y,d) {

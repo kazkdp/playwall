@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { Group, Vector3, Raycaster } from 'three';
 import { OneHandGrabbable, PokeInteractable, RayInteractable } from '@iwsdk/core';
 import game from '../src/games/drop-smash/game.js';
-import { aim, controls, drop, plan, project, stock, surface } from '../src/games/drop-smash/layout.js';
+import { aim, controls, drop, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
 import { loadHavok, capacity, tick } from '../src/games/drop-smash/physics.js';
+import { instances } from '../src/games/drop-smash/optics.js';
+import { liquidView } from '../src/games/drop-smash/liquids.js';
 import { simulation } from '../src/games/drop-smash/dynamics.js';
 import { stage } from '../src/games/drop-smash/stage.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
@@ -119,10 +121,136 @@ test('both eyes see the actual drop path, pit and all sixteen tread lips over th
         const y=visible(L.lane*.5,g.y,g.far-.013);
         assert.ok(y>last);last=y;
       }
-      for(let i=1;i<=8;i++)visible(-L.lane*.5,-drop*(i/8)**2,aim*i/8);
-      visible(-L.lane*.5,-drop,4);
+      for(let i=1;i<=8;i++)visible(-L.lane*(.5+i/8),-drop*(i/8)**2,aim*i/8);
+      visible(L.leftPitCenterX,-drop,4);
     }
   }
+});
+
+test('the nail board bisects the paving and both steel rails clear the glass',()=>{
+  for(const width of [.6,1.1,2.35])for(const height of [1.06,1.62]){
+    const L=layout(width,height),court=new Group();
+    stage(new Group(),court,{L,pop:1,pitTarget:'nails'})();
+    const board=court.getObjectByName('Nail board');
+    assert.equal(board.position.x,-L.pitWidth/2);
+    assert.equal(board.position.x,L.leftPitCenterX);
+    assert.ok(-board.position.z>=2.4 && -board.position.z<=3.2);
+    assert.equal(surface(L,board.position.x,-board.position.z),L.deck);
+    const {position,pigment}=court.getObjectByName('Terrazzo stair and court').geometry.attributes;
+    const vertex=new Vector3();
+    let sides=0;
+    for(let i=0;i<position.count;i++)if(pigment.getW(i)===3){
+      vertex.fromBufferAttribute(position,i);
+      sides|=vertex.x<L.lane/2?1:2;
+      assert.ok(vertex.applyMatrix4(L.matrix).z<L.glassZ-.04);
+    }
+    assert.equal(sides,3);
+  }
+});
+
+test('cylinders rest across the stair gate, yaw on release and stand on the pit side',t=>{
+  const axis=b=>new Vector3(0,1,0).applyQuaternion(b.q);
+  for(const type of ['paint-bottle','cola','jug','marble-jar']){
+    const s=rig(t);
+    s.waveType=type;s.press('rightWave');s.press('leftWave');
+    const row=s.pool.filter(b=>b.mode==='row'&&b.side===1);
+    assert.equal(row.length,type==='jug'?2:6);
+    for(const b of row)assert.ok(Math.abs(axis(b).x)>.999);
+    for(const b of s.pool)if(b.mode==='row'&&b.side===-1)assert.ok(axis(b).y>.9);
+    s.press('rightBar');
+    for(const b of row){
+      const yaw=Math.acos(Math.abs(axis(b).x))*180/Math.PI;
+      assert.ok(yaw>=6 && yaw<=12);
+    }
+  }
+  const s=rig(t),b=s.spawn('jug',.5,.19,.14);
+  b.mode='held';s.launch(b);
+  assert.equal(b.mode,'row');assert.ok(Math.abs(axis(b).x)>.999);
+  s.press('rightBar');assert.ok(b.live);
+});
+
+test('ten released bottles accumulate fatigue and break across the stair flight',t=>{
+  const s=rig(t),depths=[],breaks=[];
+  let clinks=0;
+  for(const [type,n] of [['paint-bottle',6],['cola',4]]){
+    s.waveType=type;s.press('rightWave');
+    const row=s.pool.filter(b=>b.mode==='row');
+    for(const b of row.splice(n))s.retire(b);
+    s.press('rightBar');
+    const pending=new Set(row);
+    for(let j=0;j<1080 && pending.size;j++){
+      s.update(tick);
+      for(const b of pending){
+        if(b.lastImpactTime===s.clock && b.damage>0 && !b.broken)clinks++;
+        const depth=Math.ceil(-b.p.z/tread);
+        if(b.broken || j===1079){
+          depths.push(Math.min(depth,16));
+          if(b.broken && depth<=16)breaks.push(depth);
+          pending.delete(b);
+        }
+      }
+    }
+    s.press('rinse');run(s,1.3);
+  }
+  assert.equal(depths.length,10);
+  assert.ok(clinks>=20);
+  assert.ok(depths.reduce((a,b)=>a+b,0)/10>=4,depths.join());
+  assert.ok(breaks.some(d=>d>=5&&d<=11),breaks.join());
+  assert.ok(breaks.some(d=>d>=12&&d<=16),breaks.join());
+});
+
+test('each bounce charges fatigue once and child contacts cannot retrigger a break',t=>{
+  const s=rig(t),b=s.spawn('paint-bottle',.5,.13,.15);
+  const impact=s.fx.impact;
+  let bursts=0,last=-Infinity,events=0,shockwaves=0;
+  s.spray={burst(){shockwaves++;},clear(){}};
+  s.fx.impact=(body,nail,E)=>{
+    assert.ok(body.broken && !body.piece);
+    bursts++;impact(body,nail,E);
+  };
+  b.mode='held';s.launch(b);s.press('rightBar');
+  for(let i=0;i<1080;i++){
+    s.update(tick);
+    if(b.lastImpactTime!==last){
+      assert.ok(b.lastImpactTime-last>=.07);
+      last=b.lastImpactTime;events++;
+    }
+  }
+  assert.ok(events>3);
+  assert.equal(bursts,1);assert.equal(s.stats.breaks,1);
+  assert.ok(b.energy<=.45);
+  assert.equal(shockwaves,0);
+  assert.equal(s.fx.marks.filter(a=>a.active).length,1);
+});
+
+test('overlapping wet marks keep fixed slots, tread bounds and depth bias through wraparound',t=>{
+  const s=rig(t),court=new Group(),draw=liquidView(court,s,instances);
+  const films=court.getObjectByName('Wet spills and tracks'),streams=court.getObjectByName('Stair rivulets');
+  for(const {material:m} of [films,streams]){
+    assert.equal(m.depthWrite,false);assert.equal(m.polygonOffset,true);
+    assert.equal(m.polygonOffsetFactor,-2);assert.equal(m.polygonOffsetUnits,-2);
+  }
+  const g=s.L.steps[4],b=s.spawn('paint-bottle',.43,g.y,-g.near-.09);
+  for(let i=0;i<40;i++)s.fx.impact(b,false,.32);
+  draw();
+  const data=films.instanceMatrix.array;
+  for(let i=0;i<40;i++){
+    assert.ok(Math.abs(data[16*i+13]-(g.y+.003+i*.00018))<1e-6);
+    assert.ok(data[16*i+10]<=tread/2);
+    assert.ok(data[16*i]<s.L.lane/2);
+  }
+  const first=data.slice(0,16);
+  for(let i=0;i<=s.fx.trails.length;i++)s.fx.trail(.35,b.p.z,g,0xee0099);
+  run(s,.16);draw();
+  assert.ok(streams.count>0);
+  assert.deepEqual(data.slice(0,16),first);
+  const second=data.slice(16,32);
+  b.hit.x=.68;
+  for(let i=40;i<=s.fx.marks.length;i++)s.fx.impact(b,false,.32);
+  draw();
+  assert.notDeepEqual(data.slice(0,16),first);
+  assert.deepEqual(data.slice(16,32),second);
+  s.fx.clear();draw();assert.equal(films.count+streams.count,0);
 });
 
 test('each hero prop drops and enters the stair flight under Havok gravity',t=>{
@@ -153,15 +281,30 @@ test('a quiet release has real accelerating hang time and persistent pigment, th
   assert.equal(s.stats.washed,1);assert.equal(s.wash,-1);
   assert.ok(!s.fx.marks.some(a=>a.active));assert.ok(!s.pool.some(a=>a.live));
 });
+test('a full pit wave lands on the raised board and each bottle breaks once',t=>{
+  const s=rig(t);
+  s.press('pit');wave(s,'paint-bottle');
+  const pending=new Set(s.pool.filter(b=>b.live));
+  for(let i=0;i<240;i++){
+    s.update(tick);
+    for(const b of pending)if(b.broken){
+      assert.equal(b.hitMaterial,'nail');
+      assert.ok(Math.abs(b.hit.x-s.L.leftPitCenterX)<s.L.boardWidth/2);
+      pending.delete(b);
+    }
+  }
+  assert.equal(pending.size,0);assert.equal(s.stats.breaks,6);
+});
+
 test('nail strikes trigger a pressurized cola rocket and immediate balloon rupture',t=>{
   for(const type of ['cola','balloon']){
     const s=rig(t);s.press('pit');assert.equal(s.pitTarget,'nails');run(s,.4);
-    const b=s.spawn(type,-s.L.lane/2,.35,-aim);s.launch(b);
+    const b=s.spawn(type,s.L.leftPitCenterX,.35,-aim);s.launch(b);
     run(s,.95);
     if(type==='cola'){
-      assert.ok(b.unsealed&&b.rocket>0);
+      assert.ok(b.unsealed&&b.rocket>0&&b.rocket<=.95);
       assert.ok(s.stats.thrusts>0&&b.w.length()>.05);
-      run(s,1.4);assert.ok(s.stats.thrusts>=72);
+      run(s,1.4);assert.ok(s.stats.thrusts>=66&&s.stats.thrusts<=114);
     }
     assert.equal(s.stats.breaks,1);
   }

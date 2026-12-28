@@ -2,7 +2,7 @@ import { PositionalAudio } from 'three';
 import { clamp } from './layout.js';
 
 export const voiceCount=24;
-export const delayBetween={fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.032,
+export const delayBetween={fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.055,
   fizz:.08,wood:.045,thud:.028,wash:1.25,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3'], fracture:['shatter_1','shatter_2','shatter_3'],

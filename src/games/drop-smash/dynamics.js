@@ -10,6 +10,13 @@ function body(){
     hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
+const impactInterval=.070;
+const vertical=new Vector3(0,1,0);
+const sideways=new Quaternion(0,0,Math.SQRT1_2,Math.SQRT1_2);
+const standard=type=>type==='paint-bottle'||type==='cola';
+export function impactEnergy(mass,speed){
+  return clamp(mass*speed*speed/58,.15,1);
+}
 export function simulation(L,play=mute,random=Math.random) {
   const pool=Array.from({length:capacity},body);
   const bars=new Float32Array(2), opening=new Float32Array(2);
@@ -34,11 +41,30 @@ export function simulation(L,play=mute,random=Math.random) {
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
-    b.strength=b.m.strength*(.68+.77*random()); b.damage=b.impulse=b.breakAt=b.rocket=b.jet=b.wet=0;
-    b.nextTrail=0; b.carry=false; b.unsealed=false; b.hitMaterial=''; b.squash=0; b.fill=.67+random()*.19;
+    b.strength=.72+.73*random();
+    b.sweepAfter=0;b.lastImpactTime=-Infinity; b.broken=false; b.impactSpeed=b.energy=0;
+    b.damage=b.impulse=b.breakAt=b.rocket=b.jet=b.wet=0;
+    b.nextTrail=0; b.carry=false; b.unsealed=false; b.neckChecked=false; b.hitMaterial=''; b.squash=0; b.fill=.67+random()*.19;
     return b;
   }
   function launch(b) {
+    if(b.m.neck && b.p.x>0 && b.p.x<L.lane && b.p.z>=0 && b.p.z<=L.front){
+      if(b.mode==='held' && b.v.lengthSq()<1.1 && b.p.y<=slope*b.p.z+b.m.half+.09){
+        // A gentle set-down catches against the same stop as a wave.
+        opening[1]=bars[1]=0;
+        b.p.x=clamp(b.p.x,b.m.half+.035,L.lane-b.m.half-.035);
+        b.p.z=.075+b.m.r;
+        b.p.y=slope*b.p.z+b.m.r*Math.hypot(1,slope)+.004;
+        b.v.setScalar(0);b.w.setScalar(0);b.q.copy(sideways);
+        b.mode='row';b.side=1;b.sweepAfter=s.clock+.18;
+        return;
+      }
+      if(b.mode!=='held'||b.p.y<=slope*b.p.z+b.m.half+.09){
+        const yaw=(random()<.5?-1:1)*(6+6*random())*Math.PI/180;
+        b.q.setFromAxisAngle(vertical,yaw).multiply(sideways);
+      }
+    }
+    if(b.mode==='held' && b.p.z>=0 && Math.abs(b.p.x)<=L.lane)press(b.p.x<0?'leftBar':'rightBar');
     b.mode='free'; b.carry=b.p.z>-.03;
     s.engine.launch(b); s.stats.sent++;
   }
@@ -47,18 +73,19 @@ export function simulation(L,play=mute,random=Math.random) {
     opening[i]=bars[i]=0;
     for(const b of pool) if(b.mode==='row' && b.side===side) retire(b);
     const count=type==='jug'?2:type==='egg-carton'?1:6;
-    const roll=side>0 && (type==='paint-bottle'||type==='cola');
+    const roll=side>0 && m.neck>0;
     const cols=Math.min(count,Math.floor((L.lane-.06)/((roll?m.half:m.r)*2+.008)));
     for(let j=0;j<count;j++){
       const row=Math.floor(j/cols), n=Math.min(cols,count-row*cols);
       const x=side*(.03+(L.lane-.06)*((j%cols)+.5)/n);
-      const z=Math.min(L.front-.044,.052+m.r+row*(m.r*2+.01));
-      const stacked=row>0 && z<.052+m.r*3;
-      const back=stacked?.052+m.r:z;
+      const first=m.r+(roll ? .075 : .052);
+      const z=first+row*(m.r*2+(roll ? .058 : .01));
+      const stacked=row>0 && z>L.front-.044;
+      const back=stacked?first:z;
       const b=spawn(type,x,slope*back+(roll?m.r:m.half)*(stacked?3.08:1)+.008,back,undefined,'wave');
       if(!b) break;
       b.mode='row'; b.side=side;
-      if(roll) b.q.set(0,0,.70710678,.70710678);
+      if(roll) b.q.copy(sideways);
       else b.q.set(-.18,0,0,Math.sqrt(1-.18**2));
     }
   }
@@ -72,7 +99,7 @@ export function simulation(L,play=mute,random=Math.random) {
   function hand(i,p){
     s.engine.hand(i,p);
     if(!p) return;
-    for(const b of pool) if(b.mode==='row' && b.p.distanceToSquared(p)<(b.m.r+.066/L.size)**2)
+    for(const b of pool) if(b.mode==='row' && s.clock>=b.sweepAfter && b.p.distanceToSquared(p)<(b.m.r+.066/L.size)**2)
       release(b.side,true);
   }
   function targets(role) {
@@ -87,11 +114,11 @@ export function simulation(L,play=mute,random=Math.random) {
     } else {
       s.pop=0;
       if(s.pitTarget==='balloons') for(let j=0;j<25;j++){
-        const b=spawn('cluster',-mid+(j%5-2)*.198,-drop+.095,-aim+(Math.floor(j/5)-2)*.198,colors[j%6],role);
+        const b=spawn('cluster',L.leftPitCenterX+(j%5-2)*.198,-drop+.095,-aim+(Math.floor(j/5)-2)*.198,colors[j%6],role);
         if(b) s.engine.launch(b,true);
       }
       if(s.pitTarget==='tower') for(let tier=0;tier<3;tier++)for(let j=0;j<5-tier;j++){
-        const b=spawn(tier===2?'paint-bottle':'mug',-mid+(j-2+tier*.5)*.165,
+        const b=spawn(tier===2?'paint-bottle':'mug',L.leftPitCenterX+(j-2+tier*.5)*.165,
           -drop+tier*.178+(tier===2?.155:.089),-aim,colors[(tier+j)%6],role);
         if(b) s.engine.launch(b,true);
       }
@@ -112,57 +139,85 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     play('wood',point.copy(L.handles[key]).sub(L.origin).divideScalar(L.size),.56);
   }
-  function contact(b,other,p,impulse) {
-    if(!impulse || b.breakAt || other.material==='hand') return;
-    if(other.material==='wood_ramp') {if(impulse>.5) play('wood',p,.3);return;}
-    if(impulse>b.peak){b.hit.copy(p);b.peak=impulse;b.hitMaterial=other.material;}
+  function contact(b,other,p,impulse,normal) {
+    if(!impulse || b.broken || other.piece || other.material==='hand' || s.clock-b.lastImpactTime<impactInterval)return;
+    // A graze between co-falling props must not mask their floor strike.
+    if(other.m && b.incoming.y< -4 && other.incoming.y< -4)return;
+    if(other.material==='wood_ramp'){
+      if(!b.piece && impulse>.5){b.lastImpactTime=s.clock;play('wood',p,.3);}
+      return;
+    }
+    // Merge one manifold before charging damage. Use velocity along its
+    // strongest normal, ignoring the large tangential velocity of a roll.
+    if(impulse>b.peak){
+      b.hit.copy(p);b.peak=impulse;b.hitMaterial=other.material;
+      b.normalSpeed=Math.abs(b.incoming.dot(normal)-(other.m?other.incoming.dot(normal):0));
+    }
     b.impulse+=impulse;
   }
   function rupture(b,nail=false) {
-    if(b.breakAt) return;
-    b.breakAt=s.clock+.033; b.squash=.27; s.stats.breaks++;
+    if(b.broken||b.piece)return;
+    b.broken=true;
+    const E=b.energy=impactEnergy(b.m.mass,b.impactSpeed);
+    b.breakAt=s.clock+.033; b.squash=.27*E; s.stats.breaks++;
     s.engine.remove(b);
-    s.fx.impact(b,nail);
+    s.fx.impact(b,nail,E);
     const key=b.type==='melon'?'split':b.type==='egg-carton'?'egg':b.material==='balloon'?'pop':
       b.type==='mug'?'ceramic':'fracture';
-    play(key,b.hit,.98,b.type==='jug'?.74:1);
-    play('thud',b.hit,clamp(b.m.mass*.35,.32,.94));
-    if(b.type==='cola') play('fizz',b.hit,.89);
-    else if(b.type!=='mug'&&b.type!=='marble-jar')play('splash',b.hit,.7);
-    if(b.type==='cluster') return;
+    play(key,b.hit,Math.sqrt(E)*.98,b.type==='jug'?.74:1);
+    if(E>.45)play('thud',b.hit,.94*E);
+    if(b.type==='cola')play('fizz',b.hit,.89*E);
+    else if(b.type!=='mug'&&b.type!=='marble-jar')play('splash',b.hit,.7*E);
+    if(b.type==='cluster')return;
     if(s.pitTarget==='balloons' && b.p.x<0 && b.p.y<-drop+.56){
-      for(const a of pool) if(a.type==='cluster' && a.live) {
-        a.hit.copy(a.p); a.hit.y=-drop; rupture(a);
+      for(const a of pool)if(a.type==='cluster' && a.live){
+        a.hit.copy(a.p); a.hit.y=-drop;
+        a.impactSpeed=b.impactSpeed*.4; rupture(a);
       }
     }
   }
   function damage(b) {
-    const speed=b.impulse/b.m.mass, mat=b.hitMaterial;
-    // Persistent manifolds include the static weight of stacked targets.
-    // Only charge fatigue when the body actually gains or loses momentum.
-    if(speed<.19||b.p.z>.09||b.incoming.distanceToSquared(b.v)<.08**2) return;
+    const mat=b.hitMaterial, impulseSpeed=b.impulse/b.m.mass;
+    if(impulseSpeed<.12 || b.p.z>.09 || b.broken || s.clock-b.lastImpactTime<impactInterval)return;
+    // Static stacks exert persistent impulses. Bound prop-on-prop damage
+    // by transferred momentum so light contacts cannot break a heavy body.
+    const speed=mat==='concrete'||mat==='nail'||mat==='steel_rail'
+      ? Math.max(b.normalSpeed,impulseSpeed*.72)
+      : Math.min(impulseSpeed,Math.max(b.normalSpeed,impulseSpeed*.65));
+    if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
+    b.lastImpactTime=s.clock;
+    if(b.piece){
+      play('skitter',b.hit,clamp(speed*.062,.065,.25));
+      return;
+    }
     const g=surface(L,b.p.x,-b.p.z);
-    if(g?.id>=0) s.stats.stepHits++;
+    if(g?.id>=0)s.stats.stepHits++;
     s.stats.impacts++;
     point.subVectors(b.hit,b.p).applyQuaternion(inv.copy(b.q).invert());
-    const neck=point.y>b.m.half*.32;
-    if(mat==='steel_rail'){s.stats.clangs++;play('clang',b.hit,clamp(speed*.38,.32,.95));}
-    else play(b.piece?'skitter':'clink',b.hit,clamp(speed*.29,.17,.87),
-      (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
-    if(b.piece||b.rocket) return;
-    const nail=mat==='nail';
-    if(nail && b.material==='balloon'){rupture(b,true);return;}
-    const stress=speed*(neck?1.15:1)*(mat==='steel_rail'?1.23:1);
-    if(stress>.58) {
-      b.damage+=stress*(b.type==='paint-bottle'?.095:.17);
+    const neck=b.m.neck>0 && point.y>b.m.half*.32;
+    if(mat==='steel_rail'){s.stats.clangs++;play('clang',b.hit,clamp(speed*.28,.2,.85));}
+    if(b.rocket)return;
+    b.impactSpeed=speed;
+    const nail=mat==='nail', stress=speed*(neck?1.08:1)*(mat==='steel_rail'?1.08:1);
+    const bottle=standard(b.type);
+    if(stress>.68){
+      b.damage+=bottle ? .028*stress*stress : .17*stress/b.m.strength;
       b.crack.copy(point);s.stats.cracks++;
     }
-    const fatal=stress+b.damage>=b.strength;
-    if(b.type==='cola'&&!b.unsealed&&(nail||(!fatal&&g?.id>=0&&(neck||b.damage>.44)))){
-      b.unsealed=true; b.rocket=.6+random()*.6; s.stats.rockets++;
-      play('fizz',b.hit,.92);s.fx.jet(b,true);
-    } else if(fatal||mat==='balloon' && b.role!=='pit' && b.incoming.y<-3) rupture(b,nail);
-    else b.squash=Math.min(.29,stress*.085);
+    const fatal=stress>=(bottle?6.3:b.m.strength*b.strength)||b.damage>=b.strength;
+    const neckCrack=neck&&stress>.68&&!fatal&&g?.id>=2&&g.id<=13;
+    const firstNeckCrack=b.type==='cola'&&neckCrack&&!b.neckChecked;
+    if(firstNeckCrack)b.neckChecked=true;
+    if(b.type==='cola'&&!b.unsealed&&(nail||(firstNeckCrack&&random()<.35))){
+      b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
+      play('fizz',b.hit,.72);s.fx.jet(b,true);
+    }else if(fatal||(nail&&b.material==='balloon')||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
+      rupture(b,nail);
+    }else{
+      b.squash=Math.min(.17,stress*.055);
+      if(mat!=='steel_rail')play('clink',b.hit,clamp(speed*.21,.1,.7),
+        (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
+    }
   }
   function fragment(b) {
     if(b.type==='marble-jar'||b.type==='mug') s.marbles.spill(b,b.type==='mug'?18:216);
@@ -184,18 +239,21 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function advance(b) {
     if(b.breakAt) {
-      b.squash=.67*clamp(2-(b.breakAt-s.clock)/.018);
+      b.squash=.67*b.energy*clamp(2-(b.breakAt-s.clock)/.018);
       if(s.clock>=b.breakAt) fragment(b);
       return;
     }
     b.age+=tick; b.squash*=.82;
-    if(b.p.y<-drop-1||Math.abs(b.p.x)>L.lane+1||b.p.z>L.front+.55||b.p.z<-far-.5){retire(b);return;}
+    if(b.p.y<-drop-1||b.p.x < -L.pitWidth-1||b.p.x>L.lane+1||b.p.z>L.front+.55||b.p.z<-far-.5){retire(b);return;}
     // Only the left spring plank supplies carry across the blind strip.
     // The stair lane has no launch velocity or downhill correction.
     if(b.carry && b.p.z<.012){
       b.carry=false;
       if(b.p.x<0){
         const t=(b.v.y+Math.sqrt(b.v.y*b.v.y+19.62*Math.max(.1,b.p.y+drop)))/9.81;
+        // Shift the row by the offset between the plank and paving centres.
+        // Preserve lateral spread and any velocity from the player's throw.
+        b.v.x+=(L.leftPitCenterX+L.lane/2)/t;
         b.v.z=Math.min(b.v.z,-(aim+b.p.z)/t);
         s.engine.velocity(b);
       }
@@ -206,7 +264,7 @@ export function simulation(L,play=mute,random=Math.random) {
       b.axis.set(0,1,0).applyQuaternion(b.q);
       point.copy(b.p).addScaledVector(b.axis,b.m.half);
       point.x+=.016;point.z+=.01;
-      force.copy(b.axis).multiplyScalar(-b.m.mass*21*tick);
+      force.copy(b.axis).multiplyScalar(-b.m.mass*14*tick);
       s.engine.impulse(b,point,force);s.stats.thrusts++;
       if((b.jet-=tick)<=0){s.fx.jet(b);b.jet=.014;}
       if((b.rocket-=tick)<=0){b.hit.copy(b.p);rupture(b);}
@@ -224,7 +282,7 @@ export function simulation(L,play=mute,random=Math.random) {
       opening[j]=Math.max(0,opening[j]-tick);
     }
     s.pop=clamp(s.pop+tick*4);
-    for(const b of pool) if(b.live) {b.peak=b.impulse=0;b.incoming.copy(b.v);}
+    for(const b of pool) if(b.live) {b.peak=b.impulse=b.normalSpeed=0;b.incoming.copy(b.v);}
     s.engine.step(bars,s.pitTarget==='nails'?s.pop:0);
     for(const b of pool) if(b.live||b.mode==='free'&&b.breakAt) advance(b);
     s.fx.update(tick);

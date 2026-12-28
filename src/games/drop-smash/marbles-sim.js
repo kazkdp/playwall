@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { clamp, colors, far, railX, railY, railSlope, surface } from './layout.js';
+import { clamp, colors, far, railX, railStart, railY, railSlope, surface } from './layout.js';
 
 export const marbleLimit=1000, marbleStep=1/180;
 const cells=8192, invCell=20;
@@ -28,7 +28,7 @@ export function marbles(s) {
       const i=acquire(), k=i*3;
       const x=(j%6-2.5)*.035, z=(Math.floor(j/6)%6-2.5)*.035, y=Math.floor(j/36)*.036;
       rad[i]=.012+random()*.005;
-      pos[k]=clamp(b.p.x+x,b.p.x<0?-L.lane+.025:.05,b.p.x<0?-.05:L.lane-.025);
+      pos[k]=clamp(b.p.x+x,b.p.x<0?-L.pitWidth+.025:.05,b.p.x<0?-.05:L.lane-.025);
       pos[k+1]=b.p.y+y+.01;
       pos[k+2]=Math.min(-.03,b.p.z+z);
       vel[k]=b.v.x+x*17+random()-.5;
@@ -81,7 +81,7 @@ export function marbles(s) {
         vel[k+1]-=9.81*dt;
         pos[k]+=vel[k]*dt; pos[k+1]+=vel[k+1]*dt; pos[k+2]+=vel[k+2]*dt;
         const side=pos[k]-vel[k]*dt<0?-1:1;
-        const xx=side*clamp(side*pos[k],r+.022,L.lane-r);
+        const xx=side*clamp(side*pos[k],r+.022,(side<0?L.pitWidth:L.lane)-r);
         if(xx!==pos[k]) {pos[k]=xx;vel[k]*=-.7;}
         const zz=clamp(pos[k+2],-far+r,-r);
         if(zz!==pos[k+2]) {pos[k+2]=zz;vel[k+2]*=-.68;}
@@ -89,7 +89,7 @@ export function marbles(s) {
         if(old && g.y>old.y && pos[k+1]<g.y-r) {
           pos[k+2]=-old.near-r; vel[k+2]*=-.6; g=old;
         }
-        if(side>0 && -zz<L.landing.near) {
+        if(side>0 && -zz>=railStart && -zz<L.landing.near) {
           const dx=xx-(xx<L.lane*.5?railX:L.lane-railX);
           for(let j=0;j<2;j++){
             const dy=(pos[k+1]-railY(-zz)+j*.31)/(1+railSlope*railSlope);

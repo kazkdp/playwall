@@ -33,7 +33,7 @@ export function gpuSpray(root,s) {
         }
         vec3 center=(modelViewMatrix*vec4(p,1.)).xyz;
         float r=pigment.a*(1.-smoothstep(.24,.94,t))*smoothstep(.16,.55,length(center));
-        if(p.y<motion.w || p.z>0. || abs(p.x)>${s.L.lane.toFixed(5)})r=0.;
+        if(p.y<motion.w || p.z>0. || p.x<-${s.L.pitWidth.toFixed(5)} || p.x>${s.L.lane.toFixed(5)})r=0.;
         vec3 dir=normalize(vel+vec3(.0001));
         vec3 off=position+dir*dot(position,dir)*length(vel)*.91;
         rgb=pigment.rgb+vec3(pow(max(0.,normal.y),6.));

@@ -1,8 +1,12 @@
 import { Vector3 } from 'three';
-import { clamp, colors, far, surface } from './layout.js';
+import { clamp, colors, far, railX, surface, tread } from './layout.js';
 
 export const capacities={shards:840,drops:432,foam:560,crowns:16,membranes:16,marks:216,trails:288};
 const tau=2*Math.PI;
+export const liquidKind={paint:0,water:1,cola:2};
+const railInset=railX+.028;
+export const lift=slot=>.003+(slot%40)*.00018;
+
 function particles(n) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
   const color=new Uint32Array(n),life=new Float32Array(n),stamp=new Uint8Array(n);
@@ -14,25 +18,36 @@ function particles(n) {
   }
   return {pos,vel,rad,color,life,stamp,emit};
 }
-function rings(n) {return Array.from({length:n},()=>({active:false,p:new Vector3(),v:new Vector3()}));}
+function rings(n,start=0) {
+  return Array.from({length:n},(_,i)=>({slot:i+start,active:false,p:new Vector3(),v:new Vector3()}));
+}
 export function debrisField(s) {
   const {L,random}=s;
   const shards=particles(capacities.shards),drops=particles(capacities.drops),foam=particles(capacities.foam);
-  const marks=rings(capacities.marks),trails=rings(capacities.trails),crowns=rings(16),membranes=rings(16);
-  const eggs=rings(48), flows=rings(48), lists=[marks,trails,crowns,membranes,eggs];
+  const marks=rings(capacities.marks),trails=rings(capacities.trails,capacities.marks),crowns=rings(16),membranes=rings(16);
+  const eggs=rings(48), flows=rings(48,capacities.marks+capacities.trails), lists=[marks,trails,crowns,membranes,eggs];
   const p=new Vector3(), v=new Vector3(), axis=new Vector3();
   let eggIndex=0,mark=0,trailIndex=0,crown=0,tear=0,flow=0;
-  function paint(a,x,z,g,c,r,frothy=false){
-    a.p.set(x,g.y+.0025,z); a.g=g; a.color=c; a.r=r; a.foam=frothy;
-    a.age=0;a.active=true; a.seed=random()*6;
+  function paint(a,x,z,g,c,r,kind=liquidKind.paint){
+    const stair=g.id>=0;
+    if(stair)x=clamp(x,railInset+.004,L.lane-railInset-.004);
+    a.p.set(x,g.y+lift(a.slot),z);
+    a.g=g;a.color=c;a.kind=kind;a.foam=kind===liquidKind.cola;
+    // Restrict the footprint before rasterizing. At an edge the shader
+    // clips the shorter side without moving the impact to the tread centre.
+    a.r=stair?Math.min(r,.32,L.lane*.31):r;
+    a.rz=stair?Math.min(a.r,.49*tread):a.r;
+    a.birth=s.clock;a.age=0;a.active=true;a.seed=random()*6;a.dirty=true;
   }
-  function trail(x,z,g,c,r=.026) {
-    paint(trails[trailIndex++%trails.length],x,z,g,c,r);
+  // Carry the liquid kind in the unused high byte of the RGB trail ink.
+  function trail(x,z,g,ink,r=.026){
+    paint(trails[trailIndex++%trails.length],x,z,g,ink&0xffffff,r,ink>>>24);
   }
   function pigment(x,z,g) {
     for(let i=0;i<marks.length;i++){
       const a=marks[(mark-1-i+marks.length)%marks.length];
-      if(a.active && a.g===g && (a.p.x-x)**2+(a.p.z-z)**2<a.r*a.r*.38) return a.color;
+      if(a.active && a.g===g && ((a.p.x-x)/a.r)**2+((a.p.z-z)/a.rz)**2<.38)
+        return a.color|(a.kind<<24);
     }
     return 0;
   }
@@ -46,54 +61,61 @@ export function debrisField(s) {
       foam.emit(p,v,.025+.035*random(),0xfffbee,.29+random()*.48);
     }
   }
-  function impact(b,nail) {
+  function impact(b,nail,E) {
     const type=b.type, fizzy=type==='cola', melon=type==='melon', latex=b.material==='balloon';
     const small=type==='cluster', carton=type==='egg-carton';
-    const heavy=type==='jug'||type==='balloon'||nail;
+    const heavy=E>=.75, scale=Math.sqrt(E);
+    const kind=fizzy?liquidKind.cola:type==='balloon'?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
     const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
-    const x=clamp(b.hit.x,-L.lane+.01,L.lane-.01),z=clamp(b.hit.z,-far+.01,-.01);
+    const x=clamp(b.hit.x,-L.pitWidth+.01,L.lane-.01),z=clamp(b.hit.z,-far+.01,-.01);
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
-    s.spray?.burst(p,g.y,color,small?16:128+Math.floor(80*s.budget),s.clock);
+    if(heavy)s.spray?.burst(p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
     if(liquid){
       if(carton){
         for(let j=0;j<12;j++){
           const e=eggs[eggIndex++%eggs.length];
           const dx=j%4-1.5, dz=Math.floor(j/4)-1;
-          e.active=true;e.color=colors[j%6];e.side=Math.sign(b.p.x);
+          e.active=true;e.color=colors[j%6];e.side=b.p.x<0?-1:1;e.energy=E;
           e.p.copy(p);e.p.y+=.059;
-          e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27);
+          e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27).multiplyScalar(scale);
           s.stats.eggs++;
         }
       }else{
-        const r=small?.34:heavy?1.18:fizzy?.97:.78;
-        paint(marks[mark++%marks.length],x,z,g,color,r,fizzy);
+        const volume=small ? .35 : type==='jug'||latex ? 1.18 : fizzy ? .97 : .78;
+        const r=volume*(.19+.81*E);
+        paint(marks[mark++%marks.length],x,z,g,color,r,kind);
       }
       const a=crowns[crown++%16];
-      paint(a,x,z,g,color,small?.21:heavy?.56:.37,fizzy);
-      a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.nail=nail;
+      paint(a,x,z,g,color,(small ? .21 : .56)*scale,kind);
+      a.p.copy(p); a.v.copy(b.incoming); a.heavy=heavy; a.energy=E;
       a.fingers=a.geyser=0;
       if(latex){
         const m=membranes[tear++%16];
         paint(m,x,z,g,color,b.m.r);m.p.copy(b.p);m.v.copy(b.incoming);
       }
-      if(g.id>=0){
-        const f=flows[flow++%flows.length];
-        paint(f,x,z,g,color,.03,fizzy);
+      if(g.id>=0&&!carton){
+        const f=flows[flow++%flows.length], spill=marks[(mark-1)%marks.length];
+        const width=Math.min(.014+.013*E,spill.r*.16);
+        paint(f,clamp(x,railInset+width,L.lane-railInset-width),z,g,color,width,kind);
+        f.tail=0;f.ink=color|(kind<<24);
       }
     }
-    const count=small?9:Math.floor((latex?81:63)*(.6+.4*s.budget));
-    for(let i=0;i<count;i++){
-      const angle=random()*tau,speed=(nail?5:1.5)+random()*(nail?6:3);
-      v.set(Math.cos(angle)*speed,random()*3.45,Math.sin(angle)*speed);
-      if(liquid&&!carton) drops.emit(p,v,random()*.014+.008,color,1.76,i%6===0);
-      if(!latex && i<63*s.budget) shards.emit(p,v,random()*.022+.012,melon?0x321e1c:carton?0xfff6ce:
+    // Keep low-energy bursts local even when the secondary budget is full.
+    const volumeDrops=E<=.45 ? 12+20*(E-.15) : 18+94*(E-.45);
+    const count=small?6:Math.round(volumeDrops*(.6+.4*s.budget));
+    const flakes=latex?0:Math.round((24+102*E)*s.budget);
+    for(let i=0;i<Math.max(count,flakes);i++){
+      const angle=random()*tau,speed=((nail?5:1.5)+random()*(nail?6:3))*scale;
+      v.set(Math.cos(angle)*speed,random()*3.45*scale,Math.sin(angle)*speed);
+      if(liquid&&!carton&&i<count)drops.emit(p,v,(random()*.014+.008)*scale,color|(kind<<24),1.76,i%6===0);
+      if(i<flakes)shards.emit(p,v,(random()*.022+.012)*scale,melon?0x321e1c:carton?0xfff6ce:
         b.type==='mug'?color:0xb9eeff,1.6+random()*1.6);
     }
-    if(fizzy)for(let j=0;j<118;j++){
-      v.set((random()-.5)*3,random()*4,(random()-.5)*3);
-      foam.emit(p,v,.027+.068*random(),0xfffbf1,.69+random()*1.58);
+    if(fizzy)for(let j=0;j<118*E;j++){
+      v.set((random()-.5)*3,random()*4,(random()-.5)*3).multiplyScalar(scale);
+      foam.emit(p,v,(.027+.068*random())*scale,0xfffbf1,.69+random()*1.58);
     }
   }
   function move(batch,dt){
@@ -121,13 +143,13 @@ export function debrisField(s) {
     for(const e of eggs) if(e.active){
       e.v.y-=9.81*dt;
       e.p.addScaledVector(e.v,dt);
-      e.p.x=e.side*clamp(e.side*e.p.x,.03,L.lane-.03);
+      e.p.x=e.side*clamp(e.side*e.p.x,.03,(e.side<0?L.pitWidth:L.lane)-.03);
       e.p.z=clamp(e.p.z,-far+.03,-.03);
       const g=surface(L,e.p.x,-e.p.z);
       if(e.p.y>g.y+.03)continue;
-      paint(marks[mark++%marks.length],e.p.x,e.p.z,g,e.color,.32);
-      s.play('egg',e.p,.46);
-      for(let k=0;k<9;k++){
+      paint(marks[mark++%marks.length],e.p.x,e.p.z,g,e.color,.32*Math.sqrt(e.energy));
+      s.play('egg',e.p,.46*e.energy);
+      for(let k=0;k<9*e.energy;k++){
         v.set(random()*3-1.5,random()*2.7,random()*3-1.5);
         drops.emit(e.p,v,.018,e.color,1.8,true);
       }
@@ -136,9 +158,9 @@ export function debrisField(s) {
     for(const a of crowns) if(a.active){
       const t=a.age+=dt;
       if(t>.35) {a.active=false;continue;}
-      if(t>=.02 && t<.14 && t>=a.fingers){
+      if(a.energy>.45 && t>=.02 && t<.14 && t>=a.fingers){
         a.fingers=t+.021;
-        for(let j=0;j<6;j++){
+        for(let j=0;j<Math.round(6*a.energy);j++){
           const theta=random()*tau;
           v.set(1.7*Math.cos(theta),random()*2.2+.6,1.7*Math.sin(theta));
           p.copy(a.p).addScaledVector(v,t);drops.emit(p,v,.015,a.color,1.3);
@@ -146,31 +168,39 @@ export function debrisField(s) {
       }
       if(a.heavy && t>=.04 && t<.24 && t>=a.geyser){
         a.geyser=t+.012;
-        for(let j=0;j<6;j++){
-          v.set(random()-.5,5.45+random()*1.55,random()-.5);
-          drops.emit(a.p,v,.016+.024*random(),a.color,1.87,j%2===0);
+        for(let j=0;j<Math.round(6*a.energy);j++){
+          v.set(random()-.5,5.46+random()*1.09,random()-.5);
+          drops.emit(a.p,v,.016+.024*random(),a.color|(a.kind<<24),1.87,j%2===0);
         }
       }
     }
     for(const a of membranes) if(a.active && (a.age+=dt)>.29)a.active=false;
     for(const a of flows)if(a.active){
       a.age+=dt;
-      const t=clamp(a.age/.27);
-      a.p.z-=dt*.96;
-      a.p.y=Math.max(a.g.y-.185,a.g.y+.004-.19*t*t);
-      if(a.p.z<-a.g.far-.005 && t>=1) {
-        a.g=surface(L,a.p.x,-a.p.z);
-        if(!a.g||a.g.id<0){a.active=false;continue;}
-        trail(a.p.x,a.p.z,a.g,a.color,.095); a.age=0;
+      if(s.wash>=0 && -a.p.z<s.wash*far){a.active=false;continue;}
+      // Traverse the wet tread, then its vertical face, with no depth
+      // overshoot. Carry excess time into the next tread.
+      if(a.g.id<0){
+        if(a.age>=.2)a.active=false;
+        continue;
+      }
+      const travel=(a.g.far+a.p.z)/.96;
+      if(a.age>=travel+.16){
+        a.age-=travel+.16;
+        a.tail=a.g.far+a.p.z;
+        a.p.z=-a.g.far;
+        a.g=L.steps[a.g.id+1]??L.landing;
+        a.p.y=a.g.y+lift(a.slot);
+        trail(a.p.x,a.p.z-.024,a.g,a.ink,a.r*2.4);
       }
     }
     for(const list of lists) if(list===marks||list===trails) for(const a of list) if(a.active){
       a.age+=dt;
-      if(s.wash>=0 && -a.p.z<s.wash*far) a.active=false;
+      if(s.wash>=0 && -a.p.z<s.wash*far){a.active=false;a.dirty=true;}
     }
   }
   function clear(){
-    for(const list of lists) for(const a of list)a.active=false;
+    for(const list of lists) for(const a of list){a.active=false;a.dirty=true;}
     for(const a of flows)a.active=false;
     drops.life.fill(0);foam.life.fill(0);shards.life.fill(0);s.spray?.clear();
   }

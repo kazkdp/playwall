@@ -2,6 +2,7 @@ import * as T from 'three';
 import { pane } from './stage.js';
 import { clamp, far, surface } from './layout.js';
 import { capacities } from './debris.js';
+import { liquidView } from './liquids.js';
 import { marbleLimit } from './marbles-sim.js';
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3(), flat=new T.Quaternion();
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
@@ -104,26 +105,6 @@ const glint=`
   c=tint*(.46+.75*max(0.,light))+vec3(.44,.74,1.)*pow(max(0.,R.y),5.)
     +vec3(.12,.07,.035)*max(0.,-R.y)+sun*2.+fres*.55;
 `;
-function stains() {
-  return wet('',
-    `vec2 uv=coord*2.-1.;
-    vec2 hit=extra.xy+vec2(uv.x,-uv.y)*extra.z;
-    if(hit.x*extra.x<0. || abs(hit.x)>extra.w || -hit.y<data.z || -hit.y>data.w)discard;
-    float theta=atan(uv.y,uv.x)+data.x;
-    float ray=pow(.5+.5*sin(22.*theta+sin(theta*7.)*1.6),6.);
-    float rough=.055*sin(13.*theta)+.053*sin(35.*theta)+.028*cos(55.*theta);
-    float edge=.54+rough+.36*ray+.06*sin(8.*theta);
-    float r=length(uv);
-    if(data.y>.5){
-      vec2 bubbles=fract(hit*37.)-.5;
-      float foam=length(bubbles);
-      edge=.86+rough+.05*cos(48.*theta);
-      c=vec3(.99,.985,.956)*(.86+.15*smoothstep(.23,.32,foam))+.21*spec;
-    }else c=tint*(.94+.12*r)+vec3(.23*spec+.11*fres);
-    if(r>edge)discard;
-    vec2 grid=abs(fract(hit/.45)-.5);
-    if(hit.x<0.)c*=1.-.24*smoothstep(.485,.5,max(grid.x,grid.y));`,1,true);
-}
 export function fluidsView(court,s){
   const {L,fx,marbles}=s, batches=[];
   function make(g,m,n,label,order){
@@ -141,7 +122,7 @@ export function fluidsView(court,s){
   const foam=make(new T.IcosahedronGeometry(1,0),opaque('c=mix(vec3(.69,.78,.88),tint,.72+.28*light)+.12*spec;'),
     capacities.foam,'Cola foam');
   const eggs=make(new T.IcosahedronGeometry(1,1),opaque(glint,'p.xz*=1.-.13*p.y;'),48,'Paint eggs');
-  const paint=make(flatPlane(),stains(),capacities.marks+capacities.trails,'Pigment',2);
+  const films=liquidView(court,s,instances);
   const shadow=make(flatPlane(),wet('',`
     vec2 offset=coord*2.-1.;
     float d=length(offset);
@@ -157,7 +138,7 @@ export function fluidsView(court,s){
     float a=atan(p.z,p.x);
     p.y-=params.x*(p.y+1.);
     p.xz*=1.+params.x*(.42+.24*sin(11.*a));`),16,'Latex recoil');
-  const stream=make(new T.IcosahedronGeometry(1,1),opaque(glint),192,'Rinse and runoff');
+  const stream=make(new T.IcosahedronGeometry(1,1),opaque(glint),144,'Rinse wave');
   function particles(pool,draw) {
     const {life,pos:xyz,vel,rad,color}=pool;
     for(let i=0;i<life.length;i++) if(life[i]>0){
@@ -169,13 +150,6 @@ export function fluidsView(court,s){
       else draw.put(pos,spin,r,pool===fx.drops?r*(1+speed*.9):r,r,color[i]);
     }
   }
-  function decals(list) {
-    for(const a of list)if(a.active){
-      const u=clamp(a.age/(a.foam?.58:.21));
-      const r=a.r*(1-.85*(1-u)**3);
-      paint.put(a.p,null,r,1,r,a.color,a.seed,+a.foam,a.g.near,a.g.far,a.p.x,a.p.z,r,L.lane);
-    }
-  }
   return ()=>{
     for(const a of batches)a.m.count=0;
     particles(fx.drops,drops);particles(fx.shards,shards);particles(fx.foam,foam);
@@ -185,7 +159,7 @@ export function fluidsView(court,s){
       beads.put(pos,null,r,r,r,marbles.color[i],pos.x*21+pos.z*17);
     }
     for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
-    decals(fx.marks);decals(fx.trails);
+    films();
     for(const b of s.pool)if(b.mode==='free'){
       const g=surface(L,b.p.x,-b.p.z);
       if(!g)continue;
@@ -201,9 +175,9 @@ export function fluidsView(court,s){
       const t=a.age/.29,r=a.r*(1-t*t);
       film.put(a.p,null,r,r,r,a.color,t);
     }
-    for(const a of fx.flows)if(a.active)stream.put(a.p,null,.034,.094,.055,a.color);
     if(s.wash>=0)for(let i=0;i<144;i++){
-      const x=((i%48+.5)/24-1)*L.lane,d=s.wash*far-.36*(i/144)+.071*Math.sin(i*26+s.clock*16);
+      const x=i%48<24 ? -((i%24+.5)/24)*L.pitWidth:((i%24+.5)/24)*L.lane;
+      const d=s.wash*far-.36*(i/144)+.071*Math.sin(i*26+s.clock*16);
       const g=surface(L,x,d);if(!g)continue;
       pos.set(x,g.y+.032+.03*Math.cos(i+s.clock*19),-d);
       stream.put(pos,null,.083,.098,.18,i%3===0?0xf5ffff:0x49deff);
