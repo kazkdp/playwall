@@ -1,5 +1,5 @@
 import { cord, grab, carry, createLine } from './tether.js';
-import { createSockets, returnHome } from './home.js';
+import { createRing, returnHome } from './home.js';
 import { recover } from './reach.js';
 import { contain } from './flight.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -57,8 +57,8 @@ function drift(a, dt, t, age, s, head, eye, remaining, index) {
 }
 
 export function createRescue() {
-  const latched = new Set();
-  let sockets,
+  const cooldown = new Map();
+  let ring,
     t = 0,
     eye,
     nextBounce = 0,
@@ -94,8 +94,12 @@ export function createRescue() {
     t += dt;
     eye = eye === undefined ? head.y : eye + (head.y - eye) * (1 - Math.exp(-4 * dt));
     const free = animals.filter((a) => a.mode !== 'home' && a.mode !== 'return');
-    sockets ??= createSockets(s);
-    grab(free, hands, events, latched);
+    ring ??= createRing(s.width * 0.9, s.height * 0.88);
+    for (const [id, left] of cooldown) {
+      if (left <= dt) cooldown.delete(id);
+      else cooldown.set(id, left - dt);
+    }
+    grab(free, hands, events, cooldown);
     for (const [i, a] of free.entries()) {
       const age = t - a.id * 0.135;
       if (age < 0) continue;
@@ -126,7 +130,7 @@ export function createRescue() {
       a.scale = Math.min(1, age * 2.4);
       a.cool = Math.max(0, a.cool - dt);
       if (a.mode === 'held') {
-        carry(a, dt, hands, sockets[a.id], events, latched);
+        carry(a, dt, hands, ring, events, cooldown);
         if (a.mode === 'return') continue;
       } else {
         drift(a, dt, t, age, s, head, eye, free.length, i);

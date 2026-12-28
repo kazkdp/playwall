@@ -71,12 +71,12 @@ function gripOf(h, held, useTip) {
 
 // Resolve both hands against the preceding frame before releasing either.
 // This also permits a same-frame handoff and two independent rescues.
-export function grab(animals, hands, events, latched) {
+export function grab(animals, hands, events, cooldown) {
   for (const h of hands) {
-    if (latched.has(h.id)) {
+    if (cooldown.has(h.id)) {
       const grip = gripOf(h, true);
       if (!grip || grip.closed) continue;
-      latched.delete(h.id);
+      cooldown.delete(h.id);
     }
     const p = gripOf(h, false);
     if (!p?.closed || animals.some((a) => a.grips.some((g) => g.id === h.id))) continue;
@@ -132,21 +132,21 @@ function drop(a) {
   a.vy = clamp(a.vy * 0.22 + 0.29 + a.pull * 0.8, 0.12, 0.62);
   a.release = 0.32;
 }
-export function carry(a, dt, hands, socket, events, latched) {
-  a.aim = socket.target;
+export function carry(a, dt, hands, ring, events, cooldown) {
+  a.aim = ring;
   a.magnet = 0;
   for (let j = a.grips.length - 1; j >= 0; j--) {
     const g = a.grips[j];
     const hand = hands.find((h) => h.id === g.id);
     const p = gripOf(hand, true, g.p.tip);
     if (!p) {
-      g.distance = g.farthest = undefined;
+      g.farthest = undefined;
       g.lost += dt;
       if (g.lost > 0.38) a.grips.splice(j, 1);
       continue;
     }
     g.lost = 0;
-    const pull = approach(p, g, socket.target, dt);
+    const pull = approach(p, g, ring);
     const shape = hand.shape;
     // Allow a soft pinch on approach, never a fully open hand.
     if (!p.closed && !(pull > 0 && (shape?.pinch > 0.2 || shape?.curl > 0.2))) {
@@ -154,9 +154,9 @@ export function carry(a, dt, hands, socket, events, latched) {
       continue;
     }
     a.magnet = Math.max(a.magnet, pull);
-    if (pull === 1 && !socket.used) {
-      for (const held of a.grips) latched.add(held.id);
-      send(a, socket, events);
+    if (pull === 1) {
+      for (const held of a.grips) cooldown.set(held.id, 0.35);
+      send(a, ring, g.id, events);
       return;
     }
     g.p = p;

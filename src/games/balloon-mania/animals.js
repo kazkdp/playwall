@@ -1,4 +1,5 @@
-import { rings } from './home.js';
+import { createRing } from './home.js';
+import { inside, windowSky, meadow, magneticRing } from './meadow.js';
 import {
   Color,
   InstancedMesh,
@@ -217,7 +218,7 @@ function sculpt(id) {
 }
 const models = Array.from({ length: 10 }, (_, id) => sculpt(id));
 const forward = new Vector3(0, 1, 0);
-export function createAnimals(parent) {
+export function createAnimals(parent, w, h) {
   const rubber = new ShaderMaterial({
     vertexShader: `
  varying vec3 N,V,c;
@@ -246,10 +247,19 @@ export function createAnimals(parent) {
  }`,
   });
   const parts = models.flat().length;
-  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 16);
+  const body = new InstancedMesh(new SphereGeometry(1, 13, 8), rubber, parts + 10);
+  const world = new InstancedMesh(new SphereGeometry(1, 10, 7), inside(rubber.clone()), parts + 200);
+  const sky = windowSky(w, h);
+  sky.visible = false;
+  parent.add(sky);
+  const ring = createRing(w, h),
+    hoop = magneticRing(ring);
+  hoop.visible = false;
+  parent.add(hoop);
+  world.setColorAt(0, new Color());
   const cords = new InstancedMesh(new CylinderGeometry(0.0035, 0.0035, 1, 6), new MeshBasicMaterial(), 220);
   body.setColorAt(0, new Color());
-  for (const m of [body, cords]) {
+  for (const m of [body, world, cords]) {
     parent.add(m);
     m.frustumCulled = false;
     m.count = 0;
@@ -261,7 +271,9 @@ export function createAnimals(parent) {
     scale = new Vector3(),
     pos = new Vector3();
   const thread = new Color(0xffedb3);
-  const handles = rings.map((ring) => new Color(ring.colour));
+  const handles = [
+    0xff4b92, 0x9b60ff, 0xef762a, 0x17c7f2, 0x5bcc36, 0x3778ff, 0xffbf12, 0xee4ac7, 0x00cba1, 0xff5040,
+  ].map((c) => new Color(c));
   const loop = Array.from(
     { length: 11 },
     (_, i) => new Vector3(0.024 * Math.sin((i * Math.PI) / 5), 0.032 * (Math.cos((i * Math.PI) / 5) - 1), 0),
@@ -281,18 +293,23 @@ export function createAnimals(parent) {
       piece.compose(pos, q, scale.set(thickness, length + 0.001 * thickness, thickness)),
     );
   }
-  const focus = new Color(0xfff9db),
-    string = new Color(0x39276d);
-  function button(tip, r, color, dz = 0) {
-    body.setColorAt(body.count, color);
-    body.setMatrixAt(
-      body.count++,
-      piece.makeScale(r, r, Math.min(r, 0.006)).setPosition(tip.x, tip.y, tip.z + dz),
-    );
+  // Miniature scenery shares the animals' sphere batch and the same lighting.
+  const colors = [
+    0x82d743, 0x21b880, 0x75d551, 0x409653, 0xfffaf2, 0xff77ab, 0xffc92a, 0xc1f35d, 0xa55c36,
+  ].map((c) => new Color(c));
+  function mound(color, x, y, z, rx, ry, rz, tilt = 0) {
+    piece
+      .makeRotationZ(tilt)
+      .scale(scale.set(rx * w, ry * h, rz))
+      .setPosition(x * w, y * h, z);
+    world.setColorAt(world.count, colors[color]);
+    world.setMatrixAt(world.count++, piece);
   }
   function update(animals, t, eye, celebration = 0) {
-    body.count = cords.count = 0;
+    hoop.visible = sky.visible = animals.length > 0;
+    body.count = world.count = cords.count = 0;
     if (!animals.length) return;
+    let pull = 0;
     for (const a of animals) {
       if (a.scale <= 0) continue;
       const home = a.mode === 'home',
@@ -309,10 +326,12 @@ export function createAnimals(parent) {
       const size = 0.189 * a.scale * (1 + 0.036 * attention);
       const rise = home ? size * 0.08 * Math.sin(2 * t + a.id) : 0;
       const drift = home ? size * 0.09 * Math.sin(1.65 * t + a.id * 3) : 0;
-      const flat = home ? 1 : a.mode === 'return' ? a.travel : 0;
+      const batch = a.inside ? world : body;
+      if (a.mode === 'held') pull = Math.max(pull, 0.5 + 0.5 * a.magnet);
+      if (a.mode === 'return') pull = Math.max(pull, 1 - a.travel ** 4);
       const squash = 0.16 * squeeze + (a.bump || 0);
       const stretch = a.stretch || 0;
-      root.makeRotationY((1 - flat) * (turn + (a.id === 3 ? -0.23 : 0) + 0.14 * beat));
+      root.makeRotationY(turn + (a.id === 3 ? -0.23 : 0) + 0.14 * beat);
       root.multiply(
         piece.makeRotationZ(0.08 * beat - wag + (a.id === 8 ? 0.23 * attention : 0.09 * attention)),
       );
@@ -321,7 +340,7 @@ export function createAnimals(parent) {
           scale.set(
             size * (1 + 0.5 * squash - 0.36 * stretch),
             size * (1 - squash - 0.31 * stretch),
-            size * (1 + stretch + 0.4 * squash) * (1 - 0.79 * flat),
+            size * (1 + stretch + 0.4 * squash),
           ),
         )
         .setPosition(a.x + drift, a.y + rise, a.z);
@@ -367,33 +386,16 @@ export function createAnimals(parent) {
           .scale(scale.set(b.w, height, b.d))
           .setPosition(x, y, z);
         piece.premultiply(root);
-        body.setColorAt(body.count, b.c);
-        body.setMatrixAt(body.count++, piece);
+        batch.setColorAt(batch.count, b.c);
+        batch.setMatrixAt(batch.count++, piece);
       }
       const handle = handles[a.id];
-      if (a.aim) {
-        // Only held animals raise a target. The pulsing rim also works
-        // without distinguishing colours. Reuse the existing body batch.
-        const r = a.aim.radius * (1 + 0.24 * a.magnet);
-        button(a.aim, r * (1 + 0.08 * Math.sin(7 * t)), focus, -0.014);
-        button(a.aim, r * 0.82, handle);
-        button(a.aim, r * 0.45, a.magnet > 0.45 ? focus : string, 0.014);
-      }
-      if (home) {
-        p0.set(a.x + drift, a.y + rise, a.z);
-        link(p0, a.socket, string, 0.57);
-        button(a.socket, a.socket.lift * 0.2, handle);
-        continue;
-      }
-      if (free && a.scale < 0.3) continue;
-      const k = free ? 1 : Math.max(0, 1 - a.travel / 0.46);
+      if (a.inside || (free && a.scale < 0.3)) continue;
+      const k = free ? 1 : Math.max(0, 1 - a.travel / 0.32);
       for (let j = 1; j < a.line.length; j++)
-        link(a.line[j - 1], a.line[j], a.latched ? string : thread, 0.57 + 0.43 * k);
+        link(a.line[j - 1], a.line[j], thread, free ? 1 : 1 - a.travel / 0.55);
+      if (!k) continue;
       const tip = a.line.at(-1);
-      if (a.latched) {
-        button(tip, a.socket.lift * 0.2, handle);
-        continue;
-      }
       const co = Math.cos(turn),
         si = Math.sin(turn);
       p0.copy(tip);
@@ -407,15 +409,29 @@ export function createAnimals(parent) {
         link(p0, p1, handle, 1.85 * k);
         p0.copy(p1);
       }
-      button(tip, 0.012 * k, handle);
+      body.setColorAt(body.count, handle);
+      body.setMatrixAt(
+        body.count++,
+        piece.makeScale(0.012 * k, 0.012 * k, 0.012 * k).setPosition(tip.x, tip.y, tip.z),
+      );
     }
+    hoop.material.uniforms.time.value = t;
+    hoop.material.uniforms.pull.value = pull;
+    hoop.scale.setScalar(1 + 0.055 * pull + 0.019 * Math.sin(4 * t));
+    meadow(mound, t, ring, pull);
+    world.instanceMatrix.needsUpdate = world.instanceColor.needsUpdate = true;
     body.instanceMatrix.needsUpdate = body.instanceColor.needsUpdate = true;
     if (cords.count) cords.instanceMatrix.needsUpdate = cords.instanceColor.needsUpdate = true;
   }
   return {
     update,
     dispose() {
-      for (const m of [body, cords]) {
+      for (const m of [sky, hoop]) {
+        m.removeFromParent();
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      for (const m of [body, world, cords]) {
         m.removeFromParent();
         m.geometry.dispose();
         m.material.dispose();

@@ -25,7 +25,7 @@ export function snap(rate, gold = false) {
 // Each sound is a single reusable mono buffer. Keep the pressure snap up
 // front and let the softer rubber sounds leave space for the next contact.
 const durations = {
-  zip: 0.26,
+  zip: 0.45,
   jet: 0.88,
   grab: 0.104,
   home: 0.29,
@@ -61,7 +61,7 @@ function cueSamples(rate, kind) {
     }
     if (kind === 'zip' || kind === 'flood') {
       const pull = kind === 'zip';
-      // A soft band of rushing air. Narrow it again as the loop snaps into place.
+      // A soft band of rushing air. Narrow it again as the string slips through the ring.
       const rise = pull ? Math.min(1, u * 1.33) : 1 - u;
       air += (0.09 + 0.39 * rise * rise) * (noise - air);
       low += 0.055 * (air - low);

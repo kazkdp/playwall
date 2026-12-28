@@ -1,4 +1,3 @@
-import { meadow } from './meadow.js';
 import { Mesh, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from '@iwsdk/core';
 import { titles } from './rounds.js';
 import { boardGeometry } from './panel-geometry.js';
@@ -75,7 +74,7 @@ export function windowPanel(w, h) {
     }
     g.restore();
   }
-  function frame(open, summary, rescue) {
+  function frame(open, summary) {
     g.clearRect(0, 0, W, canvas.height);
     pill(0, 0, W, H, 76, ink);
     pill(9, 9, W - 18, H - 18, 67, cream);
@@ -86,8 +85,7 @@ export function windowPanel(w, h) {
     pill(22, 22, W - 44, H - 44, 54, sky);
     g.save();
     g.clip();
-    if (rescue) meadow(g, W, H);
-    else if (open) g.clearRect(0, 0, W, H);
+    if (open) g.clearRect(0, 0, W, H);
     else {
       // Leave the middle clear for lettering and scores.
       for (let i = 0; i < 26; i++) {
@@ -144,8 +142,8 @@ export function windowPanel(w, h) {
   function prompt(held) {
     g.save();
     g.translate(0, H + 12 + (held ? promptH : 0));
-    heading(held ? 'Plug it in!' : 'Grab the string!', W * 0.5, H * 0.095, 0.115 * H, W * 0.78);
-    const instruction = held ? 'Bring it near the glowing ring' : 'Find its matching ring';
+    heading(held ? 'Bring them home!' : 'Grab the string!', W * 0.5, H * 0.095, 0.115 * H, W * 0.78);
+    const instruction = held ? 'Move towards the ring' : 'Bring it to the ring';
     type(H * 0.063);
     const width = Math.min(W * 0.76, g.measureText(instruction).width) + H * 0.098;
     pill((W - width) / 2, H * 0.172, width, H * 0.099, H * 0.048, '#292263');
@@ -191,7 +189,7 @@ export function windowPanel(w, h) {
     // Keep one sheet for both phases of the opening pop round.
     const key = level * 3 + (phase === 'result' ? 2 : phase === 'intro' && !counting ? 0 : 1);
     const next = counting ? remaining : rescue && phase === 'play' ? Number(held) : 0;
-    // Keep the meadow flat against the wall. Ease the finale board back
+    // Keep the frame aligned with the meadow. Ease the finale board back
     // behind the crowd, then bring it forward as the last layer leaves.
     const u = Math.min(1, Math.max(0, 2.7 - age));
     panel.position.z = rescue
@@ -205,7 +203,7 @@ export function windowPanel(w, h) {
     panel.scale.setScalar(rescue || phase === 'play' ? 1 : 1 - 0.045 * (1 - enter) * Math.cos(enter * 5));
     if (surface === key && value === next) return;
     if (surface !== key) {
-      frame(pack, phase === 'result', rescue);
+      frame(rescue || pack, phase === 'result');
       if (phase === 'result') result(state);
       else if (rescue) {
         if (phase === 'intro') heading(titles[1], W * 0.5, H * 0.18, H * 0.14, W * 0.81);

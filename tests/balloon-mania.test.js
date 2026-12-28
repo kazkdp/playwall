@@ -222,15 +222,16 @@ test('snap envelope starts and ends silent and six voices have peak headroom', (
     }
 });
 
-import { approach, createSockets } from '../src/games/balloon-mania/home.js';
+import { approach, createRing } from '../src/games/balloon-mania/home.js';
 import { createRescue } from '../src/games/balloon-mania/rescue.js';
 import { createRounds } from '../src/games/balloon-mania/rounds.js';
 
+const ringFor = (s) => createRing(s.width * 0.9, s.height * 0.88);
 function handAt(p, closed = false, id = 'left') {
   const palm = { x: p.x, y: p.y, z: p.z };
   return { id, hand: true, ...palm, shape: { palm, tip: palm, curl: closed ? 0.8 : 0.1, pinch: 0 } };
 }
-test('a seated player can pinch a high string, pull it down, recover tracking, then plug in', () => {
+test('a seated player can pinch a high string, pull it down, recover tracking, then enter the ring', () => {
   const rescue = createRescue(),
     seat = { x: 0, y: -0.45, z: 1.65 };
   const tick = (...hands) => rescue.step(0.01, room, seat, [], hands);
@@ -252,7 +253,7 @@ test('a seated player can pinch a high string, pull it down, recover tracking, t
   for (let i = 0; i < 24; i++) tick();
   assert.equal(a.mode, 'held');
   tick(h);
-  Object.assign(h.shape.tip, createSockets(room)[a.id].target);
+  Object.assign(h.shape.tip, ringFor(room));
   tick(h);
   assert.equal(a.mode, 'return');
   assert.equal(rescue.saved, 0);
@@ -312,9 +313,9 @@ test('12 pops, ten rescues, 100 pops, local records and automatic replay with no
       until(result, () => {
         const a = game.animals.find((a) => a.mode === 'free' && a.cool <= 0);
         if (!a) return tick();
-        const ring = createSockets(room)[a.id];
+        const ring = ringFor(room);
         tick([handAt(a.line.at(-1), true)]);
-        tick([handAt(ring.target, true)]);
+        tick([handAt(ring, true)]);
         tick([handAt(ring)]);
       });
       assert.equal(home, 10);
@@ -483,35 +484,32 @@ test('both hands can hold one cord, transfer control and release it just once', 
   assert.equal(a.grips.length, 1);
   assert.equal(a.owner, 'left');
   assert.equal(sent, 0);
-  Object.assign(body.shape.palm, createSockets(room)[a.id].target);
+  Object.assign(body.shape.palm, ringFor(room));
   tick(body);
   assert.equal(a.mode, 'return');
   assert.equal(sent, 1);
-  while (!a.latched && a.travel < 1) tick();
-  assert.ok(a.line.at(-1).z > 0);
+  while (!a.inside && a.travel < 1) tick();
+  assert.ok(a.inside && a.z <= 0);
   assert.equal(r.saved, 0);
   for (let i = 0; i < 90; i++) tick();
   assert.equal(a.mode, 'home');
-  assert.ok(a.z > 0 && a.y > a.socket.y);
-  assert.equal(a.line.at(-1).z, a.socket.z);
+  assert.ok(a.z < -0.1 && a.tail === null);
   assert.equal(arrived, 1);
   assert.equal(r.saved, 1);
 });
-test('only a held hand at the matching target can plug in, even with the string end inside', () => {
+test('only a held hand at the shared ring can send, even with the string end inside', () => {
   const r = createRescue();
   const tick = (...hands) => r.step(0.01, room, head, [], hands);
   for (let i = 0; i < 400; i++) tick();
   const a = r.animals.find((a) => a.z > 1);
   const h = handAt(a.line[7], true);
   tick(h);
-  const rings = createSockets(room);
-  const target = rings[a.id].target;
+  const target = ringFor(room);
   assert.deepEqual(a.aim, target);
   for (const p of [
     { ...target, z: 0.56 },
-    { ...target, z: 0.43 },
-    { ...target, x: target.x + 0.25 },
-    rings[(a.id + 1) % 10].target,
+    { ...target, z: 0.46 },
+    { ...target, x: target.reach + 0.15 },
   ]) {
     Object.assign(h.shape.palm, p);
     Object.assign(a.line[12], target);
@@ -578,7 +576,7 @@ test('brief gaps still count and sustained loss pauses clock and flight together
   assert.notEqual(game.balls[0].x, x);
 });
 
-test('a 2 cm release away from the board never plugs in at either sampling speed', () => {
+test('a 2 cm release away from the board never scores at either sampling speed', () => {
   for (const n of [1, 5]) {
     const r = createRescue();
     const tick = (...hands) => r.step(0.01, room, head, [], hands);
@@ -597,32 +595,29 @@ test('a 2 cm release away from the board never plugs in at either sampling speed
   }
 });
 
-test('two simultaneous strings reserve distinct pins and keep the loops attached', () => {
+test('two hands deliver two animals through the same opening in one frame', () => {
   for (const size of [0.65, 1, 2]) {
     const s = { ...room, width: room.width * size, height: room.height * size };
     const r = createRescue(),
-      rings = createSockets(s);
+      ring = ringFor(s);
     const tick = (...hands) => r.step(0.01, s, head, [], hands);
     for (let i = 0; i < 400; i++) tick();
     const [a, b] = r.animals.filter((a) => a.z > 1);
     tick(handAt(a.line[12], true), handAt(b.line[12], true, 'right'));
     assert.equal(a.mode, 'held');
     assert.equal(b.mode, 'held');
-    const left = rings[a.id].target,
-      right = rings[b.id].target;
-    assert.ok(Math.hypot(left.x - right.x, left.y - right.y) > left.radius + right.radius);
-    tick(handAt(right, true), handAt(left, true, 'right'));
-    assert.equal(a.mode, 'held');
-    assert.equal(b.mode, 'held');
-    tick(handAt(left, true), handAt(right, true, 'right'));
-    for (let i = 0; i < 150; i++) tick();
+    assert.equal(a.aim, b.aim);
+    tick(handAt({ ...ring, x: -0.14, z: 0.35 }, true), handAt({ ...ring, x: 0.14, z: 0.35 }, true, 'right'));
+    assert.equal(a.mode, 'return');
+    assert.equal(b.mode, 'return');
+    assert.equal(a.ring, b.ring);
+    for (let i = 0; i < 46; i++) tick();
+    assert.ok(a.inside && b.inside && a.x < 0 && b.x > 0);
+    for (const q of [a, b]) assert.ok(Math.hypot(q.x, q.y - ring.y) + q.scale * 0.24 < ring.radius * 0.88);
+    for (let i = 0; i < 90; i++) tick();
     assert.equal(r.saved, 2);
-    assert.notEqual(a.socket, b.socket);
-    for (const q of [a, b]) {
-      assert.ok(q.y + 1.25 * 0.189 * q.scale < s.height * 0.88 * 0.16);
-      assert.ok(q.y - 0.189 * q.scale > q.socket.y);
-      for (const k of ['x', 'y', 'z']) assert.equal(q.line[12][k], q.socket[k]);
-    }
+    assert.ok(a.z < -0.1 && b.z < -0.1);
+    assert.notEqual(a.x, b.x);
   }
 });
 
@@ -633,21 +628,21 @@ test('a distant push or reappearing hand inside a ring cannot attach a balloon',
   const a = r.animals.find((a) => a.z > 1.5);
   const h = handAt(a.line[12], true);
   tick(h);
-  const ring = createSockets(room)[a.id];
+  const ring = ringFor(room);
   Object.assign(h.shape.palm, { x: ring.x, y: ring.y, z: 1.3 });
   tick(h);
   assert.equal(a.mode, 'held');
   tick();
-  Object.assign(h.shape.palm, ring.target);
+  Object.assign(h.shape.palm, ring);
   for (let i = 0; i < 10; i++) tick(h);
   assert.equal(a.mode, 'held');
   h.shape.palm.z += 0.1;
   tick(h);
-  Object.assign(h.shape.palm, ring.target);
+  Object.assign(h.shape.palm, ring);
   tick(h);
   assert.equal(a.mode, 'return');
-  assert.ok(a.socket.used);
-  for (let i = 0; i < 80; i++) tick(h);
+  assert.equal(a.grips.length, 0);
+  for (let i = 0; i < 90; i++) tick(h);
   assert.equal(r.saved, 1);
   assert.ok(!r.animals.some((a) => a.grips.length));
 });
@@ -659,7 +654,7 @@ test('opening the hand on arrival drops the string without attaching it', () => 
   const a = r.animals.find((a) => a.z > 1);
   tick(handAt(a.line[12], true));
   assert.equal(a.mode, 'held');
-  tick(handAt(createSockets(room)[a.id].target));
+  tick(handAt(ringFor(room)));
   assert.equal(a.mode, 'free');
   assert.equal(a.aim, null);
   assert.equal(r.saved, 0);
@@ -734,7 +729,7 @@ test('a stationary 60 cm reach clears the last eight without a long wait or auto
 });
 
 test('resting near the wall with jitter cannot attach, and retreat never counts', () => {
-  const { target } = createSockets(room)[0];
+  const target = ringFor(room);
   for (const hz of [72, 90, 120]) {
     const grip = {};
     for (let i = 0; i < 3 * hz; i++) {
@@ -746,15 +741,19 @@ test('resting near the wall with jitter cannot attach, and retreat never counts'
   }
 });
 
-test('magnetic reach stops at neighbouring pins on small and large boards', () => {
-  for (const size of [0.65, 1, 2]) {
-    const pins = createSockets({ ...room, width: room.width * size, height: room.height * size });
-    for (const { target } of pins)
-      for (const other of pins) {
-        const grip = {};
-        approach({ ...target, z: 0.48 }, grip, target, 0.01);
-        assert.equal(approach(other.target, grip, target, 0.01) === 1, target === other.target);
+test('slow approaches still work without a speed threshold', () => {
+  const ring = ringFor(room);
+  for (const hz of [72, 90, 120]) {
+    const grip = {};
+    let captured = false;
+    for (let i = 0; i <= hz * 6; i++) {
+      const p = { ...ring, z: 0.5 - (0.02 * i) / hz };
+      if (approach(p, grip, ring) === 1) {
+        captured = true;
+        break;
       }
+    }
+    assert.ok(captured);
   }
 });
 
@@ -764,7 +763,7 @@ test('a soft grip pulls the loose end and snaps once from 22 cm off centre and 4
   const tick = (...hands) => r.step(0.01, room, head, [], hands, { home: () => clicks++ });
   for (let i = 0; i < 400; i++) tick();
   const a = r.animals[0],
-    target = createSockets(room)[0].target;
+    target = ringFor(room);
   const h = handAt(a.line[7], true);
   tick(h);
   assert.equal(a.mode, 'held');
@@ -797,12 +796,28 @@ test('rescue launches across the room while leaving a string within reach', () =
   }
 });
 
-test('an off-centre approach from 40 cm works for every animal without a precision touch', () => {
-  for (const { target } of createSockets(room)) {
-    const grip = {};
-    const p = { x: target.x + 0.1, y: target.y, z: 0.58 };
-    approach(p, grip, target, 0.01);
-    p.z = 0.4;
-    assert.equal(approach(p, grip, target, 0.01), 1);
+test('both hands can rescue all ten without fully opening between catches', () => {
+  const r = createRescue();
+  const tick = (...hands) => r.step(0.01, room, head, [], hands);
+  const ring = ringFor(room);
+  for (let i = 0; i < 400; i++) tick();
+  for (let i = 0; i < 10; i++) {
+    const id = i % 2 ? 'right' : 'left';
+    const a = r.animals.find((a) => a.mode === 'free' && a.cool <= 0);
+    tick(handAt(a.line[12], true, id));
+    assert.equal(a.mode, 'held');
+    const hand = handAt({ ...ring, z: 0.31 }, true, id);
+    tick(hand);
+    assert.equal(a.mode, 'return');
+    const next = r.animals.find((b) => b.mode === 'free');
+    if (next) {
+      tick(handAt(next.line[12], true, id));
+      assert.equal(next.mode, 'free');
+    }
+    hand.shape.curl = 0.32;
+    for (let j = 0; j < 50; j++) tick(hand);
   }
+  for (let i = 0; i < 90; i++) tick();
+  assert.equal(r.saved, 10);
+  assert.equal(new Set(r.animals.map((a) => [a.x, a.y, a.z].join(','))).size, 10);
 });

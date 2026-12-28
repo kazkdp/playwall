@@ -1,77 +1,25 @@
-// Board fractions shared by the painted rings and the grip test.
-const colours = [
-  '#ff4b92',
-  '#9b60ff',
-  '#ef762a',
-  '#17c7f2',
-  '#5bcc36',
-  '#3778ff',
-  '#ffbf12',
-  '#ee4ac7',
-  '#00cba1',
-  '#ff5040',
-];
-export const rings = colours.map((colour, i) => ({
-  colour,
-  x: ((i % 5) - 2) * 0.17,
-  y: i < 5 ? -0.105 : -0.373,
-}));
-
-export function createSockets(s) {
-  const w = s.width * 0.9,
-    h = s.height * 0.88;
-  // Keep adjacent targets separate even on a small board. The lit ring
-  // sits in front of the meadow so a hand never has to touch a real wall.
-  const radius = Math.min(0.055, w * 0.07, h * 0.11);
-  return rings.map(({ x, y }, id) => ({
-    x: x * w,
-    y: y * h,
-    z: 0.012,
-    target: {
-      x: x * w,
-      y: y * h,
-      z: 0.12,
-      radius,
-      // Give the lit ring extra reach while keeping adjacent pins clear.
-      left: id % 5 === 0 ? -Infinity : -w * 0.115,
-      right: id % 5 === 4 ? Infinity : w * 0.115,
-      bottom: id >= 5 ? -Infinity : -h * 0.18,
-      top: id < 5 ? Infinity : h * 0.18,
-    },
-    lift: h * 0.136,
-    scale: Math.min(w * 0.32, h * 0.37, 0.52),
-    used: false,
-  }));
+// One opening in the wall. Its visual size follows the panel, while the
+// magnetic field stays wide enough for two hands on a small board.
+export function createRing(w, h) {
+  const radius = Math.min(w * 0.16, h * 0.224);
+  return { x: 0, y: -0.116 * h, z: 0.025, radius, reach: Math.max(0.25, radius * 1.45), w, h };
 }
 
-// The visible ring stays small. Only the gripping hand can pull it in.
-export function approach(p, grip, target, dt) {
-  const x = p.x - target.x,
-    y = p.y - target.y,
-    z = p.z - target.z;
-  const distance = Math.hypot(x, y, z);
-  // Require real progress after pickup or tracking recovery. Forget old
-  // movement so resting beside the wall cannot arm a later jitter.
-  const previous = grip.distance ?? distance;
-  grip.distance = distance;
-  grip.farthest = Math.min(distance + 0.09, Math.max(distance, (grip.farthest ?? distance) - dt * 0.04));
-  if (
-    p.z < 0 ||
-    x <= target.left ||
-    x >= target.right ||
-    y <= target.bottom ||
-    y >= target.top ||
-    x * x + y * y > 0.24 ** 2
-  )
-    return 0;
+export function approach(p, grip, ring) {
+  const radial = Math.hypot(p.x - ring.x, p.y - ring.y);
+  const distance = Math.hypot(radial, p.z - ring.z);
+  // Measure progress since pickup or reacquisition, independent of speed.
+  // A stationary hand inside the field must still bring the string closer.
+  grip.farthest = Math.max(grip.farthest ?? distance, distance);
   const progress = grip.farthest - distance;
-  if (p.z <= 0.42 && progress >= 0.04 && distance < previous) return 1;
-  return Math.min(0.9, progress / 0.04, Math.max(0, (0.64 - p.z) / 0.23));
+  if (p.z < 0 || radial > ring.reach + 0.1 || p.z > 0.7) return 0;
+  if (progress >= 0.035 && radial <= ring.reach && p.z <= 0.44) return 1;
+  return Math.min(0.93, progress / 0.035, (ring.reach + 0.1 - radial) / 0.1, (0.7 - p.z) / 0.26);
 }
 
-export function send(a, socket, events) {
-  socket.used = true;
-  a.socket = socket;
+export function send(a, ring, hand, events) {
+  a.ring = ring;
+  a.lane = (hand === 'left' ? -1 : 1) * ring.radius * 0.37;
   a.aim = null;
   a.mode = 'return';
   a.owner = null;
@@ -82,38 +30,46 @@ export function send(a, socket, events) {
   events.zip?.(a);
 }
 
-// Land the loop first, then let the animal settle above its fixed pin.
+const smooth = (u) => u * u * (3 - 2 * u);
+const mix = (a, b, u) => a + (b - a) * u;
+
+// Shrink into the throat, then fan out into the meadow behind the wall.
+// Left and right hands can deliver simultaneously without reserving a slot.
 export function returnHome(a, dt, events) {
-  const u = (a.travel = Math.min(1, a.travel + dt / 0.56));
-  const ring = a.socket;
-  const slide = u * u * (3 - 2 * u);
-  const pull = 1 - (1 - Math.min(1, u / 0.46)) ** 2;
-  if (!a.latched && u >= 0.46) {
-    a.latched = true;
-    events.home?.(ring);
-  }
-  a.x = a.from.x + (ring.x - a.from.x) * slide;
-  a.y = a.from.y + (ring.y + ring.lift - a.from.y) * slide + 0.065 * Math.sin(Math.PI * u);
-  a.z = a.from.z + (0.027 - a.from.z) * slide;
-  a.scale = a.from.scale + (ring.scale - a.from.scale) * slide;
-  a.stretch = 0.14 * Math.sin(2 * Math.PI * u);
+  const r = a.ring,
+    u = (a.travel = Math.min(1, a.travel + dt / 0.82));
+  const entry = smooth(Math.min(1, u / 0.55));
+  const settle = smooth(Math.max(0, (u - 0.55) / 0.45));
+  const row = Math.floor(a.id / 2);
+  const side = a.id % 2 ? 1 : -1;
+  const inner = row === 1 || row === 3;
+  const size = Math.min(0.48, r.h * 0.34, r.w * 0.19);
+  const throat = r.radius * 1.38;
+  a.x = mix(mix(a.from.x, a.lane, entry), side * (inner ? 0.208 : 0.355) * r.w, settle);
+  a.y =
+    mix(mix(a.from.y, r.y, entry), (0.06 - row * 0.096) * r.h, settle) + 0.05 * Math.sin(Math.PI * settle);
+  a.z = mix(mix(a.from.z, 0, entry), inner ? -0.21 : -0.135, settle);
+  a.scale = mix(mix(a.from.scale, throat, entry), size, settle);
+  a.stretch = 0.22 * Math.sin(Math.PI * entry);
   a.squeeze *= 0.8;
   a.attention *= 0.8;
-  for (let j = 0; j < a.line.length; j++) {
-    const v = j / (a.line.length - 1),
-      p = a.line[j],
-      from = a.tail[j];
-    const slack = 1 - pull;
-    p.x = a.x * (1 - v) + ring.x * v + (from.x - a.from.x * (1 - v) - ring.x * v) * slack;
-    p.y =
-      (a.y - 0.07 * a.scale) * (1 - v) +
-      ring.y * v +
-      (from.y - (a.from.y - 0.07 * a.from.scale) * (1 - v) - ring.y * v) * slack;
-    p.z = a.z * (1 - v) + ring.z * v + (from.z - a.from.z * (1 - v) - ring.z * v) * slack;
+  if (u < 0.55) {
+    for (let j = 0; j < a.line.length; j++) {
+      const v = j / (a.line.length - 1),
+        p = a.line[j],
+        from = a.tail[j];
+      const pull = smooth(Math.min(1, u / (0.55 - 0.23 * v)));
+      p.x = mix(from.x, a.lane, pull);
+      p.y = mix(from.y, r.y - 0.07 * throat * (1 - v), pull);
+      p.z = mix(from.z, 0, pull);
+    }
+  }
+  if (!a.inside && u >= 0.55) {
+    a.inside = true;
+    a.tail = null;
+    events.home?.(a);
   }
   if (u < 1) return false;
   a.mode = 'home';
-  a.stretch = 0;
-  a.tail = null;
   return true;
 }
