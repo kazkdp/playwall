@@ -48,7 +48,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 ### 6. Recorded sound · 10%
 
 - [x] Keep the 12 verified CC0 clips and synth fallback. Prioritise real bottle rolling, neck snaps, thick glass, settling shards, internal slosh and heavy drips. Accept only verified CC0 or public-domain additions. Record the original file, creator, licence evidence and edits in `sfx/SOURCES.md`.
-- [ ] Time the crack, secondary impacts and liquid landing to the actual events. Vary takes and pitch with material and fill. Check the stereo source positions against the flared court and limit voices during waves.
+- [x] Time the crack, secondary impacts and liquid landing to the actual events. Vary takes and pitch with material and fill. Check the stereo source positions against the flared court and limit voices during waves.
 
 **Check** cold entry, offline fallback, one isolated drop, six simultaneous breaks, quiet late skitters and exit during loading.
 

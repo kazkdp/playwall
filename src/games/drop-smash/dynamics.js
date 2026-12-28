@@ -57,6 +57,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.normal.setScalar(0);b.strike.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
     b.strength=.72+.73*random();
+    b.rollAt=b.sloshAt=0;b.supported=false;
     b.sweepAfter=0;b.lastImpactTime=-Infinity; b.broken=false; b.impactSpeed=b.energy=0;
     b.damage=b.impulse=b.breakAt=b.rocket=b.jet=b.wet=0;
     b.nextTrail=0; b.carry=false; b.unsealed=false; b.neckChecked=false; b.hitMaterial=''; b.squash=0; b.fill=.67+random()*.19;
@@ -157,6 +158,7 @@ export function simulation(L,play=mute,random=Math.random) {
     play('wood',point.copy(L.handles[key]).sub(L.origin).divideScalar(L.size),.56);
   }
   function contact(b,other,p,impulse,normal) {
+    if(impulse&&b.liquid&&!other.m&&other.material!=='hand'&&normal.y<-.7)b.supported=true;
     if(!impulse || b.broken || other.piece || other.material==='hand' || s.clock-b.lastImpactTime<impactInterval)return;
     // A graze between co-falling props must not mask their floor strike.
     if(other.m && b.incoming.y< -4 && other.incoming.y< -4)return;
@@ -211,7 +213,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
     b.lastImpactTime=s.clock;
     if(b.piece){
-      play('skitter',b.hit,clamp(speed*.062,.065,.25));
+      play('skitter',b.hit,clamp(speed*.062,.065,.25),b.m.part?.whole?.8:b.material==='lid'?1.32:1.1);
       if(b.m.part?.whole && b.age>.07 && speed>3.3)splitPanel(b);
       return;
     }
@@ -234,6 +236,7 @@ export function simulation(L,play=mute,random=Math.random) {
     const firstNeckCrack=b.type==='cola'&&neckCrack&&!b.neckChecked;
     if(firstNeckCrack)b.neckChecked=true;
     if(b.type==='cola'&&!b.unsealed&&(nail||(firstNeckCrack&&random()<.35))){
+      play('snap',b.hit,.52,1.18);
       detach(b,0,0,true);
       b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
       play('fizz',b.hit,.72);s.fx.jet(b,true);
@@ -247,6 +250,7 @@ export function simulation(L,play=mute,random=Math.random) {
         const index=2+b.cut*2+(cuts[b.cut]>0?1:0);
         if(detach(b,index,b.seam)){
           b.chip=index;s.stats.chips++;
+          play('snap',b.hit,.47,neck?1.25:1.08-.22*b.fill);
           s.fx.breach(b,false,impactEnergy(b.mass,speed),true);
           s.engine.weigh(b);
         }
@@ -301,6 +305,7 @@ export function simulation(L,play=mute,random=Math.random) {
     const cut=cutAt(point.y/matter[part.parent].half);
     b.broken=true;
     detach(b,2+cut*2);detach(b,3+cut*2);
+    play('snap',b.hit,.26,1.28);
     retire(b);s.stats.splits++;
   }
   function fragment(b) {
@@ -347,6 +352,17 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     if(b.impulse) damage(b);
     if(b.broken) return;
+    if(b.liquid){
+      const pitch=(b.type==='jug'?.71:1.08)*(1.19-.29*b.fill);
+      if(b.supported&&b.age>b.rollAt&&b.v.lengthSq()>.08&&b.w.lengthSq()>12){
+        play('roll',b.p,clamp(b.w.length()*.009,.05,.21),pitch);
+        b.rollAt=b.age+.32;
+      }
+      if(b.ripple>.31 && b.age>b.sloshAt && b.rateX*b.rateX+b.rateZ*b.rateZ>12){
+        play('slosh',b.p,.22*b.ripple,pitch);
+        b.sloshAt=b.age+.48;
+      }
+    }
     if(b.rocket>0){
       b.axis.set(0,1,0).applyQuaternion(b.q);
       point.copy(b.p).addScaledVector(b.axis,b.m.half);
@@ -370,7 +386,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     s.pop=clamp(s.pop+tick*4);
     for(const b of pool) if(b.live){
-      b.peak=b.impulse=b.normalSpeed=0;
+      b.supported=false;b.peak=b.impulse=b.normalSpeed=0;
       b.incoming.copy(b.v);b.spin.copy(b.w);
       b.com.copy(b.localCOM).applyQuaternion(b.q).add(b.p);
     }

@@ -1,8 +1,8 @@
 import { PositionalAudio } from 'three';
-import { clamp } from './layout.js';
+import { clamp, frameOffset } from './layout.js';
 
 export const voiceCount=24;
-export const delayBetween={fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.055,
+export const delayBetween={roll:.21,slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.055,
   fizz:.08,wood:.045,thud:.028,wash:1.25,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3'], knock:['knock_1','knock_2','knock_3'],
@@ -123,6 +123,8 @@ export function courtyardSound(root,listener,L,assets=clips){
       if(pool[i].until>now)active++;
       else if(!slot)slot=pool[i];
     }
+    // Leave room for a whole wave of primary breaks during runoff.
+    if(active>=voiceCount-7 && (key==='roll'||key==='slosh'||key==='drip'||key==='skitter'))return;
     if(!slot&&key==='fracture'){
       slot=pool[1];for(let i=2;i<pool.length;i++)if(pool[i].until<slot.until)slot=pool[i];
     }
@@ -136,7 +138,9 @@ export function courtyardSound(root,listener,L,assets=clips){
     takes[bank]=index;
     source.buffer=list[index];
     source.playbackRate.value=key==='wash'?1:pitch*(.95+Math.random()*.1);
-    speaker.position.copy(p).applyMatrix4(p.z>0?L.dock:L.matrix);
+    speaker.position.copy(p);
+    if(p.z<0)speaker.position.x+=frameOffset(L,p.x,p.y,p.z);
+    speaker.position.applyMatrix4(p.z>0?L.dock:L.matrix);
     speaker.gain.gain.value=clamp(amp)*(key==='wash'?.055:.208)/Math.sqrt(1+active*.36);
     speaker.updateMatrixWorld(true);
     source.connect(speaker.panner);source.start(at);

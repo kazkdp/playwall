@@ -158,7 +158,7 @@ export function debrisField(s) {
       paint(c,x,z,g,color,(a.small?.21:.56)*Math.sqrt(E),kind);
       c.zone=a.zone;c.p.copy(a.p);c.v.copy(a.v);c.heavy=a.jet;c.energy=E;
       c.fingers=c.geyser=0;
-      s.play('splash',a.p,.7*E);
+      s.play('splash',a.p,.7*E,(kind===liquidKind.water?1.15:.98)*(1.14-.27*a.amount));
       if(a.jet)s.spray?.burst(a.p,g.y,color,128+Math.floor(80*s.budget*E),s.clock);
     }
     if(g.id>=0&&excess>.001){
@@ -347,6 +347,7 @@ export function debrisField(s) {
         a.g=L.steps[a.g.id+1]??L.landing;
         a.p.y=a.g.y+lift(a.slot);
         const left=a.remaining;
+        if(left>.14)s.play('drip',a.p,.13,a.kind===liquidKind.paint?.83:1.17);
         a.remaining=Math.max(0,left-.095);
         trail(a.p.x,a.p.z-.024,a.g,a.ink,a.r*2.4*Math.min(1,left/.095));
         if(!a.remaining)a.active=false;

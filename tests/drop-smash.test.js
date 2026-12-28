@@ -796,7 +796,7 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
     if(!id)throw new Error('invalid audio');
     return {duration:.25,id};
   };
-  const sampled=courtyardSound(root,()=>listener,layout(),assets);
+  const L=layout(),sampled=courtyardSound(root,()=>listener,L,assets);
   await sampled.ready;
   starts.length=0;
   for(const gain of [.3,.3,.75]){
@@ -806,6 +806,11 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
   assert.deepEqual([starts[0][1].id,starts[1][1].id].sort(),[1,2]);
   assert.equal(starts[2][1].id,3);
   assert.ok(starts[3][1].duration>1.8);
+  const p=new Vector3(L.stairs.mid,-.74,-1.6);
+  sampled.play('slosh',p,.18);
+  const actual=root.children[5].position;
+  const expected=p.clone();expected.x+=frameOffset(L,p.x,p.y,p.z);
+  assert.ok(actual.distanceTo(expected.applyMatrix4(L.matrix))<1e-6);
   sampled.dispose();assert.equal(root.children.length,0);
 });
 
