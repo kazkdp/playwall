@@ -323,7 +323,7 @@ export function jungle(make,root,base) {
           point.scale.setScalar(.022*(1-k));color=0xc9ffff;
         } else if(race.boost>0) {
           const k=(u+t*1.67)%1;
-          point.position.set(.034+.117*Math.sin(i*9.2),-.25+.34*k,-.07-.086*v);
+          point.position.set(lanes[0]+.117*Math.sin(i*9.2),-.25+.34*k,-.07-.086*v);
           point.scale.set(.005,(.012+.014*motion.tension)*(1-k),.005);color=light;
         } else if(i<52) {
           const k=(u+.087*t)%1;

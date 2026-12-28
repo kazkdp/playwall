@@ -35,13 +35,14 @@ function portrait(g,w,h) {
   }
   g.fillStyle=ivory;g.fill();
   oval(75,39,18,7,'#ffb88a',-.63);
-  g.beginPath();g.moveTo(56,180);g.lineTo(184,180);g.lineTo(171,225);g.lineTo(69,225);
-  g.fillStyle='#b25823';g.fill();
-  for(let y=194;y<224;y+=10) for(let x=77+(y%20)*.6;x<173;x+=18)
-    oval(x,y,8,4,'#ffae3e',-.13);
-  oval(120,185,72,12,ink);oval(120,182,72,10,'#f42534');
-  for(let x of [68,172]) oval(x,180,16,11,skin);
-  oval(120,198,14,14,'#ffce40');oval(120,198,9,9,'#f54b28');
+  // Thick braided climbing rope held by both hands instead of a wicker basket.
+  g.fillStyle='#8c441c';g.fillRect(104,166,32,68);
+  for(let y=170;y<234;y+=12) {
+    oval(120,y,17,7,'#f3ad42',-.34);
+    oval(120,y-2,13,4,'#ffe496',-.34);
+  }
+  oval(98,184,18,13,ink,-.2);oval(98,184,14,10,skin,-.2);
+  oval(142,202,18,13,ink,.2);oval(142,202,14,10,skin,.2);
   g.restore();
 }
 
@@ -57,8 +58,10 @@ export default {
         g.beginPath();g.ellipse(w*(k%2 ? .82:.18),k*h/11,w*.19,h*.067,
           (k%2?-.5:.5)+k*.064,0,Math.PI*2);g.fill();
       }
-      g.fillStyle='#ab5923';
-      for(const x of [.346,.654]) g.fillRect(w*x,0,.018*w,h);
+      for(const x of [.24,.50,.76]) {
+        g.fillStyle='#a85622';g.fillRect(w*x-.014*w,0,.028*w,h);
+        g.fillStyle='#f6be58';g.fillRect(w*x-.007*w,0,.014*w,h);
+      }
     },
     build(group,{r,depth}) {
       const model=cutout(1.52*r,1.52*r,portrait);

@@ -1,6 +1,6 @@
 import { Group, Vector2, Vector3 } from '@iwsdk/core';
 import { cream, gold, lacquer, light, pi, red, tau, teal, walnut } from './art.js';
-import { lanes } from './monkeys.js';
+import { lanes, ropeZ } from './monkeys.js';
 import { smooth } from './rope.js';
 
 const up=new Vector3(0,1,0), vector=new Vector3();
@@ -70,20 +70,58 @@ export function gantry(make,root,base) {
   for(let i=0;i<27;i++) b.ball(i%2?cream:gold,-.532+.041*i,.306,-.08,.009,.009,.008,8);
   b.mesh(root,mat);
   const wheels=lanes.map(x=>{
-    const w=make();wheel(w,.035);
+    const w=make();wheel(w,.034);
     const mesh=w.mesh(root,mat);
-    mesh.position.set(x,.292,-.052);
+    mesh.position.set(x,.292,ropeZ+.018);
     return mesh;
   });
-  const slings=make();
-  for(let i=0;i<6;i++) {
-    slings.joint=i;
-    slings.cylinder(0x78341a,0,0,0,.0046,1,.0046,6);
-    slings.cylinder(0xffce76,-.0018,0,.002,.0034,1,.0034,6);
+  // Three vertical braided climbing ropes (middle = player, left & right = rivals).
+  const climbLines=make(), ropePitch=.088;
+  for(let i=0;i<3;i++) {
+    climbLines.joint=i;
+    for(let j=0;j<3;j++) {
+      const pts=[];
+      for(let k=0;k<=44;k++) {
+        const y=.295-k*.74/44;
+        const a=tau*((.295-y)/ropePitch+j/3);
+        pts.push([.0052*Math.sin(a),y,.0052*Math.cos(a)]);
+      }
+      climbLines.tube([0xffd783,0xe29239,0xffe8a6][j],pts,.0068,44,5);
+    }
   }
-  const ropes=slings.mesh(root,lacquer(base,{bones:6}));
+  const grips=new Vector3(), tugs=new Vector3();
+  const ropeMat=lacquer(base,{bones:3,uniforms:{grips:{value:grips},tugs:{value:tugs}},
+    declarations:`
+      uniform vec3 grips, tugs;
+      varying float laneId;
+    `,
+    animate:`
+      laneId=joint;
+      float turn=71.3998*ascent*6.85;
+      mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
+      p.xz=rot*p.xz; raw.xz=p.xz;
+      n.xz=rot*n.xz;
+      float gy=joint<.5?grips.x:joint<1.5?grips.y:grips.z;
+      float tug=joint<.5?tugs.x:joint<1.5?tugs.y:tugs.z;
+      float pin=smoothstep(.295,.14,p.y);
+      p.x+=tug*pin*(1.-smoothstep(.0,.34,abs(p.y-gy)));
+      finish.x=.10;
+    `,
+    surface:`
+      float down=raw.y+6.85*ascent;
+      float grain=sin(1280.*down+sin(raw.x*220.)*2.5);
+      col*=.93+.07*grain;
+      col+=vec3(.24,.065,.012)*smoothstep(.88,.95,cos(down*71.4));
+      if(laneId<.5 && charge>.4) {
+        float streak=smoothstep(.65,.98,sin(down*36.-clock*12.));
+        col+=vec3(1.,.78,.22)*streak*(charge-.4)*.55;
+      }
+    `,
+  });
+  const ropes=climbLines.mesh(root,ropeMat);
   ropes.frustumCulled=false;
-  const poses=ropes.material.uniforms.pose.value;
+  const poses=ropeMat.uniforms.pose.value;
+  for(let i=0;i<3;i++) poses[i].makeTranslation(lanes[i],0,ropeZ);
   const marker=make();
   // A hanging enamel sign with two turned suspension struts.
   marker.finish(.22);
@@ -121,20 +159,17 @@ export function gantry(make,root,base) {
   gate.box(0x7d2b20,0,0,0,1.1,.034,.029);
   for(let i=0;i<44;i++) gate.box(i%2?cream:red,(i-21.5)*.025,0,.017,.025,.022,.012);
   const start=gate.mesh(root,mat);
-  const anchor=new Vector3(), virtual=new Group();
   return (race,cast,motion)=>{
-    for(let i=0;i<6;i++) {
-      const j=i>>1, r=cast[j].root;
-      r.updateMatrix();
-      anchor.set(i%2 ? .957:-.957,.19,0).applyMatrix4(r.matrix);
-      span(virtual,anchor.x,anchor.y,anchor.z,lanes[j]+(i%2 ? .025:-.025),.294,-.144);
-      virtual.updateMatrix();poses[i].copy(virtual.matrix);
-      wheels[j].rotation.z=race.racers[j].s*1.6;
+    for(let j=0;j<3;j++) {
+      const actor=cast[j];
+      grips.setComponent(j,actor.root.position.y+.045);
+      tugs.setComponent(j,(actor.root.position.x-lanes[j])*.18);
+      wheels[j].rotation.z=race.racers[j].s*1.2;
     }
     const opening=race.phase==='ready'||race.phase==='count';
     lights.visible=opening || (race.phase==='race'&&race.time<.56);
     lamps.uniforms.lit.value=race.light;
-    lights.position.set(.034,.19+.23*smooth(race.time/.56)-.008*motion.signal,-.082);
+    lights.position.set(lanes[0],.19+.23*smooth(race.time/.56)-.008*motion.signal,-.064);
     lights.rotation.z=.009*Math.sin(base.clock.value*3.7)+.019*motion.signal;
     start.position.set(0,-.251-race.lead*.053,-.145);
     start.visible=race.lead<4;
@@ -196,11 +231,11 @@ export function hoist(make,group,base,glass,scale) {
       float down=-raw.y-travel;
       float grain=sin(1320.*down+sin(raw.x*181.)*3.);
       col*=.94+.069*grain;
-      float g=band<0.?0.:1.-smoothstep(.099,.108,abs(raw.y+.133+band));
+      float g=band<0.?0.:1.-smoothstep(.099,.108,abs(raw.y+.155+band));
       col=mix(col,vec3(1.2,.47,.002)*(.78+.28*bright)+spec*vec3(.32,.23,.01),g);
       float pulse=1.-smoothstep(.0,.037,abs(mod(raw.y+clock*.46+.34,.61)-.305));
       float angle=atan(raw.x,raw.z);
-      float silk=abs(-raw.y-.137-hint*.20-.025*cos(3.*angle));
+      float silk=abs(-raw.y-.17-hint*.21-.025*cos(3.*angle));
       if(guide>.6 && band<0.) {
         col=mix(col,vec3(.95,.026,.038)*(.4+.81*bright),1.-smoothstep(.021,.024,silk));
         col=mix(col,vec3(1.,.84,.45),1.-smoothstep(.002,.004,abs(silk-.015)));
@@ -224,7 +259,7 @@ export function hoist(make,group,base,glass,scale) {
     root.visible=arm.visible=rig.safe;
     root.position.set(rig.x,rig.top,rig.z);
     const h=rig.top-rig.bottom;
-    span(arm,-.448*scale,.289*scale,glass-.055*scale,rig.x-.052,rig.top+.009,rig.z-.046);
+    span(arm,-.15*scale,.289*scale,glass-.055*scale,rig.x-.052,rig.top+.009,rig.z-.046);
     rope.scale.y=h/length;
     tassel.position.set(input.deflect,-h,0);
     tassel.rotation.z=input.deflect*4+.06*Math.sin(base.clock.value*3)*(1-motion.press);
