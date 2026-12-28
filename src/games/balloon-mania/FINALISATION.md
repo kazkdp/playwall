@@ -2,13 +2,13 @@
 
 - **Game and folder** — Balloon Mania, `src/games/balloon-mania`
 - **Status and stage** — Quest check · Stage 7 verification
-- **Last updated and revision** — 2026-12-27, stronger attraction and wider launch 20b6a70 on 3cc1b50
+- **Last updated and revision** — 2026-12-28, one magnetic ring on adcb635
 - **Last working Quest build** — Kas tested the earlier three-round game. Exact headset revision unconfirmed.
 - **Next actions** — Check ring reach, comfort and frame budget on Quest 3. Record the build and verdict.
 
 ## 1. Current experience
 
-Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the quick contact sound, the natural pull on a string with either hand or both and the automatic replay. Kas found the return unclear and the animals too close to the wall. The earlier review reproduced lost clock time with hands out of view, a 2 cm release scoring in one frame, simultaneous taps skipping gold and an 11.14 s wait at four remaining. The agreed direction is a flat meadow with a visible socket for every string.
+Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the quick contact sound, the natural pull on a string with either hand or both and the automatic replay. Kas found the return unclear and the animals too close to the wall. The earlier review reproduced lost clock time with hands out of view, a 2 cm release scoring in one frame, simultaneous taps skipping gold and an 11.14 s wait at four remaining. Kas found that the first two rescues worked but later attempts could stall. One magnetic ring now takes either or both strings into a 3D meadow behind the wall.
 
 ## 2. Progression and replay
 
@@ -22,7 +22,7 @@ Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the q
 | Difficulty | Few targets first, strings at different heights, then a crowd. | Offer reachable passes and a gentle finish. | Yes |
 | Variation | Changing paths, any rescue order, rare surprises. | Keep surprises out of the teaching round. | Yes |
 | Success and failure | No loss condition. Misses and dropped strings remain playable. | Keep recovery free of penalties. | Yes |
-| Rewards | Snap, click, pinned animal, gold, best time. | No inventory. | Yes |
+| Rewards | Snap, click, animal arriving in the meadow, gold, best time. | No inventory. | Yes |
 | Ending | Six-second summary then a new opener. | Leave via the existing wall control at any time. | Yes |
 | Replayability | Fresh flight paths and surprise positions. | Preserve the loop. | Yes |
 | Return visit | Completed stage bests stay on the device. A new session begins with twelve. | Keep earlier timing formats archived. | Local bests agreed. New timing format is an implementation choice. |
@@ -33,7 +33,7 @@ Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the q
 | Moment | Intended experience | Evidence |
 |---|---|---|
 | First 30 seconds | Touch a passing balloon, hear the pop and see the count fall. Fast players may reach rescue. | Automated sequence. Unaided discovery pending. |
-| First 10 minutes | Play at a comfortable pace, learn the rings and see the finale. Replays are optional. | Loop tested. Actual child session length unknown. |
+| First 10 minutes | Play at a comfortable pace, learn the shared ring and see the finale. Replays are optional. | Loop tested. Actual child session length unknown. |
 | Tenth visit | Revisit the same three actions with different paths and local bests. | Save and variation tests. Long-term appeal unmeasured. |
 
 ### Content map
@@ -41,29 +41,42 @@ Pop twelve, rescue ten and clear a room full of one hundred balloons. Keep the q
 | Activity | Entry and goal | Skill or variation | Completion and recovery | Next | Tested |
 |---|---|---|---|---|---|
 | Pop ’em! | 1.15 s intro, touch 12 | Palm or fingertip | Misses return. 3 s result. | Rescue | Automated |
-| Balloon Rescue | 1.15 s intro, plug in 10 | Grip any string, share or swap hands, bring the gripping hand towards its pulsing ring | Drops drift again. Ten friends stay on the board through the 3 s result. | Mania | Automated |
+| Balloon Rescue | 1.15 s intro, bring 10 home | Grip a string in one or both hands, or bring two strings to the same ring | Drops drift again. Ten friends stay in the meadow through the 3 s result. | Mania | Automated |
 | Balloon Mania! | 2 s build-up, touch 100 | Four little confetti bursts, two or three deflations, one last gold | One touch per balloon. Six-second summary. | Opener | Automated |
 
-The small opener teaches the touch, ten distinct animals fill two rows and the final hundred deliver the crowd. No further unlocks or retry screens.
+The small opener teaches the touch, ten distinct animals gather beside the ring and the final hundred deliver the crowd. No further unlocks or retry screens.
 
 ## 3. Agreed design
 
-Kas requested these changes on 2026-12-27 in response to the earlier Quest build. Keep the natural two-hand string feel and the single-action rounds. Hands are primary. SDK controller input remains a fallback. Show only the string cue. A body grip still helps. No physical wall contact or timed release should be necessary.
+Kas simplified the return after testing the earlier matching rings on Quest. Keep the natural two-hand string feel and the single-action rounds. Hands are primary. SDK controller input remains a fallback. Show only the string cue. A body grip still helps. No physical wall contact or timed release should be necessary.
 
 - Touches must count once, including the two-handed finish. Gold stays available until touched after its first half-second.
-- A free animal should travel, rebound with clearance and revisit reach. The hand holding the loop must approach its own lit ring. A click confirms attachment. A loose end or release alone scores nothing.
+- A free animal should travel, rebound with clearance and revisit reach. Bring either gripping hand towards the centre ring. The string pulls in, the animal follows and a click confirms entry. A loose end or release alone scores nothing.
 - Keep timing and play together, skip hidden sessions and pause both after 1.25 s without tracking. Save new bests under v3. Preserve older keys intact.
 - Keep headset headroom at or above 10% at the active refresh rate. Physical confirmation is open.
 
 ## 4–6. Implementation, polish and optimisation
 
-- [x] Implemented timing, plug-in rescue, protected gold, last-eight steering, wider roaming and finale variations. The game uses SDK hand samples because separate grips can hold different positions on a flexible line. A rigid object grab cannot express that interaction.
-- [x] Replaced the recessed meadow and duplicate animal batch with painted scenery and shared ring coordinates. The prompts now say “Find its matching ring” and “Bring it near the glowing ring”. The earlier WebGL check showed ten clear silhouettes with attached strings before the new targeting change. Headset legibility remains pending.
-- [x] Reused the existing particle pool, balloon batches and six-voice positional audio limit. A 0.26 s zip leads into the ring click. A deflation lasts 0.88 s and the hiss follows it.
-- [x] Compared eb3a541 with the new code on Linux headless Chromium, identical seed 44, 72 Hz simulated steps. After eight seconds the same 100-balloon view cost four calls and 26,928 triangles in both builds. Ten free animals went from five calls and 47,278 triangles to three and 37,316. Median JS update over 13 alternating 600-frame samples went from 0.0473 to 0.0447 ms for the flood and 0.0648 to 0.0575 ms for rescue. These small differences are within desktop timing variability. They exclude GPU and compositor cost.
-- [x] Eight opening-round mount and disposal cycles in Chromium each returned scene children, tracked geometries, textures and shader programs to zero. JS heap and Quest memory remain unmeasured.
+- [x] Keep the wide launch, protected gold, last-eight steering, timing and finale variations. SDK hand samples let each hand grip a different point on a flexible line or a different animal.
+- [x] Use one glowing ring and a recessed meadow. The prompts say “Grab the string!” and “Bring it to the ring”. Two animals can enter together on separate paths. They settle to either side, leaving the centre clear.
+- [x] Reuse the existing balloon and particle pools and cap positional audio at six voices. The 0.45 s zip follows the pull to the ring. The 0.88 s hiss follows the occasional deflation.
 
 ## 7. Verification
+
+### One magnetic ring on 2026-12-28
+
+The old hand lock waited for tracking to report an open grip after each delivery. Both hands could stay locked if the player kept their fingers curled. The lock now expires after 0.35 s and opening the hand clears it sooner. Slow approaches count once the grip moves 3.5 cm closer since pickup or tracking recovery. The field extends 44 cm in front of the board. Idle hands and loose animals cannot deliver.
+
+- All 35 Balloon Mania tests passed, including simultaneous returns at three board sizes, slow approaches at 72, 90 and 120 Hz, tracking recovery, stationary jitter and ten catches with fingers still curled between attempts.
+- IWER in system Chromium on `npm run dev:runtime` completed 112 pops and ten rescues in five pairs and returned to the menu. Both hands held at 62 cm, then moved to 30 cm from the wall. The first pair began returning on the same frame. Optional CDN hand and controller models failed certificate checks. Tracked input worked.
+- Offscreen WebGL checks from the front and side showed all ten animals behind the frame. The ten free animals and scene used six calls and 48,558 triangles, up from three and 37,316 for the flat board. With all ten in the meadow the scene used four calls and 31,166 triangles. The 100-balloon view stayed at four calls and 26,928 triangles.
+- Compared with a096c73 in desktop Chromium at 72 Hz simulation steps, seed 44. Median JS update over 13 alternating 600-frame samples went from 0.1143 to 0.1245 ms in rescue and 0.0613 to 0.0562 ms in the finale. Sample ranges overlap. This excludes drawing, GPU and compositor costs.
+- On adcb635 with main at 1893bbc, `npm test` passed all 635 tests with none skipped. `npm run build` succeeded with warnings about dependencies and chunk size. `git diff --check origin/main` passed. Physical Quest 3 testing is pending.
+
+### Earlier flat meadow measurements
+
+- [x] Compared eb3a541 with the new code on Linux headless Chromium, identical seed 44, 72 Hz simulated steps. After eight seconds the same 100-balloon view cost four calls and 26,928 triangles in both builds. Ten free animals went from five calls and 47,278 triangles to three and 37,316. Median JS update over 13 alternating 600-frame samples went from 0.0473 to 0.0447 ms for the flood and 0.0648 to 0.0575 ms for rescue. These small differences are within desktop timing variability. They exclude GPU and compositor cost.
+- [x] Eight opening-round mount and disposal cycles in Chromium each returned scene children, tracked geometries, textures and shader programs to zero. JS heap and Quest memory remain unmeasured.
 
 ### Wider launch and stronger attraction on 2026-12-27
 
@@ -123,18 +136,18 @@ The target is centred 12 cm in front of the board with 4 cm depth tolerance and 
 ### Quest 3 check for Kas
 
 1. Enter from the wall with hands only. Pop a few, briefly lower both hands, then keep them out of view for two seconds. Expect the longer gap to pause play and timing together.
-2. Try a high string seated, hold it in both hands and transfer it. Drop it away from the board. It should drift again. Try a wrong ring, a distant push and a dangling end. All should leave the animal in hand. Keep holding and bring the gripping hand towards its pulsing ring without touching a physical wall. Listen for the click and check the loop stays attached. Try the last open ring and check that real walls leave space around flying animals.
+2. Try a high string seated, hold it in both hands and transfer it. Drop it away from the board. It should drift again. Hold still near the ring, then move slowly towards it. Only the approach should trigger the pull. Listen for the click and watch the animal settle behind the board. Bring two different strings to the ring together. Keep fingers slightly curled and catch another pair. Check all ten rescues without touching a physical wall.
 3. Clear the hundred. Look for a few little showers and two or three flying deflations. Try hitting the final pair together. Gold should still have its own moment. Check fast pop volume and whether the last balloons come within comfortable reach.
 4. Check the small and large wall layouts. Let the game replay, leave during rescue, switch to another game and back. Expect a fresh opener, saved bests and no leftover sound or models.
-5. Use `?perf=1` for launch and `?balloonStats=1` for cadence and JS diagnostics on exit. Measure CPU and GPU during the flood on the headset. For 10% reserve, target at most 12.5 ms at 72 Hz or 10 ms at 90 Hz. Record the refresh rate, timings, date and tested revision.
+5. Use `?perf=1` for launch and `?balloonStats=1` for cadence and JS diagnostics on exit. Measure CPU and GPU during paired rescues and the flood on the headset. For 10% reserve, target at most 12.5 ms at 72 Hz or 10 ms at 90 Hz. Record the refresh rate, timings, date and tested revision.
 
 **Hardware evidence** — Kas reported smooth play at 70 balloons and natural two-handed strings in earlier builds. The return was unclear and the animals stayed too near the wall. No physical results yet for this revision.
 
 ## 8. Sign-off
 
 - [x] Agreed gameplay and progression implemented.
-- [x] Repeat the release checks for matching rings. Handoff updated. No separate tracker found.
+- [x] Repeat the release checks for the shared ring. Handoff updated. No separate tracker found.
 - [ ] Verify physical reach, comfort, switching and frame budget.
 - [ ] Record Kas’s approval of the tested Quest build.
 
-**Verdict** — Magnetic rings passed the automated and emulated checks. Physical Quest 3 verification and approval remain open.
+**Verdict** — The shared ring passed the automated and emulated checks. Physical Quest 3 verification and approval remain open.

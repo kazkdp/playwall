@@ -14,7 +14,7 @@ export default {
       entity = world?.createTransformEntity?.(stage);
     if (!entity) group.add(stage);
     const rounds = createRounds(),
-      animals = createAnimals(stage),
+      animals = createAnimals(stage, PW * 0.9, PH * 0.88),
       display = createDisplay(stage, PW * 0.9, PH * 0.88);
     const room = createSpatialRoom({ parent: stage, world }),
       mask = createHandCutout(world),
