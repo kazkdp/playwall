@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitWheel, steering, TILT } from './steering.js';
+import { fitWheel, settleFit, steering, TILT } from './steering.js';
 import { LIMIT, race } from './race.js';
 
 const fit = fitWheel(1.1,.66,.24,-.018);
@@ -42,7 +42,7 @@ test('two hands, tracking loss across the angle seam, pinch re-grab, lock and re
   h.shape.pinch = .8;
   w.update(dt,[h]);
   assert.ok(w.held===2 && w.drive < -.97);
-  for (let i=0;i<100;i++) w.update(dt,[]);
+  for (let i=0;i<100;i++) w.update(dt,[palm("right",0,0)]);
   assert.ok(!w.held && Math.abs(w.drive)<.005);
 });
 
@@ -51,7 +51,7 @@ test('wheel and rim stay in front of the wall and away from the home ring', () =
     const f = fitWheel(width,width*.6,.24,-.018);
     assert.ok(f.z-f.radius*Math.sin(TILT) > .1);
     assert.ok(width/2+.045-f.radius > .22);
-    assert.ok(f.y < .24-.4 && f.y > .24-.6);
+    assert.ok(Math.abs(.24-f.y-.34)<1e-6);
   }
 });
 
@@ -104,5 +104,106 @@ test('clean lines win three increasingly fast heats and repeat Champion at diffe
       s.update(2.2,{touch:false,drive:0});
     }
     assert.ok(events.includes('rub'));
+  }
+});
+
+test('standing refit follows height and depth between races and ignores jitter and invalid samples', () => {
+  for (const width of [.66,1.1,2]) {
+    const f=fitWheel(width,width*.6,.1,-.018,.74);
+    for (let i=0;i<90;i++) settleFit(f,{y:.36,z:.936},dt);
+    assert.ok(Math.abs(f.y-(.36-.34))<.019);
+    assert.ok(Math.abs(f.center-(.36-.075))<.019);
+    assert.ok(Math.abs(f.z-(.936-.4))<.019);
+    const snapshot={...f};
+    settleFit(f,{y:f.y+.35,z:f.z+.39},dt);
+    settleFit(f,{y:NaN,z:Infinity},dt);
+    assert.deepEqual(f,snapshot);
+    // The top of the wheel should be below the sightline to the rear grid row.
+    const angle=(drop,distance)=>Math.atan2(drop,distance);
+    const rim=angle(.34-f.radius*Math.cos(TILT)-.024,.936-f.z+f.radius*Math.sin(TILT));
+    const road=angle(.075+.233*f.scale,.936-f.glass+.258*f.scale);
+    assert.ok(rim>road);
+  }
+});
+
+test('minor wheel noise stays centred and a 53-degree turn reaches the outside lane', () => {
+  const w=steering(fit);
+  w.update(dt,[palm('left',0)]);
+  for (let i=0;i<30;i++) w.update(dt,[palm('left',.035)]);
+  assert.equal(Math.abs(w.drive),0);
+  for (let i=0;i<45;i++) w.update(dt,[palm('left',.925)]);
+  assert.ok(Math.abs(w.drive*LIMIT+1)<.02);
+});
+
+test('tracking loss freezes race, charges and inputs until a hand returns', () => {
+  const s=race(()=>{});
+  s.update(dt,{touch:true,drive:0});
+  s.update(2,{tracked:false,drive:0});
+  assert.equal(s.phase,'countdown');
+  s.update(1.5,{tracked:true,drive:0});
+  assert.equal(s.phase,'racing');
+  s.bank=s.armed=true;
+  const d=s.cars[0].d;
+  s.update(.5,{tracked:false,drive:1,boost:true,fire:true});
+  assert.equal(s.cars[0].d,d);
+  assert.ok(s.bank && s.armed);
+  s.update(dt,{tracked:true,drive:0});
+  assert.ok(s.cars[0].d>d);
+});
+
+test('pad and orb grant separate single charges, and a new heat clears both', () => {
+  const events=[], s=race(e=>events.push(e));
+  const wheel={touch:true,drive:-1/LIMIT};
+  assert.equal(s.cars.length,6);
+  assert.equal(s.rank,4);
+  for (let i=0;i<500 && !s.armed;i++) s.update(dt,wheel);
+  assert.ok(!s.bank && s.armed);
+  for (let i=0;i<90 && !s.bank;i++) s.update(dt,wheel);
+  assert.ok(s.bank && s.armed && s.cars[0].boost>0);
+  s.update(dt,{...wheel,boost:true});
+  assert.ok(!s.bank && s.armed && s.cars[0].boost>1);
+  s.update(dt,{...wheel,boost:true,fire:true});
+  s.update(dt,{...wheel,fire:true});
+  assert.ok(!s.armed && s.victim>0);
+  for (const name of ['pickup','turbo','zap']) assert.equal(events.filter(e=>e===name).length,1);
+  run(s,r=>r.pad);
+  assert.ok(s.bank && s.armed);
+  s.update(2.2,{touch:false,drive:0});
+  assert.ok(!s.bank && !s.armed && !s.victim && !s.shot);
+});
+
+test('zap locks to the closest rival ahead or behind and wears off', () => {
+  for (const sign of [-1,1]) {
+    const s=race(()=>{});
+    s.phase='racing';
+    s.armed=true;
+    s.cars[2].d=.18*sign;
+    s.update(dt,{drive:0});
+    assert.equal(s.target,2);
+    s.update(dt,{drive:0,fire:true});
+    assert.ok(s.cars[2].stun>0 && !s.armed);
+    assert.equal(s.cars.filter(c=>c.stun>0).length,1);
+    s.update(1,{drive:0});
+    assert.equal(s.cars[2].stun,0);
+  }
+});
+
+test('contact pushes both cars apart, rebounds once and stays within rails', () => {
+  for (const side of [-1,1]) {
+    let hits=0;
+    const s=race(e=>{if(e==='rub')hits++;});
+    s.phase='racing';
+    const [p,b]=s.cars;
+    b.x=b.aim=.48*side;
+    b.d=0;
+    s.update(dt,{drive:0});
+    assert.ok(b.kick*side>0 && p.kick*side<0 && b.bounce && p.bounce);
+    assert.ok(Math.abs(b.kick)>Math.abs(p.kick));
+    b.x=b.aim=.45*side;
+    b.d=p.d;
+    s.update(dt,{drive:0});
+    assert.equal(hits,1);
+    s.update(.47,{drive:0});
+    assert.ok(!p.bounce && !b.bounce && Math.abs(b.x)<=LIMIT);
   }
 });

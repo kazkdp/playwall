@@ -1,5 +1,6 @@
 import { CanvasTexture, Group, Shape, ShapeGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
 import { GOLD, INK, IVORY, PALETTE, PI, RED, paint } from './paint.js';
+import { buttons } from './buttons.js';
 import { TILT } from './steering.js';
 
 const WOOD = 0xb84a20, DARK = 0x641736, LEMON = 0xffe87f;
@@ -68,18 +69,20 @@ function cabinet(parent) {
   p.mesh(parent);
 }
 
-function helm(parent) {
+function helm(parent,fit,world) {
   const p = paint();
   p.box(DARK,0,-.324,.113,.162,.116,.072);
   p.box(GOLD,0,-.324,.152,.151,.104,.009);
   for (const i of [-1,1]) for (const j of [-1,1])
     p.drum(INK,i*.061,-.324+j*.038,.16,.007,.007,PI/2,.007,6);
   p.drum(INK,0,-.35,.161,.048,.073,PI/2);
-  p.drum(GOLD,0,-.352,.216,.034,.096,PI/2-TILT,.024);
+  const shaft=paint();
+  shaft.drum(GOLD,0,0,0,.026,1,PI/2,.026);
+  const column=shaft.mesh(parent);
   p.mesh(parent);
 
   const axis = new Group();
-  axis.position.set(0,-.325,.255);
+  axis.scale.setScalar(fit.radius/(.145*fit.scale));
   axis.rotation.x = -TILT;
   parent.add(axis);
   const w = paint();
@@ -101,35 +104,44 @@ function helm(parent) {
   }
   w.drum(INK,0,0,0,.054,.038,PI/2,.047,24);
   w.ring(GOLD,0,0,.02,.042,.006,0,28);
-  w.ball(RED,0,0,.021,.04,.04,.015,18);
-  star(w,0,0,.037,.024);
+
   w.box(IVORY,0,.145,.022,.012,.036,.006);
-  return w.mesh(axis);
+  const wheel=w.mesh(axis), panel=buttons(axis,world);
+  function draw(s,control,time) {
+    axis.position.set(0,(fit.y-fit.center)/fit.scale,(fit.z-fit.glass)/fit.scale);
+    const dy=axis.position.y+.35, dz=axis.position.z-.16;
+    column.position.set(0,-.35+dy*.5,.16+dz*.5);
+    column.rotation.x=-Math.atan2(dy,dz);
+    column.scale.z=Math.hypot(dy,dz);
+    wheel.rotation.z=control.angle;
+    panel.draw(s,time);
+  }
+  return {draw,read:panel.read,dispose:panel.dispose};
 }
 
 function ranks(parent) {
-  // Paint once. Switch UVs between the four badges without uploading new text.
+  // Paint once. Switch UVs between the rank badges without uploading new text.
   const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 192;
+  canvas.width = PALETTE.length*256; canvas.height = 192;
   const g = canvas.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = 'italic 1000 112px sans-serif';
-  const names = ['1ST','2ND','3RD','4TH'];
-  for (let i=0;i<4;i++) {
+  const names = ['1ST','2ND','3RD','4TH','5TH','6TH'];
+  for (let i=0;i<names.length;i++) {
     g.fillStyle = '#bb2b45'; g.fillText(names[i],128+256*i,111,226);
     g.fillStyle = i ? '#fff6cf' : '#ffdf43'; g.fillText(names[i],128+256*i,100,226);
   }
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
-  map.repeat.x = .25;
+  map.repeat.x = 1/names.length;
   const badge = new Mesh(new PlaneGeometry(.115,.086),new MeshBasicMaterial({ map, transparent:true, depthWrite:false }));
   parent.add(badge);
   return badge;
 }
 
-export function booth(parent) {
+export function booth(parent,fit,world) {
   cabinet(parent);
-  const wheel = helm(parent), badge = ranks(parent), p = paint();
+  const wheel = helm(parent,fit,world), badge = ranks(parent), p = paint();
   const lights = lamps.map((col,i) => {
     const x = -.418+i*.069;
     p.drum(GOLD,x,.256,.144,.033,.012,PI/2);
@@ -140,11 +152,11 @@ export function booth(parent) {
     return lamp.mesh(parent);
   });
   const dots = PALETTE.map((col,i) => {
-    const y=.289-i*.022;
+    const y=.296-i*.016;
     p.box(0x685177,-.031,y,.143,.354,.004,.004);
     const dot = paint();
-    dot.ball(IVORY,0,y,.149,.011,.011,.005,10,false);
-    dot.ball(col,0,y,.153,.009,.009,.006,10,false);
+    dot.ball(IVORY,0,y,.149,.008,.008,.005,10,false);
+    dot.ball(col,0,y,.153,.0065,.0065,.006,10,false);
     return dot.mesh(parent);
   });
   p.box(IVORY,.15,.25,.148,.004,.077,.005);
@@ -163,8 +175,8 @@ export function booth(parent) {
     return m;
   });
   p.mesh(parent);
-  return function draw(s, control, time) {
-    wheel.rotation.z = control.angle;
+  function draw(s, control, time) {
+    wheel.draw(s,control,time);
     for (let i=0;i<3;i++) {
       const active = i === s.light;
       lights[i].material.color.setScalar(active ? 1.4 : .16);
@@ -172,10 +184,14 @@ export function booth(parent) {
       cups[i].material.color.setScalar(earned ? 1.55 : i === s.heat ? .57+.22*Math.sin(6*time) : .13);
       cups[i].rotation.y = earned ? .36*Math.sin(4*time) : 0;
     }
-    for (let i=0;i<4;i++) dots[i].position.x = -.208+.35*Math.min(1,s.cars[i].d/s.length);
+    for (let i=0;i<dots.length;i++) {
+      dots[i].position.x = -.208+.35*Math.max(0,Math.min(1,s.cars[i].d/s.length));
+      dots[i].scale.setScalar(s.cars[i].stun ? 1.6+.4*Math.sin(40*time) : 1);
+    }
     const end = s.phase === 'finish';
-    badge.material.map.offset.x = (s.rank-1)*.25;
+    badge.material.map.offset.x = (s.rank-1)/dots.length;
     badge.position.set(.2575,.256,.155);
     badge.scale.setScalar(end ? 1+.11*Math.sin(12*s.age) : 1);
-  };
+  }
+  return {draw, read:wheel.read, dispose:wheel.dispose};
 }

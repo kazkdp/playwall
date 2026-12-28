@@ -10,18 +10,22 @@ const COURSES = [
     [11.55,3,1],[13.25,6,-1],[14.8,5,0],[16.35,3,1],[17.25,0,0],[18.65,6,-1],[20.15,5,0],[21.7,3,1]],
 ];
 const SPEED = [.78, .95, 1.1, 1.21], LENGTH = [19, 21, 23.5, 23.5];
-const GRID = [0, -1, 0, 1], START = [0, .118, .35, .118];
+export const GRID = [0, -1, 0, 1, -1, 1];
+export const START = [0, .118, .35, .118, -.17, -.17];
+export const PICKUP_GAP = .27;
+export const REBOUND = .42;
+export const ZAP = .78;
 export const SPIN = .89;
 export const LIMIT = 1.13;
 export const PAD = .91;
 const LEAD = 1;
 
 export function race(emit) {
-  const cars = GRID.map(() => ({ x: 0, d: 0, vx: 0, speed: 0, boost: 0, kick: 0, aim: 0, next: 0, cooldown: 0 }));
-  const rows = COURSES[2].map(() => ({ d: 0, mask: 0, pad: 0, drift: 0, hit: null }));
+  const cars = GRID.map(() => ({ x: 0, d: 0, vx: 0, speed: 0, boost: 0, kick: 0, aim: 0, next: 0, cooldown: 0, bounce: 0, side: 0, stun: 0 }));
+  const rows = COURSES[2].map(() => ({ d: 0, mask: 0, pad: 0, drift: 0, hit: null, orb: false }));
   const player = cars[0];
   const s = { cars, rows, count: 0, heat: 0, trophies: 0, phase: 'grid', age: 0, light: -1,
-    rank: 4, length: 0, speed: 0, spin: 0, lap: 0, boosts: 0, hits: 0 };
+    bank: false, armed: false, target: 1, shot: 0, victim: 0, rank: 4, length: 0, speed: 0, spin: 0, lap: 0, boosts: 0, hits: 0 };
 
   function grid() {
     s.phase = 'grid';
@@ -30,6 +34,9 @@ export function race(emit) {
     s.length = LENGTH[s.heat];
     s.light = -1;
     s.rank = 4;
+    s.bank = s.armed = false;
+    s.shot = s.victim = 0;
+    s.target = 1;
     const course = COURSES[Math.min(s.heat, 2)];
     s.count = course.length;
     const mirror = s.lap % 2;
@@ -39,13 +46,14 @@ export function race(emit) {
       r.mask = mirror ? ((mask & 1) << 2) | (mask & 2) | (mask >> 2) : mask;
       r.pad = mirror ? -src[2] : src[2];
       r.hit = null;
+      r.orb = i % 3 === 0;
       r.drift = 0;
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       c.d = START[i];
       c.x = c.aim = GRID[i];
-      c.vx = c.kick = c.next = c.speed = c.boost = c.cooldown = 0;
+      c.vx = c.kick = c.next = c.speed = c.boost = c.cooldown = c.bounce = c.stun = c.side = 0;
     }
   }
 
@@ -59,7 +67,7 @@ export function race(emit) {
       if (r.mask & (1 << (lane + 1))) continue;
       let cost = Math.abs(c.x - lane) * .35;
       if (s.heat && r.pad === lane) cost -= i === LEAD ? 1 : .55;
-      for (let j = 0; j < 4; j++) {
+      for (let j = 0; j < cars.length; j++) {
         const other = cars[j];
         if (j !== i && Math.abs(c.d - other.d) < .21 && Math.abs(other.x - lane) < .5) cost += .7;
       }
@@ -71,7 +79,9 @@ export function race(emit) {
     const r = c.next < s.count ? rows[c.next] : null;
     c.boost = Math.max(0, c.boost - dt);
     c.cooldown = Math.max(0, c.cooldown - dt);
-    c.kick *= Math.exp(-5 * dt);
+    c.bounce = Math.max(0,c.bounce-dt);
+    c.stun = Math.max(0,c.stun-dt);
+    c.kick *= Math.exp(-7 * dt);
     let pace = 1;
     if (i) {
       steerAI(c, i, r);
@@ -79,7 +89,7 @@ export function race(emit) {
       // Form a queue before narrow gates. Being alongside a bumper means
       // conceding a little road, never steering through the barrel.
       if (r && r.mask && r.d - c.d < .65) {
-        for (let j=0;j<4;j++) {
+        for (let j=0;j<cars.length;j++) {
           const other = cars[j], ahead = other.d - c.d;
           if (j === i || ahead < 0 || ahead >= .155) continue;
           const lane = j ? other.aim : other.x;
@@ -95,12 +105,21 @@ export function race(emit) {
       if (c.boost) pace += .43;
       if (s.spin) pace = .24;
     }
+    if (c.stun) pace *= .36;
     c.speed += (pace * s.speed - c.speed) * (1 - Math.exp(-12 * dt));
     const old = c.x;
     c.x = clamp(old + (c.aim - old) * (1 - Math.exp(-(i ? 6 : 16) * dt)) + c.kick * dt, -LIMIT, LIMIT);
     c.vx = (c.x - old) / dt;
     c.d += c.speed * dt;
     if (i) clearGate(c);
+    // Collect on approach, before the driver turns towards the next gate.
+    if (!i && r?.orb && c.d >= r.d - PICKUP_GAP) {
+      r.orb = false;
+      if (!s.spin && Math.abs(r.pad-c.x) < .55 && !s.armed) {
+        s.armed = true;
+        emit('pickup');
+      }
+    }
     if (!r || c.d < r.d) return;
     c.next++;
     if (!i) {
@@ -116,8 +135,8 @@ export function race(emit) {
       }
     }
     if (Math.abs(r.pad - c.x) < (s.heat ? .47 : .59)) {
-      c.boost = i ? .71 : PAD;
-      if (!i) { s.boosts++; emit('boost'); }
+      c.boost = Math.max(c.boost, i ? .71 : PAD);
+      if (!i) { s.bank = true; s.boosts++; emit('boost'); }
     }
   }
 
@@ -131,17 +150,23 @@ export function race(emit) {
   }
 
   function contacts() {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < cars.length; i++) {
       const a = cars[i];
-      for (let j = i + 1; j < 4; j++) {
+      for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j], dx = a.x - b.x, dz = (a.d - b.d) / .235;
         if (dx * dx + dz * dz >= .59 * .59) continue;
         const sign = dx >= 0 ? 1 : -1;
         if (!i && !b.cooldown && !s.spin) {
-          a.kick = sign * 2.5;
-          b.kick = -sign * 3.5;
+          // One spring response per contact. Boost adds punch, never hand speed.
+          const punch = a.boost ? 1.3 : 1;
+          a.kick = sign * 3;
+          b.kick = -sign * 8 * punch;
+          b.speed *= .78;
+          a.bounce = b.bounce = REBOUND;
+          a.side = sign;
+          b.side = -sign;
           b.cooldown = .52;
-          emit('rub', sign);
+          emit('rub', sign, j);
         }
         // Resolve overlap, with most of the deflection taken by the rival.
         const overlap = Math.sqrt(.59 * .59 - dz * dz) - Math.abs(dx);
@@ -163,9 +188,44 @@ export function race(emit) {
     }
   }
 
+  function aim() {
+    // Nearest rival in either direction. A small margin keeps the indicator
+    // steady while opponents trade places.
+    let best = Infinity;
+    for (let i=1; i<cars.length; i++) {
+      const c = cars[i];
+      const range = Math.hypot(c.d-player.d, (c.x-player.x)*.235);
+      const cost = range + (c.stun ? 2 : 0) - (i===s.target ? .06 : 0);
+      if (cost < best) { best = cost; s.target = i; }
+    }
+  }
+
+  function useButtons(wheel) {
+    if (s.spin) return;
+    if (wheel.boost && s.bank) {
+      s.bank = false;
+      player.boost = Math.max(PAD,player.boost) + .65;
+      emit('turbo');
+    }
+    if (wheel.fire && s.armed) {
+      s.armed = false;
+      s.victim = s.target;
+      const c = cars[s.victim];
+      c.stun = ZAP;
+      c.boost = 0;
+      s.shot = .28;
+      emit('zap',0,s.victim);
+    }
+  }
+
   function tick(dt, turn) {
     s.age += dt;
+    s.shot = Math.max(0,s.shot-dt);
     if (s.phase === 'finish') {
+      for (const c of cars) {
+        c.stun = Math.max(0,c.stun-dt);
+        c.bounce = Math.max(0,c.bounce-dt);
+      }
       if (s.age >= 2.1) {
         if (s.rank === 1) {
           s.heat = Math.min(3, s.heat + 1);
@@ -192,10 +252,11 @@ export function race(emit) {
       // Drift back to the marked lane before contact, leaving the gap readable.
       if (s.heat >= 2) r.drift = (i % 2 ? 1 : -1) * .36 * clamp((r.d - player.d) / 1.45, 0, 1);
     }
-    for (let i = 0; i < 4; i++) drive(cars[i], i, dt, turn);
+    for (let i = 0; i < cars.length; i++) drive(cars[i], i, dt, turn);
     contacts();
+    aim();
     s.rank = 1;
-    for (let i = 1; i < 4; i++) if (cars[i].d > player.d) s.rank++;
+    for (let i = 1; i < cars.length; i++) if (cars[i].d > player.d) s.rank++;
     if (player.d >= s.length) {
       s.phase = 'finish';
       s.age = 0;
@@ -205,6 +266,8 @@ export function race(emit) {
   }
   grid();
   s.update = (dt, wheel) => {
+    if (wheel.tracked === false && (s.phase === 'countdown' || s.phase === 'racing')) return;
+    if (s.phase === 'racing') useButtons(wheel);
     if (s.phase === 'grid' && wheel.touch) { s.phase = 'countdown'; s.age = 0; }
     const steps = Math.ceil(dt * 90);
     for (let i = 0; i < steps; i++) tick(dt / steps, wheel.drive);

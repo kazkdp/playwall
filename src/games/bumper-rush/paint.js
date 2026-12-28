@@ -6,7 +6,7 @@ import {
 } from 'three';
 
 export const RED = 0xf32942, INK = 0x211635, IVORY = 0xfff3ce, GOLD = 0xffb22e;
-export const PALETTE = [RED, 0x208bff, 0xffca18, 0x19db8e];
+export const PALETTE = [RED, 0x208bff, 0xffca18, 0x19db8e, 0xae59ff, 0xff7735];
 export const PI = Math.PI;
 
 export function paint() {

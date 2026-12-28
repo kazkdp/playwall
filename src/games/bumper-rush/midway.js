@@ -94,7 +94,7 @@ export function midway(root) {
   root.add(mask,world);
   world.add(road);
   road.position.y = -.233;
-  road.rotation.x = .058;
+  road.rotation.x = .078;
   skyline(world);
   const wheel = fair(world);
   return {

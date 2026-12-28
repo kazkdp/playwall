@@ -1,6 +1,6 @@
 import { BoxGeometry, Color, MeshBasicMaterial, CylinderGeometry, Group, InstancedMesh, Object3D, TorusGeometry } from 'three';
 import { bumper, GOLD, INK, IVORY, kart, PALETTE, PI, RED, paint } from './paint.js';
-import { SPIN } from './race.js';
+import { GRID, START, SPIN, PICKUP_GAP, REBOUND, ZAP } from './race.js';
 
 const LANE = .235, DEPTH = .428, FAR = 3.28;
 const BROWN = 0x853520;
@@ -79,9 +79,9 @@ function pad() {
 
 function startGrid(road) {
   const p = paint();
-  for (let i=0;i<4;i++) {
-    const x = i===1 ? -LANE : i===3 ? LANE : 0;
-    const z = -DEPTH - (i===0 ? 0 : i===2 ? .35 : .118);
+  for (let i=0;i<PALETTE.length;i++) {
+    const x = GRID[i]*LANE;
+    const z = -DEPTH - START[i];
     const col = i ? IVORY : RED;
     p.box(col,x,.004,z+.098,.199,.003,.012,0,false);
     for (const side of [-1,1]) p.box(col,x+side*.094,.004,z+.058,.011,.003,.073,0,false);
@@ -95,7 +95,10 @@ function vehicle(road,i) {
   const root = new Group();
   road.add(root);
   kart(root,PALETTE[i]);
-  const tire = bumper(root);
+  // Keep the squeeze across the car even as the tread spins.
+  const rubber = new Group();
+  root.add(rubber);
+  const tire = bumper(rubber);
   const wire = paint();
   wire.drum(INK,0,.047,0,.0025,.094,0,.002,6);
   wire.ball(PALETTE[i],0,.096,0,.013);
@@ -109,7 +112,7 @@ function vehicle(road,i) {
     trim.ring(GOLD,0,.108,0,.032,.005,PI/2);
     stripe=trim.mesh(root);
   }
-  return {root,tire,antenna,stripe};
+  return {root,rubber,tire,antenna,stripe};
 }
 
 function pool(road,model,count) {
@@ -124,9 +127,20 @@ export function track(road) {
   const tape = circuit(road), finish = arch(road), grid = startGrid(road);
   const cars = PALETTE.map((_,i)=>vehicle(road,i));
   const barrels = pool(road,cask(),10), pads = pool(road,pad(),5);
+  const orb = paint();
+  orb.ball(0x9215ee,0,0,0,.055,.055,.055,12,false);
+  orb.ring(0xff94ff,0,0,0,.059,.006,0);
+  // White lightning mark shared by the pickups and the zap trail.
+  for (const side of [-1,1])
+    orb.add(new BoxGeometry(.015,.042,.006).rotateZ(-.56),IVORY,side*.004,side*.015,.056,false);
+  orb.box(IVORY,0,0,.056,.03,.012,.006,0,false);
+  const orbs = pool(road,orb.mesh(),5);
+  const sparks = paint();
+  sparks.ball(0xf696ff,0,0,0,.013,.013,.013,6,false);
+  const bolt = pool(road,sparks.mesh(),16);
   const p = paint();
   p.drum(0x201936,0,0,0,.081,.001,0,.081,16);
-  const shadows = pool(road,p.mesh(),14);
+  const shadows = pool(road,p.mesh(),16);
   const pose = new Object3D();
 
   function put(mesh,x,y,z,tilt,sx=1) {
@@ -144,23 +158,38 @@ export function track(road) {
     finish.visible = s.length-d < FAR;
     finish.position.z = d-s.length-DEPTH;
     shadows.count = barrels.count = pads.count = 0;
-    for (let i=0;i<4;i++) {
+    orbs.count=bolt.count=0;
+    if (s.shot>0) {
+      const from=s.cars[0], to=s.cars[s.victim];
+      for (let i=0;i<16;i++) {
+        const t=i/15, z=-DEPTH-(to.d-d)*t;
+        if (z<-.035 && z>-3.45) put(bolt,(from.x+(to.x-from.x)*t)*LANE,
+          .09+(.12+.022*Math.sin(i*8+time*65))*Math.sin(PI*t),z,0);
+      }
+    }
+    for (let i=0;i<cars.length;i++) {
       const c=s.cars[i], model=cars[i];
       const gap=c.d-d, spin=i===0?s.spin/SPIN:0;
       const z=-DEPTH-gap, x=c.x*LANE;
       model.root.visible = z < -.082 && z > -3.52;
       if (!model.root.visible) continue;
-      const hop = Math.sin(PI*spin), lean = Math.max(-7,Math.min(7,c.vx));
+      const rebound = c.bounce/REBOUND, shock=c.stun/ZAP;
+      const wobble = Math.sin(PI*4*(1-rebound))*rebound*c.side;
+      const squash = .31*rebound*Math.cos(PI*3*(1-rebound));
+      model.rubber.scale.set(1-squash,1+squash*.61,1+squash*.29);
+      const hop = Math.sin(PI*(spin+shock)), lean = Math.max(-7,Math.min(7,c.vx));
       model.root.position.set(x,.004+.002*Math.sin(18*time+i)+.063*hop,z);
-      model.root.rotation.set(-.08*c.boost,PI*2*spin-.034*lean,.33*hop+.017*lean);
+      model.root.rotation.set(-.08*c.boost,PI*2*(spin+shock)-.034*lean,.33*hop+.017*lean+.24*wobble);
       model.tire.rotation.y = -c.d*11;
-      model.antenna.rotation.z = .19*Math.sin(10*time+i)+.038*lean;
+      model.antenna.rotation.z = 1.15*wobble+.19*Math.sin(10*time+i)+.038*lean;
       model.antenna.rotation.x = .18+.14*Math.sin(17*time+i)+c.boost*.22;
       if (model.stripe) model.stripe.visible = s.heat>=2;
       put(shadows,x,.003,z,0);
     }
     for (let i=0;i<s.count;i++) {
       const r=s.rows[i], z=d-r.d-DEPTH;
+      if (r.orb && z+PICKUP_GAP > -3.41)
+        put(orbs,r.pad*LANE,.097+.013*Math.sin(time*6+i),z+PICKUP_GAP,-.27);
       if (z < -3.41 || z > -.155) continue;
       put(pads,r.pad*LANE,.005,z,0,s.heat ? .9 : 1.11);
       for (let k=-1;k<=1;k++) {
@@ -171,6 +200,7 @@ export function track(road) {
       }
     }
     pads.material.color.setScalar(1.23+.22*Math.sin(13*time));
+    orbs.instanceMatrix.needsUpdate = bolt.instanceMatrix.needsUpdate = true;
     shadows.instanceMatrix.needsUpdate = barrels.instanceMatrix.needsUpdate = pads.instanceMatrix.needsUpdate = true;
   };
 }
@@ -185,20 +215,20 @@ export function particles(road) {
   road.add(mesh);
   const pose=new Object3D(), tint=new Color();
   let cursor=0, trail=0;
-  function burst(type,x,side) {
+  function burst(type,x,side,gap=0) {
     const win=type==='win', wood=type==='bonk', boost=type==='boost';
-    const n=win?110:wood?24:boost?4:12;
+    const n=win?110:wood?24:boost?4:22;
     for (let i=0;i<n;i++) {
       const b=bits[cursor++%bits.length], sign=i%2?1:-1;
       b.x = win ? sign*.33 : x*LANE+(boost?sign*.027:side*-.064);
       b.y = win?.21:.055;
-      b.z = -DEPTH+(boost?.082:0);
+      b.z = -DEPTH-gap+(boost?.082:0);
       b.vx = win ? -sign*Math.random()*.66 : (Math.random()-.5)*.68;
       b.vy = (win?.41:.14)+Math.random()*(boost?.14:.62);
       b.vz = win ? -Math.random()*.6 : boost ? .79 : Math.random()*.6-.27;
       b.size = win?.011:wood?.009:.005;
       b.life = win?1.4:wood?.6:.21;
-      b.color = win ? PALETTE[i%4] : wood ? (i%2?0xffad53:BROWN) :
+      b.color = type==='zap'||type==='pickup' ? (i%2 ? 0xe14dff : 0xfffdfe) : win ? PALETTE[i%4] : wood ? (i%2?0xffad53:BROWN) :
         (i%2?0xfffbe2:boost?0x2efaff:GOLD);
     }
   }

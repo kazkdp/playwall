@@ -42,14 +42,19 @@ export function engine() {
       case 'beep': play(tone,503,503,.29,.16); break;
       case 'go': play(tone,1006,1006,.66,.19); play(rubber,503,503,.64,.09); break;
       case 'boost': play(air,390,5900,.72,.54,0,.19); play(tone,320,1790,.5,.11); break;
+      case 'pickup': play(tone,790,1580,.27,.1); break;
+      case 'zap': play(brass,1650,85,.33,.09); play(click,3500,240,.28,.55); break;
+      case 'turbo': play(air,260,7400,1.14,.62,0,.1); play(tone,185,1230,.58,.14); break;
       case 'bonk':
         play(click,760,114,.25,.75);
         play(rubber,225,62,.42,.37);
         play(tone,1480,335,.67,.1,.09);
         break;
       case 'rub':
-        play(rubber,390,92,.29,.22);
-        play(tone,110,580,.27,.14,.06);
+        play(click,580,120,.12,.64);
+        play(rubber,270,64,.20,.31);
+        play(tone,108,645,.26,.18,.05);
+        play(tone,570,240,.20,.07,.27);
         break;
       case 'win':
         for (let i=0;i<4;i++) {
@@ -72,7 +77,7 @@ export function engine() {
   return {
     cue,
     update(s, wheel) {
-      const racing=s.phase==='racing';
+      const racing=s.phase==='racing' && wheel.tracked;
       motor.pitch.value=66+(racing?s.cars[0].speed*112:0);
       motor.volume.value=racing?.042:.009;
       const next=Math.floor(Math.max(0,Math.abs(wheel.drive)-.68)*26);
