@@ -19,9 +19,11 @@ export const matter={
 export const pieces={};
 for(const type of [...Object.keys(profiles),'mug']){
   pieces[type]=brokenParts(type,matter[type]).map((part,i)=>{
-    const key=type+['-wall-a','-wall-b',type==='mug'?'-handle':'-closure'][i];
+    const key=type+(i===0?(type==='mug'?'-handle':'-closure'):i===1?'-panel':'-chip-'+(i-2));
+    part.parent=type;
+    part.wall=i>0;part.whole=i===1;
     const {size,material,color}=part;
-    const mass=i<2?.058:type==='mug'?.033:.014;
+    const mass=i===0?(type==='mug'?.033:.014):.058*size.y/(2*matter[type].half);
     matter[key]={...prop(size.x/2,size.y/2,mass,.17,Infinity,color,material),part};
     return key;
   });

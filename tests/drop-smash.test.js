@@ -360,7 +360,7 @@ test('brittle shells vanish on the contact tick, fresh parts wait and latex reco
       assert.equal(b.mode,'idle');
       assert.equal(court.getObjectByName(type==='mug'?'Porcelain':type).count,0);
       const parts=s.pool.filter(a=>a.live);
-      assert.equal(parts.length,3);
+      assert.equal(parts.length,8);
       assert.ok(parts.every(a=>a.piece&&a.age===0));
       s.update(tick);
       assert.ok(parts.every(a=>a.age===tick));
@@ -428,24 +428,48 @@ test('broken walls preserve the parent finish, shed the correct closure or handl
     s.launch(b);run(s,5);draw([]);
     const parts=s.pool.filter(a=>a.live);
     const third=type==='mug'?'-handle':'-closure';
-    assert.deepEqual(parts.map(a=>a.type),[type+'-wall-a',type+'-wall-b',type+third]);
+    assert.equal(parts.filter(a=>a.type===type+third).length,1);
+    assert.equal(parts.filter(a=>a.m.part.whole).length,5);
+    assert.equal(parts.filter(a=>a.part>=2).length,2);
     assert.equal(court.getObjectByName('Closures').count,0);
     for(const a of parts){
-      assert.equal(a.color,a.part===2?closure:pigment);
-      assert.ok(a.piece&&a.w.length()<.05&&a.v.length()<.02);
+      assert.equal(a.color,a.part===0?closure:pigment);
+      assert.ok(a.piece&&a.w.length()<.05&&a.v.length()<.02,a.type+' '+a.w.length());
       const mesh=court.getObjectByName(a.type);
-      assert.equal(mesh.count,1);
+      assert.equal(mesh.count,a.m.part.whole?5:1);
       assert.equal(mesh.geometry.type,'BufferGeometry');
       const {size,material}=a.m.part;
       const face=new Vector3(0,size.y<size.z?1:0,size.y<size.z?0:1).applyQuaternion(a.q);
       assert.ok(Math.abs(face.y)>.95,a.type);
-      if(a.part===2)continue;
-      assert.ok(size.z<.45*Math.min(size.x,size.y));
+      if(a.part===0)continue;
+      assert.ok(size.z<size.x && size.z<size.y);
       assert.equal(material,type==='mug'?'ceramic':'glass');
       assert.equal(mesh.material.transparent,material==='glass');
       assert.ok(mesh.geometry.attributes.facet.array.includes(1));
     }
   }
+});
+
+test('a chipped shell retains the stopper and a second strike can split a panel only once',t=>{
+  const s=rig(t),b=s.spawn('paint-bottle',s.L.pit.mid,-drop+.16,-aim);
+  b.strength=1;b.damage=.55;b.v.y=-2;s.launch(b);
+  run(s,.05);
+  assert.ok(b.live && b.chip>=2 && !b.unsealed);
+  assert.equal(s.stats.chips,1);assert.equal(s.stats.breaks,0);
+  assert.equal(s.pool.filter(a=>a.live&&a.piece).length,1);
+  run(s,.1);
+  b.v.y=-8;s.engine.velocity(b);run(s,.05);
+  assert.equal(s.stats.breaks,1);
+  assert.equal(s.pool.filter(a=>a.live&&a.type==='paint-bottle-closure').length,1);
+  assert.equal(s.pool.filter(a=>a.live&&a.part>=2).length,2);
+  const panel=s.pool.find(a=>a.live&&a.m.part.whole);
+  for(const a of s.pool)if(a.live&&a!==panel)s.retire(a);
+  s.engine.remove(panel);panel.p.set(s.L.pit.mid,-drop+1,-aim);
+  panel.w.setScalar(0);panel.v.set(0,-5,0);s.engine.launch(panel);
+  run(s,1);
+  assert.equal(s.stats.splits,1);
+  assert.equal(s.stats.breaks,1);
+  assert.equal(s.pool.filter(a=>a.live&&!a.m.part.whole).length,2);
 });
 
 test('fruit, latex and cartons never emit glass or bottle hardware',t=>{

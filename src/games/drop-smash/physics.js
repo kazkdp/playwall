@@ -42,7 +42,10 @@ export function physics(H,L,pool,contact) {
     let id;
     if(m.part){
       const {x,y,z}=m.part.size;
-      id=box(x,y,z,.77,b);
+      // Keep the curved envelope for rendering. Inset the proxy to
+      // avoid interlocking adjacent panels around the narrow neck.
+      id=m.part.wall
+        ?box(x*.84,y*.96,Math.min(z,x*.24),.77,b):box(x,y,z,.77,b);
     } else if(m.neck) {
       id=compound();
       const shoulder=h*(type==='marble-jar'?.69:.34);
@@ -152,6 +155,7 @@ export function physics(H,L,pool,contact) {
   function launch(a,asleep=false) {
     contain(a);
     const model=models[a.type];
+    a.rest=0;
     a.localCOM.fromArray(model.mass[0]);
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
@@ -200,6 +204,15 @@ export function physics(H,L,pool,contact) {
       H._HP_Body_GetAngularVelocity(a.id[0],ptr);
       a.w.fromArray(H.HEAPF32,base);
       if(contain(a)){pose(a);velocity(a);}
+      // Broad flat proxies can chatter at the edge of Havok's sleep
+      // threshold. Sleep only sustained near-rest, still wake on impact.
+      if(a.m.part){
+        if(a.v.lengthSq()>.0001 || a.w.lengthSq()>.0625)a.rest=0;
+        else if(++a.rest===36){
+          a.v.setScalar(0);a.w.setScalar(0);velocity(a);
+          H.HP_Body_SetActivationState(a.id,H.ActivationState.INACTIVE);
+        }
+      }
     }
     // CollisionEvent layout in the pinned wasm32 build: header, two
     // 64-byte ContactPoints, then impulse. Body handles fit in the low

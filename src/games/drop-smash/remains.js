@@ -23,12 +23,14 @@ function radius(path,y){
   return 1;
 }
 
-// An open sector cut along two independent zigzag paths. Connect the
-// curved inner and outer skins with a polished bevel at the fracture.
-function wallPatch(type,m,j){
+// Six rotations of one panel share the exact same side seam. Both
+// halves reuse the cut row, including its chipped inner edge.
+export const sector=Math.PI/3;
+export const cuts=[-.69,-.08,.43,.77];
+export const cutAt=y=>y<-.48?0:y<.22?1:y<.63?2:3;
+function wallPatch(type,m,lo=-1,hi=1){
   const path=profiles[type]??mugProfile, thick=type==='mug'?.007:.003;
-  const high=j?[.08,.31,.26,.45,.25,.29,.02]:[-.25,-.04,-.13,.11,.02,.17,-.18];
-  const low=j?[-.15,-.25,-.18,-.48,-.29,-.36,-.21]:[-.43,-.8,-.69,-.84,-.55,-.65,-.29];
+  const rows=[-1,-.92,...cuts,.18,.56,.9,.96,1].filter(y=>y>=lo&&y<=hi).sort((a,b)=>a-b);
   const points=[], facet=[];
   function tri(a,b,c,rim=0){
     points.push(...a,...b,...c);facet.push(rim,rim,rim);
@@ -37,35 +39,35 @@ function wallPatch(type,m,j){
     tri(a[0],a[1],b[0],1);tri(b[0],a[1],b[1],1);
   }
   let last;
-  for(let i=0;i<high.length;i++){
+  for(let i=0;i<=6;i++){
     const col=[];
-    for(let k=0;k<=4;k++){
-      const v=k/4, y=low[i]+v*(high[i]-low[i]);
-      const theta=(i-3)*(j?.176:.215)+.09*(v-.5)+.035*Math.sin(3*i+5*k);
+    for(let k=0;k<rows.length;k++){
+      const h=rows[k],y=h+(cuts.includes(h)?[0,.063,-.049,.009,-.076,.05,0][i]:0);
+      const theta=(i/6-.5)*sector+.056*Math.sin(h*17);
       const r=radius(path,y)*m.r;
       const pt=d=>[Math.sin(theta)*d,m.half*y,Math.cos(theta)*d];
       const pair=[pt(r),pt(r-thick)];
       col.push(pair);
-      if(k && (i===0||i===high.length-1))edge(col[k-1],pair);
+      if(k && (i===0||i===6))edge(col[k-1],pair);
       if(!last)continue;
-      if(k===0||k===4)edge(last[k],pair);
+      if(k===0||k===rows.length-1)edge(last[k],pair);
       if(k)for(let side=0;side<2;side++){
         const a=last[k-1][side], b=col[k-1][side], c=last[k][side], d=pair[side];
-        tri(a,b,c);tri(b,d,c);
+        if(side){tri(a,c,b);tri(b,c,d);}
+        else{tri(a,b,c);tri(b,d,c);}
       }
     }
     last=col;
   }
-  return part(points,facet,j?Math.PI:0,m.material);
+  return part(points,facet,m.material);
 }
-function part(points,facet,angle,material,color){
+function part(points,facet,material,color){
   const bounds=new T.Box3().setFromArray(points),size=bounds.getSize(new T.Vector3());
   const pivot=bounds.getCenter(new T.Vector3());
   for(let i=0;i<points.length;i+=3){
     points[i]-=pivot.x;points[i+1]-=pivot.y;points[i+2]-=pivot.z;
   }
-  const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle);
-  return {points,facet,size,pivot:pivot.applyQuaternion(q),q,material,color};
+  return {points,facet,size,pivot,material,color};
 }
 function closure(type,m){
   const [ratio,color]=closures[type], r=m.r*ratio, h=m.half*.069;
@@ -85,18 +87,19 @@ function closure(type,m){
     facet.push(0,0,0,1,1,1,1,1,1);
     if(wood){points.push(...bottom,...u,...v);facet.push(0,0,0);}
   }
-  return part(points,facet,0,wood?'cork':'lid',color);
+  return part(points,facet,wood?'cork':'lid',color);
 }
 function handle(m){
   const arc=new T.TorusGeometry(1,.216,7,18,Math.PI*1.34);
   arc.rotateZ(-Math.PI*.67).scale(.484*m.r,.57*m.half,.52*m.r).translate(1.09*m.r,.12*m.half,0);
   const g=arc.toNonIndexed(),points=Array.from(g.attributes.position.array);
   arc.dispose();g.dispose();
-  return part(points,new Array(points.length/3).fill(0),0,'ceramic');
+  return part(points,new Array(points.length/3).fill(0),'ceramic');
 }
 
 export function brokenParts(type,m){
-  return [wallPatch(type,m,0),wallPatch(type,m,1),type==='mug'?handle(m):closure(type,m)];
+  return [type==='mug'?handle(m):closure(type,m),wallPatch(type,m),
+    ...cuts.flatMap(y=>[wallPatch(type,m,-1,y),wallPatch(type,m,y,1)])];
 }
 export function partGeometry({points,facet}){
   const g=new T.BufferGeometry();

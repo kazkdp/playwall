@@ -4,7 +4,7 @@ import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.
 import { colors, clamp, containmentGLSL, frameOffset } from './layout.js';
 import { fruitPatch, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
-import { profiles, mugProfile, closures, partGeometry } from './remains.js';
+import { cuts, profiles, mugProfile, closures, partGeometry } from './remains.js';
 import { brittle, matter, pieces } from './palette.js';
 
 // The glass profile turns inward at the lip. Only the outer run forms
@@ -14,6 +14,11 @@ for(const [type,path] of Object.entries(profiles)){
   if(type!=='marble-jar')interiors[type]=path.slice(0,-3);
 }
 const fissure=`
+  if(extra.y!=0.){
+    float theta=atan(p.x,p.z)-extra.x-.056*sin(17.*p.y);
+    float lip=abs(extra.y)-1.+.05*sin(18.*theta);
+    if(cos(theta)>.8660254 && (p.y-lip)*sign(extra.y)>0.)discard;
+  }
   if(data.w>0.){
     vec3 delta=p-data.xyz;
     float d=length(delta);
@@ -99,7 +104,8 @@ function models(parent,L) {
     const damage=clamp((b.damage||0)*.53,0,.95);
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     if(glass[type]){
-      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage);
+      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage,
+        b.seam||0,b.chip>=0?(b.chip%2?1:-1)*(1+cuts[b.cut]):0);
       const fill=liquid[type];
       if(fill && r>0){
         // Transform the plane into the nonuniformly scaled bottle frame.

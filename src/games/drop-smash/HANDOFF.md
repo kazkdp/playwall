@@ -22,7 +22,7 @@
 - Each bounce uses the strongest contact normal and combined impulse, with a 70 ms per-body cooldown. Standard glass accumulates fatigue against 0.72–1.45 strength. Only primary breaks emit bursts. Mass × normal speed squared controls size and sound. Cola thrust lasts 0.55–0.95 s.
 - `marbles-sim.js` uses a 180 Hz typed-array spatial grid with 1,000 slots and 216 loose spheres per jar. Sleeping beads remain queryable. Moving bodies use a coarse XZ grid for radius-based kicks. Rinse resets the dense slot cursor. Resting beads are recycled first.
 - `slosh.js` integrates a damped free surface for held and rolling paint, jug and cola. The volume lookup integrates each lathed profile at 65 angles. The liquid side and rippling cap share a draw in `objects.js`. This is visual only and leaves Havok mass and fatigue unchanged.
-- `remains.js` builds two open, curved patches per parent from the intact profile plus a matching closure or broken mug handle. `palette.js` registers the parts. Box proxies use the mesh bounds and extra damping, reset on each launch. An unsealed cola already shed its cap. Preserve the 60-body pool.
+- `remains.js` builds complementary panels per parent from the intact profile plus a matching closure or broken mug handle. `palette.js` registers the parts. Box proxies use the mesh bounds and extra damping, reset on each launch. An unsealed cola already shed its cap. Preserve the 60-body pool.
 - `objects.js` and `fracture.js` build the glass, contents and rind. `debris.js` and `optics.js` own opaque flakes, droplets, eggs, foam, crowns and shadows. These are ballistic and surface approximations.
 - `liquids.js` keeps 216 spills and 288 tracks in stable slots. Their offset, depth-write settings and XZ-only shader growth protect against flicker. Rivulets bridge the tread and riser. Liquid kind travels with the pigment in the high byte.
 - `gpu-spray.js` runs flight, bounce and expiry in the vertex shader for 1,920 micro-instances. Sub-frame impulses and plate contacts are aggregated. `game.js` trims secondary emissions after 4 late frames in 30, recovering gradually. Late means over 1.25 times the XR refresh interval, or 14 ms when the rate is unknown.
@@ -41,7 +41,8 @@
 - Local Node timings below are warm p95/p99 milliseconds for simulation + instance preparation, 3 × 540 frames at simulated 90 Hz after one cold run. Seed 17131, both lanes, 648 beads, cluster, cola and rinse. Baseline 3.82/5.08. No GPU, headset or thermal data.
 - 1A removed rigid squash and fragments immediately after event collection. Changed slots wait one tick. Latex keeps recoil. 32/32 tests passed, 4.79/7.40.
 - 1B uses pre-step COM, spin and linear motion for both contacts including the rising board. Outward normals close positively. 33/33 tests passed including spinning heel and gentle roll, 5.74/7.68.
+- 1C caches six curved sectors and four shared cut rows. Deep cracks shed one chip, whole panels can split once. Settled pieces recycle first. 34/34 passed, build emitted Havok and WASM, 2.73/4.10.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 1C, complementary panels and secondary fracture.
+1. Continue [Pass 5](PASS-5.md) with 2A, breach direction and landing time.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

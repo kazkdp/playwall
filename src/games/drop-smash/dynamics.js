@@ -1,6 +1,7 @@
 import { Vector3, Quaternion } from 'three';
 import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
 import { brittle, matter, pieces, rainbow, secondary } from './palette.js';
+import { cutAt, cuts, sector } from './remains.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
 import { slosh, resetLiquid } from './slosh.js';
@@ -29,18 +30,19 @@ export function simulation(L,play=mute,random=Math.random) {
   const bars=new Float32Array(2), opening=new Float32Array(2);
   const s={L,pool,play,random,bars,clock:0,budget:1,wash:-1,waveType:'paint-bottle',
     pitTarget:'bare',stairMode:'open',pop:0,stats:{sent:0,breaks:0,stepHits:0,clangs:0,washed:0,
-      spilled:0,thrusts:0,rockets:0,sweeps:0,cracks:0,eggs:0,impacts:0},engine:null};
-  const inv=new Quaternion(), point=new Vector3(), force=new Vector3();
+      spilled:0,thrusts:0,rockets:0,sweeps:0,chips:0,splits:0,cracks:0,eggs:0,impacts:0},engine:null};
+  const turn=new Quaternion(),inv=new Quaternion(), point=new Vector3(), force=new Vector3();
   let debt=0,serial=0,hue=0,stepping=false;
   function retire(b) {s.engine.remove(b); b.mode='idle'; if(stepping)b.changedAt=s.clock;}
   function spawn(type,x,y,z,color,role='loose') {
-    let b=null;
+    let b=null,best=Infinity;
     for(const a of pool){
       if(stepping&&a.changedAt===s.clock)continue;
       if(a.mode==='idle'){b=a;break;}
       if(a.mode!=='free'||a.role==='pit'||a.role==='bowling'||a.broken) continue;
       if(!a.piece && (role==='piece'||a.v.lengthSq()>.015)) continue;
-      if(!b||a.piece&&!b.piece||a.piece===b.piece&&a.serial<b.serial) b=a;
+      const rank=!a.piece?3:a.v.lengthSq()<.001&&a.w.lengthSq()<.01?0:a.m.part?.wall?1:2;
+      if(rank<best||rank===best&&a.serial<b.serial){b=a;best=rank;}
     }
     if(!b) return null;
     if(b.live) retire(b);
@@ -49,6 +51,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.role=role; b.serial=++serial; b.mode='free'; b.age=0;
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
     resetLiquid(b);
+    b.chip=-1;b.seam=0;b.cut=0;b.part=-1;
     b.zone=sectionAt(L,x);b.entered=false;
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
@@ -208,6 +211,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.lastImpactTime=s.clock;
     if(b.piece){
       play('skitter',b.hit,clamp(speed*.062,.065,.25));
+      if(b.m.part?.whole && b.age>.07 && speed>3.3)splitPanel(b);
       return;
     }
     const g=surface(L,b.p.x,-b.p.z);
@@ -229,41 +233,77 @@ export function simulation(L,play=mute,random=Math.random) {
     const firstNeckCrack=b.type==='cola'&&neckCrack&&!b.neckChecked;
     if(firstNeckCrack)b.neckChecked=true;
     if(b.type==='cola'&&!b.unsealed&&(nail||(firstNeckCrack&&random()<.35))){
-      detach(b,2,true);
+      detach(b,0,0,true);
       b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
       play('fizz',b.hit,.72);s.fx.jet(b,true);
     }else if(fatal||(nail&&b.material==='balloon')||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
       rupture(b,nail);
     }else{
+      // A deep, nonfatal crack sheds one section. The rest stays
+      // connected until the next fatal impact, with its stopper intact.
+      if(bottle && b.chip<0 && stress>1.3 && b.damage>.56*b.strength){
+        chooseSeam(b);
+        const index=2+b.cut*2+(cuts[b.cut]>0?1:0);
+        if(detach(b,index,b.seam)){
+          b.chip=index;s.stats.chips++;
+        }
+      }
       if(!brittle(b.m))b.squash=Math.min(.17,stress*.055);
       if(mat!=='steel_rail')play('clink',b.hit,clamp(speed*.21,.1,.7),
         (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
     }
   }
-  function detach(b,index,pop=false){
-    const key=pieces[b.type][index], part=matter[key].part;
+  function chooseSeam(b){
+    b.cut=cutAt(b.crack.y/b.m.half);
+    b.seam=Math.atan2(b.crack.x,b.crack.z);
+  }
+  function detach(b,index,angle=0,pop=false){
+    const parent=b.m.part?.parent??b.type;
+    const key=pieces[parent][index], part=matter[key].part;
     const a=spawn(key,b.p.x,b.p.y,b.p.z,part.color??b.color,'piece');
-    if(!a)return;
+    if(!a)return false;
     a.zone=b.zone;a.part=index;
-    a.q.copy(b.q).multiply(part.q);
-    point.copy(part.pivot).applyQuaternion(b.q);
+    a.q.copy(b.q).multiply(turn.setFromAxisAngle(vertical,angle));
+    point.copy(part.pivot);
+    if(b.piece)point.sub(b.m.part.pivot);
+    point.applyQuaternion(a.q);
     a.p.add(point);
-    a.v.crossVectors(b.w,point).add(b.v);
+    // Inherit the solved velocity at the new centre, including the
+    // offset between the bottle origin and its physical centre of mass.
+    force.copy(b.localCOM).applyQuaternion(b.q);
+    a.v.crossVectors(b.w,point.sub(force)).add(b.v);
     a.w.copy(b.w);
-    if(pop){
-      a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
-    }else{
-      // Clear the broad cola cap as it drops between the two walls.
-      a.v.addScaledVector(point,b.type==='cola'&&index<2?5:4).y+=.23+random()*.48;
+    if(pop)a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
+    else if(part.wall){
+      const axis=a.axis.set(0,0,1).applyQuaternion(a.q);
+      const release=.28+Math.min(1,b.impactSpeed*.11);
+      a.v.addScaledVector(axis,release);
+      a.p.addScaledVector(axis,b.piece?.002:b.broken?.012:.042);
+      a.v.y+=.12+random()*.27;
+      a.w.x+=random()*7-3;a.w.z+=random()*9-4;
     }
-    a.w.x+=random()*7-3;a.w.z+=random()*9-4;
     s.engine.launch(a);
+    return true;
+  }
+  function splitPanel(b){
+    // Only uncut panels can split. Reserve both slots before retirement.
+    let slots=0;
+    for(const a of pool)if(a!==b && a.changedAt!==s.clock && (a.mode==='idle'||a.live&&a.piece))slots++;
+    if(slots<2)return;
+    const part=b.m.part;
+    point.subVectors(b.hit,b.p).applyQuaternion(inv.copy(b.q).invert()).add(part.pivot);
+    const cut=cutAt(point.y/matter[part.parent].half);
+    b.broken=true;
+    detach(b,2+cut*2);detach(b,3+cut*2);
+    retire(b);s.stats.splits++;
   }
   function fragment(b) {
     if(b.type==='marble-jar'||b.type==='mug') s.marbles.spill(b,b.type==='mug'?18:216);
     if(pieces[b.type]){
-      detach(b,0);detach(b,1);
-      if(!b.unsealed)detach(b,2);
+      if(b.chip<0)chooseSeam(b);
+      if(!b.unsealed)detach(b,0);
+      for(let i=2+b.cut*2;i<=3+b.cut*2;i++)if(i!==b.chip)detach(b,i,b.seam);
+      for(let i=1;i<6;i++)detach(b,1,b.seam+sector*i);
     }else if(b.type==='melon'){
       for(let j=0;j<3;j++){
         const a=spawn('fruit',b.p.x,b.p.y,b.p.z,b.color,'piece');
