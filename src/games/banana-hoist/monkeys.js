@@ -1,50 +1,21 @@
 import { Group } from '@iwsdk/core';
-import { cream, dark, gold, lacquer, light, pi, pivot, red, tau, walnut } from './art.js';
-import { basketY, FINALE } from './race.js';
+import { dark, gold, lacquer, light, pi, pivot, red, tau } from './art.js';
+import { climbY, FINALE } from './race.js';
 import { smooth, unit } from './rope.js';
 
 const coats=[0x77341f,0x4a2430,0xad4b20], faces=[0xffbe78,0xe69762,0xffcb83];
 const silk=[red,0x147ae7,0xffbe0b], trim=[0x8f1235,0x222e90,0xd45b0b];
 const sides=[-1,1];
-export const lanes=[.034,-.237,.305], size=.106, trackZ=-.122;
+// Middle lane (0) is the player's monkey (Pip); left (-0.28) is Skipper; right (+0.28) is Sunny.
+export const lanes=[0,-.28,.28], size=.098, trackZ=-.145;
+export const ropeLocalZ=.58, ropeZ=trackZ+ropeLocalZ*size;
+export const handLocal=[.08,.46,.57];
 
 function star(b,x,y,z,r) {
   for(let i=0;i<5;i++) {
     const a=tau*i/5;
     b.cylinder(light,x+r*.34*Math.sin(a),y+r*.34*Math.cos(a),z,r*.46,1.29*r,.004,5,0,0,-a);
   }
-}
-
-export function basket(make,parent,mat,i) {
-  const b=make();
-  b.finish(.055,1);
-  b.cylinder(0xffbb61,0,-.474,0,.695,.8,.91,32);
-  b.finish(.08);
-  b.cylinder(0x50202a,0,-.059,0,.876,.028,.88,24);
-  b.ring(walnut,0,-.86,0,.69,.056,26,pi/2);
-  b.ring(silk[i],0,-.752,0,.754,.055,28,pi/2);
-  b.ring(trim[i],0,-.165,0,.893,.07,28,pi/2);
-  b.ring(silk[i],0,-.048,0,.91,.092,32,pi/2);
-  b.finish(.32);
-  b.ring(0x712c23,0,-.694,0,.765,.017,28,pi/2);
-  b.ring(light,0,-.705,0,.769,.014,28,pi/2);
-  b.ring(gold,0,-.235,0,.895,.021,26,pi/2);
-  b.ring(light,0,.006,0,.927,.023,28,pi/2);
-  for(let j=0;j<12;j++) {
-    const x=Math.sin(j*pi/6),z=Math.cos(j*pi/6);
-    b.line(0x893c21,[.728*x,-.802,.728*z],[.91*x,-.109,.91*z],.032);
-    b.ball(gold,.99*x,-.062,.99*z,.049,.045,.045,6);
-  }
-  for(const s of sides) {
-    b.line(0xffd27c,[s*.7,-.72,0],[s*.96,.13,0],.037);
-    b.ring(gold,s*.948,.067,0,.093,.03,11);
-    b.line(walnut,[s*.957,.144,0],[s*.957,.22,0],.043);
-  }
-  b.cylinder(trim[i],0,-.43,.857,.288,.084,.29,20,pi/2+.2);
-  b.ring(gold,0,-.43,.899,.27,.037,18,.2);
-  b.ball(silk[i],0,-.43,.912,.241,.241,.047,14,.2);
-  star(b,0,-.426,.975,.18);
-  return b.mesh(parent,mat);
 }
 
 function helmet(b,i,toy) {
@@ -75,18 +46,36 @@ function helmet(b,i,toy) {
 
 export function monkey(make,parent,base,i,toy=false) {
   const b=make(), coat=coats[i],face=faces[i];
+  // Peek side: Pip & Skipper sit slightly right (+1), Sunny slightly left (-1) so faces clear the rope.
+  const peek=i===2?-1:1;
+  // Rope x in monkey-local coordinates when clinging (torso sits peek*0.26 beside the rope).
+  const ropeX=toy?0:-peek*.26;
   b.finish(.055);
   b.ball(coat,0,.19,0,.466,.591,.36,12);
   b.ball(face,0,.14,.226,.319,.419,.168,10);
-  for(const s of sides) {
-    b.ball(coat,s*.31,-.195,0,.19,.32,.23,8,0,0,s*.33);
-    b.ball(face,s*.385,-.435,.12,.196,.142,.235,9);
-  }
+  // Racing sash / chest badge so each climber's team colour reads clearly without a basket.
   b.ring(silk[i],0,.46,0,.401,.109,16,pi/2);
   b.ball(trim[i],-.28,.424,.316,.138,.109,.12,9);
   b.blade(silk[i],[-.23,.432,.318],[-.448,.139,.29],.086,.019);
   b.ball(gold,-.28,.424,.405,.068,.064,.036,8);
   b.blade(silk[i],[-.23,.547,0],[-.879,.44,-.14],.15,.064);
+  // Articulated legs for climbing racers (joints 14 & 15); compact legs for wind-up toy.
+  if(toy) {
+    for(const s of sides) {
+      b.ball(coat,s*.31,-.195,0,.19,.32,.23,8,0,0,s*.33);
+      b.ball(face,s*.385,-.435,.12,.196,.142,.235,9);
+    }
+  } else {
+    for(const s of sides) {
+      b.joint=s<0?14:15;
+      b.finish(.055);
+      const fx=ropeX+s*.09;
+      b.tube(coat,[[s*.26,-.20,.04],[ropeX*.45+s*.36,-.33,.34],[fx,-.50,.55]],.126,8,7);
+      b.ball(face,fx,-.52,.56,.15,.125,.16,9);
+      for(let j=-1;j<=1;j++) b.ball(face,fx+s*.055*j,-.55,.65,.046,.056,.052,6);
+    }
+    b.joint=0;
+  }
   b.joint=1;
   b.ball(coat,0,1.055,0,.795,.713,.663,18);
   b.ball(coat,0,.811,.145,.757,.461,.55,16);
@@ -119,10 +108,20 @@ export function monkey(make,parent,base,i,toy=false) {
     b.tube(dark,[[s*.166,1.304,.669],[s*.312,1.346,.654],[s*.46,1.29,.618]],.032,7);
     b.ball(dark,s*.166,1.304,.669,.032,.032,.032,6);
     b.joint=s<0?8:9;
-    b.tube(coat,[[s*.305,.39,.07],[s*.544,.202,.272],[s*.607,.11,.541]],.129,8,8);
-    b.ball(face,s*.605,.098,.565,.166,.145,.167,10);
-    b.ball(face,s*.466,.116,.623,.083,.091,.092,8);
-    for(let j=-1;j<2;j++) b.ball(face,s*(.607+.085*j),.05,.684,.056,.082,.064,7);
+    b.finish(.055);
+    if(toy) {
+      b.tube(coat,[[s*.305,.39,.07],[s*.544,.202,.272],[s*.607,.11,.541]],.129,8,8);
+      b.ball(face,s*.605,.098,.565,.166,.145,.167,10);
+      b.ball(face,s*.466,.116,.623,.083,.091,.092,8);
+      for(let j=-1;j<2;j++) b.ball(face,s*(.607+.085*j),.05,.684,.056,.082,.064,7);
+    } else {
+      // Climbing arms reach cleanly onto the vertical rope at x = ropeX, z = ropeLocalZ.
+      const hx=ropeX+s*handLocal[0];
+      b.tube(coat,[[s*.34,.42,.06],[ropeX*.45+s*.42,.45,.36],[hx,handLocal[1],handLocal[2]]],.122,8,8);
+      b.ball(face,hx,handLocal[1],handLocal[2],.156,.138,.158,10);
+      b.ball(face,hx+s*.11,handLocal[1]+.02,handLocal[2]-.03,.076,.084,.084,8);
+      for(let j=-1;j<2;j++) b.ball(face,hx+s*(-.03+.06*j),handLocal[1]-.04,handLocal[2]+.10,.052,.072,.058,7);
+    }
   }
   b.joint=1;
   b.ball(0xffd495,0,.738,.584,.436,.294,.201,16);
@@ -139,7 +138,8 @@ export function monkey(make,parent,base,i,toy=false) {
   }
   helmet(b,i,toy);
   b.joint=11;
-  const side=i===1?-1:1;
+  // Counterbalance tail curls opposite the rope side.
+  const side=toy?(i===1?-1:1):peek;
   const tail=[[.04,-.223,-.24],[.617,.167,-.278],[1.09,.251,-.227],[1.29,-.09,-.12],
     [1.25,-.443,.016],[1.043,-.563,.21],[.972,-.384,.322],[1.1,-.307,.327]];
   for(const p of tail) p[0]*=side;
@@ -152,7 +152,7 @@ export function monkey(make,parent,base,i,toy=false) {
     for(const s of sides) b.ring(gold,1.082,.03+s*.151,0,.168,.052,12);
     b.ball(trim[i],.996,.029,0,.093);
   }
-  const material=lacquer(base,{bones:15,cross:true,animate:`
+  const material=lacquer(base,{bones:16,cross:true,animate:`
     if(joint==1. && finish.y<1.) {
       // Broad soft occlusion cast by the visor across the forehead.
       float visor=smoothstep(1.17,1.48,p.y)*smoothstep(.05,.65,p.z);
@@ -186,24 +186,60 @@ export function monkey(make,parent,base,i,toy=false) {
   const mesh=b.mesh(parent,material), p=material.uniforms.pose.value;
   mesh.frustumCulled=false;
   mesh.name=toy?'Wind-up climber':['Pip','Skipper','Sunny'][i];
-  return {mesh,animate(t,look,excitement,cheer,slip,wave,turn=0) {
+  return {mesh,animate(t,look,excitement,cheer,slip,wave,turn=0,climbPhase=0,clinging=1,swinging=0,wink=0) {
     const a=t+i*1.86, bounce=Math.sin(a*8.7);
     const blink=1-.922*smooth((.092-Math.abs((a%(3.74-.24*i))-.2))/.062);
     const bob=.045*Math.sin(a*3.5)+.052*excitement*bounce;
-    const roll=.085*Math.sin(a*2.46)+slip*.48+cheer*.14*Math.sin(a*8);
-    pivot(p[1],0,.82,0,-.05-.12*excitement+bob,look*.35,roll);
+    const roll=.085*Math.sin(a*2.46)+slip*.48+cheer*.14*Math.sin(a*8)-(toy?0:peek*.09*clinging);
+    pivot(p[1],0,.82,0,-.05-.12*excitement+bob,look*.35-(toy?0:peek*.14*clinging),roll);
+    if(!toy && clinging>0) {
+      // Gentle lean around the rope so head sits naturally on the shoulders and clears the rope.
+      p[1].elements[12]+=peek*.21*clinging;
+      p[1].elements[14]-=.12*clinging;
+    }
     for(let j=0;j<2;j++) {
       const s=sides[j];
       pivot(p[j+2],s*.654,1,0,0,s*.27*Math.cos(a*7),s*(bob*2+.17*Math.sin(a*9))).premultiply(p[1]);
-      const open=i===1&&s>0&&wave>.5 ? .078:blink;
+      const open=i===1&&s>0&&wink>.5 ? .078:blink;
       pivot(p[j+4],s*.3,1.047,.65,0,0,0,1,open,1);
       p[j+12].makeTranslation(.045*look,.018*excitement,0).premultiply(p[j+4]).premultiply(p[1]);
       p[j+4].premultiply(p[1]);
       pivot(p[j+6],s*.312,1.316,.66,0,0,s*(i===1 ? .24:-.08)-.24*look);
       p[j+6].elements[13]+=.055*excitement+.054*slip+.021*bounce;
       p[j+6].premultiply(p[1]);
-      const lift=toy ? .65+.51*s*Math.sin(turn):Math.max(cheer,slip,s<0?wave:excitement*.53);
-      pivot(p[j+8],s*.302,.389,.072,-.18*lift,s*.12*lift,s*lift*(1.77+.36*Math.sin(a*12+s)));
+      if(toy) {
+        const lift=.65+.51*s*Math.sin(turn);
+        pivot(p[j+8],s*.302,.389,.072,-.18*lift,s*.12*lift,s*lift*(1.77+.36*Math.sin(a*12+s)));
+      } else if(swinging>0) {
+        // Winner lifts arms up and slightly out to hold the overhead vine (left) and bananas (right).
+        const reachX=s<0?-.92:-.72;
+        const reachZ=s*(.36+.12*Math.sin(a*9));
+        pivot(p[j+8],s*.34,.42,.06,reachX,-s*.24,reachZ);
+      } else {
+        // Hand-over-hand rope climbing! Left and right arms alternate 180 deg out of phase.
+        const phi=climbPhase+(j?pi:0);
+        const scramble=slip*.55*Math.sin(t*22+j*pi);
+        const mimeArm=(!j && wave>.01)?-wave*.95:0;
+        const armRx=clinging*(-.82*Math.sin(phi)-.14+scramble)+mimeArm;
+        const reachOut=clinging*Math.max(0,Math.cos(phi));
+        pivot(p[j+8],s*.34,.42,.06,armRx,-s*.08*reachOut,s*(.14*reachOut+.24*slip));
+        // Compensate arc pullback so hands track straight up and down the vertical rope.
+        p[j+8].elements[12]+=s*.08*reachOut;
+        p[j+8].elements[14]+=.42*(1-Math.cos(armRx))+.06*reachOut;
+      }
+      if(!toy) {
+        // Contralateral leg climbing (joints 14 & 15): left leg opposite left arm.
+        const legPhi=climbPhase+(j?0:pi);
+        if(swinging>0) {
+          const kick=.38*Math.sin(a*10+j*pi);
+          pivot(p[j+14],s*.26,-.20,.04,.45+kick,0,s*.18);
+        } else {
+          const legRx=clinging*(-.46*Math.sin(legPhi)+.06+slip*.35*Math.sin(t*19+j*pi));
+          const pushOut=clinging*Math.max(0,Math.cos(legPhi));
+          pivot(p[j+14],s*.26,-.20,.04,legRx,0,s*.08*pushOut);
+          p[j+14].elements[14]+=.34*(1-Math.cos(legRx));
+        }
+      }
     }
     pivot(p[10],0,.718,.77,0,0,i===1 ? .14:0,1-.55*slip,
       .56+excitement*.47+.42*cheer+.62*slip+.12*Math.sin(a*14),1).premultiply(p[1]);
@@ -212,62 +248,63 @@ export function monkey(make,parent,base,i,toy=false) {
 }
 
 export function team(make,parent,base) {
-  const bucketMat=lacquer(base,{cross:true,surface:`
-    float d=length(vec2(raw.x,raw.y+.43));
-    if(finish.y>.5 && finish.y<1.5 && raw.z>.5)
-      col*=.64+.36*smoothstep(.26,.42,d);
-    // Catch a glint on the embossed badge as the basket tilts.
-    if(raw.z>.947 && d<.25) {
-      float glint=1.-smoothstep(.02,.09,abs(raw.x-.38*raw.y+mod(clock*.67,3.)-1.9));
-      col+=vec3(1.,.77,.29)*(.55*glint+.23*summit);
-    }
-  `});
   const cast=lanes.map((x,i)=>{
     const root=new Group(); root.scale.setScalar(size); parent.add(root);
-    const bin=basket(make,root,bucketMat,i);
     const pup=monkey(make,root,base,i);
-    return {root,bin,pup,gaze:0};
+    return {root,pup,gaze:0,phase:[0,1.6,3.1][i],lastS:0,activeClimb:0};
   });
   function update(race,t,motion,dt) {
     const finish=race.phase==='celebrate'||race.phase==='prize';
     const seconds=finish?race.phaseTime+(race.phase==='prize'?FINALE:0):0;
     for(const r of race.racers) {
-      const {i}=r, {root,pup}=cast[i], a=t*3.64+i*2.51;
+      const {i}=r, actor=cast[i], {root,pup}=actor, a=t*3.64+i*2.51;
       const win=race.phase==='celebrate' && i===race.winner;
       const slip=finish?0:r.miss;
       const player=i===0;
+      const peek=i===2?-1:1;
       const mime=player && race.phase==='ready'?motion.hint:0;
       const kick=player?motion.tension:0;
+      // Advance limb climb cycle strictly from actual distance climbed!
+      // When the player stops pulling, ds -> 0 and Pip holds steady on the rope.
+      if(r.s<actor.lastS) actor.lastS=r.s;
+      const ds=Math.max(0,r.s-actor.lastS);
+      actor.lastS=r.s;
+      actor.phase+=ds*2.15;
+      const moving=unit(r.v/1.4);
+      actor.activeClimb+=(moving-actor.activeClimb)*(1-Math.exp(-dt*10));
       const joy=finish ? .38+.62*(1-smooth((seconds-2.6)/1.1))
         : player && race.boost>0 ? .90:0;
-      const energy=unit(.15+.53*r.kick+.23*joy+.53*motion.sprint+.26*kick);
+      const energy=unit(.12+.53*r.kick+.23*joy+.46*motion.sprint+.32*kick);
       const wave=smooth((Math.sin(a*.44)-.78)*5);
       let glance=wave*(i===1?1:-1);
       if(finish) glance=Math.sign(lanes[race.winner]-lanes[i])*(1-smooth((seconds-1.7)/.8));
       else if(mime>0) glance=-mime;
       else if(r.look>0) glance=(i===1 || (player && r.look>.99))?1:-1;
-      const actor=cast[i];
       actor.gaze+=(glance-actor.gaze)*(1-Math.exp(-dt*9));
       const look=actor.gaze;
-      // Pulls give a little weight to the suspended basket. Only the
-      // simulated distance determines who is in front.
+      // Pulls give a crisp upward climb tug; only simulated distance determines rank.
       const bob=player?motion.lift:0;
-      // Keep the helmets below the rigging as the finish tape comes into view.
-      const y=basketY(race,r)+bob+motion.go*.013-.006*motion.signal
-        -.038*motion.sprint-(win ? .067*motion.release:0);
-      root.position.set(lanes[i]+.006*Math.sin(a),y+.004*Math.sin(a*1.5),trackZ);
-      root.rotation.set(-.09+.029*Math.cos(a)+bob*2,-.27*lanes[i],
-        .044*Math.sin(a)+.18*slip*Math.sin(t*12)-.08*mime+.044*kick);
+      const climbPump=.008*actor.activeClimb*Math.sin(actor.phase*2);
+      const y=climbY(race,r)+bob+climbPump+motion.go*.013-.006*motion.signal-.034*motion.sprint;
+      const sway=actor.activeClimb*.006*Math.sin(actor.phase)+.002*Math.sin(a);
+      const hugX=peek*.26*size;
+      root.position.set(lanes[i]+hugX+sway,y+.003*Math.sin(a*1.5),trackZ);
+      root.rotation.set(
+        -.04+.022*Math.cos(a)+bob*1.8,
+        -.18*lanes[i],
+        .055*actor.activeClimb*Math.cos(actor.phase)+.18*slip*Math.sin(t*12)-.06*mime+.04*kick
+      );
+      const swinging=win?smooth((seconds-.08)/.28)*(1-smooth((seconds-3.65)/.45)):0;
+      const clinging=1-swinging;
       if(!win) {
-        pup.mesh.position.set(0,.04*energy*Math.sin(a*2)+.113*joy*Math.abs(Math.sin(t*7))
-          -.074*motion.signal+.092*motion.go+.05*mime-.07*kick,0);
-        pup.mesh.rotation.set(-.12*energy+.17*kick,0,-.085*look+.09*mime);
+        pup.mesh.position.set(0,.03*energy*Math.sin(a*2)+.09*joy*Math.abs(Math.sin(t*7))
+          -.06*motion.signal+.08*motion.go+.04*mime-.04*kick,0);
+        pup.mesh.rotation.set(-.08*energy+.12*kick,0,-.065*look+.06*mime);
         pup.mesh.scale.setScalar(1);
       }
-      // The red rider reaches up, then mimes a downward tug in time with
-      // the moving cuff of light on the rope. No ghost motion once held.
-      const gesture=player && race.phase==='ready'?(1.06-.94*mime)*(1-motion.press):wave*unit(1-seconds);
-      pup.animate(t,look,energy,joy,slip,gesture);
+      const readyMime=player && race.phase==='ready'?(1.02-.90*mime)*(1-motion.press):0;
+      const wink=!player && !finish ? wave : 0;
+      pup.animate(t,look,energy,joy,slip,readyMime,0,actor.phase,clinging,swinging,wink);
     }
   }
   return {cast,update};

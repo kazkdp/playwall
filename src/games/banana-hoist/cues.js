@@ -40,7 +40,7 @@ export function cues() {
     c.sprint=smooth((race.lead-78)/20);
     const elapsed=race.phase==='celebrate'?race.phaseTime:0;
     c.catch=Math.sin(Math.PI*unit((elapsed-.56)/.47));
-    // Lower the empty basket as the winner steps over its front rim.
+    // The winner hops off its rope.
     c.release=smooth(elapsed/.35)*(1-smooth((elapsed-3.69)/.44));
     c.light.value=(active ? .24 : .08)+.64*c.go+.37*c.signal;
     c.charge.value=active?unit((race.boost>0 ? .54:0)+race.burst+.36*c.tension):0;

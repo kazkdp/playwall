@@ -30,4 +30,3 @@ Dev: `__open('carnival')`, then `__open('can-tumble')`. Inspect `__play().state`
 - Unit tests (`src/games/can-tumble/game.test.js`, `tests/game-folders.test.js`, `tests/carnival.test.js`) and `npm run build` pass.
 - IWER headless Chromium check + visual render inspection completed (v2 graphics pass).
 - Quest 3 hardware check pending: standing/seated counter & trough reach, bare-hand pinch/fist release feel, aim-assist subtlety, stereo stencil clipping, and audio balance.
-- Next (separate tasks): Coconut Shy (planned, never built).

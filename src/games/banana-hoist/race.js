@@ -47,21 +47,24 @@ function finish(race) {
 function advance(race,dt,rate) {
   race.time+=dt;
   const player=race.racers[0];
-  // A flywheel integrates travel over several frames. The governor limits
-  // return from speed, and short regular strokes earn the same rhythm bonus.
-  race.work+=(rate-race.work)*(1-Math.exp(-dt*2.35));
-  if(race.time-race.lastStroke>1.27) race.rhythm*=Math.exp(-dt*1.75);
+  // Smooth carry between alternating hand strokes, with zero idle auto-climb
+  // so the monkey holds on and waits whenever you stop pulling.
+  race.work+=(rate-race.work)*(1-Math.exp(-dt*3.2));
+  if(race.time-race.lastStroke>1.27) race.rhythm*=Math.exp(-dt*1.95);
   race.boost=Math.max(0,race.boost-dt);
   race.burst=Math.max(0,race.burst-dt);
-  const drive=1.04+1.82*(1-Math.exp(-race.work/.134))+.49*race.rhythm+(race.boost>0 ? .89:0);
-  player.kick=unit(race.work*3);
+  const effort=1-Math.exp(-race.work/.105);
+  const cadence=race.rhythm*smooth(race.work/.042);
+  const drive=3.05*effort+.52*cadence+(race.boost>0 ? .95*(.32+.68*effort):0);
+  player.kick=unit(race.work*3.2);
   let done=false;
   for(const r of race.racers) {
     const target=r.i?pilot(r,race.time):drive;
-    r.v+=(target-r.v)*(1-Math.exp(-dt*(r.i?4:5.2)));
+    r.v+=(target-r.v)*(1-Math.exp(-dt*(r.i?4:5.8)));
+    if(!r.i && target<.005 && r.v<.02) r.v=0;
     r.s+=r.v*dt;
     if(r.s>=FINISH) {
-      r.crossing=race.time-(r.s-FINISH)/r.v;
+      r.crossing=race.time-(r.s-FINISH)/Math.max(.001,r.v);
       done=true;
     }
     race.lead=Math.max(race.lead,r.s);
@@ -113,14 +116,14 @@ export function stepRace(race,rope,delta) {
   }
   if(rope.stroke) {
     const period=race.time-race.lastStroke;
-    if(period>.22) {
-      const steady=period<=1.24 && (!race.period || Math.abs(period-race.period)<.35);
-      race.rhythm=unit(race.rhythm+(steady ? .25:-.15));
+    if(period>.16) {
+      const steady=period<=1.24 && (!race.period || Math.abs(period-race.period)<.38);
+      race.rhythm=unit(race.rhythm+(steady ? .25:-.12));
       race.period=period;race.lastStroke=race.time;
     }
   }
   // The band physically feeds down from the drum. A short pull through
-  // its leading edge engages the freewheel even from the seated grip zone.
+  // its leading edge engages the boost even from the seated grip zone.
   if(race.gold<0 && race.lead>=GOLD[race.goldIndex]) race.gold=0;
   if(race.gold>=0) {
     race.gold+=rope.pull;
@@ -139,8 +142,8 @@ export function windPrize(race,near) {
   race.touch=near;
 }
 
-// Compression is visual only. Even a stationary player stays in the window.
-export function basketY(race,r) {
+// Compression is visual only. Even a stationary climber stays in the window.
+export function climbY(race,r) {
   const rise=smooth(race.lead/12);
   const summit=smooth((race.lead-84)/16);
   return -.132+.102*rise+.086*summit-.175*Math.tanh((race.lead-r.s)/6.7);
