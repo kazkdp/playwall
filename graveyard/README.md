@@ -19,6 +19,7 @@ here unless Kas names it. Never import from it.
 | `backspin/` | Backspin | 2026-12-21 | Retired with the clockwork robots preserved for future games. See `game/robots.js`, `game/metal.js` and `game/encounters.js`. Last live on main at `b7c6a32`. |
 | `galloping-goats/` | Galloping Goats | 2026-12-23 | Kas retired it the day it joined Carnival. Its test is inside `game/`. Last live: main `e35374f`. |
 | `kraken-rings/` | Kraken Rings | 2026-12-23 | Kas retired it the day it joined Carnival. `tests/` holds its old test. Last live: main `e35374f`. |
+| `croc-loot/` | Croc Loot | 2026-12-28 | Kas took it off the Carnival board. Its tests are inside `game/`. Last live: main `a26b433`. |
 
 Each folder holds `game/` (the old `src/games/<id>/` folder as it was) and, for
 Slingshot, `tests/` (its old tests and the Havok level simulator). Last live
