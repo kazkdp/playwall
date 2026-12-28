@@ -18,7 +18,7 @@ export function marbles(s) {
   const row=z=>clamp(Math.floor(-z*scale)+1,0,rows-1);
   const right=new Uint8Array(n);
   const wet=new Float32Array(n), ink=new Uint32Array(n);
-  const p=new Vector3(), kick=new Vector3();
+  const offset=new Vector3(), drift=new Vector3(), p=new Vector3();
   let serial=0, cursor=0, count=0, debt=0, noise=0;
   function acquire() {
     let oldest=-1, settled=-1;
@@ -31,18 +31,30 @@ export function marbles(s) {
     return settled<0 ? oldest:settled;
   }
   function spill(b,total) {
-    const zone=b.zone;
+    const zone=b.zone,mug=b.type==='mug';
+    // Nine layers of 1 + 8 + 15 spheres fit the jar's inside diameter.
+    // Stagger the rings and rotate the entire pack with the container.
+    const motion=b.broken?b.incoming:b.v,spin=b.broken?b.spin:b.w;
+    const closing=b.broken?Math.max(0,motion.dot(b.normal)):0;
     for(let j=0;j<total;j++){
       const i=acquire(), k=i*3;
-      const x=(j%6-2.5)*.035, z=(Math.floor(j/6)%6-2.5)*.035, y=Math.floor(j/36)*.036;
-      rad[i]=.012+random()*.005;
+      const layer=Math.floor(j/(mug?9:24)), index=j%(mug?9:24);
+      const angle=layer*2.4+index*2*Math.PI/(index>8?15:8);
+      const r=index>8?.065:index?.034:0;
+      offset.set(r*Math.cos(angle),layer*.026-(mug?.024:.104),r*Math.sin(angle)).applyQuaternion(b.q);
+      rad[i]=.0116+random()*.0012;
       right[i]=zone===L.stairs;
-      pos[k]=clamp(b.p.x+x,zone.min+.019,zone.max-.019);
-      pos[k+1]=b.p.y+y+.01;
-      pos[k+2]=clamp(b.p.z+z,-far+.019,-.019);
-      vel[k]=b.v.x+x*17+random()-.5;
-      vel[k+1]=.36+random()*2.4;
-      vel[k+2]=b.v.z+z*18+random()-.5;
+      pos[k]=clamp(b.p.x+offset.x,zone.min+.013,zone.max-.013);
+      pos[k+2]=clamp(b.p.z+offset.z,-far+.013,-.013);
+      const floor=surface(L,pos[k],-pos[k+2]);
+      pos[k+1]=Math.max(floor.y+rad[i],b.p.y+offset.y);
+      // Loose contents keep their travel and some rotation. Lose the
+      // normal component against the struck surface before rolling out.
+      drift.crossVectors(spin,offset).multiplyScalar(.32).add(motion)
+        .addScaledVector(b.normal,-.88*closing);
+      vel[k]=drift.x+(random()-.5)*.16;
+      vel[k+1]=drift.y-random()*.08;
+      vel[k+2]=drift.z+(random()-.5)*.16;
       color[i]=colors[j%colors.length];
       birth[i]=++serial; sleep[i]=wet[i]=0;
     }
@@ -75,11 +87,11 @@ export function marbles(s) {
       }
     const h=hash(X,Y,Z); next[i]=head[h]; head[h]=i;
   }
-  function bounce(i,k,dx,dy,dz,r,vx,vy,vz) {
+  function bounce(i,k,dx,dy,dz,r,vx,vy,vz,ratio=0) {
     const d2=dx*dx+dy*dy+dz*dz;
     if(d2>=r*r||!d2) return 0;
     const d=Math.sqrt(d2), c=(r-d)/d;
-    const imp=Math.max(0,-1.47*((vel[k]-vx)*dx+(vel[k+1]-vy)*dy+(vel[k+2]-vz)*dz)/d2);
+    const imp=Math.max(0,-1.47*((vel[k]-vx)*dx+(vel[k+1]-vy)*dy+(vel[k+2]-vz)*dz)/(d2*(1+ratio)));
     pos[k]+=dx*c;pos[k+1]+=dy*c;pos[k+2]+=dz*c;
     vel[k]+=dx*imp;vel[k+1]+=dy*imp;vel[k+2]+=dz*imp;
     if(imp*d>.08) sleep[i]=0;
@@ -141,6 +153,11 @@ export function marbles(s) {
       link[i]=tiles[tile];tiles[tile]=i;
     }
     for(const b of s.pool)if(b.live && b.p.z<0 && (b.piece||b.v.lengthSq()>.015)){
+      // Resolve light debris as finite masses. Each bead sees the
+      // preceding bead's reaction instead of kicking the same stale
+      // Havok velocity hundreds of times between solver steps.
+      const ratio=b.piece?.005/b.mass:0;
+      let changed=false;
       const rr=b.m.r+.018;
       const x0=column(b.p.x-rr),x1=column(b.p.x+rr);
       const z0=row(b.p.z+rr),z1=row(b.p.z-rr);
@@ -149,9 +166,13 @@ export function marbles(s) {
         const k=i*3, dx=pos[k]-b.p.x;
         if(Math.abs(dx)>rr)continue;
         const dy=pos[k+1]-b.p.y,dz=pos[k+2]-b.p.z;
-        const imp=bounce(i,k,dx,dy,dz,b.m.r+rad[i],b.v.x,b.v.y,b.v.z);
-        if(imp>.6 && b.piece)s.engine.impulse(b,p.fromArray(pos,k),kick.set(dx,dy,dz).multiplyScalar(-imp*.009));
+        const imp=bounce(i,k,dx,dy,dz,b.m.r+rad[i],b.v.x,b.v.y,b.v.z,ratio);
+        if(imp>0 && ratio){
+          b.v.x-=dx*imp*ratio;b.v.y-=dy*imp*ratio;b.v.z-=dz*imp*ratio;
+          changed=true;
+        }
       }
+      if(changed)s.engine.velocity(b);
     }
     // Pair separation moves earlier entries too. Finish after all pushes,
     // including kicks to sleeping beads at the foot of the steps.

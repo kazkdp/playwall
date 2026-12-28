@@ -34,23 +34,8 @@
 - Kas reported flawless Quest 3 frame pacing for Pass 4. No measured timing margin is available. All 12 original clips matched the documented CC0 sources in the audio audit.
 - Geometry checks cover seated and standing views, both eyes, side peeks and wall widths from 0.6 to 2.8 m. Seeded Havok checks cover flat resting pieces, single cola cap and opposing waves with 1,000 beads. No Quest verification of the new framing or leftovers yet.
 
-## Pass 5
-- Local Node timings below are warm p95/p99 milliseconds for simulation + instance preparation, 3 × 540 frames at simulated 90 Hz after one cold run. Seed 17131, both lanes, 648 beads, cluster, cola and rinse. Baseline 3.82/5.08. No GPU, headset or thermal data.
-- 1A removed rigid squash. Shells now fragment immediately after event collection. Changed slots wait one tick. Latex keeps recoil. 32/32 tests passed, 4.79/7.40.
-- 1B uses pre-step COM, spin and linear motion for both contacts including the rising board. Outward normals close positively. 33/33 tests passed including spinning heel and gentle roll, 5.74/7.68.
-- 1C caches six curved sectors and four shared cut rows. Deep cracks shed one chip, whole panels can split once. Settled pieces recycle first. 34/34 passed, build emitted Havok and WASM, 2.73/4.10.
-- 2A packets carry contact motion, fill and slosh into flight. Only landing starts a stain and crown. 5 m/s rail strike 49.5 cm up stayed dry at 100 ms. 35/35 passed, 4.60/6.97.
-- 2B added 16 pooled ribbons in one opaque batch. Paint holds longest, water spreads widest and cola tears into mist. 35/35 passed, 5.04/7.87. Chromium WebGL2 compiled 40 programs with no GL error.
-- 2C reserves sheet volume, debits each tear and deposits once at the receiving height. 36/36 passed, 4.62/6.51. Ledger check follows 86% fill across a chip and final break.
-- 3a uses per-slot fill mass, COM, specific inertia and dissipative torque. 37/37 passed including matched free fall and different angular response, 5.07/7.11.
-- 3b tuned drag and the residual wet collar by liquid. Breaches inherit reacted spin. 37/37 passed, 4.57/6.75. Dry baseline 60 stair releases, one intact on landing, zero stuck, one clang.
-- 4 uses five round bands at 120 Hz. Five waves each of paint and cola, 60 releases, one intact on landing, zero stuck, five rail hits. Breaks at indices 3–16. Clang assertion moved to the direct strike. 37/37 passed, 5.24/8.13.
-- 5 merges same-tread pools, transfers excess via timed drips and tints rolling glass. Dry friction retained. 37/37 passed including 216-slot wrap, rinse and four fatigue waves, 4.78/6.58.
-- 6a added six CC0 effects with source intervals and edits in sfx/SOURCES.md. Chromium decoded 18/18, fallback graph passed. 37/37 passed, 4.70/6.67.
-- 6b ties roll, snap, slosh, drip and splash to events and projects audio with frameOffset. Six primary slots and rinse protected. 37/37 passed including stereo coordinates, 4.99/7.89.
-- 7a added a bounded 900-sample state.performance window and benchmark.mjs. 37/37 passed. See PASS-5.md for cold and warm costs. Hardware timings still pending.
-- 7b trims secondary panel splits, ribbon fingers, crown spray and foam after misses. Minimum-detail warm p95/p99 was 5.11/7.66 ms. 38/38 passed, build emitted six new sounds and separate Havok assets. Chromium WebGL2 compiled 40 programs, no GL error.
-
+## Quest feedback fixes
+- Pass 5 shipped on main at 4bb4442. See [PASS-5.md](PASS-5.md) for local measurements and remaining Quest 3 performance checks. Kas reported exploding marbles, runaway pieces, fast stair motion and bottle-like melons and balloons.
+- Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 2.00 m/s. 39/39 game tests passed.
 ## Next
-1. [Pass 5](PASS-5.md) now needs Quest 3 measurements. Inspect state.performance on cold start and repeated two-lane waves, three jars, cola jets and rinse. Check chipped shells, rail spray flight, drip timing and sound direction.
-2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.
+1. Retest on Quest 3 at 72/90 Hz with waves and repeated rinses. Check both jambs and the rear wall while leaning, rack and ring, left targets and caps.

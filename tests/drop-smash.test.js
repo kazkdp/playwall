@@ -633,6 +633,30 @@ test('bowling stands ten upright bottles, the alternate mode clears them',t=>{
   assert.ok(s.stats.breaks&&s.stats.stepHits);
   assert.ok(s.fx.trails.some(a=>a.active));
 });
+test('a vertical jar drop spills a compact rotating pack without launching glass or beads',t=>{
+  const s=rig(t),m=s.marbles,jar=s.spawn('marble-jar',s.L.pit.mid,.2,-aim);
+  jar.q.setFromAxisAngle(new Vector3(0,0,1),Math.PI/2);
+  m.spill(jar,216);
+  const local=new Vector3(),inverse=jar.q.clone().invert();
+  for(let i=0;i<216;i++){
+    local.fromArray(m.pos,i*3).sub(jar.p).applyQuaternion(inverse);
+    assert.ok(Math.hypot(local.x,local.z)+m.rad[i]<jar.m.r);
+    assert.ok(Math.abs(local.y)+m.rad[i]<jar.m.half);
+    assert.ok(m.vel[i*3+1]<=0);
+  }
+  m.clear();jar.q.identity();s.launch(jar);
+  for(let i=0;i<360;i++){
+    s.update(tick);
+    for(let k=0;k<m.count*3;k+=3){
+      assert.ok(m.pos[k+1]<-drop+.42);
+      assert.ok(Math.hypot(m.vel[k],m.vel[k+1],m.vel[k+2])<3);
+    }
+    for(const a of s.pool)if(a.live&&a.piece)assert.ok(a.p.y<-drop+.62);
+  }
+  assert.equal(m.count,216);
+  assert.ok(s.pool.every(a=>!a.live||a.v.length()<.05));
+});
+
 test('spatial grid resolves contacts, preserves moving beads on overflow and washes clean',t=>{
   const s=rig(t),m=s.marbles,b=s.spawn('marble-jar',.5,.3,-.1);
   m.spill(b,2);m.pos.set([.5,.2,-.25,.501,.2,-.25]);m.vel.fill(0);m.update(1/180);
