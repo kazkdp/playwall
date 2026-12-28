@@ -67,10 +67,27 @@ export function glints(parent){
     arc=Math.atan2(Math.sin(turn),Math.cos(turn));
     age=0;trail=true;
   }
+  const path=new T.QuadraticBezierCurve3(),spark=new T.Vector3();
+  let progress=-1,viewer;
+  function wake(a,b,c,u,eye){
+    path.v0.copy(a);path.v1.copy(b);path.v2.copy(c);
+    progress=u;viewer=eye;
+  }
   function update(dt,inside){
     count=0;age+=dt;
     if(inside)age=10;
-    if(trail && age<2.25){
+    if(progress>=0 && !inside){
+      for(let i=0;i<32;i++){
+        const t=progress-.009*i;
+        if(t<0)break;
+        path.getPoint(t,spark);
+        if(spark.distanceTo(viewer)<.36)continue;
+        const a=i*2.4+progress*11;
+        star(spark.x+.046*Math.cos(a),spark.y+.045*Math.sin(a)-i*.002,
+          spark.z,.021*(1-i/32),a,i%4?0:1);
+      }
+      progress=-1;
+    }else if(trail && age<2.25){
       // Snapshot the start pose once. A curved path around the head
       // remains in the room as the player follows the sparks.
       for(let i=0;i<25;i++){
@@ -95,5 +112,5 @@ export function glints(parent){
     mesh.visible=count>0;
     if(count){g.setDrawRange(0,count*6);xyz.needsUpdate=style.needsUpdate=true;}
   }
-  return {burst,guide,update};
+  return {burst,guide,wake,update};
 }

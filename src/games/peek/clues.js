@@ -84,7 +84,7 @@ export function tracks(parent){
 // originates on its own seam and travels toward the room, with gravity
 // for sand and snow and buoyancy for fireflies, bubbles and petals.
 export function drifts(parent,gates){
-  const max=gates.length*9;
+  const max=10*9;
   const geo=new T.BufferGeometry(),uv=[],index=[];
   const positions=new T.BufferAttribute(new Float32Array(max*12),3).setUsage(T.DynamicDrawUsage);
   const data=new T.BufferAttribute(new Float32Array(max*12),3).setUsage(T.DynamicDrawUsage);
@@ -142,10 +142,11 @@ export function drifts(parent,gates){
   const mesh=new T.Mesh(geo,mat);
   mesh.frustumCulled=false;mesh.renderOrder=6;mesh.visible=false;parent.add(mesh);
   return function update(t,search,eye,active){
+    if(!search){mesh.visible=false;return;}
     let n=0;
     for(let i=0;i<gates.length;i++){
       const gate=gates[i],id=search.themes[i];
-      if(i===active || eye.distanceTo(gate)<.63 || t<.6+i*.049)continue;
+      if(gate.sealed || i===active || eye.distanceTo(gate)<.63 || t<.6+i*.049)continue;
       const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
       const falls=id===0 || id===5 || id===7;
       for(let j=0;j<9;j++){

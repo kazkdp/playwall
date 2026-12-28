@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, Vector3 } from 'three';
-import { headingOf, choose, crossing, layout, round, tag } from './hunt.js';
+import { AlwaysStencilFunc, EqualStencilFunc, Group, Vector3 } from 'three';
+import { headingOf, choose, crossing, deal, layout, round, tag } from './hunt.js';
 import { roomEdges } from './placement.js';
 import { hidingSpot } from './escape.js';
 import { earFlyer } from './peek.js';
@@ -38,7 +38,7 @@ test('openings face safe approaches, with clearance even at a blocked starting h
   const gates=layout(eye,{...space,x0:-.2},[],headingOf({x:-1,y:0,z:0}));
   assert.ok(gates.length>=2 && gates.length<=10);
   assert.ok(gates.every(g=>g.x>=.56 && !g.windowOnly));
-  const first=round(gates.length,null,()=>.92);
+  const first=round(gates,deal(gates.length,new Set()),null,()=>.92);
   assert.equal(first.target,0);
   assert.equal(first.themes[first.target],0);
 });
@@ -138,17 +138,22 @@ test('a shallow visit tolerates eye movement during a head turn, but not walking
   }
 });
 
-test('no repeated hiding place, every theme eventually available even in compact rooms',()=>{
-  for(let n=2;n<=10;n++){
-    const seen=new Set();let last;
-    for(let i=0;i<20;i++){
-      const next=round(n,last,()=>i%2 ? .999 : 0);
-      assert.notEqual(next.target,last?.target);
-      assert.ok(next.target>=0 && next.target<n);
-      next.themes.forEach(k=>seen.add(k));
-      last=next;
+test('expeditions from one to ten gates never repeat a catch and fill the loft',()=>{
+  for(let capacity=1;capacity<=10;capacity++){
+    const earned=new Set();
+    for(let trip=0;trip<10;trip++){
+      const n=Math.min(5+trip,capacity),gates=Array.from({length:n},()=>({}));
+      const themes=deal(n,earned);
+      assert.equal(new Set(themes).size,n);
+      let hunt;
+      for(let i=0;i<n;i++){
+        hunt=round(gates,themes,hunt,()=>i%2 ? .999 : 0);
+        assert.ok(!gates[hunt.target].sealed);
+        gates[hunt.target].sealed=true;
+        earned.add(themes[hunt.target]);
+      }
     }
-    assert.equal(seen.size,10);
+    assert.equal(earned.size,10);
   }
 });
 
@@ -287,7 +292,20 @@ test('each trick leads to a tag, including the room escape and return to hunt fi
     assert.equal(state.phase,'caught');
     assert.equal(state.found,n);
     assert.equal(hat.visible,false);
+    assert.equal(state.sealed,n);
+    assert.ok(state.gates[hunt.target].sealed);
     ticks(110);
+    if(n%2===0){
+      assert.equal(state.phase,'flight');
+      ticks(46);
+      assert.ok(toy.visible);
+      ticks(1,[toy.position.clone()]);
+      assert.equal(state.found,n);
+      ticks(100);
+    }
+    assert.equal(state.phase,'search');
+    assert.ok(!state.gates[state.search.target].sealed);
+    assert.deepEqual(state.search.themes,hunt.themes);
   }
   assert.equal(state.round,5);
   assert.equal(state.phase,'search');
@@ -351,4 +369,75 @@ test('the high-five target tracks the skinned wrist through flight and a rotated
     }
   }
   toy.dispose();disposeGame(stage);
+});
+
+test('clear five unique gates, visit the loft, high-five and unlock six worlds',()=>{
+  const {group,state,ticks,approach,close,head}=fixture();
+  const toy=group.getObjectByName('Peek');
+  ticks(200);
+  assert.equal(state.gates.length,5);
+  const first=state.gates.slice();
+  for(let n=1;n<=5;n++){
+    const i=state.search.target;
+    assert.ok(!first[i].sealed);
+    state.search.escape=false; // The hat route is covered separately.
+    approach(i);ticks(180);ticks(1,[toy.position.clone()]);
+    assert.equal(state.found,n);
+    assert.equal(choose(first,head.position,forward,-1),-1);
+    ticks(110);
+    if(n<5)ticks(150);
+  }
+  assert.equal(state.phase,'finale');
+  assert.equal(state.completed,1);
+  assert.ok(first.every(g=>g.sealed));
+  ticks(130);
+  assert.equal(state.phase,'gold');
+  assert.equal(state.gates.length,1);
+  assert.equal(state.souvenirs.size,5);
+  assert.equal(state.active,-1);
+  approach(0);ticks(25);
+  assert.equal(state.active,0);
+  const loft=group.getObjectByName('Peek’s loft');
+  assert.ok(loft.visible);
+  assert.equal(loft.material.stencilFunc,EqualStencilFunc);
+  approach(0,-.04);ticks(2);
+  assert.ok(state.inside);
+  assert.equal(loft.material.stencilFunc,AlwaysStencilFunc);
+  approach(0,.18);ticks(2);
+  assert.equal(loft.material.stencilFunc,EqualStencilFunc);
+  ticks(1,[toy.position.clone()]);
+  assert.equal(state.phase,'gold');
+  ticks(170);ticks(1,[toy.position.clone()]);
+  assert.equal(state.phase,'depart');
+  assert.equal(state.found,5);
+  head.position.copy(eye);
+  ticks(130);
+  assert.equal(state.expedition,2);
+  assert.equal(state.sealed,0);
+  assert.equal(state.gates.length,6);
+  assert.deepEqual(state.search.themes.slice(0,5),[5,6,7,8,9]);
+  assert.ok(state.gates.every(g=>!g.sealed));
+  close();
+});
+
+test('single remote window can complete the reward and start a fresh expedition',()=>{
+  const {group,state,ticks,head,close}=fixture({...space,x0:0,x1:0,z0:0,z1:0});
+  const toy=group.getObjectByName('Peek');
+  function tap(){
+    const gate=state.gates[0];
+    head.rotation.y=gate.yaw;
+    ticks(2,[head.position.clone().lerp(gate,.65)]);
+    ticks(165);
+    ticks(1,[head.position.clone().lerp(toy.position,.55)]);
+  }
+  ticks(230);
+  assert.equal(state.gates.length,1);
+  tap();ticks(210);
+  assert.equal(state.phase,'gold');
+  tap();ticks(115);
+  assert.equal(state.phase,'search');
+  assert.equal(state.expedition,2);
+  assert.equal(state.found,1);
+  assert.equal(state.inside,false);
+  close();
 });
