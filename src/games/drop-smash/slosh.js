@@ -6,7 +6,8 @@ import { clamp } from './layout.js';
 // a full turn never spins the contents through a full turn.
 export function resetLiquid(b){
   b.liquid=b.type==='cola'||b.type==='paint-bottle'||b.type==='jug';
-  b.tiltX=b.tiltZ=b.rateX=b.rateZ=b.ripple=b.phase=0;
+  b.tiltX=b.tiltZ=b.rateX=b.rateZ=b.ripple=b.phase=b.film=0;
+  b.resistance=b.type==='jug'?2.8:b.type==='cola'?3.9:6.2;
 }
 
 export function slosh(b,dt){
@@ -16,7 +17,7 @@ export function slosh(b,dt){
   const landing=Math.max(0,b.v.y-b.incoming.y);
   // Integrate the velocity change as an impulse. The bottom of rotating
   // glass draws liquid with it. Slip keeps fast spins from locking it in.
-  const drag=(cola ? .06 : .13)*b.m.r;
+  const drag=(cola?.06:jug?.085:.13)*b.m.r;
   const k=frequency*frequency;
   const impulse=k/9.81;
   const rx=b.rateX+impulse*dx-dt*(k*(b.tiltX+drag*b.w.z)+damping*b.rateX);
@@ -25,6 +26,9 @@ export function slosh(b,dt){
   b.tiltX=clamp(b.tiltX+b.rateX*dt,-.63,.63);
   b.tiltZ=clamp(b.tiltZ+b.rateZ*dt,-.63,.63);
   b.ripple=clamp(b.ripple*(1-dt*damping*.54)+.22*landing+.18*(Math.abs(dx)+Math.abs(dz)));
+  // A residual collar drains more slowly than the free surface.
+  const coat=Math.min(1,b.ripple+.36*Math.hypot(b.tiltX,b.tiltZ));
+  b.film=Math.max(coat*(jug?.035:cola?.066:.145),b.film-dt*(jug?.17:cola?.11:.075));
   b.phase=(b.phase+dt*frequency*1.4)%(2*Math.PI);
 }
 
@@ -38,7 +42,7 @@ export function reactLiquid(b,dt,engine){
   arm.set(-r*b.tiltX,-r,-r*b.tiltZ);
   slip.crossVectors(b.w,arm);
   slip.x+=r*b.rateX;slip.z+=r*b.rateZ;
-  impulse.crossVectors(arm,slip).multiplyScalar(-b.mobileMass*dt*5);
+  impulse.crossVectors(arm,slip).multiplyScalar(-b.mobileMass*dt*b.resistance);
   const work=-impulse.dot(b.w);
   if(work<=1e-9)return;
   const inertia=b.mass*Math.min(...b.properties[2]);
@@ -133,10 +137,12 @@ export function surfaceFragment(path){
       float rimWet=1.-smoothstep(0.,.051,min(inset,.98-abs(p.y)));
       vec3 sky=vec3(.51,.79,1.);
       c=tint*(.95+.28*max(light,0.))+sky*(.14+.47*fres)+.79*gloss;
-      c=mix(c,vec3(1.,.96,.84),rimWet*(.37+.48*extra.y));
+      c=mix(c,vec3(1.,.96,.84),rimWet*(.37+.48*extra.x*6.));
     }else{
-      if(gap>.002)discard;
+      float film=extra.y;
+      if(gap>.002+film*(.72+.28*sin(23.*p.x+15.*p.z)))discard;
       float line=smoothstep(-.043,.0,gap);
-      c=tint*(.65+.44*max(light,0.)+.13*line)+.24*gloss+line*(.17+.22*extra.y);
+      c=tint*(.65+.44*max(light,0.)+.13*line)+.24*gloss+line*(.17+.22*abs(extra.x)*7.);
+      if(gap>.002)c=mix(tint,vec3(.88,.95,1.),.32+.44*fres)+.4*gloss;
     }`;
 }

@@ -46,7 +46,8 @@
 - 2B added 16 pooled ribbons in one opaque batch. Paint holds longest, water spreads widest and cola tears into mist. 35/35 passed, 5.04/7.87. Chromium WebGL2 compiled 40 programs with no GL error.
 - 2C reserves sheet volume, debits each tear and deposits once at the receiving height. 36/36 passed, 4.62/6.51. Ledger check follows 86% fill across a chip and final break.
 - 3a uses per-slot fill mass, COM, specific inertia and dissipative torque. 37/37 passed including matched free fall and different angular response, 5.07/7.11.
+- 3b tuned drag and the residual wet collar by liquid. Breaches inherit reacted spin. 37/37 passed, 4.57/6.75. Dry baseline 60 stair releases, one intact on landing, zero stuck, one clang.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with liquid resistance and residual film.
+1. Continue [Pass 5](PASS-5.md) with 4, rolling shapes.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

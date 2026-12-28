@@ -323,17 +323,17 @@ test('ten released bottles accumulate fatigue and break across the stair flight'
 
 test('each bounce charges fatigue once and child contacts cannot retrigger a break',t=>{
   const s=rig(t),b=s.spawn('paint-bottle',.5,.13,.15);
-  const impact=s.fx.impact;
-  let bursts=0,last=-Infinity,events=0,shockwaves=0;
+  const impact=s.fx.impact,serial=b.serial;
+  let energy,bursts=0,last=-Infinity,events=0,shockwaves=0;
   s.spray={burst(){shockwaves++;},clear(){}};
   s.fx.impact=(body,nail,E)=>{
     assert.ok(body.broken && !body.piece);
-    bursts++;impact(body,nail,E);
+    energy=E;bursts++;impact(body,nail,E);
   };
   b.mode='held';s.launch(b);s.press('rightBar');
   for(let i=0;i<1080;i++){
     s.update(tick);
-    if(b.lastImpactTime!==last){
+    if(b.serial===serial && b.lastImpactTime!==last){
       assert.equal(b.squash,0);
       assert.ok(b.lastImpactTime-last>=.07);
       last=b.lastImpactTime;events++;
@@ -341,7 +341,7 @@ test('each bounce charges fatigue once and child contacts cannot retrigger a bre
   }
   assert.ok(events>3);
   assert.equal(bursts,1);assert.equal(s.stats.breaks,1);
-  assert.ok(b.energy<=.45);
+  assert.ok(energy<=.45);
   assert.equal(shockwaves,0);
   assert.equal(s.fx.marks.filter(a=>a.active).length,1);
 });

@@ -114,7 +114,7 @@ function models(parent,L) {
         local.x*=radius;local.y*=height;local.z*=radius;local.normalize();
         const level=fillLevel(fill.levels,local.y,b.fill), energy=b.ripple||0;
         fill.put(center,q,radius,height,radius,color,local.x,local.y,local.z,level,
-          .026+energy*.078*Math.sin(b.phase||0),energy);
+          .026+energy*.078*Math.sin(b.phase||0),b.film||0);
       }
       const cola=type==='cola',jar=type==='marble-jar';
       const [neck,stopper]=closures[type];

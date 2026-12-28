@@ -161,8 +161,11 @@ export function debrisField(s) {
     // Retain tangential momentum. Deflect the blocked component back
     // into the lane, with the free surface trailing shell acceleration.
     a.v.addScaledVector(b.normal,-1.24*Math.max(0,a.v.dot(b.normal)));
-    a.v.x-=b.tiltX*.8+b.rateX*.032;
-    a.v.z-=b.tiltZ*.8+b.rateZ*.032;
+    const slip=b.liquid?.19/b.resistance:0;
+    axis.subVectors(a.p,b.com).cross(b.w).negate();
+    a.v.addScaledVector(axis,b.liquid?.12:0);
+    a.v.x-=b.tiltX*.8+b.rateX*slip;
+    a.v.z-=b.tiltZ*.8+b.rateZ*slip;
     // Predictive floor contacts can fire several centimetres above
     // the surface. Keep falling until the liquid actually arrives.
     if(flat)a.v.y=Math.min(a.v.y,b.strike.y*.78);
