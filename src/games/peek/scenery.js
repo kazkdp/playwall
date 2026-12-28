@@ -1,6 +1,10 @@
 import * as T from 'three';
-import { ease, SNOW } from './hunt.js';
+import { ease, PALM, CORAL, SNOW } from './hunt.js';
 import { spots } from './search.js';
+import { shapes } from './shapes.js';
+import { palmCay } from './palm.js';
+import { coralGarden } from './coral.js';
+import { seaVisitor, seaMotion } from './tide.js';
 import { snow } from './snow.js';
 import { windowed } from './fracture.js';
 
@@ -23,45 +27,10 @@ const tau=2*Math.PI;
 // Build small, immutable sheets of vertex-colour geometry. No loaders or
 // per-prop uniforms. Only the selected sheet is attached to the draw mesh.
 export function scenery(id) {
-  let cover=0;
-  const parts=[],xyz=[],rgb=[],color=new T.Color(), palette=paints[id];
+  const art=shapes(),{lathe,post,ball,box,part,geometry}=art,palette=paints[id];
   let seed=711+id*173;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
-  function vertex(p,c,light){
-    parts.push(cover);xyz.push(...p);color.setHex(c);rgb.push(color.r*light,color.g*light,color.b*light);
-  }
-  function lathe(c,x,y,z,w,h,d,angle=0,profile=[[-1,0],[-.64,.77],[0,1],[.64,.77],[1,0]],n=9){
-    const co=Math.cos(angle),sn=Math.sin(angle);
-    let prev;
-    for(const [level,r] of profile){
-      const ring=[];
-      for(let i=0;i<n;i++){
-        const a=tau*i/n, px=w*r*Math.cos(a),py=h*level;
-        ring.push([x+co*px-sn*py,y+sn*px+co*py,z+d*r*Math.sin(a)]);
-      }
-      if(prev)for(let i=0;i<n;i++){
-        const j=(i+1)%n, light=.83+level*.19+.09*Math.cos(tau*i/n+2.5);
-        if(prev.r){vertex(prev[i],c,light);vertex(prev[j],c,light);vertex(ring[i],c,light);}
-        if(r){vertex(ring[i],c,light);vertex(prev[j],c,light);vertex(ring[j],c,light);}
-      }
-      ring.r=r;prev=ring;
-    }
-  }
-  function post(c,x,y,z,r,h,top=r,n=9){
-    lathe(c,x,y,z,r,h,r,0,[[0,0],[0,1],[1,top/r],[1,0]],n);
-  }
-  const ball=(c,x,y,z,r)=>lathe(c,x,y,z,r,r,r);
   const spot=(x,z,w,d)=>lathe(palette[4],x,Y+.002,z,w,.002,d,0,[[0,1],[1,0]],16);
-  function box(c,x,y,z,w,h,d,angle=0){
-    const co=Math.cos(angle),sn=Math.sin(angle);
-    const pts=Array.from({length:8},(_,i)=>{
-      const a=i&1?w:-w,b=i&2?h:-h;
-      return [x+co*a-sn*b,y+sn*a+co*b,z+(i&4?d:-d)];
-    });
-    for(const [a,b,f,g,k] of [[0,1,3,2,.73],[4,5,7,6,.99],[2,3,7,6,1.12],
-      [0,1,5,4,.55],[0,2,6,4,.88],[1,3,7,5,.69]])
-      for(const i of [a,b,f,a,f,g])vertex(pts[i],c,k);
-  }
   function cloud(x,y,z,s){
     for(let j=-2;j<=2;j++)lathe(id===4?0xffeced:0xfff8e8,x+j*s*.45,y,z,
       s*.73,s*(.78-.17*Math.abs(j)),s*.74);
@@ -99,13 +68,12 @@ export function scenery(id) {
   // Turn around inside and there is still scenery all the way to the skyline.
   for(let i=0;i<19;i++){
     const a=i*tau/19,d=2+random()*3.8,x=Math.sin(a)*d,z=Math.cos(a)*d,s=.45+random()*1.24;
-    if(id===0 || id===4)cloud(x, id===4?Y+random()*1.9:1.35+random()*1.6,z,s*.53);
+    if(id===0 || id===4)cloud(x, id===4?Y+random()*1.9:1.35+random()*1.6,z,s*(id===PALM?.32:.53));
     if(id===2 || id===7)post(palette[4],x,Y,z,.48*s,s*(id===7?1.1:.25),.19*s,7);
     if(id===1 || id===5 || id===6)pine(x,Y,z,1.2*s);
     if(id===6 && i%2)cap(x*.66,Y,z*.66,s);
     if(id===3)blossom(x,Y+.1,z,.92*s);
     if(id===9 && i%2)pine(x,Y,z,s);
-    if(id===8)lathe(i%2?0x087578:0x42cfac,x,Y,z,.14,s,.067,.3*Math.sin(i));
   }
   if(id===9){
     for(let j=-4;j<=4;j++) tower(j*.72-1.1,Y,-5.1+Math.cos(j),3.2-Math.abs(j)*.46);
@@ -123,46 +91,9 @@ export function scenery(id) {
   }
   // Former hiding props are landmarks behind the play area.
   const z=-1.52;
-  spot(.01,z,.24,.126);
-  if(id===0){
-    for(let i=0;i<11;i++){
-      const r=.093-.004*i;
-      post(i%2?0xbb6336:0xa3502c,.009*i*i*.19,Y+i*.074,z,r,.086,r*.81);
-    }
-    for(let j=0;j<9;j++){
-      const a=j*tau/9;
-      for(let k=0;k<4;k++){
-        const r=.076+k*.113;
-        lathe([0x168556,0x49b841,0x86d63e][j%3],.18+Math.cos(a)*r,.49+.061*k-.035*k*k,
-          z+Math.sin(a)*r,.145-.014*k,.039,.112-.014*k,-Math.cos(a)*(.44*k-.34));
-      }
-    }
-    for(let i=0;i<3;i++)ball(0x894222,.125+i*.065,.425-Math.sin(i*3)*.03,z+.085,.049);
-    // A conch, two tiny starfish and a pair of distant sailboats.
-    for(const s of [-1,1]){
-      for(let i=0;i<5;i++){
-        const a=i*tau/5+.47*s;
-        const px=s*.29;
-        vertex([px-.012*Math.cos(a),Y+.008,-.57-.012*Math.sin(a)],0xff754a,.89);
-        vertex([px+.012*Math.cos(a),Y+.008,-.57+.012*Math.sin(a)],0xff754a,1.1);
-        vertex([px-.063*Math.sin(a),Y+.004,-.57+.063*Math.cos(a)],0xff754a,1);
-      }
-      const x=s*1.43,b=-3.6+.69*s;
-      lathe(0x93412f,x,Y+.016,b,.249,.057,.095);
-      post(0x83473b,x,Y,b,.012,.58);
-      for(const dir of [-1,1]){
-        const sail=dir===s?0xff7652:0xfffae5;
-        vertex([x+.02*dir,Y+.112,b],sail,.9);
-        vertex([x+.02*dir,Y+(dir<0 ? .55 : .39),b],sail,1.1);
-        vertex([x+.194*dir,Y+.114,b+.037],sail,.96);
-      }
-    }
-    for(let i=0;i<7;i++){
-      const r=.021-i*.002;
-      lathe(i%2?0xffc4a5:0xffefd7,.156+i*.011,Y+.012,-.66,r,r,r*1.35);
-    }
-    // Tide line around the sandbar.
-    for(let i=0;i<26;i++)lathe(0xfffeed,Math.cos(i*tau/26)*1.18,Y+.003,Math.sin(i*tau/26)*1.18,.16,.009,.077);
+  if(id!==PALM && id!==CORAL)spot(.01,z,.24,.126);
+  if(id===PALM){
+    palmCay(art,spots,spot);
   } else if(id===1 || id===2){
     lathe(id===1?0x17132f:0x777499,0,Y+.126,z,.132,.195,.09,-.18);
     for(let j=0;j<4;j++)lathe(palette[4],Math.sin(j*3.5)*.07,Y+.075+j*.055,z+.077,.024,.019,.015);
@@ -174,7 +105,7 @@ export function scenery(id) {
     cloud(0,Y+.12,z,.135);cloud(-.02,Y+.226,z,.1);
     for(let i=0;i<22;i++)cloud(Math.cos(i*2.4)*1.8,Y-.025,Math.sin(i*2.4)*1.8,.54);
   } else if(id===SNOW){
-    snow({lathe,ball,post,box,part:i=>{cover=i;},spot,pine},spots);
+    snow({lathe,ball,post,box,part,spot,pine},spots);
   } else if(id===6) cap(0,Y,z,1);
   else if(id===7){
     lathe(0x2d9772,0,Y+.178,z,.104,.27,.079);
@@ -184,22 +115,14 @@ export function scenery(id) {
       ball(0xfd7181,s*.161,Y+.372+.04*s,z,.036);
     }
     for(let j=0;j<7;j++)ball(0xffdf97,.036*Math.sin(j*2),Y+.055*j,z+.076,.006);
-  } else if(id===8){
-    lathe(0x6157ac,0,Y+.082,z,.152,.147,.079);
-    for(let j=-2;j<=2;j++)lathe(j%2?0xff6556:0xff8b5f,j*.052,Y+.2,z,.036,
-      .169+Math.sin(j*4)*.059,.04,-j*.14);
-    for(let j=0;j<10;j++){
-      const x=Math.cos(j*3)*1.35,y=.12+.33*Math.sin(j*7);
-      lathe(j%2?0xffb13d:0xff5488,x,y,-1.5-j*.17,.126,.069,.046);
-      lathe(0xffca6c,x-.132,y,-1.5-j*.17,.041,.081,.02);
-      ball(0x112651,x+.067,y+.012,-1.46-j*.17,.012);
-    }
+  } else if(id===CORAL){
+    coralGarden(art,spots);
   } else tower(0,Y,z,.91);
   for(const {x,z} of spots)spot(x,z,.11,.097);
-  if(id!==SNOW){
-    // Simple, shared search props for the remaining nine worlds.
+  if(id!==SNOW && id!==PALM && id!==CORAL){
+    // Simple, shared search props for the remaining worlds.
     spots.forEach(({x,z},i)=>{
-      cover=i+1;
+      part(i+1);
       if(i===0){
         for(let j=-3;j<=3;j++){
           const a=j*.265;
@@ -216,9 +139,9 @@ export function scenery(id) {
           .057,j?.132:.177,.08,-.17*j);
       }
     });
-    // A round visiting bird (a puffer fish underwater) somersaults past.
-    cover=4;
-    ball(id===8?0xffa332:0xffcd46,0,0,0,.128);
+    // A round visiting bird somersaults past.
+    part(4);
+    ball(0xffcd46,0,0,0,.128);
     lathe(0xfff2ce,0,-.042,.067,.096,.079,.062);
     for(const s of [-1,1]){
       lathe(0xe55936,s*.134,.012,0,.045,.084,.04,-s*.63);
@@ -228,17 +151,11 @@ export function scenery(id) {
     lathe(0xff693f,0,-.009,.142,.037,.019,.027);
   }
   // Only the very end of one folded ear can be seen, even from behind.
-  cover=6;
+  part(6);
   lathe(0xcb794a,0,0,0,.026,.05,.013,-.38);
   lathe(0xffce92,0,.002,.003,.024,.048,.013,-.38);
   lathe(0xf39087,0,0,.009,.016,.042,.01,-.38);
-  cover=0;
-  const g=new T.BufferGeometry();
-  g.setAttribute('coverId',new T.Float32BufferAttribute(parts,1));
-  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  g.computeBoundingSphere();
-  return g;
+  return geometry();
 }
 
 // A single painted panorama shader, with the ground projected onto a
@@ -267,7 +184,7 @@ export function landscape(parent) {
         vec3 col=mix(horizon,topSky,smoothstep(-.08,.83,y));
         float disc=length(dir-normalize(vec3(-.55,.37,-1.)));
         col+=sun*.26*pow(max(0.,1.-disc),6.);
-        col=mix(col,sun,1.-smoothstep(.117,.121,disc));
+        if(theme!=8.)col=mix(col,sun,1.-smoothstep(.117,.121,disc));
         if(theme==2. && disc<.114){
           float land=sin(x*63.+y*44.)+.57*sin(81.*y-24.*x);
           col=mix(col,vec3(.2,.78,.42),smoothstep(.08,.21,land));
@@ -299,7 +216,12 @@ export function landscape(parent) {
           if(theme==8.)ground+=.14*pow(stripe,3.);
           col=mix(ground,col,smoothstep(6.,16.,r));
         }
-        if(theme==8.)col+=vec3(.03,.16,.18)*pow(.5+.5*cos(dir.x*26.+dir.z*23.+time*.37),6.);
+        if(theme==8.){
+          float ray=dir.x-.36*y;
+          float shafts=.5+.5*cos(ray*25.+sin(9.*ray+time*.51));
+          col+=vec3(.07,.26,.22)*pow(shafts,5.)*smoothstep(-.28,.7,y);
+          col+=vec3(.16,.32,.24)*smoothstep(.74,1.,y);
+        }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -311,15 +233,15 @@ export function landscape(parent) {
     return cache.get(i);
   }
   const surround={value:false},moves={value:new T.Vector3()};
-  const ear={value:new T.Vector3()},visitor={value:new T.Vector4()};
+  const ear={value:new T.Vector3()},visitor={value:new T.Vector4()},trick={value:new T.Vector4()};
   const props=new T.Mesh(get(0),windowed(new T.ShaderMaterial({
-    vertexColors:true,side:T.DoubleSide,uniforms:{surround,moves,ear,visitor,time:u.time,theme:u.theme},
+    vertexColors:true,side:T.DoubleSide,uniforms:{surround,moves,ear,visitor,trick,time:u.time,theme:u.theme},
     vertexShader:`
       varying vec3 ink;
       varying float z;
       uniform float theme,time;
       uniform vec3 moves,ear;
-      uniform vec4 visitor;
+      uniform vec4 visitor,trick;
       mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
       attribute float coverId;
       void main(){
@@ -331,6 +253,10 @@ export function landscape(parent) {
           p.xy=turn(u*(s==0.?.29:-s*1.56))*p.xy;
           p*=1.-smoothstep(.44,1.,u);
           p+=pivot+vec3(s*.29*u,(s==0.?.34*u:0.)+.07*sin(u*3.14159),-.14*u);
+        }else if(coverId==6.){
+          p=ear.y< -1.?vec3(0.):p+ear;
+        }else if(theme==0. || theme==8.){
+          ${seaMotion}
         }else if(coverId==4.){
           p.xy=turn(visitor.w)*p.xy;
           p+=visitor.xyz;
@@ -339,16 +265,11 @@ export function landscape(parent) {
           p-=centre;
           p.xy=turn(visitor.w)*p.xy;
           p+=centre+visitor.xyz;
-        }else if(coverId==6.){
-          p=ear.y< -1.?vec3(0.):p+ear;
         }
         ink=color;
-        if(theme==0. && p.y>.28 && p.y<.76 && color.g>color.r){
-          p.x+=.021*sin(time*1.6+p.z*5.)*smoothstep(.28,.58,p.y);
-        }
-        if(theme==8. && p.z< -1.35 && p.y>-.24){
-          p.x+=.27*sin(time*.8);
-          p.y+=.036*cos(time*1.4);
+        if(theme==8.){
+          if(coverId==1.)p.x+=.008*sin(3.*time+31.*p.z)*smoothstep(-.24,-.06,p.y);
+          ink*=.94+.12*sin(14.*p.x+6.*p.z+time)*sin(11.*p.z-time);
         }
         if(coverId==0. && theme==1. && color.r>.86 && color.g>.6){
           p.xy+=.042*vec2(cos(time+position.z*9.),sin(time+position.x*8.));
@@ -375,10 +296,14 @@ export function landscape(parent) {
     if(hidden<0)ear.value.set(0,-20,0);
     else {
       const p=spots[hidden];
-      ear.value.set(p.x+.019,p.y+.147,p.z-.022);
+      // Clear the pineapple leaves and the highest anemone tentacle.
+      const high=(i===PALM && hidden===2) || (i===CORAL && hidden===0);
+      ear.value.set(p.x+.019,p.y+(high?.182:.147),p.z-.022);
     }
     const v=visit.variant,sign=v===1?-1:1;
-    if(i===SNOW){
+    if(i===PALM || i===CORAL){
+      seaVisitor(i,age,v,visitor.value,trick.value);
+    }else if(i===SNOW){
       // A shudder, a sneeze, then a soft bouncing landing. Sometimes
       // the head makes a complete turn, sometimes a little double hop.
       const beat=age%5.4-.83;

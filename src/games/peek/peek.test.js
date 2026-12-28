@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
+import { Box3, BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
-import { headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
+import { PALM, CORAL, SNOW, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
 import { inRoom,spots,pushes } from './search.js';
+import { scenery } from './scenery.js';
 import { earFlyer } from './peek.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
@@ -197,7 +198,9 @@ test('four then five choices, all distinct, with independent spot, world and esc
     for(let i=0;i<60;i++){
       const hunt=round(n,()=>(i+.5)/60);
       assert.equal(new Set(hunt.themes).size,n);
-      assert.ok(hunt.themes.includes(5));
+      assert.ok(hunt.themes.includes(PALM) || hunt.themes.includes(CORAL));
+      if(n>=2)assert.ok(hunt.themes.includes(PALM) && hunt.themes.includes(CORAL));
+      if(n>=3)assert.ok(hunt.themes.includes(SNOW));
       targets.add(hunt.target);hiding.add(hunt.spot);
       if(hunt.bolt)bolts++;
     }
@@ -218,6 +221,66 @@ test('the full reach path fits the lean limit at every bearing, including the de
       assert.ok(RECESS-spot.z>MAX_LEAN+.14);
     }
   }
+});
+
+test('each coastal cover surrounds its push target and stays within its lane and lean clearance',()=>{
+  const p=new Vector3();
+  for(const theme of [PALM,CORAL]){
+    const g=scenery(theme);
+    const {position,coverId}=g.attributes;
+    const bounds=spots.map(()=>new Box3());
+    for(let i=0;i<position.count;i++){
+      const part=coverId.getX(i);
+      if(part>=1 && part<=3)bounds[part-1].expandByPoint(p.fromBufferAttribute(position,i));
+    }
+    bounds.forEach((box,i)=>{
+      const at=spots[i];
+      assert.ok(box.containsPoint(at));
+      assert.ok(box.min.x>=at.x-.1125 && box.max.x<=at.x+.1125);
+      assert.ok(RECESS-box.max.z>MAX_LEAN+.07);
+    });
+    g.dispose();
+  }
+});
+
+test('coastal portals keep the same hidden spot on return and remove room visitors on close',()=>{
+  const {state,untilSearch,approach,push,ticks,group,close}=fixture();
+  const toy=group.getObjectByName('Peek');
+  const fish=group.getObjectByName('Coral Garden fish'),crabs=group.getObjectByName('Palm Cay crabs');
+  const transform=new Matrix4(),pos=new Vector3();
+  for(const theme of [PALM,CORAL]){
+    untilSearch();
+    const hunt=state.search,i=hunt.themes.indexOf(theme),j=hunt.themes.indexOf(theme===PALM?CORAL:PALM);
+    Object.assign(hunt,{target:i,spot:2,bolt:false});
+    const animal=theme===PALM?crabs:fish,other=theme===PALM?fish:crabs;
+    approach(j);ticks(90);
+    assert.ok(!toy.visible && other.visible && !animal.visible);
+    approach(i);ticks(90);
+    const variant=hunt.visits[i].variant;
+    assert.ok(!toy.visible && !other.visible && animal.visible);
+    push(1);approach(i,.62);ticks(4);
+    assert.ok(!animal.visible && !other.visible);
+    approach(i);ticks(18);
+    assert.notEqual(hunt.visits[i].variant,variant);
+    assert.deepEqual(hunt.visits[i].moves,[0,1,0]);
+    const g=state.gates[i];
+    const headPos=new Vector3(g.x+.18*Math.sin(g.yaw),eye.y,g.z+.18*Math.cos(g.yaw));
+    for(let k=0;k<160;k++){
+      ticks(2);
+      for(let n=0;n<animal.count;n++){
+        animal.getMatrixAt(n,transform);
+        pos.setFromMatrixPosition(transform);
+        assert.ok(pos.distanceTo(headPos)>.43);
+      }
+    }
+    assert.ok(!hunt.revealed && !toy.visible);
+    push(2);
+    assert.ok(hunt.revealed && toy.visible);
+    ticks(1,[toy.position.clone()]);
+    assert.equal(state.phase,'caught');
+    assert.ok(!animal.visible && !other.visible);
+  }
+  close();
 });
 
 test('gentle fingertip pushes and slow compact reaches work across the release threshold',()=>{

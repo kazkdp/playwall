@@ -1,11 +1,11 @@
-# PEEK! · Step 1 on top of PR #238
+# PEEK! · Step 2, Palm Cay and Coral Garden
 
-Game folder only, order 224. Stop here for Kas to test on Quest. Step 2 needs his approval.
+Game folder only, order 224. Kas approved First Snow. Stop after publishing these two worlds for the next Quest test.
 
 ## The game
 - After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
 - game.js runs one 120 s game. The clock pauses for voice, lost tracking, and when no safe opening fits. A tag scores one, then Peek talks and hides again.
-- hunt.js asks for four gates, then five after the first tag. First Snow is in every set for testing. The target portal and one of three spots are picked independently each hide. Worlds can repeat.
+- hunt.js asks for four gates, then five after the first tag. For this Quest test Palm Cay and Coral Garden appear whenever two gates fit. A single gate gets one of the pair. First Snow joins when three fit. The target portal and one of three spots are picked independently each hide. Worlds can repeat.
 - Only a small ear tip appears in the open world. Push a cover, withdraw and tag him. The covers and reveal persist across visits. Closed visited gates dim equally.
 - A quarter of reveals attempt a short flutter in the room. Skip it if the scanned reach is blocked. No need to chase. After 6 s or if out of reach he giggles and hides again without changing the score.
 - watch.js places one pocket watch to the right at each hide. Time up brings it under Peek with finds and best (localStorage, session fallback). Tag him to play again.
@@ -14,7 +14,12 @@ Game folder only, order 224. Stop here for Kas to test on Quest. Step 2 needs hi
 - placement.js reads labelled furniture, planes, mesh clutter and wall edges. Rescan for each hide. Prefer new positions. Keep the full width off furniture and 1 m from scanned walls. If boxed in, pause and retry. An unscanned room cannot guarantee obstacle clearance.
 - Keep choose() and crossing(), the 30 cm lean cap, 27 cm recess and fracture.js stencil bit 0x80. No new core or SDK capability.
 - search.js uses PlayWall's tracked tips, palms and select edges because the covers move in a stencil and aren't free grabs. Targets are at x ±22.5 or 0, y −19.5, z −21.5 cm relative to the landscape. Tag depth 28.8 cm. Compact windows have no recess. Reach or pinch to open, then reach again or pinch to push and tag.
-- scenery.js draws one dome and one batched landscape. snow.js adds the spruce, parcel, igloo and sneezing snowman. The other nine worlds have shared temporary props and a tumbling visitor. spill.js draws one pool only while open, excluding the face.
+- scenery.js and shapes.js draw a single dome and one vertex-colour batch for the open world. Parts 1–3 are covers and 6 is the ear. Keep cover bounds and tips aligned with the reach tests.
+- snow.js keeps the spruce, parcel, igloo and sneezing snowman. The other seven unfinished worlds use shared temporary props and a tumbling visitor.
+- palm.js builds Palm Cay. Push the striped pail or pineapple, or lift the sandcastle. A crab juggles a coconut. Little crabs scuttle on the scanned floor.
+- coral.js builds Coral Garden. Push the anemone or scallop, or lift the sea chest. A whale calf blows bubbles and sometimes rolls. Striped fish swim out.
+- tide.js animates the two surprises and plays short effects only inside an open visit. The variant changes on re-entry regardless of Peek. No new voice recordings needed for this pair.
+- spill.js clears room effects when the portal closes. One instanced draw for the active species, plus the shared particle pool. Keep animals' centres at least 44 cm from the eyes.
 - aviator.js, aviator-paint.js and peek.js keep the Ear-Flyer skin, rig, expression atlas and wrist target.
 
 ## Voice for Claude
@@ -28,5 +33,5 @@ Keep both numbers on the watch. No spoken number bank is needed.
 
 ## Checks and next steps
 - Run node --test src/games/peek/*.test.js, npm run build and npm test before publishing. portal.test.js uses IWER stereo and an emulated fingertip.
-- Kas on Quest 3 — test a child's reach, compact pinch, room clearance, flutter, floor snow, speech direction and level, watch readability, replay, tracking recovery and frame rate.
-- After approval only, finish the remaining nine worlds in groups of two or three.
+- Kas on Quest 3 — check all six covers, ear visibility from a child's height, pinch in small windows, repeat surprises, crabs on the floor, fish clearance and frame rate.
+- After approval only, finish the remaining seven worlds in groups of two or three.

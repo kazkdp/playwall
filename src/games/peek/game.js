@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { sfx } from '../kit.js';
-import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, SNOW } from './hunt.js';
+import { choose, crossing, ease, finite, headingOf, layout, opening, portals, round, tag, PALM, CORAL, SNOW } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, RECESS, TAG_DEPTH } from './placement.js';
 import { exposed, inRoom, pushes, spots } from './search.js';
 import { fractures, windowed } from './fracture.js';
 import { landscape, paints } from './scenery.js';
 import { earFlyer } from './peek.js';
+import { seaSound } from './tide.js';
 import { spill } from './spill.js';
 import { voice } from './sound.js';
 import { watch, bestScore } from './watch.js';
@@ -223,9 +224,10 @@ export default {
       local.copy(eye).sub(hall.position).applyAxisAngle(up,-gate.yaw);
       if(theme===SNOW && visit%5.4<.83 && visit%5.4+dt>=.83)
         sfx.noise({type:'highpass',f:3800,f2:810,d:.21,peak:.026});
+      if(theme===PALM || theme===CORAL)seaSound(theme,visit,dt);
       visit+=dt;
       if(visit>.85 && !search.seen.has(active))search.seen.add(active);
-      drift(visit,gate,theme,eye,scan.floor);
+      drift(visit,gate,theme,eye,scan.floor,here.variant);
       const index=pick(gate,eye,hands,tips,visit>.18 && spread>.65);
       const {moves}=here;
       if(index>=0 && !moves[index] && exposed(local,spots[index],gate,spread,state.inside)){

@@ -1,9 +1,68 @@
 import * as T from 'three';
+import { PALM, CORAL, ease } from './hunt.js';
+import { shapes } from './shapes.js';
+import { crab } from './palm.js';
+import { reefFish } from './coral.js';
+
+// Two small pools. Only the open coast can submit a draw. PlayWall
+// disposes the instance buffers with the rest of the game tree.
+function wildlife(parent){
+  function pool(build,count,name){
+    const art=shapes();
+    build(art);
+    const mesh=new T.InstancedMesh(art.geometry(),
+      new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),count);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.visible=mesh.frustumCulled=false;
+    mesh.name=name;parent.add(mesh);
+    return mesh;
+  }
+  const fish=pool(reefFish,5,'Coral Garden fish');
+  const crabs=pool(art=>crab(art,true),3,'Palm Cay crabs');
+  const pose=new T.Object3D();
+  return function update(t,gate,id,eye,floor,variant){
+    fish.visible=crabs.visible=false;
+    if(!gate || (id!==PALM && id!==CORAL))return;
+    const swim=id===CORAL,school=swim?fish:crabs;
+    const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
+    const cycle=swim?4.9:6.2;
+    let n=0;
+    for(let i=0;i<school.instanceMatrix.count;i++){
+      const age=t-i*(swim?.52:1.1);
+      if(age<=0)break;
+      const u=(age%cycle)/cycle,side=(i+variant)%2?1:-1;
+      const wave=age*3.4+i*1.7;
+      // Lower than the opening's centre, then curve out to each side.
+      const x=side*(.124+.62*u+.035*Math.sin(wave));
+      const z=.035+.48*u+.08*Math.sin(Math.PI*u);
+      const y=swim?Math.max(floor+.12,gate.y-.395+.069*(i%3)+.055*Math.sin(wave)):
+        floor+.04+.003*Math.sin(wave*4);
+      pose.position.set(gate.x+c*x+s*z,y,gate.z-s*x+c*z);
+      // Include the extremities of a fish or claw in the face exclusion.
+      const fade=ease((pose.position.distanceTo(eye)-.44)/.15)*ease(u*8)*ease((1-u)*5);
+      if(fade<=0)continue;
+      const size=swim?.87+.08*(i%3):.171;
+      pose.scale.setScalar(size*fade);
+      if(swim){
+        const yaw=(side>0?0:Math.PI)-side*(.83-.61*u);
+        pose.rotation.set(0,gate.yaw+yaw+.18*Math.sin(wave*3),.17*Math.cos(wave),'YXZ');
+      }else{
+        pose.position.y=floor+(.04+.003*Math.sin(wave*4))*fade;
+        pose.rotation.set(0,gate.yaw+side*.29*Math.sin(wave),.07*Math.sin(wave*5),'YXZ');
+      }
+      pose.updateMatrix();school.setMatrixAt(n++,pose.matrix);
+    }
+    school.count=n;
+    school.visible=n>0;
+    if(n)school.instanceMatrix.needsUpdate=true;
+  };
+}
 
 // A single batch of world-space flecks for the entire room. Each burst
 // originates on its own seam and travels toward the room, with gravity
 // for sand and snow and buoyancy for fireflies, bubbles and petals.
 export function spill(parent){
+  const animals=wildlife(parent);
   const max=64;
   const geo=new T.BufferGeometry(),uv=[],index=[];
   const positions=new T.BufferAttribute(new Float32Array(max*12),3).setUsage(T.DynamicDrawUsage);
@@ -61,7 +120,8 @@ export function spill(parent){
   const mesh=new T.Mesh(geo,mat);
   mesh.frustumCulled=false;mesh.renderOrder=6;mesh.visible=false;parent.add(mesh);
   mesh.name='World spill';
-  return function update(t,gate,id,eye,floor){
+  return function update(t,gate,id,eye,floor,variant){
+    animals(t,gate,id,eye,floor,variant);
     if(!gate){mesh.visible=false;return;}
     let n=0;
     const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);

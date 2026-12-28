@@ -78,18 +78,22 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
-// First Snow is always available for the first Quest pass. Pick Peek's
-// portal independently, so a particular world never predicts his location.
-export const SNOW=5;
+// Keep the two worlds on Quest review in the rotation. Shuffle their
+// positions before drawing the target, so neither predicts where Peek is.
+export const PALM=0,SNOW=5,CORAL=8;
 export const portals=found=>found===0?4:5;
-export function round(n,random=Math.random){
-  const order=THEMES.map((_,i)=>i).filter(i=>i!==SNOW);
-  for(let i=order.length-1;i>0;i--){
+function shuffle(a,random){
+  for(let i=a.length-1;i>0;i--){
     const j=Math.floor(random()*(i+1));
-    [order[i],order[j]]=[order[j],order[i]];
+    [a[i],a[j]]=[a[j],a[i]];
   }
-  const themes=order.slice(0,Math.max(0,n-1));
-  if(n)themes.splice(Math.floor(random()*n),0,SNOW);
+  return a;
+}
+export function round(n,random=Math.random){
+  const featured=shuffle([PALM,CORAL],random);
+  featured.push(SNOW);
+  const rest=THEMES.map((_,i)=>i).filter(i=>!featured.includes(i));
+  const themes=shuffle(featured.concat(shuffle(rest,random)).slice(0,n),random);
   return {themes,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
     bolt:random()<.25,revealed:false,seen:new Set(),
     visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};
