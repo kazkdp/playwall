@@ -174,7 +174,7 @@ export function simulation(L,play=mute,random=Math.random) {
     // Merge one manifold before charging damage. Use velocity along its
     // strongest normal, ignoring the large tangential velocity of a roll.
     if(impulse>b.peak){
-      b.hit.copy(p);b.peak=impulse;b.hitMaterial=other.material;
+      b.hit.copy(p);b.peak=impulse;b.hitMaterial=other.type==='cluster'?'cluster':other.material;
       b.normal.copy(normal);
       contactVelocity(b.strike,b,p);
       if(other.m)contactVelocity(force,other,p);
@@ -199,13 +199,15 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.type==='cola')play('fizz',b.hit,.89*E);
 
     if(b.type==='cluster')return;
-    if(s.pitTarget==='balloons' && b.zone===L.pit && b.p.y<-drop+.56){
-      for(const a of pool)if(a.type==='cluster' && a.live){
-        a.hit.copy(a.p); a.hit.y=-drop;
-        a.impactSpeed=b.impactSpeed*.4; rupture(a);
-      }
-    }
+    if(b.zone===L.pit && b.p.y<-drop+.56)popTargets(b.impactSpeed);
     if(!b.breakAt)fragment(b);
+  }
+  function popTargets(speed){
+    if(s.pitTarget!=='balloons')return;
+    for(const a of pool)if(a.type==='cluster' && a.live){
+      a.hit.copy(a.p);a.hit.y=-drop;
+      a.impactSpeed=speed*.4;rupture(a);
+    }
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.mass;
@@ -222,6 +224,12 @@ export function simulation(L,play=mute,random=Math.random) {
       if((mat!=='concrete'&&mat!=='nail')||speed<Math.max(3,threshold)||speed<=b.impactSpeed)return;
     }
     if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
+    // A yielding pad tears first. If it arrests the fall, evaluate the
+    // actual transferred impulse. Otherwise let the floor take the blow.
+    if(mat==='cluster'&&!b.piece&&b.role!=='pit'&&b.incoming.y<-3){
+      popTargets(-b.incoming.y);
+      if(b.v.y<-3)return;
+    }
     b.lastImpactTime=s.clock;
     if(b.piece){
       if(b.type==='fruit'){
@@ -291,7 +299,7 @@ export function simulation(L,play=mute,random=Math.random) {
       detach(b,0,0,true);
       b.unsealed=true; b.rocket=.55+random()*.4; s.stats.rockets++;
       play('fizz',b.hit,.72);s.fx.jet(b,true);
-    }else if(fatal||(mat==='balloon'&&b.role!=='pit'&&b.incoming.y<-3)){
+    }else if(fatal){
       rupture(b,nail);
     }else{
       // A deep, nonfatal crack sheds one section. The rest stays

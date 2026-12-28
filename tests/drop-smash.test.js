@@ -686,6 +686,19 @@ test('a tower graze cannot shield a falling jug from a destructive floor impact'
   assert.ok(jug.impactSpeed>6);
 });
 
+test('the balloon pad tears first and jars keep falling until a damaging strike',t=>{
+  const s=rig(t);
+  s.press('pit');s.press('pit');run(s,1);
+  wave(s,'marble-jar');
+  for(let i=0;i<180&&!s.stats.breaks;i++)s.update(tick);
+  assert.equal(s.stats.breaks,25);
+  assert.equal(s.stats.spilled,0);
+  assert.ok(s.pool.some(a=>a.live&&a.role==='wave'&&a.v.y<-3));
+  run(s,.45);
+  assert.equal(s.stats.spilled,6*216);
+  assert.equal(s.stats.breaks,31);
+});
+
 test('targets stand at rest, chain react under load and rebuild on wash',t=>{
   const s=rig(t);
   assert.equal(s.pitTarget,'bare');s.press('pit');s.press('pit');
