@@ -12,7 +12,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 1. Brittle glass and impact timing · 30% of effort
 
-- [x] **1A. Start here.** In `dynamics.js` and `objects.js`, remove the elastic squash from glass and porcelain on ordinary contacts and breaks. Currently a full-energy glass impact can compress its height by 67% while the removed body remains visible for 33 ms. Retain latex recoil. Break the rigid shell on the contact tick, emit one burst and avoid stepping or recycling a newly spawned piece twice in the same tick.
+- [x] **1A.** In `dynamics.js` and `objects.js`, remove the elastic squash from glass and porcelain on ordinary contacts and breaks. Previously a full-energy glass impact can compress its height by 67% while the removed body remains visible for 33 ms. Retain latex recoil. Break the rigid shell on the contact tick, emit one burst and avoid stepping or recycling a newly spawned piece twice in the same tick.
 - [x] **1B.** Compute closing speed at the contact on both bodies using pre-step linear and angular velocity, the world centre of mass and the contact normal. Use the normal component of `v + ω × (point − COM)`. Preserve protection against duplicate contact events, falling stacks and glancing rolls.
 - [x] **1C.** Extend `remains.js` from two fixed wall patches to cached, complementary fracture patterns for neck, shoulder, belly and base. Preserve thickness, cap state and inherited point velocity. Keep connected glass on weak strikes and allow a heavy section to break again. Bound recursion and recycle settled debris first.
 
@@ -54,7 +54,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 7. Performance and release · 5% plus checks throughout
 
-- [ ] Compare cold and warmed runs with both lanes loaded, three jars, a cluster burst, cola thrust and repeated rinses. Record actual refresh rate, late-frame counts, p95/p99 frame intervals, CPU and GPU timings where available, GC and sustained thermal behaviour. Keep measurements local. Test 72 and 90 Hz on device when available.
+- [x] Compare cold and warmed runs with both lanes loaded, three jars, a cluster burst, cola thrust and repeated rinses. Record actual refresh rate, late-frame counts, p95/p99 frame intervals, CPU and GPU timings where available, GC and sustained thermal behaviour. Keep measurements local. Test 72 and 90 Hz on device when available.
 - [ ] Compare one change at a time. Retain opaque particles, pooled arrays, instancing, eye shrink and adaptive trimming of secondary effects. Revert costly experiments that do not visibly improve a single drop.
 
 90 Hz gives 11.11 ms per display interval. The 14 ms fallback is an adaptation threshold. Desktop timings cannot establish Quest capacity. These are optional experiment ranges, never simultaneous defaults.
@@ -70,6 +70,22 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 | Extra instanced curved shards | 0 | 300–500 |
 | Dynamic liquid sheets | 0 | 12–20 |
 | Positional voices | 24 | 32 |
+
+## Local measurements
+
+Run `node src/games/drop-smash/benchmark.mjs 90` and repeat in a new process with `72`.
+One cold six-second sequence and three warm repeats include three jar loads (648 beads), opposing paint and cola waves, balloons, nails, a rocket and rinse. The timer covers simulation and instance preparation. It excludes initialization, rendering, audio and the XR compositor. Rates are simulated. Overruns count CPU samples above one nominal interval. They do not measure dropped frames.
+
+| Revision | Simulated Hz | Cold p95/p99 ms | Cold overruns | Warm p95/p99 ms | Warm overruns | Longest observed Node GC ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline cdd1b75 | 90 | 7.29 / 10.12 | 4/540 | 3.82 / 5.01 | 0/1620 | 5.08 |
+| Pass 5 | 90 | 8.42 / 11.27 | 7/540 | 5.12 / 6.94 | 0/1620 | 5.25 |
+| Baseline cdd1b75 | 72 | 8.74 / 13.35 | 3/432 | 4.44 / 5.66 | 1/1296 | 3.33 |
+| Pass 5 | 72 | 10.56 / 15.14 | 8/432 | 5.84 / 8.16 | 3/1296 | 4.25 |
+
+A separate repeat with the checked-in runner returned warm 5.07/6.70 ms at 90 Hz (one overrun) and 5.25/7.38 at 72 Hz (zero). Cold overruns were four and five respectively. Host load and GC vary. Keep the body and particle caps unchanged.
+
+- [ ] On Quest 3, compare sustained 72 and 90 Hz sessions. Inspect the pod’s `state.performance` for reported Hz, active sample count, late count (>1.25 intervals), p95/p99 interval and pod CPU update times. The last 900 active frames are local to this session and reset on rate change. Check GPU, GC, cold sound and shader stalls and thermal behaviour with device tools. No headset results yet.
 
 ## Working agreement
 

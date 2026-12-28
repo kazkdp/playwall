@@ -758,8 +758,12 @@ test('a sustained cadence retains all effects, recurring misses reduce detail an
   frames(1,2/90);frames(29,1/90);
   assert.equal(state.motion.budget,1);
   frames(30,2/90);assert.ok(state.motion.budget<1);
+  const slow=state.performance;
+  assert.equal(slow.hz,90);assert.equal(slow.late,31);assert.equal(slow.count,60);
+  assert.ok(slow.intervalMs.p99>22 && slow.updateMs.p95>0);
   session.frameRate=72;
   frames(90,1/72);assert.equal(state.motion.budget,1);
+  assert.equal(state.performance.late,0);assert.equal(state.performance.count,90);
   app.dispose();
 });
 
@@ -808,9 +812,11 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
   assert.ok(starts[3][1].duration>1.8);
   const p=new Vector3(L.stairs.mid,-.74,-1.6);
   sampled.play('slosh',p,.18);
-  const actual=root.children[5].position;
+  // Random playback pitch changes which pooled voice is free first.
+  assert.equal(starts.length,5);
   const expected=p.clone();expected.x+=frameOffset(L,p.x,p.y,p.z);
-  assert.ok(actual.distanceTo(expected.applyMatrix4(L.matrix))<1e-6);
+  expected.applyMatrix4(L.matrix);
+  assert.equal(root.children.filter(o=>o.position.distanceTo(expected)<1e-6).length,1);
   sampled.dispose();assert.equal(root.children.length,0);
 });
 

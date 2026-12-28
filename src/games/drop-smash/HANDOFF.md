@@ -51,7 +51,8 @@
 - 5 merges same-tread pools, transfers excess via timed drips and tints rolling glass. Dry friction retained. 37/37 passed including 216-slot wrap, rinse and four fatigue waves, 4.78/6.58.
 - 6a added six CC0 effects with source intervals and edits in sfx/SOURCES.md. Chromium decoded 18/18, fallback graph passed. 37/37 passed, 4.70/6.67.
 - 6b ties roll, snap, slosh, drip and splash to events and projects audio with frameOffset. Six primary slots and rinse protected. 37/37 passed including stereo coordinates, 4.99/7.89.
+- 7a added a bounded 900-sample state.performance window and benchmark.mjs. 37/37 passed. See PASS-5.md for cold and warm costs. Hardware timings still pending.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 7, local cold and warm tests and Quest measurements.
+1. Finish [Pass 5](PASS-5.md) with adaptive detail checks and final build.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.
