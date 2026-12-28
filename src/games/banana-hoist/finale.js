@@ -1,6 +1,6 @@
 import { Group, Quaternion, Vector3 } from '@iwsdk/core';
 import { cream, gold, lacquer, light, pi, red, teal, walnut } from './art.js';
-import { lanes, monkey, size, trackZ } from './monkeys.js';
+import { handLocal, lanes, monkey, size, trackZ } from './monkeys.js';
 import { smooth, unit } from './rope.js';
 import { windPrize } from './race.js';
 import { span } from './hoist.js';
@@ -148,40 +148,39 @@ export function finale(make,group,root,base,scale,glass) {
       strip.position.set(side*(.51-length),y,-.006);
     }
     fruit.visible=race.lead>84 && race.phase!=='prize' && seconds<4.02;
-    // Hang in the gap between red and yellow until the winner takes it.
-    fruit.position.set(.171,.55-summit*.352,-.018);
+    // Hang in the gap between middle and right lanes until the winner takes it.
+    fruit.position.set(.14,.55-summit*.352,-.018);
     fruit.material.uniforms.glint.value=motion.catch;
     fruit.rotation.set(0,.23*Math.sin(t*2.4),.053*Math.sin(t*3));
     fruit.scale.setScalar(.86);
     swing.visible=won && seconds<4.04;
     if(!won) return;
-    const {root:bucket,pup}=cast[race.winner];
+    const {root:climber,pup}=cast[race.winner];
     const catchUp=smooth((seconds-.085)/.61);
     const arc=smooth((seconds-.62)/.79)*(1-smooth((seconds-3.11)/.86));
-    // Step towards the viewer before the swing. A high vertical jump
-    // here would put the winner behind the pulley in the winning lane.
+    // Step forward off the climbing rope before the swing so the winner stays
+    // cleanly below the overhead pulley in the winning lane.
     const clear=smooth((seconds-.13)/.49)*(1-smooth((seconds-3.41)/.48));
-    const hop=.083*motion.release+.022*clear;
-    // The body drops through the bottom of the swing and rises at
-    // each end, with momentum fading on the return to the basket.
+    const hop=.032*motion.release+.018*clear;
     const angle=3.67*(seconds-1.41);
     const swingAngle=.43*Math.sin(angle)*(1-.41*unit((seconds-1.44)/2.12));
     const z=rig.safe?Math.min(.27,(rig.z-glass-.083)/scale):0;
     const fly=arc*(.81+.19*Math.cos(angle));
-    const rimZ=trackZ+.132*clear;
-    const x=bucket.position.x+arc*(.394*Math.sin(swingAngle)-bucket.position.x+.012);
-    p.set(x,bucket.position.y+hop-arc*(.124-.394*(1-Math.cos(swingAngle))),rimZ+(z-rimZ)*fly);
-    pup.mesh.position.copy(p).sub(bucket.position).applyQuaternion(inv.copy(bucket.quaternion).invert()).divideScalar(size);
+    const rimZ=trackZ+.145*clear;
+    const x=climber.position.x+arc*(.394*Math.sin(swingAngle)-climber.position.x+.012);
+    p.set(x,climber.position.y+hop-arc*(.124-.394*(1-Math.cos(swingAngle))),rimZ+(z-rimZ)*fly);
+    pup.mesh.position.copy(p).sub(climber.position).applyQuaternion(inv.copy(climber.quaternion).invert()).divideScalar(size);
     pup.mesh.rotation.set(-.1,-.68*swingAngle*arc,.73*swingAngle*arc);
     pup.mesh.scale.setScalar(1-.15*arc);
     // The winner's hands and the two hanging objects share the same transform.
     pup.mesh.updateMatrix();
+    const ropeX=race.winner===2?.26:-.26;
     for(let s of [-1,1]) {
-      hand.set(.605*s,.098,.565).applyMatrix4(pup.mesh.material.uniforms.pose.value[s<0?8:9])
-        .applyMatrix4(pup.mesh.matrix).applyMatrix4(bucket.matrix);
+      hand.set(ropeX+handLocal[0]*s,handLocal[1],handLocal[2]).applyMatrix4(pup.mesh.material.uniforms.pose.value[s<0?8:9])
+        .applyMatrix4(pup.mesh.matrix).applyMatrix4(climber.matrix);
       if(s<0) span(swing,hand.x,hand.y,hand.z,.008,.39,-.069);
       else {
-        hand.x+=.027;hand.y-=.041;hand.z+=.019;
+        hand.x+=.022;hand.y-=.038;hand.z+=.018;
         fruit.position.lerp(hand,catchUp);
         fruit.position.y+=.044*Math.sin(pi*catchUp);
         fruit.rotation.z+=.4*motion.catch+.39*arc*swingAngle;

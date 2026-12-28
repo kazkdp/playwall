@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRace, stepRace, basketY, windPrize, FINALE } from '../src/games/banana-hoist/race.js';
+import { newRace, stepRace, climbY, windPrize, FINALE } from '../src/games/banana-hoist/race.js';
 import { reach, readRope, ropeState } from '../src/games/banana-hoist/rope.js';
 
 const glass=-.018, dt=1/90;
@@ -16,48 +16,56 @@ test('only actual downward travel counts, including a gentle seated stroke',()=>
   readRope(r,rig,[left(-.12,false)],dt);
   assert.equal(r.travel,0);
   for(let i=0;i<=60;i++) readRope(r,rig,[left(-i*.001)],dt);
-  close(r.travel,.057);
+  close(r.travel,.058);
+  // Moving up and back down while still gripped cannot add travel.
   for(let i=60;i>=0;i--) readRope(r,rig,[left(-i*.001)],dt);
   for(let i=0;i<=60;i++) readRope(r,rig,[left(-i*.001)],dt);
-  close(r.travel,.057);
+  close(r.travel,.058);
   readRope(r,rig,[left(0,false)],dt);
   for(let i=0;i<=10;i++) readRope(r,rig,[left(-i*.01)],dt);
-  close(r.travel,.154);
+  close(r.travel,.156);
 });
 
-test('palm-based fists, hysteresis, reach limits and trigger fallback',()=>{
+test('palm-based fists, hysteresis, forgiving reach limits and trigger fallback',()=>{
   const r=ropeState(), palm=left(.04);
-  const grip={id:'left',x:.6,y:.5,z:0,shape:{palm,curl:.72}};
+  const grip={id:'left',x:.6,y:.5,z:0,shape:{palm,curl:.50}};
   readRope(r,rig,[grip],dt);
   assert.equal(r.owner,'left');
-  grip.shape.curl=.36; palm.y-=.01;
+  grip.shape.curl=.28; palm.y-=.01;
   readRope(r,rig,[grip],dt);
-  close(r.pull,.007);
+  close(r.pull,.008);
   grip.shape.curl=.12;
   readRope(r,rig,[grip],dt);
   assert.equal(r.owner,null);
-  readRope(r,rig,[{...right(0),z:rig.z+.18}],dt);
+  readRope(r,rig,[{...right(0),z:rig.z+.20}],dt);
   assert.equal(r.owner,null);
-  readRope(r,rig,[right(.01)],dt);
+  // Natural high reach near eye level still grabs cleanly.
+  readRope(r,rig,[{...right(0),y:rig.top+.04}],dt);
   assert.equal(r.owner,'right');
 });
 
-test('both hands share one drum even if one grip lags and input order swaps',()=>{
-  const r=ropeState();
-  for(let i=0;i<=12;i++) {
-    const pair=[left(-Math.min(9,i)*.01),right(.16-Math.max(0,i-3)*.01)];
-    readRope(r,rig,i%2?pair.reverse():pair,dt);
+test('two-handed hand-over-hand bites immediately without double-counting simultaneous pulls',()=>{
+  // 1) Simultaneous downward pull with both hands cannot double-count.
+  const sim=ropeState();
+  for(let i=0;i<=9;i++) {
+    const pair=[left(-i*.01),right(.14-i*.01)];
+    readRope(sim,rig,i%2?pair.reverse():pair,dt);
   }
-  close(r.travel,.087);
-  assert.equal(r.owner,'left');
-  readRope(r,rig,[right(.06),left(-.09,false)],dt);
-  assert.equal(r.owner,'right');
-  close(r.pull,.01);
-  readRope(r,rig,[left(.19),right(.06)],dt);
-  close(r.pull,0);
-  assert.equal(r.owner,'right');
-  readRope(r,rig,[left(.18),right(.06,false)],dt);
-  close(r.pull,.007);
+  close(sim.travel,.088);
+
+  // 2) Overlapping hand-over-hand handoff: right closes high while left finishes
+  // its last 2 cm, then right pulls down 6 cm with zero dead-zone lost.
+  const hoh=ropeState();
+  for(let i=0;i<=6;i++) readRope(hoh,rig,[left(-i*.01)],dt);
+  close(hoh.travel,.058);
+  // Right grabs at +0.18 while left finishes -0.07 and -0.08.
+  readRope(hoh,rig,[left(-.07),right(.18)],dt);
+  readRope(hoh,rig,[left(-.08),right(.19)],dt); // right still rising slightly as it closes
+  close(hoh.travel,.078);
+  // Left releases and right pulls down 6 cm from +0.19 to +0.13.
+  for(let i=1;i<=6;i++) readRope(hoh,rig,[left(-.08,false),right(.19-i*.01)],dt);
+  close(hoh.travel,.078+.058);
+  assert.equal(hoh.owner,'right');
 });
 
 test('dropped frames, missing joints and pose jumps cannot manufacture pulls',()=>{
@@ -93,48 +101,91 @@ test('a deliberate pull starts three lights, and tracking loss suspends the cloc
   assert.ok(race.time>0);
 });
 
-function run(len,period,hz=90,seed=.63) {
+test('stopping pulls pauses Pip on the rope with zero idle auto-climb',()=>{
+  const race=newRace(0,.5), rope=ropeState();
+  race.phase='race';
+  // Idle from start: player stays at s = 0 while rivals climb ahead.
+  for(let i=0;i<180;i++) {
+    readRope(rope,rig,[left(0,false)],dt);
+    stepRace(race,rope,dt);
+  }
+  assert.equal(race.racers[0].s,0);
+  assert.equal(race.racers[0].v,0);
+  assert.ok(race.racers[1].s>4);
+  // Pull briefly, then stop: Pip climbs during the pull and comes to a clean stop.
+  for(let i=0;i<=12;i++) {
+    readRope(rope,rig,[left(.12-i*.01)],dt);
+    stepRace(race,rope,dt);
+  }
+  const climbed=race.racers[0].s;
+  assert.ok(climbed>0 && race.racers[0].v>.5);
+  for(let i=0;i<240;i++) {
+    readRope(rope,rig,[left(0,false)],dt);
+    stepRace(race,rope,dt);
+  }
+  assert.equal(race.racers[0].v,0);
+  const settled=race.racers[0].s;
+  for(let i=0;i<90;i++) {
+    readRope(rope,rig,[left(0,false)],dt);
+    stepRace(race,rope,dt);
+  }
+  close(race.racers[0].s,settled);
+});
+
+function run(len,period,hz=90,seed=.63,alternating=false) {
   const race=newRace(0,seed),rope=ropeState();
   race.phase='race';
-  const cycle=Math.round(period*hz),frames=Math.round(.52*cycle);
+  const cycle=Math.round(period*hz),frames=Math.round(.54*cycle);
   for(let i=0;i<hz*55 && race.phase==='race';i++) {
-    const k=i%cycle;
-    readRope(rope,rig,[left(.09-len*Math.min(1,k/frames),k<=frames)],1/hz);
+    const strokeIdx=Math.floor(i/cycle), k=i%cycle;
+    const y=.14-len*Math.min(1,k/frames);
+    const active=k<=frames;
+    const hands=alternating
+      ? [strokeIdx%2===0 ? left(y,active) : right(y,active)]
+      : [left(y,active)];
+    readRope(rope,rig,hands,1/hz);
     stepRace(race,rope,1/hz);
     for(const r of race.racers) {
-      const y=basketY(race,r);
-      assert.ok(y>=-.22 && y<=.061);
-      if(r.s===race.lead) assert.ok(y>=basketY(race,race.racers[0]));
+      const cy=climbY(race,r);
+      assert.ok(cy>=-.22 && cy<=.061);
+      if(r.s===race.lead) assert.ok(cy>=climbY(race,race.racers[0]));
     }
   }
   assert.equal(race.phase,'celebrate');
   assert.deepEqual(race.racers.map(r=>r.place).sort(),[1,2,3]);
-  assert.ok(race.time>30 && race.time<45);
+  assert.ok(race.time>25 && race.time<45);
   return race;
 }
 
-test('steady short pulls can win, slow pulling can lose, all three boosts work',()=>{
-  const gentle=run(.094,.73), slow=run(.065,1.41), strong=run(.14,.76);
+test('alternating hand-over-hand and gentle pulls win, slow loses, all three boosts work',()=>{
+  const gentle=run(.096,.72), slow=run(.055,1.45), hoh=run(.14,.48,90,.63,true);
   assert.equal(gentle.winner,0);
+  assert.equal(hoh.winner,0);
   assert.notEqual(slow.winner,0);
-  assert.equal(strong.goldIndex,3);
-  assert.ok(strong.time<gentle.time && gentle.time<slow.time);
-  close(run(.14,.76,72).time,strong.time,.35);
+  assert.equal(hoh.goldIndex,3);
+  assert.ok(hoh.time<gentle.time && gentle.time<slow.time);
+  close(run(.14,.48,72,.63,true).time,hoh.time,.35);
 });
 
-test('rhythm increases drive and the flywheel carries through a release',()=>{
+test('rhythm increases drive and brief carry bridges a release between hands',()=>{
   const race=newRace();race.phase='race';
   const rope=ropeState();
   for(let i=0;i<360;i++) {
-    const k=i%68; readRope(rope,rig,[left(.14-.004*k,k<32)],dt);
+    const k=i%54;
+    const handNow=Math.floor(i/54)%2===0 ? left(.14-.005*k,k<28) : right(.14-.005*k,k<28);
+    readRope(rope,rig,[handNow],dt);
     stepRace(race,rope,dt);
   }
   assert.ok(race.rhythm>=.75);
   const v=race.racers[0].v;
   readRope(rope,rig,[left(.1,false)],dt); stepRace(race,rope,dt);
-  assert.ok(race.racers[0].v>v*.94);
-  for(let i=0;i<360;i++) stepRace(race,rope,dt);
-  assert.ok(race.racers[0].v<v && race.rhythm<.1);
+  assert.ok(race.racers[0].v>v*.90);
+  for(let i=0;i<360;i++) {
+    readRope(rope,rig,[left(.1,false)],dt);
+    stepRace(race,rope,dt);
+  }
+  assert.equal(race.racers[0].v,0);
+  assert.ok(race.rhythm<.1);
 });
 
 test('rival pace, stumbles and recovery are independent of player performance',()=>{
@@ -184,10 +235,11 @@ test('clearance for seated and standing players, small/large walls and the home 
       assert.equal(a.safe,true);
       assert.ok(a.z-glass>=.15 && eye.z-a.z>=.359);
       assert.ok(a.bottom-.107>=floorY && a.top+.095<floorY+2.45);
+      // Slightly off-center (~6.5-8.5 cm left) for symmetrical two-handed reach in the sightline gap.
+      assert.ok(a.x<=eye.x-.06 && a.x>=eye.x-.09);
       assert.ok(Math.hypot(eye.x-a.x,eye.z-a.z,eye.y-a.mid)<.61);
       assert.ok(a.top-a.bottom>.48 && a.prizeX+.051<width/2+.045-.22);
       assert.ok(Math.hypot(eye.x-a.prizeX,eye.z-a.z,eye.y-a.prizeY)<.57);
     }
   assert.equal(reach({},{x:0,y:.24,z:.31},1.1,{},glass).safe,false);
 });
-

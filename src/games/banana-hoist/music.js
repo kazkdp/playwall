@@ -29,7 +29,7 @@ function makeMixer(parent,ear,clips) {
   music.connect(main);canopy.connect(main);
   music.gain.value=.7;canopy.gain.value=.51;
   // Reserve the centre for the mallet cues. Hoots come from the caller's lane.
-  const voices=[.06,-.48,.52].map(pan=>{
+  const voices=[0,-.5,.5].map(pan=>{
     const node=ctx.createStereoPanner();
     node.pan.value=pan;node.connect(main);
     return node;
