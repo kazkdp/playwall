@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Box3, BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
-import { HILL, MESA, KEEP, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
+import { THEMES, HILL, MESA, KEEP, PALM, CORAL, SNOW, HOLLOW, WOOD, MOON, CLOUD, headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
 import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
 import { inRoom,spots,pushes } from './search.js';
 import { scenery } from './scenery.js';
@@ -198,9 +198,8 @@ test('four then five choices, all distinct, with independent spot, world and esc
     for(let i=0;i<60;i++){
       const hunt=round(n,()=>(i+.5)/60);
       assert.equal(new Set(hunt.themes).size,n);
-      assert.ok(hunt.themes.includes(MOON) || hunt.themes.includes(CLOUD));
-      if(n>=2)assert.ok(hunt.themes.includes(MOON) && hunt.themes.includes(CLOUD));
-      if(n>=3)assert.ok(hunt.themes.includes(SNOW));
+      assert.ok(hunt.themes.includes(WOOD));
+      if(n>=3)assert.ok(hunt.themes.includes(MOON) && hunt.themes.includes(CLOUD));
       targets.add(hunt.target);hiding.add(hunt.spot);
       if(hunt.bolt)bolts++;
     }
@@ -208,27 +207,37 @@ test('four then five choices, all distinct, with independent spot, world and esc
   }
 });
 
-test('the first game deals all ten worlds even when the room changes size',()=>{
+test('offer all ten worlds in the first ten openings even when room capacity changes',()=>{
   const order=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
-  for(let n=1;n<=4;n++){
-    for(const draw of [round(n,Math.random,0),round(n,Math.random,null,true)]){
-      assert.ok(draw.themes.includes(WOOD));
-      if(n>=3)assert.ok(draw.themes.includes(MOON) && draw.themes.includes(CLOUD));
-    }
-  }
-  for(const sizes of [[4,5,5],Array(10).fill(1),[2,0,3,2,3],[3,1,5,1]]){
+  assert.equal(order.length,THEMES.length);
+  for(const sizes of [[4,5,5],Array(10).fill(1),[2,0,3,2,3],[3,1,5,1],[4,4,4]]){
     const offered=new Set();
-    let offset=0;
+    let hunt=null;
     for(const n of sizes){
-      const {themes}=round(n,Math.random,offset);
-      const expected=Array.from({length:n},(_,i)=>order[(offset+i)%order.length]);
-      assert.equal(themes.length,n);
-      assert.deepEqual(new Set(themes),new Set(expected));
-      for(const theme of themes)offered.add(theme);
-      offset+=n;
+      hunt=round(n,Math.random,hunt);
+      assert.equal(new Set(hunt.themes).size,n);
+      for(const id of order.slice(offered.size,offered.size+n))assert.ok(hunt.themes.includes(id));
+      for(const [gate,theme] of hunt.themes.entries()){
+        offered.add(theme);
+        if(gate%2)hunt.seen.add(gate);
+      }
     }
     assert.deepEqual(offered,new Set(order));
   }
+});
+
+test('skipped portals come back ahead of visits and quick reveals, with no duplicate gates',()=>{
+  const first=round(4);
+  first.seen.add(0);
+  first.target=1;
+  first.revealed=true;
+  const second=round(5,Math.random,first);
+  second.seen=new Set([0,1,2]);
+  const third=round(5,Math.random,second);
+  assert.deepEqual(new Set(third.themes),new Set([KEEP,...first.themes.slice(2),...second.themes.slice(3)]));
+  third.seen=new Set([0,1,2,3,4]);
+  const fourth=round(5,Math.random,third);
+  assert.deepEqual(new Set([...third.themes,...fourth.themes]).size,THEMES.length);
 });
 
 test('the full reach path fits the lean limit at every bearing, including the deepest tag',()=>{
@@ -392,6 +401,7 @@ test('only an actual push reveals Peek, a separate tag scores and new gates keep
     const before=state.gates.slice(),search=state.search;
     if(n===1)assert.deepEqual(new Set(search.themes),new Set([MOON,CLOUD,HOLLOW,WOOD]));
     if(n===2)assert.deepEqual(new Set(search.themes),new Set([SNOW,PALM,CORAL,HILL,MESA]));
+    if(n===3)assert.ok(search.themes.includes(KEEP));
     search.spot=n-1;search.bolt=false;
     const empty=(search.target+1)%before.length;
     approach(empty);ticks(60);
@@ -439,13 +449,13 @@ test('a searched target dims like an empty portal, retains pushed props and clea
   close();
 });
 
-test('compact reach and pinch can open, search and tag without walking or auto-pushing',()=>{
+test('compact reach and pinch can reveal and tag at all 30 hiding places without auto-pushing',()=>{
   const {head,group,state,ticks,close,untilSearch}=fixture(null);
-  for(let n=1;n<=6;n++){
+  for(let n=1;n<=THEMES.length*3;n++){
     untilSearch();
     const hunt=state.search;
-    // Exercise all six sky covers even when a sky world rotates out.
-    const theme=n<=3?MOON:CLOUD;
+    // Force each cover in turn, independently of the shuffled locations.
+    const theme=Math.floor((n-1)/3);
     hunt.target=Math.max(0,hunt.themes.indexOf(theme));
     hunt.themes[hunt.target]=theme;
     const gate=state.gates[hunt.target];
@@ -515,7 +525,8 @@ test('one 120 second clock pauses during speech and tracking loss, then shows th
   ticks(1,[toy.position.clone()]);
   assert.equal(state.phase,'search');assert.equal(state.round,1);
   assert.equal(state.found,0);assert.equal(state.remaining,120);
-  for(const theme of [WOOD,MOON,CLOUD,SNOW])assert.ok(state.search.themes.includes(theme));
+  assert.deepEqual(new Set(state.search.themes),new Set([WOOD,MOON,CLOUD,HOLLOW]));
+  assert.equal(state.search.visited.size,0);
   assert.ok(state.best>=3);
   close();
 });

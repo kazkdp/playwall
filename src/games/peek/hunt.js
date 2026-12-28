@@ -87,22 +87,23 @@ function shuffle(a,random){
   }
   return a;
 }
-// Deal the ten worlds in order during the first game. Count
-// only gates that actually fit, so even a one-window room skips nothing.
-const firstGame=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
-function worlds(n,random,offset,replayStart){
-  if(offset!==null)return Array.from({length:n},(_,i)=>firstGame[(offset+i)%firstGame.length]);
-  // Tagging Peek for a replay restores the regular Quest review mix.
-  const featured=shuffle([MOON,CLOUD],random);
-  featured.push(SNOW);
-  if(replayStart)featured.unshift(WOOD);
-  const rest=THEMES.map((_,i)=>i).filter(i=>!featured.includes(i));
-  return featured.concat(shuffle(rest,random)).slice(0,n);
-}
-export function round(n,random=Math.random,offset=null,replayStart=false){
-  // Shuffle the gates independently of the hiding spot and target.
-  const themes=shuffle(worlds(n,random,offset,replayStart),random);
-  return {themes,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
+const tour=[WOOD,MOON,CLOUD,HOLLOW,SNOW,PALM,CORAL,HILL,MESA,KEEP];
+export function round(n,random=Math.random,previous=null){
+  // Offer every world before repeating one. If Pip was found early, put
+  // unopened gates ahead of places the player has already explored.
+  const order=previous ? previous.order.slice() : tour.slice();
+  const visited=new Set(previous?.visited);
+  if(previous){
+    for(const gate of previous.seen)visited.add(previous.themes[gate]);
+    if(previous.revealed)visited.add(previous.themes[previous.target]);
+    // Stable sort preserves the rotation within both groups.
+    order.sort((a,b)=>Number(visited.has(a))-Number(visited.has(b)));
+  }
+  const next=order.splice(0,n);
+  order.push(...next);
+  // The gate positions and Pip's hiding place are independent of the tour.
+  const themes=shuffle(next,random);
+  return {themes,order,visited,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
     bolt:random()<.25,revealed:false,seen:new Set(),
     visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};
 }
