@@ -279,10 +279,13 @@ export function simulation(L,play=mute,random=Math.random) {
     if(pop)a.v.addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),5);
     else if(part.wall){
       const axis=a.axis.set(0,0,1).applyQuaternion(a.q);
-      const release=.28+Math.min(1,b.impactSpeed*.11);
+      // Separate the matching cut faces along the axis too, so
+      // their proxies don't settle wedged into one another.
+      const release=.28+Math.min(1,b.impactSpeed*.11)*(index>1?.8:1);
       a.v.addScaledVector(axis,release);
       a.p.addScaledVector(axis,b.piece?.002:b.broken?.012:.042);
       a.v.y+=.12+random()*.27;
+      if(index>1)a.v.addScaledVector(axis.set(0,1,0).applyQuaternion(a.q),index%2?.23:-.23);
       a.w.x+=random()*7-3;a.w.z+=random()*9-4;
     }
     s.engine.launch(a);

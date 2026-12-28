@@ -35,7 +35,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 
 ### 4. Rolling and collision shape · 5%
 
-- [ ] Improve the two-cylinder approximation around the heel, shoulder, neck and lip. Tune friction and restitution by material. Use the contact velocity from 1B. Keep the 120 Hz Havok clock for the first comparison.
+- [x] Improve the two-cylinder approximation around the heel, shoulder, neck and lip. Tune friction and restitution by material. Use the contact velocity from 1B. Keep the 120 Hz Havok clock for the first comparison.
 
 **Check** seeded six-bottle paint and cola waves, final landing count, break depths, stuck bodies and rail hits. Preserve unassisted stair motion and both launch lanes.
 

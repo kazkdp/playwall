@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { profiles } from './remains.js';
 import { matter } from './palette.js';
 import { aim, drop, far, gateZ, railStart, railY, slope, tread, wall, clamp } from './layout.js';
 
@@ -48,11 +49,21 @@ export function physics(H,L,pool,contact) {
         ?box(x*.84,y*.96,Math.min(z,x*.24),.77,b):box(x,y,z,.77,b);
     } else if(m.neck) {
       id=compound();
-      const shoulder=h*(type==='marble-jar'?.69:.34);
-      const belly=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,shoulder,0],r),.09,b);
-      const neck=shape(H.HP_Shape_CreateCylinder([0,shoulder,0],[0,h,0],m.neck),.09,b);
-      H.HP_Shape_AddChild(id,belly,child);
-      H.HP_Shape_AddChild(id,neck,child);
+      // Keep an analytically round rolling surface. Short stepped
+      // bands follow the same heel, shoulder and lip as the lathe.
+      const path=profiles[type], jar=type==='marble-jar';
+      const friction=type==='cola'?.082:jar?.106:type==='jug'?.115:.09;
+      function band(lo,hi,radius,f=friction,rebound=b){
+        const cylinder=shape(H.HP_Shape_CreateCylinder([0,h*lo,0],[0,h*hi,0],radius),f,rebound);
+        H.HP_Shape_AddChild(id,cylinder,child);
+      }
+      const heel=path[1][1],shoulder=jar?.64:type==='cola'?.37:type==='jug'?.29:.31;
+      const taper=jar?.77:type==='cola'?.57:type==='jug'?.56:.48;
+      band(-1,heel,r*(.5+.5*path[0][0]),friction*1.25,b*.96);
+      band(heel,shoulder,r);
+      band(shoulder,taper,r*(jar?.91:.82));
+      band(taper,.9,m.neck);
+      band(.9,1,r*(jar?.95:type==='cola'?.48:type==='jug'?.51:.56),.14,b*.91);
     } else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
     else if(type==='mug')
       id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.4,b);

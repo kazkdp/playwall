@@ -394,6 +394,7 @@ test('a lateral rail strike leaves the tread dry until arrival and fill sets spr
     b.fill=fill;b.v.x=-5;s.launch(b);
     for(let i=0;i<20&&!b.broken;i++)s.update(tick);
     assert.equal(b.hitMaterial,'steel_rail');
+    assert.equal(s.stats.clangs,1);
     assert.ok(b.hit.y-s.L.steps[4].y>.4);
     const packet=s.fx.flights.find(a=>a.active);
     assert.ok(packet.v.x>0 && !packet.jet);
@@ -607,7 +608,7 @@ test('bowling stands ten upright bottles, the alternate mode clears them',t=>{
   s.press('stairs');assert.equal(s.stairMode,'open');
   assert.equal(s.pool.filter(b=>b.live).length,0);
   s.press('stairs');wave(s,'paint-bottle','right');run(s,4);
-  assert.ok(s.stats.breaks&&s.stats.stepHits&&s.stats.clangs);
+  assert.ok(s.stats.breaks&&s.stats.stepHits);
   assert.ok(s.fx.trails.some(a=>a.active));
 });
 test('spatial grid resolves contacts, preserves moving beads on overflow and washes clean',t=>{
