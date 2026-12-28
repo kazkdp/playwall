@@ -47,7 +47,8 @@ export function debrisField(s) {
     paint(trails[trailIndex++%trails.length],x,z,g,ink&0xffffff,r,ink>>>24);
   }
   function pigment(x,z,g) {
-    for(let i=0;i<marks.length;i++){
+    const used=Math.min(mark,marks.length);
+    for(let i=0;i<used;i++){
       const a=marks[(mark-1-i+marks.length)%marks.length];
       if(a.active && a.g===g && ((a.p.x-x)/a.r)**2+((a.p.z-z)/a.rz)**2<.38)
         return a.color|(a.kind<<24);
@@ -210,6 +211,7 @@ export function debrisField(s) {
   function clear(){
     for(const list of lists) for(const a of list){a.active=false;a.dirty=true;}
     for(const a of flows)a.active=false;
+    mark=trailIndex=0;
     drops.life.fill(0);foam.life.fill(0);shards.life.fill(0);s.spray?.clear();
   }
   return {shards,drops,foam,eggs,marks,trails,crowns,membranes,flows,impact,jet,update,clear,pigment,trail};

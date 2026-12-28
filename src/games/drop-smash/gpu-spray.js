@@ -59,7 +59,9 @@ export function gpuSpray(root,s) {
     tint.set(color);
     const start=cursor, a=data.array;
     for(let j=0;j<n;j++){
-      const i=12*cursor, theta=6.283185*(j+rnd())/n, ring=j<128, speed=ring?6+rnd()*5:1+rnd()*4;
+      const i=12*cursor, ring=j<128;
+      const theta=6.283185*((ring?j:j-128)+rnd())/(ring?128:n-128);
+      const speed=ring?6+rnd()*5:1+rnd()*4;
       a[i]=p.x;a[i+1]=p.y+.024;a[i+2]=p.z;a[i+3]=clock+(ring?rnd()*.012:.026);
       a[i+4]=Math.sin(theta)*speed;a[i+5]=ring?.15+rnd()*.87:rnd()*5;
       a[i+6]=Math.cos(theta)*speed;a[i+7]=floor;

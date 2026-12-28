@@ -8,6 +8,7 @@ import { loadHavok, capacity, tick } from '../src/games/drop-smash/physics.js';
 import { instances } from '../src/games/drop-smash/optics.js';
 import { liquidView } from '../src/games/drop-smash/liquids.js';
 import { simulation } from '../src/games/drop-smash/dynamics.js';
+import { slosh, fillLevel, volumeTable } from '../src/games/drop-smash/slosh.js';
 import { stage } from '../src/games/drop-smash/stage.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
 import { voiceCount, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
@@ -204,6 +205,41 @@ test('cylinders rest across the stair gate, yaw on release and stand on the pit 
   b.mode='held';s.launch(b);
   assert.equal(b.mode,'row');assert.ok(Math.abs(axis(b).x)>.999);
   s.press('rightBar');assert.ok(b.live);
+});
+
+test('liquid height follows volume through a roll and acceleration settles without residual motion',t=>{
+  const cylinder=volumeTable([[1,-1],[1,1]]);
+  for(const fill of [.67,.74,.82,.86]){
+    // Independent analytic checks for a vertical cylinder and a circular segment.
+    for(const y of [-1,1])assert.ok(Math.abs((fillLevel(cylinder,y,fill)+1)/2-fill)<.012);
+    const x=fillLevel(cylinder,0,fill);
+    const fraction=.5+(x*Math.sqrt(1-x*x)+Math.asin(x))/Math.PI;
+    assert.ok(Math.abs(fraction-fill)<.012);
+  }
+  const s=rig(t);
+  for(const type of ['jug','paint-bottle','cola']){
+    const b=s.spawn(type,.5,.14,.15);
+    b.v.set(.65,1,-.5);
+    slosh(b,tick);
+    assert.ok(b.tiltX>0 && b.tiltZ<0 && b.ripple>.2);
+    b.incoming.copy(b.v);
+    let reversed=false;
+    for(let i=0;i<600;i++){
+      slosh(b,tick);
+      if(b.tiltX<0)reversed=true;
+    }
+    assert.ok(reversed && Math.hypot(b.tiltX,b.tiltZ,b.ripple)<.002);
+    b.w.x=8;slosh(b,tick);
+    assert.ok(b.rateZ>0);
+    s.retire(b);
+    const reused=s.spawn(type,.5,.14,.15);
+    assert.equal(reused,b);
+    assert.equal(Math.hypot(b.tiltX,b.tiltZ,b.rateX,b.rateZ,b.ripple),0);
+    s.retire(reused);
+  }
+  wave(s,'paint-bottle','right');
+  run(s,.72);
+  assert.ok(s.pool.some(b=>b.live&&b.liquid&&Math.abs(b.tiltZ)>.01&&b.ripple>.05));
 });
 
 test('ten released bottles accumulate fatigue and break across the stair flight',t=>{
@@ -480,6 +516,19 @@ test('SDK proxies, pinch reach assist, tracking loss, refill and trigger release
   frame(hand(state.targets.leftWave,{start:true}));assert.equal(state.counts.rows,2);
   app.dispose();assert.ok(created.every(e=>e.freed));
 });
+test('a sustained cadence retains all effects, recurring misses reduce detail and recovery restores it',async()=>{
+  const session={frameRate:90};
+  const {app,state}=create({renderer:{xr:{getSession:()=>session}}});
+  await app.ready;
+  const frames=(n,dt)=>{for(let i=0;i<n;i++)app.update(dt,0,[]);};
+  frames(1,2/90);frames(29,1/90);
+  assert.equal(state.motion.budget,1);
+  frames(30,2/90);assert.ok(state.motion.budget<1);
+  session.frameRate=72;
+  frames(90,1/72);assert.equal(state.motion.budget,1);
+  app.dispose();
+});
+
 test('procedural full-band graph has reserved rinse, short fracture staggering and stereo slapback',async()=>{
   const nodes=[],starts=[];
   function node(kind) {
@@ -502,6 +551,39 @@ test('procedural full-band graph has reserved rinse, short fracture staggering a
   assert.ok(starts[0][1].duration>=1.8&&starts[0][1].sampleRate>=44100);
   assert.ok(starts[0][1].getChannelData(0).some(v=>Math.abs(v)>.1));
   sound.dispose();assert.equal(root.children.length,0);assert.ok(nodes.every(n=>n.gone));
+  const assets={
+    './sfx/clink_1.ogg':'data:audio/ogg;base64,AQ==',
+    './sfx/clink_2.ogg':'data:audio/ogg;base64,Ag==',
+    './sfx/knock_1.ogg':'data:audio/ogg;base64,Aw==',
+    './sfx/shatter_1.ogg':'data:audio/ogg;base64,AA==',
+  };
+  context.decodeAudioData=async bytes=>{
+    const id=new Uint8Array(bytes)[0];
+    if(!id)throw new Error('invalid audio');
+    return {duration:.25,id};
+  };
+  const sampled=courtyardSound(root,()=>listener,layout(),assets);
+  await sampled.ready;
+  starts.length=0;
+  for(const gain of [.3,.3,.75]){
+    sampled.play('clink',new Vector3(),gain);context.currentTime+=.08;
+  }
+  sampled.play('fracture',new Vector3(),.9);
+  assert.deepEqual([starts[0][1].id,starts[1][1].id].sort(),[1,2]);
+  assert.equal(starts[2][1].id,3);
+  assert.ok(starts[3][1].duration>1.8);
+  sampled.dispose();assert.equal(root.children.length,0);
+});
+
+test('a fast body wakes settled beads across tile edges and the dense slots survive rinse',t=>{
+  const s=rig(t),m=s.marbles,b=s.spawn('jug',.5,.3,-.74);
+  m.spill(b,2);
+  m.pos.set([.5,.3,-.77,.9,.3,-.77]);m.vel.fill(0);m.sleep.fill(1);
+  b.v.z=-2;s.launch(b);m.update(1/180);
+  assert.ok(m.sleep[0]===0 && m.vel[2]<-1);
+  assert.equal(m.sleep[1],1);
+  m.clear();m.spill(b,1);
+  assert.equal(m.count,1);assert.ok(m.rad[0]>0 && !m.rad[1]);
 });
 
 test('a launch from the upper flight scatters beads all the way to the landing',t=>{

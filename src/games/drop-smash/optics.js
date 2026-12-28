@@ -1,10 +1,11 @@
 import * as T from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pane } from './stage.js';
 import { clamp, containmentGLSL, far, surface } from './layout.js';
 import { capacities } from './debris.js';
 import { liquidView } from './liquids.js';
 import { marbleLimit } from './marbles-sim.js';
-const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3(), flat=new T.Quaternion();
+const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3();
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
 
 // A batch owns its geometry (including per-instance animation channels).
@@ -27,7 +28,8 @@ export function instances(parent,geometry,material,limit,name,order=0,owner=null
     put(p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=owner?owner.x:p.x) {
       if (m.count===limit) return;
       const i=m.count++;
-      matrix.compose(p,q??flat,size.set(x,y,z));
+      if(q)matrix.compose(p,q,size.set(x,y,z));
+      else matrix.makeScale(x,y,z).setPosition(p);
       m.setMatrixAt(i,matrix);
       m.setColorAt(i,color.set(c));
       a.setXYZW(i,f,g,h,k);
@@ -35,12 +37,17 @@ export function instances(parent,geometry,material,limit,name,order=0,owner=null
       // even if a handle or a cap projects across the divider.
       b.setXYZW(i,l,o,r,t);
     },
-    finish(){
+    finish(start=0,end=m.count){
       m.visible=!!m.count;
-      if (m.count) {
+      if(start<end){
         for(let i=0;i<attributes.length;i++){
           const value=attributes[i], range=ranges[i];
-          range.count=m.count*value.itemSize;
+          // Rinse can hide a batch before the renderer consumes the
+          // cleared slots. Union a pending span with the next update.
+          const pending=value.updateRanges.length>0;
+          const last=pending?Math.max(range.start+range.count,end*value.itemSize):end*value.itemSize;
+          range.start=pending?Math.min(range.start,start*value.itemSize):start*value.itemSize;
+          range.count=last-range.start;
           value.updateRanges[0]=range;value.needsUpdate=true;
         }
       }
@@ -110,6 +117,16 @@ const glint=`
   c=tint*(.46+.75*max(0.,light))+vec3(.44,.74,1.)*pow(max(0.,R.y),5.)
     +vec3(.12,.07,.035)*max(0.,-R.y)+sun*2.+fres*.55;
 `;
+// IcosahedronGeometry is triangle soup. Weld its UV seams for untextured
+// glossy spheres: the same 80 faces now share 42 vertices instead of 240.
+function sphere(){
+  const raw=new T.IcosahedronGeometry(1,1);
+  raw.deleteAttribute('uv');
+  const g=mergeVertices(raw);
+  raw.dispose();
+  return g;
+}
+
 export function fluidsView(court,s){
   const {L,fx,marbles}=s, batches=[];
   function make(g,m,n,label,order){
@@ -117,17 +134,17 @@ export function fluidsView(court,s){
   }
   const bounds=containmentGLSL(L);
   const opaque=(fragment,vertex='')=>wet(vertex,fragment,1,true,true,'',bounds);
-  const beads=make(new T.IcosahedronGeometry(1,1),opaque(glint+`
+  const beads=instances(court,sphere(),opaque(glint+`
     float stripe=abs(sin(4.*p.y+2.*p.x*p.z+data.x));
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
     c+=vec3(1.2*spec);`),marbleLimit,'Marble cascade');
-  const drops=make(new T.IcosahedronGeometry(1,1),opaque(glint,'p.xz*=.78-.29*p.y;'),
+  const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),
     capacities.drops,'Paint and water');
   const shards=make(new T.TetrahedronGeometry(1),opaque(`
     c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Shard skitter');
   const foam=make(new T.IcosahedronGeometry(1,0),opaque('c=mix(vec3(.69,.78,.88),tint,.72+.28*light)+.12*spec;'),
     capacities.foam,'Cola foam');
-  const eggs=make(new T.IcosahedronGeometry(1,1),opaque(glint,'p.xz*=1.-.13*p.y;'),48,'Paint eggs');
+  const eggs=make(sphere(),opaque(glint,'p.xz*=1.-.13*p.y;'),48,'Paint eggs');
   const films=liquidView(court,s,instances);
   const shadow=make(flatPlane(),wet('',`
     vec2 offset=coord*2.-1.;
@@ -152,7 +169,7 @@ export function fluidsView(court,s){
     float a=atan(p.z,p.x);
     p.y-=params.x*(p.y+1.);
     p.xz*=1.+params.x*(.42+.24*sin(11.*a));`),16,'Latex recoil');
-  const stream=make(new T.IcosahedronGeometry(1,1),opaque(glint),144,'Rinse wave');
+  const stream=make(sphere(),opaque(glint),144,'Rinse wave');
   function particles(pool,draw) {
     const {life,pos:xyz,vel,rad,color}=pool;
     for(let i=0;i<life.length;i++) if(life[i]>0){
@@ -167,13 +184,23 @@ export function fluidsView(court,s){
   return ()=>{
     for(const a of batches)a.m.count=0;
     particles(fx.drops,drops);particles(fx.shards,shards);particles(fx.foam,foam);
-    for(let i=0;i<marbleLimit;i++)if(marbles.rad[i]){
+    // Bead IDs stay dense and stable until rinse. Settled transforms and
+    // colours survive across frames without rebuilding or uploading them.
+    let start=marbles.count,end=0;
+    const matrices=beads.m.instanceMatrix.array;
+    for(let i=0;i<marbles.count;i++){
       const r=marbles.rad[i];
       pos.fromArray(marbles.pos,i*3);
-      beads.put(pos,null,r,r,r,marbles.color[i],pos.x*21+pos.z*17);
+      const k=i*16;
+      if(matrices[k]!==r || matrices[k+12]!==pos.x || matrices[k+13]!==pos.y || matrices[k+14]!==pos.z){
+        beads.m.count=i;
+        beads.put(pos,null,r,r,r,marbles.color[i],pos.x*21+pos.z*17);
+        start=Math.min(start,i);end=i+1;
+      }
       const g=surface(L,pos.x,-pos.z), h=pos.y-g.y-r;
       if(h<.045)contact(pos,g,r,Math.max(0,h));
     }
+    beads.m.count=marbles.count;beads.finish(start,end);
     for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
     films();
     for(const b of s.pool)if(b.mode==='free'){

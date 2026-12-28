@@ -5,7 +5,8 @@ export const voiceCount=24;
 export const delayBetween={fracture:.017,clink:.018,clang:.031,pop:.018,skitter:.055,
   fizz:.08,wood:.045,thud:.028,wash:1.25,splash:.024};
 const files={
-  clink:['clink_1','clink_2','clink_3'], fracture:['shatter_1','shatter_2','shatter_3'],
+  clink:['clink_1','clink_2','clink_3'], knock:['knock_1','knock_2'],
+  fracture:['shatter_1','shatter_2','shatter_3'],
   skitter:['skitter_1'],clang:['clang'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy'],
   split:['melon_split'],ceramic:['ceramic_break'],egg:['egg_splat'],wood:['wood_roll'],wash:['rinse_wave'],thud:[],
 };
@@ -57,8 +58,19 @@ export function synth(ctx,key){
   for(let i=0;i<y.length;i++)y[i]*=.88/peak;
   return out;
 }
-export function courtyardSound(root,listener,L){
-  const pool=[], buffers={},last={},nodes=[];
+export function courtyardSound(root,listener,L,assets=clips){
+  const pool=[], buffers={},last={},takes={},nodes=[];
+  const abort=new AbortController();
+  async function sample(name){
+    for(const ext of ['ogg','mp3']){
+      const url=assets['./sfx/'+name+'.'+ext];
+      if(!url||ended)continue;
+      try{
+        const res=await fetch(url,{signal:abort.signal});
+        if(res.ok)return await ctx.decodeAudioData(await res.arrayBuffer());
+      }catch{/* Try another format, then fall back locally. */}
+    }
+  }
   let ctx,ended=false;
   async function init(){
     const head=listener?.();if(!head||ended||ctx)return;
@@ -83,24 +95,24 @@ export function courtyardSound(root,listener,L){
       speaker.gain.disconnect();speaker.gain.connect(mix);speaker.hasPlaybackControl=false;
       root.add(speaker);pool.push({speaker,until:0,source:null});
     }
-    await Promise.all(Object.entries(files).map(async([key,names])=>{
-      const list=buffers[key]=[synth(ctx,key)];
-      let loaded=false;
-      for(const name of names)for(const ext of ['ogg','mp3']){
-        const url=clips['./sfx/'+name+'.'+ext];
-        if(!url||ended) continue;
-        try{
-          const res=await fetch(url);if(!res.ok)continue;
-          const buffer=await ctx.decodeAudioData(await res.arrayBuffer());
-          if(!loaded)list.length=0;
-          list.push(buffer);loaded=true;break;
-        }catch{/* Keep the procedural take when a codec is unavailable. */}
-      }
-    }));
+    // Bound cold-start network time. Avoid synthesizing long, unused
+    // fracture buffers on the render thread when real takes are present.
+    const timer=setTimeout(()=>abort.abort(),3000);
+    try{
+      await Promise.all(Object.entries(files).map(async([key,names])=>{
+        const decoded=(await Promise.all(names.map(sample))).filter(Boolean);
+        if(ended)return;
+        if(decoded.length)buffers[key]=decoded;
+        else if(key!=='knock')buffers[key]=[synth(ctx,key)];
+      }));
+    }finally{clearTimeout(timer);}
   }
   function play(key,p,amp,pitch=1){
     if(!ctx||ctx.state!=='running'||ended)return;
-    const now=ctx.currentTime, list=buffers[key];
+    // Use lower, weightier glass for a jug or a hard strike. Both types
+    // share the clink cooldown even when alternating between them.
+    const bank=key==='clink' && (pitch<.8||amp>.54) && buffers.knock?'knock':key;
+    const now=ctx.currentTime, list=buffers[bank];
     if(!list)return;
     // Stagger simultaneous fractures instead of dropping a whole row.
     const at=Math.max(now,(last[key]??-1)+(delayBetween[key]??.024));
@@ -117,7 +129,11 @@ export function courtyardSound(root,listener,L){
     const speaker=slot.speaker;
     slot.source?.stop();slot.source?.disconnect();
     const source=ctx.createBufferSource();
-    source.buffer=list[Math.floor(Math.random()*list.length)];
+    const prev=takes[bank];
+    let index=Math.floor(Math.random()*(list.length-(prev===undefined?0:1)));
+    if(list.length>1 && index>=prev)index++;
+    takes[bank]=index;
+    source.buffer=list[index];
     source.playbackRate.value=key==='wash'?1:pitch*(.95+Math.random()*.1);
     speaker.position.copy(p).applyMatrix4(p.z>0?L.dock:L.matrix);
     speaker.gain.gain.value=clamp(amp)*(key==='wash'?.055:.208)/Math.sqrt(1+active*.36);
@@ -127,7 +143,7 @@ export function courtyardSound(root,listener,L){
   }
   return {ready:init(),play,ensure(){if(!ctx&&listener?.())init();},
     dispose(){
-      ended=true;
+      ended=true;abort.abort();
       for(const {speaker,source} of pool){
         source?.stop();source?.disconnect();speaker.panner.disconnect();speaker.gain.disconnect();speaker.removeFromParent();
       }

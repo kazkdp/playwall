@@ -27,7 +27,7 @@ export default {
     const input=controls(s,root,world,eye), hands=handsInFront(world);
     const bodies=objectView(root,court,s), liquids=fluidsView(court,s);
     s.spray=gpuSpray(court,s);
-    let disposed=false, started=false, mean=.014;
+    let disposed=false, started=false, samples=0, late=0;
     function draw(){
       fixtures();scenery();bodies(input.rack);liquids();s.spray.update();
     }
@@ -55,8 +55,18 @@ export default {
       },
       update(dt,t,touches,tracked=empty){
         if(disposed||!started)return;
-        mean+=(dt-mean)*.032;
-        s.budget=clamp(1-(mean-.014)*67,.4,1);
+        // A steady 72/80 Hz headset has a different deadline from 90 Hz.
+        // Ignore resume gaps and isolated misses. Without XR frame-rate
+        // reporting retain the prior 14 ms threshold.
+        const hz=world?.renderer?.xr?.getSession?.()?.frameRate;
+        if(dt>0 && dt<.1){
+          if(dt>(hz ? 1.25/hz : .014))late++;
+          if(++samples===30){
+            if(late>=4)s.budget=clamp(s.budget-.2,.4,1);
+            else if(late<=1)s.budget=Math.min(1,s.budget+.1);
+            samples=late=0;
+          }
+        }
         root.worldToLocal(head.getWorldPosition(eye));
         sound.ensure();input.update(dt,tracked);hands.update();s.update(dt);draw();
       },

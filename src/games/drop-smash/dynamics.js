@@ -3,6 +3,7 @@ import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from
 import { matter, rainbow, secondary } from './palette.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
+import { slosh, resetLiquid } from './slosh.js';
 import { debrisField } from './debris.js';
 
 function body(){
@@ -39,6 +40,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.type=type; b.m=matter[type]; b.material=b.m.material; b.piece=secondary(type);
     b.role=role; b.serial=++serial; b.mode='free'; b.age=0;
     b.color=color??(rainbow(type)?colors[hue++%6]:b.m.color);
+    resetLiquid(b);
     b.zone=sectionAt(L,x);b.entered=false;
     b.p.set(x,y,z); b.q.identity(); b.v.setScalar(0); b.w.setScalar(0);
     b.crack.setScalar(0); b.hit.copy(b.p); b.incoming.setScalar(0);
@@ -57,7 +59,7 @@ export function simulation(L,play=mute,random=Math.random) {
         b.p.x=clamp(b.p.x,L.stairs.min+b.m.half+.01,L.stairs.max-b.m.half-.01);
         b.p.z=.075+b.m.r;
         b.p.y=slope*b.p.z+b.m.r*Math.hypot(1,slope)+.004;
-        b.v.setScalar(0);b.w.setScalar(0);b.q.copy(sideways);
+        b.v.setScalar(0);b.w.setScalar(0);b.incoming.setScalar(0);b.q.copy(sideways);
         b.mode='row';b.side=1;b.sweepAfter=s.clock+.18;
         return;
       }
@@ -248,6 +250,7 @@ export function simulation(L,play=mute,random=Math.random) {
       return;
     }
     b.age+=tick; b.squash*=.82;
+    if(b.liquid)slosh(b,tick);
     if(b.p.y<-drop-1){retire(b);return;}
     // Only the left spring plank supplies carry across the blind strip.
     // The stair lane has no launch velocity or downhill correction.
@@ -285,7 +288,10 @@ export function simulation(L,play=mute,random=Math.random) {
     s.pop=clamp(s.pop+tick*4);
     for(const b of pool) if(b.live) {b.peak=b.impulse=b.normalSpeed=0;b.incoming.copy(b.v);}
     s.engine.step(bars,s.pitTarget==='nails'?s.pop:0);
-    for(const b of pool) if(b.live||b.mode==='free'&&b.breakAt) advance(b);
+    for(const b of pool){
+      if(b.live||b.mode==='free'&&b.breakAt)advance(b);
+      else if(b.mode==='row'&&b.liquid&&b.sweepAfter)slosh(b,tick);
+    }
     s.fx.update(tick);
 
     if(s.wash>=0 && (s.wash+=tick)>1.25){

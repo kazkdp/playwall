@@ -122,11 +122,11 @@ export function liquidView(court,s,instances){
   // Slot identity is independent of how many earlier marks have been
   // washed away. Never compact or sort by view distance or age.
   function syncFilms(){
-    let dirty=false, count=0;
+    let start=m.instanceMatrix.count,end=0,count=0;
     for(const list of layers)for(const a of list){
       if(a.active)count=a.slot+1;
       if(!a.dirty)continue;
-      dirty=true;a.dirty=false;
+      start=Math.min(start,a.slot);end=a.slot+1;a.dirty=false;
       if(!a.active){
         m.instanceMatrix.array.fill(0,a.slot*16,(a.slot+1)*16);
         continue;
@@ -136,8 +136,7 @@ export function liquidView(court,s,instances){
       films.put(a.p,null,a.r,1,a.rz,a.color,a.seed,a.kind,a.birth,0,
         g.id>=0?L.rails[0]+.028:zone.min,g.id>=0?L.rails[1]-.028:zone.max,g.near,g.far);
     }
-    m.count=count;m.visible=count>0;
-    if(dirty)films.finish();
+    m.count=count;films.finish(start,end);
   }
   function runoff(a){
     const d=-a.p.z, lip=a.g.far, y=a.g.y+lift(a.slot);

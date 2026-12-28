@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Grabbed, GrabSystem, OneHandGrabbable, PokeInteractable, Pressed, RayInteractable } from '@iwsdk/core';
 import { clamp, colors, rackAngle, slope, stock } from './layout.js';
 import { matter, rainbow } from './palette.js';
+import { slosh } from './slosh.js';
 
 const sides=['left','right'];
 function proxies(world,root,targets){
@@ -164,6 +165,13 @@ export function controls(s,root,world,eye) {
       if(g.b){
         stroke.subVectors(point,g.last).divideScalar(Math.max(dt,.008)).clampLength(0,3.4);
         if(!end||stroke.lengthSq()>.0025)g.v.lerp(stroke,end?.58:.43);
+        // Sample the existing smoothed hand velocity without changing
+        // the grip, throw calculation or input thresholds.
+        if(g.b.liquid){
+          g.b.incoming.copy(g.b.v);
+          g.b.v.copy(g.v);
+          slosh(g.b,Math.min(dt,1/30));
+        }
         if(!end)g.offset.multiplyScalar(Math.exp(-dt*14));
         g.b.p.copy(point).add(g.offset);
         if(g.t.captured)g.b.q.copy(g.t.rotation);

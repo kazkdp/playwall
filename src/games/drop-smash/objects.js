@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.js';
 import { colors, clamp, containmentGLSL } from './layout.js';
 import { fruitPatch, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
@@ -9,6 +11,12 @@ const profiles={
   cola:[[.7,-1],[.99,-.94],[1,-.68],[.86,-.38],[.96,-.16],[1,.37],[.95,.5],[.45,.77],[.41,.9],[.48,.94],[.45,1]],
   'marble-jar':[[.87,-1],[1,-.92],[1,.64],[.88,.77],[.84,.86],[.95,.91],[.95,1],[.76,1]],
 };
+// The glass profile turns inward at the lip. Only the outer run forms
+// the volume lookup and free-surface clipping boundary.
+const interiors={};
+for(const [type,path] of Object.entries(profiles)){
+  if(type!=='marble-jar')interiors[type]=path.slice(0,-3);
+}
 const fissure=`
   if(data.w>0.){
     vec3 delta=p-data.xyz;
@@ -31,14 +39,15 @@ function models(parent,inside,bounds='') {
   for(const [key,path] of Object.entries(profiles)){
     glass[key]=batch(lathe(path,20),key,crystal,64,7);
     if(key!=='marble-jar'){
-      const fill=path.slice(0,-3);
-      fill.unshift([0,-.98]);fill.push([0,.95]);
-      liquid[key]=batch(lathe(fill,20),'Fill',wet(`
-        vec3 row=vec3(instanceMatrix[0].y,instanceMatrix[1].y,instanceMatrix[2].y);
-        vec3 axis=normalize(row);
-        float gap=dot(p,axis)-params.x;
-        if(gap>0.){p-=axis*gap;localNormal=axis;}`,
-        'c=tint*(.71+.46*max(light,0.))+.29*gloss;',1,inside));
+      const fill=interiors[key];
+      const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],20);
+      const sheet=new T.PlaneGeometry(2,2.9,12,1);
+      const uv=sheet.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+2);
+      liquid[key]=batch(mergeGeometries([shell,sheet]),'Fill',
+        wet(surfaceVertex,surfaceFragment(fill),1,inside));
+      liquid[key].levels=volumeTable(fill);
+      shell.dispose();sheet.dispose();
     }
   }
   const cap=batch(new T.CylinderGeometry(1,1,2,16),'Closures');
@@ -61,7 +70,7 @@ function models(parent,inside,bounds='') {
     const g=fruitPatch(j);
     fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),32));
   }
-  const spot=new T.Vector3(), local=new T.Vector3();
+  const spot=new T.Vector3(), local=new T.Vector3(), inverse=new T.Quaternion();
   let q;
   function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
   function draw(b,scale=1,rack=false) {
@@ -74,7 +83,16 @@ function models(parent,inside,bounds='') {
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     if(glass[type]){
       glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage);
-      if(liquid[type])liquid[type].put(center,q,r*.923,h*.976,r*.923,color,b.fill*1.57-.94);
+      const fill=liquid[type];
+      if(fill && r>0){
+        // Transform the plane into the nonuniformly scaled bottle frame.
+        const radius=r*.923,height=h*.976;
+        local.set(b.tiltX||0,1,b.tiltZ||0).applyQuaternion(inverse.copy(q).invert());
+        local.x*=radius;local.y*=height;local.z*=radius;local.normalize();
+        const level=fillLevel(fill.levels,local.y,b.fill), energy=b.ripple||0;
+        fill.put(center,q,radius,height,radius,color,local.x,local.y,local.z,level,
+          .026+energy*.078*Math.sin(b.phase||0),energy);
+      }
       const cola=type==='cola',jar=type==='marble-jar';
       const neck=jar?.97:cola?.48:.55;
       if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,cola?0xff1d13:jar?0xffaf17:0xe5ab56);
