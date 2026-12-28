@@ -139,7 +139,7 @@ export function fluidsView(court,s){
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
     c+=vec3(1.2*spec);`),marbleLimit,'Marble cascade');
   const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),
-    capacities.drops,'Paint and water');
+    capacities.drops+fx.flights.length,'Paint and water');
   // Four facets per flake, with open edges and a slight eggshell curl.
   const flake=new T.BufferGeometry();
   flake.setAttribute('position',new T.Float32BufferAttribute([
@@ -154,6 +154,18 @@ export function fluidsView(court,s){
     else c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Shard skitter');
   const foam=make(new T.IcosahedronGeometry(1,0),opaque('c=mix(vec3(.69,.78,.88),tint,.72+.28*light)+.12*spec;'),
     capacities.foam,'Cola foam');
+  // One shared mesh, curved into a fan in the local direction of travel.
+  const ribbons=make(new T.PlaneGeometry(2,1,24,6),opaque(glint+`
+    float gap=sin(coord.x*31.+data.w)*.5+.5;
+    if(coord.y>.32 && gap<max(0.,data.x-.48)*1.9*coord.y)discard;
+    c+=.17*pow(coord.y,4.);
+    if(data.y>1.5)c=mix(c,vec3(1.),.33*gap);`,`
+    float u=position.x,h=uv.y,t=params.x;
+    float tooth=sin(15.5*u+params.w)*.15+sin(29.*u)*.06;
+    float bulge=h*(1.-.4*u*u+tooth*h);
+    p=vec3(u*(.22+.78*h)*(.12+t),bulge*t*(1.4-.64*t),bulge*t);
+    p.y+=.1*sin(h*3.14)*sin(u*6.+t*3.);
+    localNormal=normalize(vec3(.44*u,1.,-.8+tooth));`),capacities.sheets,'Liquid sheets');
   const eggs=make(sphere(),opaque(glint,'p.xz*=1.-.13*p.y;'),48,'Paint eggs');
   const films=liquidView(court,s,instances);
   const shadow=make(flatPlane(),wet('',`
@@ -216,6 +228,15 @@ export function fluidsView(court,s){
       if(h<.045)contact(pos,g,r,Math.max(0,h));
     }
     beads.m.count=marbles.count;beads.finish(start,end);
+    for(const a of fx.flights)if(a.active){
+      const r=Math.sqrt(a.amount)*.074;
+      drops.put(a.p,null,r,r*(1+.12*Math.abs(a.v.y)),r,a.color);
+    }
+    for(const a of fx.sheets)if(a.active){
+      const t=a.age/a.life;
+      spin.setFromAxisAngle(up,a.yaw);
+      ribbons.put(a.p,spin,a.width,a.rise,a.reach,a.color,t,a.kind,0,a.seed);
+    }
     for(const a of fx.eggs)if(a.active)eggs.put(a.p,null,.029,.039,.029,a.color);
     films();
     for(const b of s.pool)if(b.mode==='free'){
