@@ -602,6 +602,22 @@ test('water balloons compress and rebound on light hits, then tear and release w
   assert.ok(Math.abs(s.fx.volume.deposited-s.fx.volume.released)<1e-6);
 });
 
+test('a soft tray landing keeps the eggs seated and a hard drop releases twelve from their cups',t=>{
+  const s=rig(t),b=s.spawn('egg-carton',s.L.pit.mid,-drop+.065,-aim);
+  b.strength=1;b.v.y=-.7;s.launch(b);run(s,.3);
+  assert.ok(b.live&&!b.broken);
+  assert.equal(s.stats.eggs,0);
+  s.retire(b);wave(s,'egg-carton');
+  for(let i=0;i<200&&!s.stats.breaks;i++)s.update(tick);
+  assert.equal(s.stats.cracks,0);
+  const eggs=s.fx.eggs.filter(a=>a.active);
+  assert.equal(eggs.length,12);
+  assert.ok(eggs[0].p.distanceTo(eggs[3].p)>.2);
+  assert.ok(eggs.every(a=>a.v.z<0));
+  run(s,1);
+  assert.equal(s.fx.marks.filter(a=>a.active).length,12);
+});
+
 test('fruit, latex and cartons never emit glass or bottle hardware',t=>{
   for(const type of ['melon','balloon','egg-carton']){
     const s=rig(t),b=s.spawn(type,s.L.pit.mid,.2,-aim);

@@ -225,23 +225,25 @@ export function debrisField(s) {
       }
       return;
     }
-    const packet=liquid&&!carton?breach(b,nail,E):null;
-    // Only a liquid landing produces the high-speed GPU spray.
-    if(liquid){
-      if(carton){
-        for(let j=0;j<12;j++){
-          const e=eggs[eggIndex++%eggs.length];
-          const dx=j%4-1.5, dz=Math.floor(j/4)-1;
-          e.active=true;e.color=colors[j%6];e.zone=b.zone;e.energy=E;
-          e.p.copy(p);e.p.y+=.059;
-          e.v.set(dx*.78+random()*.25,1+random()*1.25,dz*1.32-.36+random()*.27).multiplyScalar(scale);
-          s.stats.eggs++;
-        }
+    if(carton){
+      // Start in the same twelve cups that are drawn on the moving tray.
+      const spacing=b.m.r*.49;
+      v.copy(b.incoming).addScaledVector(b.normal,-Math.max(0,b.incoming.dot(b.normal)));
+      for(let j=0;j<12;j++){
+        const e=eggs[eggIndex++%eggs.length];
+        e.active=true;e.color=colors[j%6];e.zone=b.zone;e.energy=E;
+        axis.set((j%4-1.5)*spacing,.28*b.m.half,(Math.floor(j/4)-1)*spacing).applyQuaternion(b.q);
+        e.p.copy(b.p).add(axis);
+        e.v.crossVectors(b.spin,axis).multiplyScalar(.26).addScaledVector(v,.46)
+          .addScaledVector(axis,6*scale).addScaledVector(b.normal,-(.33+random()*.65)*scale);
+        s.stats.eggs++;
       }
-      if(latex){
-        const m=membranes[tear++%16];
-        paint(m,x,z,g,b.color,b.m.r);m.p.copy(b.p);m.v.copy(b.v).multiplyScalar(.25);
-      }
+      return;
+    }
+    const packet=liquid?breach(b,nail,E):null;
+    if(latex){
+      const m=membranes[tear++%16];
+      paint(m,x,z,g,b.color,b.m.r);m.p.copy(b.p);m.v.copy(b.v).multiplyScalar(.25);
     }
     // Keep low-energy bursts local even when the secondary budget is full.
     const volumeDrops=E<=.45 ? 12+20*(E-.15) : 18+94*(E-.45);
@@ -269,8 +271,7 @@ export function debrisField(s) {
         // the faster liquid fan, especially on the spike board.
         v.multiplyScalar(nail?.105:.24).addScaledVector(b.v,.28);
         v.y=Math.min(v.y,.86);
-        shards.emit(b.zone,p,v,(random()*.022+.012)*scale,carton?colors[i%6]:
-          type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
+        shards.emit(b.zone,p,v,(random()*.022+.012)*scale,type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
       }
     }
     if(fizzy)for(let j=0;j<118*E*s.budget;j++){

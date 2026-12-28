@@ -1,6 +1,6 @@
 import { Vector3, Quaternion } from 'three';
 import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
-import { brittle, matter, pieces, rainbow, secondary } from './palette.js';
+import { matter, pieces, rainbow, secondary } from './palette.js';
 import { wedges } from './fracture.js';
 import { cutAt, cuts, sector } from './remains.js';
 import { capacity, physics, tick } from './physics.js';
@@ -188,7 +188,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.broken||b.piece)return;
     b.broken=true;
     const E=b.energy=impactEnergy(b.mass,b.impactSpeed);
-    if(!brittle(b.m)&&b.type!=='melon'){b.breakAt=s.clock+.033; b.squash=.27*E;}
+    if(b.material==='balloon'){b.breakAt=s.clock+.033; b.squash=.27*E;}
     s.stats.breaks++;
     s.engine.remove(b);
     s.fx.impact(b,nail,E);
@@ -205,7 +205,7 @@ export function simulation(L,play=mute,random=Math.random) {
         a.impactSpeed=b.impactSpeed*.4; rupture(a);
       }
     }
-    if(brittle(b.m)||b.type==='melon')fragment(b);
+    if(!b.breakAt)fragment(b);
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.mass;
@@ -267,6 +267,16 @@ export function simulation(L,play=mute,random=Math.random) {
       }
       return;
     }
+    if(b.type==='egg-carton'){
+      // The fibre tray creases on a soft landing and opens under load.
+      b.damage+=.16*Math.max(0,stress-.6);
+      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      else{
+        b.squash=Math.min(.12,stress*.06);
+        play('thud',b.hit,clamp(speed*.15,.06,.32),1.25);
+      }
+      return;
+    }
     const bottle=standard(b.type);
     if(stress>.68){
       b.damage+=bottle ? .028*stress*stress : .17*stress/b.m.strength;
@@ -296,7 +306,6 @@ export function simulation(L,play=mute,random=Math.random) {
           s.engine.weigh(b);
         }
       }
-      if(!brittle(b.m))b.squash=Math.min(.17,stress*.055);
       if(mat!=='steel_rail')play('clink',b.hit,clamp(speed*.21,.1,.7),
         (neck?1.27:.9)*(1.22-.27*b.fill)*(b.type==='jug'?.71:1));
     }
