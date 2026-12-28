@@ -568,6 +568,23 @@ test('a chipped shell retains the stopper and a second strike can split a panel 
   assert.equal(s.pool.filter(a=>a.live&&!a.m.part.whole).length,2);
 });
 
+test('a melon bruises, then splits into solid wedges and leaves pulp without a bottle splash',t=>{
+  const s=rig(t),b=s.spawn('melon',s.L.pit.mid,-drop+.145,-aim);
+  b.strength=1;b.v.y=-1.5;s.launch(b);run(s,.175);
+  assert.ok(b.damage>0&&b.live&&!b.broken);
+  assert.equal(b.squash,0);
+  b.v.y=-6;s.engine.velocity(b);run(s,.05);
+  const fruit=s.pool.filter(a=>a.live);
+  assert.equal(s.stats.breaks,1);
+  assert.ok(fruit.every(a=>a.type==='fruit'));
+  assert.deepEqual(fruit.map(a=>a.part).sort(),[0,1,2,3,4,5,6]);
+  assert.equal(s.fx.volume.released,0);
+  assert.ok(!s.fx.crowns.some(a=>a.active));
+  run(s,2);
+  assert.ok(s.fx.trails.some(a=>a.active));
+  assert.ok(fruit.every(a=>a.v.length()<.1&&a.p.distanceTo(b.p)<.55));
+});
+
 test('fruit, latex and cartons never emit glass or bottle hardware',t=>{
   for(const type of ['melon','balloon','egg-carton']){
     const s=rig(t),b=s.spawn(type,s.L.pit.mid,.2,-aim);

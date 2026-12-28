@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.js';
 import { colors, clamp, containmentGLSL, frameOffset } from './layout.js';
-import { fruitPatch, lathe } from './fracture.js';
+import { wedges, wedgeGeometry, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
 import { cuts, profiles, mugProfile, closures, partGeometry } from './remains.js';
 import { brittle, matter, pieces } from './palette.js';
@@ -59,7 +59,12 @@ function models(parent,L) {
       'c+=vec3(.17*gloss);alpha=.82+.17*fres;',.89,inside,true),60,6);
   const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
     wet('',`float a=atan(p.x,p.z);float u=sin(11.*a+sin(21.*p.y)*.22+.14*cos(a*53.));
-      c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;`,1,inside));
+      c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;
+      if(data.w>0.){
+        float d=length(p-data.xyz);
+        c*=1.-.62*(1.-smoothstep(.03,.08+data.w,d));
+        if(d<data.w && abs(sin(17.*(p.y-data.y)+.21*sin(24.*a)))<.085)c=vec3(.66,.06,.03);
+      }`,1,inside));
   const bead=batch(new T.IcosahedronGeometry(1,1),'Packed beads',
     wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400);
   const mug=batch(lathe(mugProfile,20),'Porcelain',
@@ -86,8 +91,8 @@ function models(parent,L) {
     }
   }
   const fruit=[];
-  if(inside)for(let j=0;j<7;j++){
-    const g=fruitPatch(j);
+  if(inside)for(const wedge of wedges){
+    const g=wedgeGeometry(wedge);
     fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),32));
   }
   const spot=new T.Vector3(), local=new T.Vector3(), inverse=new T.Quaternion();
@@ -139,7 +144,7 @@ function models(parent,L) {
       handle.put(offset(r*1.09,h*.12,0),q,r*.484,h*.57,r*.52,color);
       for(let j=0;j<12;j++)bead.put(offset(r*.55*Math.cos(j*2.4),h*(.44+.15*(j%3)),r*.55*Math.sin(j*2.4)),
         q,r*.24,r*.24,r*.24,colors[j%6]);
-    }else if(type==='melon')melon.put(center,q,r,h,r,color);
+    }else if(type==='melon')melon.put(center,q,r,h,r,color,local.x,local.y,local.z,damage);
     else if(type==='egg-carton'){
       carton.put(offset(0,-.48*h,0),q,r,.32*h,.74*r,0xd59a53);
       for(let j=0;j<12;j++){
@@ -148,9 +153,8 @@ function models(parent,L) {
         egg.put(offset(x,.28*h,z),q,r*.201,h*.79,r*.201,colors[j%6]);
       }
     }else if(type==='fruit'&&inside){
-      fruit[b.part].put(center,q,r,r,r,0xffffff);
-      fruit[3+b.part].put(offset(r*.47,0,0),q,r*.68,r*.68,r*.68,0xffffff);
-      if(b.part===0)fruit[6].put(offset(-r*.64,0,0),q,r*.82,r*.82,r*.82,0xffffff);
+      const radius=matter.melon.r;
+      fruit[b.part].put(center,q,radius,radius,radius,0xffffff);
     }else if(m.part && inside){
       const stain=type.startsWith('marble-jar')||m.material==='lid'?0:1;
       broken[type].put(center,q,1,1,1,color,0,stain);

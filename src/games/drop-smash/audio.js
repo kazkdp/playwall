@@ -14,7 +14,7 @@ const files={
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
 const lengths={roll:.24,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,clang:1.27,pop:.21,fizz:.91,splash:.54,
   split:.39,ceramic:.76,egg:.22,wood:.14,wash:1.29,thud:.26};
-const modes={roll:122,snap:2350,clink:1182,clang:414,ceramic:716,skitter:2000,thud:87,split:132,wood:264,egg:189,pop:215};
+const modes={roll:122,snap:2350,clink:1182,clang:414,ceramic:716,skitter:2000,thud:87,wood:264,egg:189,pop:215};
 export function synth(ctx,key){
   const rate=48000, duration=lengths[key], out=ctx.createBuffer(1,Math.round(rate*duration),rate);
   const y=out.getChannelData(0),rnd=Math.random;
@@ -37,6 +37,17 @@ export function synth(ctx,key){
       y[i]=(rumble*1.42+white*(key==='fizz'?.56:.14))*env;
     }
     for(let i=0;i<108;i++) ping(rnd()*duration*.87,220+4200*rnd()**2,.01+rnd()*.062,.06+rnd()*.09,.59);
+  }else if(key==='split'){
+    // A low thump under a series of short, damped rind cracks.
+    ping(0,126,.24,.85,-.64);
+    for(let i=0;i<18;i++){
+      const start=Math.floor(.18*rate*rnd()**2), n=Math.floor(rate*(.015+rnd()*.065));
+      let pulp=0;
+      for(let j=0;j<n;j++){
+        pulp+=.28*(rnd()*2-1-pulp);
+        y[start+j]+=pulp*(1-j/n)**2;
+      }
+    }
   }else{
     const f=modes[key]??910;
     ping(0,f,duration,.79,key==='thud'||key==='pop'?-.42:0);
@@ -44,7 +55,7 @@ export function synth(ctx,key){
     ping(.0011,f*4.15,duration*.4,.23);
     const length=key==='pop'?.016:key==='fracture'?.0024:.006;
     for(let j=0;j<rate*length;j++)y[j]+=(rnd()*2-1)*(1-j/(rate*length))*(key==='fracture'?2:.62);
-    if(key==='fracture'||key==='ceramic'||key==='split'){
+    if(key==='fracture'||key==='ceramic'){
       const glass=key==='fracture';
       for(let i=0;i<(glass?284:68);i++){
         const t=rnd()**2.43;

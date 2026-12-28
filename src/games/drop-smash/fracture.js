@@ -4,7 +4,7 @@ export const lathe=(path,steps=28)=>new T.LatheGeometry(path.map(([r,h])=>new T.
 // Voronoi cells on an ellipsoid, constructed by clipping the unit sphere
 // against the bisectors of an asymmetric constellation of impact directions.
 // Every face has an outer rind, a band of pale pith and an uneven red core.
-export function fruitPatch(k) {
+function fruitPatch(k) {
   const sites=[
     [.23,.91,.31],[.26,-.94,-.26],[.88,.12,.41],[-.66,.36,.8],
     [-.95,-.27,-.18],[-.27,.13,-.95],[.75,.05,-.77],
@@ -21,11 +21,12 @@ export function fruitPatch(k) {
   }
   const angle=v=>Math.atan2(v.dot(tangent),v.dot(basis));
   vertices.sort((a,b)=>angle(a)-angle(b));
-  const coords=[], shades=[];
+  const coords=[], shades=[],pivot=centre.clone().multiplyScalar(.56);
+  pivot.y*=.96;
   const lower=new T.Vector3(.06,-.09,.025);
   const tri=(a,b,c,shade)=>{
     for(const p of [a,b,c]) {
-      coords.push(p.x,p.y*.96,p.z);
+      coords.push(p.x-pivot.x,p.y*.96-pivot.y,p.z-pivot.z);
       shades.push(...new T.Color(shade).toArray());
     }
   };
@@ -42,7 +43,8 @@ export function fruitPatch(k) {
     const a=ring[i], b=ring[(i+1)%ring.length];
     const p=a.clone().multiplyScalar(.865);
     const q=b.clone().multiplyScalar(.865);
-    const shell=0x438e31;
+    const stripe=Math.sin(11*Math.atan2(a.x,a.z)+.24*Math.sin(21*a.y));
+    const shell=stripe>.15?0x83bc39:0x196136;
     const middle=(v,t)=>v.clone().lerp(centre,t).normalize();
     for(let j=0;j<4;j++) {
       const c=middle(a,j/4),d=middle(b,j/4);
@@ -62,9 +64,17 @@ export function fruitPatch(k) {
       }
     }
   }
+  // A slightly inset convex skin lets neighbouring cut faces part
+  // without the solver ejecting them from overlapping proxies.
+  const hull=[];
+  for(const v of [centre,lower,...ring])hull.push(v.x-pivot.x,v.y*.96-pivot.y,v.z-pivot.z);
+  return {coords,shades,hull,pivot};
+}
+export const wedges=Array.from({length:7},(_,k)=>fruitPatch(k));
+export function wedgeGeometry({coords,shades}){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(coords,3));
   g.setAttribute('color',new T.Float32BufferAttribute(shades,3));
   g.computeVertexNormals();
-  return g.center();
+  return g;
 }

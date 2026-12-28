@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { wedges } from './fracture.js';
 import { profiles } from './remains.js';
 import { matter } from './palette.js';
 import { aim, drop, far, gateZ, railStart, railY, slope, tread, wall, clamp } from './layout.js';
@@ -41,6 +42,20 @@ export function physics(H,L,pool,contact) {
   for(const [type,m] of Object.entries(matter)){
     const {r,half:h,bounce:b}=m;
     let id;
+    if(type==='fruit'){
+      models.fruit=wedges.map(({hull})=>{
+        const ptr=H._malloc(hull.length*4);
+        try{
+          const buffer=H.HEAPF32;
+          for(let i=0;i<hull.length;i++)buffer[(ptr>>2)+i]=hull[i]*matter.melon.r*.9;
+          const id=shape(H.HP_Shape_CreateConvexHull(ptr,hull.length/3),.94,b);
+          const mass=H.HP_Shape_BuildMassProperties(id)[1];
+          mass[1]=m.mass;
+          return {id,mass};
+        }finally{H._free(ptr);}
+      });
+      continue;
+    }
     if(m.part){
       const {x,y,z}=m.part.size;
       // Keep the curved envelope for rendering. Inset the proxy to
@@ -64,7 +79,8 @@ export function physics(H,L,pool,contact) {
       band(shoulder,taper,r*(jar?.91:.82));
       band(taper,.9,m.neck);
       band(.9,1,r*(jar?.95:type==='cola'?.48:type==='jug'?.51:.56),.14,b*.91);
-    } else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
+    } else if(type==='melon')id=sphere(r,.66,b);
+    else if(type==='egg-carton') id=box(.292,.102,.216,.36,b);
     else if(type==='mug')
       id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.4,b);
     else id=sphere(r,.43,b);
@@ -164,7 +180,7 @@ export function physics(H,L,pool,contact) {
     return true;
   }
   function weigh(a){
-    const source=models[a.type].mass;
+    const source=a.model.mass;
     let mass=source;
     if(a.liquid){
       // Nominal mass already includes 76% fill. Only replace that
@@ -192,14 +208,14 @@ export function physics(H,L,pool,contact) {
   }
   function launch(a,asleep=false) {
     contain(a);
-    const model=models[a.type];
+    const model=a.model=a.type==='fruit'?models.fruit[a.part]:models[a.type];
     a.rest=0;
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
     weigh(a);
     // Pooled IDs can return as intact bottles on the next wave.
-    H.HP_Body_SetAngularDamping(a.id,a.m.part?5.5:.055);
-    H.HP_Body_SetLinearDamping(a.id,a.m.part?1.65:.025);
+    H.HP_Body_SetAngularDamping(a.id,a.type==='fruit'?6.8:a.m.part?5.5:.055);
+    H.HP_Body_SetLinearDamping(a.id,a.type==='fruit'?2.1:a.m.part?1.65:.025);
     pose(a); velocity(a);
     add(a,asleep);
   }

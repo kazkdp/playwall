@@ -39,5 +39,6 @@
 - Marbles pack in staggered rings inside the tilted jar. Reactions share momentum between beads and fragments. In the seeded vertical drop the peak marble speed fell from 18.57 to 2.00 m/s. 39/39 game tests passed.
 - Reduced fragment rebound, spin and flake travel. Secondary cuts open locally. No high-speed dry shockwave. Five isolated rigid drops rested within 55 cm. 39/39 passed.
 - Fast rolls lose horizontal speed and spin on tread contact. Gravity and launch motion remain unchanged. Across 54 seeded bottle and jar releases one cola rested on a tread at 9 s. 40/40 passed.
+- Melons bruise, thump and split into seven independently colliding hulls with striped rind, seeded flesh and pulp. No juice geyser. 41/41 passed and all 18 seeded stair melons split.
 ## Next
 1. Retest on Quest 3 at 72/90 Hz with waves and repeated rinses. Check both jambs and the rear wall while leaning, rack and ring, left targets and caps.

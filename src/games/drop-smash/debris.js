@@ -211,10 +211,20 @@ export function debrisField(s) {
     const scale=Math.sqrt(E);
     const kind=fizzy?liquidKind.cola:latex?liquidKind.water:liquidKind.paint;
     const liquid=type!=='mug'&&type!=='marble-jar';
-    const color=fizzy?0xfffdf7:melon?0xf32246:b.color;
+    const color=fizzy?0xfffdf7:b.color;
     const x=clamp(b.hit.x,b.zone.min+.01,b.zone.max-.01),z=clamp(b.hit.z,-far+.01,-.01);
     const g=surface(L,x,-z);
     p.set(x,Math.max(b.hit.y,g.y+.01),z);
+    if(melon){
+      // Pulp sticks near the split. The rind itself is solid debris.
+      for(let i=0;i<36*s.budget;i++){
+        const a=random()*tau,speed=(.25+1.25*random())*scale;
+        v.set(Math.cos(a)*speed,.42+random()*.91,Math.sin(a)*speed);
+        v.x+=b.incoming.x*.19;v.z+=b.incoming.z*.19;
+        drops.emit(b.zone,p,v,.013+.021*random(),i%3?0xe83242:0xfa6456,1.6,true);
+      }
+      return;
+    }
     const packet=liquid&&!carton?breach(b,nail,E):null;
     // Only a liquid landing produces the high-speed GPU spray.
     if(liquid){
@@ -253,7 +263,7 @@ export function debrisField(s) {
         // the faster liquid fan, especially on the spike board.
         v.multiplyScalar(nail?.105:.24).addScaledVector(b.v,.28);
         v.y=Math.min(v.y,.86);
-        shards.emit(b.zone,p,v,(random()*.022+.012)*scale,melon?0x438e31:carton?colors[i%6]:
+        shards.emit(b.zone,p,v,(random()*.022+.012)*scale,carton?colors[i%6]:
           type==='marble-jar'?0xdfe8e6:b.color,1.6+random()*1.6,b.material!=='glass');
       }
     }

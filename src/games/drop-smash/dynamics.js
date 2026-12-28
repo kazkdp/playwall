@@ -1,6 +1,7 @@
 import { Vector3, Quaternion } from 'three';
 import { aim, clamp, colors, drop, pits, sectionAt, slope, surface, tread } from './layout.js';
 import { brittle, matter, pieces, rainbow, secondary } from './palette.js';
+import { wedges } from './fracture.js';
 import { cutAt, cuts, sector } from './remains.js';
 import { capacity, physics, tick } from './physics.js';
 import { marbles } from './marbles-sim.js';
@@ -183,7 +184,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.broken||b.piece)return;
     b.broken=true;
     const E=b.energy=impactEnergy(b.mass,b.impactSpeed);
-    if(!brittle(b.m)){b.breakAt=s.clock+.033; b.squash=.27*E;}
+    if(!brittle(b.m)&&b.type!=='melon'){b.breakAt=s.clock+.033; b.squash=.27*E;}
     s.stats.breaks++;
     s.engine.remove(b);
     s.fx.impact(b,nail,E);
@@ -192,7 +193,7 @@ export function simulation(L,play=mute,random=Math.random) {
     play(key,b.hit,Math.sqrt(E)*.98,b.type==='jug'?.74:1);
     if(E>.45)play('thud',b.hit,.94*E);
     if(b.type==='cola')play('fizz',b.hit,.89*E);
-    else if(b.type==='melon')play('splash',b.hit,.7*E);
+
     if(b.type==='cluster')return;
     if(s.pitTarget==='balloons' && b.zone===L.pit && b.p.y<-drop+.56){
       for(const a of pool)if(a.type==='cluster' && a.live){
@@ -200,7 +201,7 @@ export function simulation(L,play=mute,random=Math.random) {
         a.impactSpeed=b.impactSpeed*.4; rupture(a);
       }
     }
-    if(brittle(b.m))fragment(b);
+    if(brittle(b.m)||b.type==='melon')fragment(b);
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.mass;
@@ -213,6 +214,10 @@ export function simulation(L,play=mute,random=Math.random) {
     if(speed<.48 || b.incoming.distanceToSquared(b.v)<.08**2)return;
     b.lastImpactTime=s.clock;
     if(b.piece){
+      if(b.type==='fruit'){
+        if(speed>.8)play('thud',b.hit,clamp(speed*.055,.07,.26),.75);
+        return;
+      }
       play('skitter',b.hit,clamp(speed*.062,.065,.25),b.m.part?.whole?.8:b.material==='lid'?1.32:1.1);
       // Keep the connected panel instead of adding secondary bodies
       // when the host is already missing its display deadline.
@@ -228,6 +233,17 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.rocket)return;
     b.impactSpeed=speed;
     const nail=mat==='nail', stress=speed*(neck?1.08:1)*(mat==='steel_rail'?1.08:1);
+    if(b.type==='melon'){
+      // A heavy rind bruises on a step and fails through a deep split.
+      // A spike concentrates the load even on a short drop.
+      if(stress>.85){
+        b.crack.copy(point);
+        b.damage+=.06*(stress-.55)**2;
+      }
+      if(nail||stress>=b.m.strength*b.strength||b.damage>=b.strength)rupture(b,nail);
+      else play('thud',b.hit,clamp(speed*.22,.1,.7),.69);
+      return;
+    }
     const bottle=standard(b.type);
     if(stress>.68){
       b.damage+=bottle ? .028*stress*stress : .17*stress/b.m.strength;
@@ -332,13 +348,16 @@ export function simulation(L,play=mute,random=Math.random) {
       for(let i=2+b.cut*2;i<=3+b.cut*2;i++)if(i!==b.chip)detach(b,i,b.seam);
       for(let i=1;i<6;i++)detach(b,1,b.seam+sector*i);
     }else if(b.type==='melon'){
-      for(let j=0;j<3;j++){
+      for(let j=0;j<wedges.length;j++){
         const a=spawn('fruit',b.p.x,b.p.y,b.p.z,b.color,'piece');
         if(!a)break;
         a.zone=b.zone;a.q.copy(b.q);a.part=j;
-        a.p.x+=.087*(j-1);a.p.y+=j===1?.094:0;
-        a.v.copy(b.v);a.v.x+=random()*2-1;a.v.y+=.4+random();a.v.z+=random()-.5;
-        a.w.copy(b.w);a.w.x+=random()*7-3;a.w.z+=random()*9-4;
+        point.copy(wedges[j].pivot).multiplyScalar(b.m.r).applyQuaternion(b.q);
+        a.p.add(point);
+        a.v.crossVectors(b.w,point).multiplyScalar(.35).addScaledVector(b.v,.57);
+        a.v.addScaledVector(b.normal,-.83*a.v.dot(b.normal));
+        a.v.addScaledVector(point,3+6*b.energy);
+        a.w.copy(b.w).multiplyScalar(.42);
         s.engine.launch(a);
       }
     }
