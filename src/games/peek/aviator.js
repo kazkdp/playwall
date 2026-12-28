@@ -124,9 +124,8 @@ export function buildFlyer(){
     const paw=joint(arm,'Paw_'+side,s*112,-56,9);
     const foot=joint(base,'Leg_'+side,s*38,-102,0);
     const eye=joint(head,'Eye_'+side,s*43,78,68);
-    const star=joint(paw,'High_five_'+side,s*112,-27,10);
     const ear=[];
-    sides.push({s,arm,elbow,paw,foot,eye,ear,star});
+    sides.push({s,arm,elbow,paw,foot,eye,ear});
     // Six linked joints along the cartilage. The shell wraps back over
     // the rim so the ears have real thickness from the rear and side.
     const centre=t=>vec(s*(69+141*t),105+161*t,-11-25*t);
@@ -194,9 +193,6 @@ export function buildFlyer(){
     oval(foot,ochre,s*43,-110,1,29,41,35,-s*.12,11,7);
     sweep(foot,[[s*43,-123,0],[s*42,-145,1],[s*45,-169,9],[s*49,-175,27]],
       [17,15,12,12,13,12,4],[ochre,ochre,light,rose,rose,rose,rose],9);
-    // The high-five sparkle is attached to the wrist, not the scene.
-    for(const angle of [0,Math.PI/2])
-      oval(star,0xffd45b,s*112,-27,10,3,11,3,angle,6,3,metal);
   }
   const geo=new T.BufferGeometry();
   for(const [name,a,size] of [['position',pos,3],['color',rgb,3],['finish',finish,3],

@@ -70,11 +70,10 @@ export function fractures(parent,gates) {
     mesh.material.forceSinglePass=true; group.add(mesh);
     return mesh;
   }
-  const list=Array.from({length:10},(_,i)=>{
-    const gate=gates[i]||gates[0];
+  const list=Array.from({length:5},()=>{
     const root=new T.Group();parent.add(root);
-    const uniforms={extent:{value:new T.Vector2(gate.halfWidth,gate.halfHeight)},clock,seed:{value:i*7.2},birth:{value:0},spread:{value:0},
-      ink:{value:new T.Color()},checked:{value:0}};
+    const uniforms={extent:{value:new T.Vector2()},clock,seed:{value:0},birth:{value:0},spread:{value:0},
+      ink:{value:new T.Color(0x6bffe7)},checked:{value:0}};
     const mask=add(root,sheet,{uniforms,defines:{OPENING:1},colorWrite:false,
       depthTest:false,stencilWrite:true,stencilRef:BIT,stencilWriteMask:BIT,
       stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp,

@@ -101,10 +101,10 @@ export const TAG_DEPTH=.288;
 const WALL_GAP=1;
 const BOX_GAP=.76; // PlayWall already pads its scan rectangle by 25 cm.
 
-function fits(p,space,edges,stationary){
-  const margin=stationary ? .14 : BOX_GAP;
+function fits(p,space,edges){
+  const margin=BOX_GAP;
   if(space?.scanned && Math.min(p.x-space.x0,space.x1-p.x,p.z-space.z0,space.z1-p.z)<margin)return false;
-  return !edges.some(edge=>gap(p,edge)<(stationary ? .36 : WALL_GAP));
+  return !edges.some(edge=>gap(p,edge)<WALL_GAP);
 }
 
 // Advance once along each bearing. A blocked approach rules out everything
@@ -134,7 +134,7 @@ function route(eye,yaw,boxes,edges,stationary,mess,low){
 // The whole width of an opening has to be off the furniture, at any height:
 // a portal floating above a table still counts as standing on it.
 function offFurniture(g,eye,boxes,mess,low,half=.4) {
-  for(const t of [-1,-.5,0,.5,1]){
+  for(let t=-1;t<=1;t+=.25){
     const x=g.x+t*half*Math.cos(g.yaw),z=g.z-t*half*Math.sin(g.yaw);
     if(mess?.has(x,z))return false;
     if(boxes.some(b=>b.max.y>=low && b.min.y<=eye.y+.4 &&
@@ -142,9 +142,6 @@ function offFurniture(g,eye,boxes,mess,low,half=.4) {
   }
   return true;
 }
-const clearance=(g,boxes)=>boxes.reduce((d,b)=>Math.min(d,
-  Math.hypot(Math.max(b.min.x-g.x,0,g.x-b.max.x),Math.max(b.min.z-g.z,0,g.z-b.max.z))),9);
-
 // The openings straight ahead of the player run out quickly in a furnished
 // room. Fill in with places they can walk to around the furniture: flood the
 // free floor from their feet, then look for spots with a clear step up to the
@@ -180,7 +177,7 @@ function around(eye,space,boxes,edges,mess,low) {
   const found=[];
   for(const i of queue){
     const x=space.x0+(i%cols)*STEP,z=space.z0+Math.floor(i/cols)*STEP;
-    if(Math.hypot(x-eye.x,z-eye.z)<.79 || !fits({x,z},space,edges,false) || walled(eye,{x,z},edges))continue;
+    if(Math.hypot(x-eye.x,z-eye.z)<.79 || !fits({x,z},space,edges) || walled(eye,{x,z},edges))continue;
     const facing=Math.atan2(eye.x-x,eye.z-z);
     for(let k=0;k<8;k++){
       const yaw=facing+k*Math.PI/4,dx=Math.sin(yaw),dz=Math.cos(yaw);
@@ -198,11 +195,9 @@ function crowds(a,b) {
   return gap(b,step)<.6;
 }
 
-const widths=[.35,.302,.396,.326,.37];
-const heights=[.81,.66,.94,.76,.88];
 // Without `shuffle` the first opening is straight ahead. A new round passes a
 // random source and the old places, so the portals come up somewhere else.
-export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=null,avoid=[],count=10}={}) {
+export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=null,avoid=[],count=5}={}) {
   const gates=[];
   // Rugs and floor patches don't count, also for a child or a seated player.
   const low=Math.max(eye.y-1.45,(space?.floorY??-Infinity)+.15);
@@ -210,10 +205,12 @@ export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=
     const yaw=angle+heading;
     return {x:eye.x-Math.sin(yaw)*r,y:eye.y-.035,z:eye.z-Math.cos(yaw)*r,yaw,windowOnly};
   }
+  // Prefer a fresh position even over a far corner. Only reuse ground
+  // if no other safe candidate can fill that place.
+  const reused=(g,r)=>avoid.some(o=>Math.hypot(o.x-g.x,o.z-g.z)<r);
   function add(g){
-    const i=gates.length%widths.length;
-    g.halfWidth=widths[i];
-    g.halfHeight=heights[i];
+    g.halfWidth=g.windowOnly?.29:.35;
+    g.halfHeight=g.windowOnly?.43:.81;
     if(Number.isFinite(space?.ceilY))g.halfHeight=Math.min(g.halfHeight,Math.max(.52,space.ceilY-g.y-.08));
     gates.push(g);
   }
@@ -229,8 +226,8 @@ export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=
       for(let r=.79;r<=extent;r+=.1){
         if(!free(r))break;
         const g=candidate(angle,r,false);
-        if(fits(g,space,edges,false) && offFurniture(g,eye,boxes,mess,low))candidates.push({g,r,distance:Infinity,alignment:-1,
-          bias:shuffle?.35*shuffle()-(avoid.some(o=>Math.hypot(o.x-g.x,o.z-g.z)<.6)?.9:0):0});
+        if(fits(g,space,edges) && offFurniture(g,eye,boxes,mess,low))candidates.push({g,r,distance:Infinity,alignment:-1,
+          bias:(shuffle?.35*shuffle():0)-(reused(g,.48)?20:0)});
       }
     }
     // Each choice updates the distance to the nearest selected portal.
@@ -271,7 +268,7 @@ export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=
         let apart=3;
         for(const o of gates)apart=Math.min(apart,Math.hypot(o.x-g.x,o.z-g.z));
         const value=apart+.7*c.towards+(shuffle?.35*shuffle():0)
-          -(avoid.some(o=>Math.hypot(o.x-g.x,o.z-g.z)<.6)?.5:0);
+          -(reused(g,.48)?20:0);
         if(value>score){best=c;score=value;}
       }
       if(!best)break;
@@ -282,25 +279,36 @@ export function layout(eye,space,boxes=[],heading=0,edges=[],{mess=null,shuffle=
   // portal against a wall just to fill a quota or keep the first one ahead.
   if(gates.length<2){
     gates.length=0;
-    // Nudge each window sideways until it is off the furniture. If the scan
-    // rules out every spot, relax the wall gap but never the furniture.
-    for(const strict of [true,false]){
-      for(const a of [0,1.27,-1.27,2.54,-2.54]){
-        let found=null;
-        for(const nudge of [0,.21,-.21,.42,-.42])for(const r of [.64,.54]){
-          if(found)break;
-          const g=candidate(a+nudge,r,true);
-          if(strict && !(fits(g,space,edges,true) && route(eye,g.yaw,boxes,edges,true,null,low)(r)))continue;
-          if(offFurniture(g,eye,boxes,mess,low,.36))found=g;
-        }
-        if(found && gates.every(o=>Math.hypot(o.x-found.x,o.z-found.z)>.6))add(found);
-        if(gates.length===(strict?3:1))break;
+    // Keep a clear line even for a remote reach. If completely boxed in,
+    // wait for a fresh scan instead of falling back onto furniture.
+    const offset=shuffle ? .48+shuffle()*.32 : 0;
+    const candidates=[];
+    for(let i=0;i<60;i++){
+      const angle=offset+i*Math.PI/30;
+      for(const r of [.64,.54,.43]){
+        const g=candidate(angle,r,true);
+        if(!fits(g,space,edges) || !route(eye,g.yaw,boxes,edges,true,mess,low)(r))continue;
+        if(offFurniture(g,eye,boxes,mess,low,.30)){candidates.push(g);break;}
       }
-      if(gates.length)break;
     }
-    // Boxed in on every side: take the bearing furthest from any furniture.
-    if(!gates.length)add(Array.from({length:24},(_,i)=>candidate(i*Math.PI/12,.54,true))
-      .reduce((a,b)=>clearance(b,boxes)>clearance(a,boxes)+.01?b:a));
+    if(avoid.length)candidates.sort((a,b)=>Number(reused(a,.26))-Number(reused(b,.26)));
+    for(const g of candidates){
+      if(gates.every(o=>Math.hypot(o.x-g.x,o.z-g.z)>.6))add(g);
+      if(gates.length===count)break;
+    }
   }
   return gates;
+}
+
+// A bolt is optional. Check the whole arm path, including the lateral
+// flutter and the player's hand, against the same scan used for placement.
+export function clearReach(eye,point,{area,edges,boxes,mess}){
+  for(let step=0;step<=6;step++){
+    const x=eye.x+(point.x-eye.x)*step/6,z=eye.z+(point.z-eye.z)*step/6;
+    if(area?.scanned && Math.min(x-area.x0,area.x1-x,z-area.z0,area.z1-z)<0)return false;
+    if(edges.some(e=>gap({x,z},e)<.32) || mess?.has(x,z))return false;
+    if(boxes.some(b=>b.max.y>eye.y-.55 && b.min.y<eye.y+.25 &&
+      x>b.min.x-.3 && x<b.max.x+.3 && z>b.min.z-.3 && z<b.max.z+.3))return false;
+  }
+  return true;
 }

@@ -16,7 +16,7 @@ export function voice(group, listener) {
     return all[i];
   }
   const ear=listener?.();
-  if(!ear?.context)return {say:kind=>pick(kind)[1],talk:()=>0,squeak(){},dispose(){}};
+  if(!ear?.context)return {say:kind=>pick(kind)[1],talk:()=>0,move(){},squeak(){},dispose(){}};
   const ctx=ear.context;
   const src=new PositionalAudio(ear);
   src.setRefDistance(1);src.setRolloffFactor(.7);
@@ -35,6 +35,7 @@ export function voice(group, listener) {
   }
   function squeak(pos,happy=false){
     if(ctx.state!=='running' || live.size>6)return;
+    line?.stop();line=null;
     src.position.copy(pos);
     for(let i=0;i<(happy?4:2);i++){
       const start=ctx.currentTime+.01+i*.128;
@@ -53,6 +54,7 @@ export function voice(group, listener) {
   }
   return {
     squeak,
+    move(pos){src.position.copy(pos);},
     // Speaks a line from `pos` and returns how long it takes in seconds.
     say(kind,pos){
       const [offset,length]=pick(kind);

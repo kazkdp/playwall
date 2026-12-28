@@ -1,32 +1,32 @@
-# PEEK! · real hide and seek
+# PEEK! · Step 1 on top of PR #238
 
-Game folder only (`src/games/peek/`, order 224). Run `node --test src/games/peek/*.test.js` and `npm run build`. Use IWER for XR changes.
+Game folder only, order 224. Stop here for Kas to test on Quest. Step 2 needs his approval.
 
-## What Kas asked for (2026-12-28)
-"You start, the little creature speaks, then he hides, you search the portals, you find him, you tag him, the game restarts with different portal places." No portals on furniture. Nothing that shows the way. No creature's home. Don't add these back: guide sparks, glowing hints, paw prints, the flight between portals, star seals, expeditions, the golden loft, the runaway hat.
+## The game
+- After opened(), Peek flies in, says hello and vanishes. No eye covering, countdown, clues from closed gates, trail, sparks, seals, home or hat.
+- game.js runs one 120 s game. The clock pauses for voice, lost tracking, and when no safe opening fits. A tag scores one, then Peek talks and hides again.
+- hunt.js asks for four gates, then five after the first tag. First Snow is in every set for testing. The target portal and one of three spots are picked independently each hide. Worlds can repeat.
+- Only a small ear tip appears in the open world. Push a cover, withdraw and tag him. The covers and reveal persist across visits. Closed visited gates dim equally.
+- A quarter of reveals attempt a short flutter in the room. Skip it if the scanned reach is blocked. No need to chase. After 6 s or if out of reach he giggles and hides again without changing the score.
+- watch.js places one pocket watch to the right at each hide. Time up brings it under Peek with finds and best (localStorage, session fallback). Tag him to play again.
 
-## The loop (game.js)
-1. `hello`: Peek flies out of the wall, says a greeting and a "no peeking" line while he covers his eyes, then vanishes.
-2. `search`: portals open one after another. 3 in the first round, one more per catch, 8 at most (`portals()` in hunt.js).
-3. An empty world only gets a "not in there". In the right world he peeks out, does a trick (every second round he first dashes to the other cover) and holds up a paw.
-4. `caught`: a tag closes the portals. He says two short lines, vanishes, and `hide()` reads the room again and lays out new portals away from the old ones.
-He uses all ten worlds before one repeats. His voice, coming from where he hides, is the only clue: once at the start, after a wrong world, and about every 14 s.
+## Locked contracts
+- placement.js reads labelled furniture, planes, mesh clutter and wall edges. Rescan for each hide. Prefer new positions. Keep the full width off furniture and 1 m from scanned walls. If boxed in, pause and retry. An unscanned room cannot guarantee obstacle clearance.
+- Keep choose() and crossing(), the 30 cm lean cap, 27 cm recess and fracture.js stencil bit 0x80. No new core or SDK capability.
+- search.js uses PlayWall's tracked tips, palms and select edges because the covers move in a stencil and aren't free grabs. Targets are at x ±22.5 or 0, y −19.5, z −21.5 cm relative to the landscape. Tag depth 28.8 cm. Compact windows have no recess. Reach or pinch to open, then reach again or pinch to push and tag.
+- scenery.js draws one dome and one batched landscape. snow.js adds the spruce, parcel, igloo and sneezing snowman. The other nine worlds have shared temporary props and a tumbling visitor. spill.js draws one pool only while open, excluding the face.
+- aviator.js, aviator-paint.js and peek.js keep the Ear-Flyer skin, rig, expression atlas and wrist target.
 
-## Placement (placement.js)
-- `furnitureBoxes`: Quest's labelled boxes plus flat tops that only exist as planes. `clutter`: unlabelled things from the room mesh, on a 10 cm grid.
-- `layout`: first straight lines from the player, then `around()` fills in spots they can walk to around furniture, never past a wall.
-- An opening's full width must be off furniture at any height. Keep 1 m to walls. Lean limit 30 cm.
-- Fewer than two walk-up spots: small windows opened by reaching. These also keep off furniture.
-- An unscanned room has no furniture data, so the game can't avoid it there.
+## Voice for Claude
+Keep Leda pitched up 16% and the existing peek-voice.ogg. sound.js follows the player for ready and nope. No hide or call segments, only again takes 1 and 3. Check every recording before adding offsets to lines.js.
+New cues use his squeak until recorded. Keep them short and friendly.
+- Flutter launch — “Catch me right here!”
+- Flutter timeout — “Hee hee! I'll hide again!”
+- Finish — “Look how many you found! Tag me to play again!”
+- New best — “Your best yet! Tag me to play again!”
+Keep both numbers on the watch. No spoken number bank is needed.
 
-## Voice (sound.js, lines.js, peek-voice.ogg)
-One Opus file with every line. lines.js holds start and length. Made with Gemini TTS (voice Leda, pitched up 16%). The mouth follows the loudness. He squeaks if the file can't load. Listen to or transcribe new lines: one take of "Betcha" sounded like a swear word.
-
-## Rendering contracts
-- fracture.js writes stencil bit 0x80 for one opening at a time. The mask expands behind the near plane.
-- Entry and exit logic: `crossing()` and `choose()` in hunt.js. Leave as is unless Quest shows a fault.
-- scenery.js: ten worlds, only the chosen one draws. aviator.js, aviator-paint.js and peek.js: the Ear-Flyer rig, no external models.
-
-## Next checks
-1. Kas on Quest: voice loudness and clarity, portals versus his real furniture, number of portals, time between rounds.
-2. Ideas pitched to Kas, not built: see the project thread of 2026-12-28.
+## Checks and next steps
+- Run node --test src/games/peek/*.test.js, npm run build and npm test before publishing. portal.test.js uses IWER stereo and an emulated fingertip.
+- Kas on Quest 3 — test a child's reach, compact pinch, room clearance, flutter, floor snow, speech direction and level, watch readability, replay, tracking recovery and frame rate.
+- After approval only, finish the remaining nine worlds in groups of two or three.

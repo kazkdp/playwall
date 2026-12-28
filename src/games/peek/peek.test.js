@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { LINES } from './lines.js';
 import { headingOf, choose, crossing, layout, portals, round, tag } from './hunt.js';
-import { clutter, furnitureBoxes, roomEdges } from './placement.js';
+import { clearReach, clutter, furnitureBoxes, roomEdges, MAX_LEAN, RECESS, TAG_DEPTH } from './placement.js';
+import { inRoom,spots,pushes } from './search.js';
 import { earFlyer } from './peek.js';
 import game from './game.js';
 import { disposeGame } from '../kit.js';
@@ -13,14 +14,14 @@ const space={scanned:true,x0:-4,z0:-4,x1:4,z1:5};
 const eye={x:0,y:0,z:1.7};
 const forward={x:0,y:0,z:-1};
 
-test('ten spaced openings when clear, and no entrance through furniture',()=>{
+test('five spaced openings when clear, and no entrance through furniture',()=>{
   const gates=layout(eye,space);
-  assert.equal(gates.length,10);
+  assert.equal(gates.length,5);
   for(const a of gates)for(const b of gates)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.68);
   const box={min:{x:-.23,y:-1,z:.12},max:{x:.23,y:.1,z:.44}};
   const safe=layout(eye,space,[box]);
   assert.ok(!safe.some(g=>g.yaw===0));
-  // A big room can still fit ten around a blocked route.
+  // A big room can still fit five around a blocked route.
   for(const g of safe){
     const r=Math.hypot(g.x-eye.x,g.z-eye.z);
     for(let t=.5;t<=r+.55;t+=.05){
@@ -30,21 +31,21 @@ test('ten spaced openings when clear, and no entrance through furniture',()=>{
   }
   for(const bad of [null,{...space,tooClose:true},{...space,scanned:false}]){
     const small=layout(eye,bad);
-    assert.equal(small.length,3);
+    assert.equal(small.length,5);
     assert.ok(small.every(g=>g.windowOnly));
   }
 });
 
 test('openings face safe approaches, with clearance even at a blocked starting heading',()=>{
   const gates=layout(eye,{...space,x0:-.2},[],headingOf({x:-1,y:0,z:0}));
-  assert.ok(gates.length>=2 && gates.length<=10);
+  assert.ok(gates.length>=2 && gates.length<=5);
   assert.ok(gates.every(g=>g.x>=.56 && !g.windowOnly));
 });
 
-test('varied openings spread across the room and respect a diagonal scan edge',()=>{
+test('identical openings spread across the room and respect a diagonal scan edge',()=>{
   const gates=layout(eye,space);
-  assert.ok(new Set(gates.map(g=>g.halfWidth)).size>=3);
-  assert.ok(new Set(gates.map(g=>g.halfHeight)).size>=3);
+  assert.ok(new Set(gates.map(g=>g.halfWidth)).size===1);
+  assert.ok(new Set(gates.map(g=>g.halfHeight)).size===1);
   assert.ok(gates.some(g=>Math.hypot(g.x,g.z-eye.z)>1.6));
   for(const g of gates)for(const h of gates)
     if(g!==h)assert.ok(Math.hypot(g.x-h.x,g.z-h.z)>.94);
@@ -65,7 +66,7 @@ test('varied openings spread across the room and respect a diagonal scan edge',(
 test('large and off-centre scans use the far side while keeping the first hunt close',()=>{
   const centre={x:0,y:0,z:0};
   const big=layout(centre,{scanned:true,x0:-4,x1:4,z0:-4,z1:4});
-  assert.equal(big.length,10);
+  assert.equal(big.length,5);
   assert.ok(Math.abs(big[0].x)<.01 && Math.abs(big[0].z+1.32)<.06);
   for(const sign of [-1,1]){
     assert.ok(big.some(g=>sign*g.x>2.8));
@@ -149,8 +150,8 @@ function fixture(scan=space,extra={}){
   const head=new Group(),group=new Group(),events=[];
   head.position.copy(eye);
   const inst=game.create({group,head,room:{setPortal:b=>events.push(b),furniture:()=>extra.boxes||[]},space:()=>scan,fx:{burst(){}},...extra});
-  function ticks(n,hands=[]){for(let i=0;i<n;i++)inst.update(.02,0,[],hands);}
-  // Wait out Peek's two lines, then let every portal open.
+  function ticks(n,hands=[],tips=[]){for(let i=0;i<n;i++)inst.update(.02,0,tips,hands);}
+  // Wait for the greeting or celebration and every seam.
   function untilSearch(){
     for(let i=0;i<900 && state.phase!=='search';i++)ticks(1);
     assert.equal(state.phase,'search');ticks(110);
@@ -166,7 +167,11 @@ function fixture(scan=space,extra={}){
     const steps=Math.ceil(head.position.distanceTo(to)/.12);
     for(let j=steps;j>0;j--){head.position.lerp(to,1/j);ticks(4);}
   }
-  return {head,group,ticks,state,close,approach,untilSearch};
+  function push(i){
+    const p=inRoom(new Vector3(),state.gates[state.active],spots[i]);
+    ticks(2,[p]);ticks(24);
+  }
+  return {head,group,ticks,state,close,approach,untilSearch,push};
 }
 
 test('a real Three transform can enter and withdraw, missing room data never enters',()=>{
@@ -184,19 +189,64 @@ test('a real Three transform can enter and withdraw, missing room data never ent
   }
 });
 
-test('three portals at first, up to eight later, and Peek never repeats a world until all ten are used',()=>{
-  assert.deepEqual([0,1,4,5,20].map(portals),[3,4,7,8,8]);
-  const used=new Set(),worlds=[];
-  let hunt;
-  for(let i=0;i<25;i++){
-    const n=1+i%8;
-    hunt=round(n,used,hunt);
-    assert.equal(new Set(hunt.themes).size,n);
-    assert.ok(hunt.target>=0 && hunt.target<n);
-    worlds.push(hunt.themes[hunt.target]);
-    assert.notEqual(worlds[i],worlds[i-1]);
+test('four then five choices, all distinct, with independent spot, world and escape draws',()=>{
+  assert.deepEqual([0,1,4,5,20].map(portals),[4,5,5,5,5]);
+  for(let n=1;n<=5;n++){
+    const targets=new Set(),hiding=new Set();
+    let bolts=0;
+    for(let i=0;i<60;i++){
+      const hunt=round(n,()=>(i+.5)/60);
+      assert.equal(new Set(hunt.themes).size,n);
+      assert.ok(hunt.themes.includes(5));
+      targets.add(hunt.target);hiding.add(hunt.spot);
+      if(hunt.bolt)bolts++;
+    }
+    assert.equal(targets.size,n);assert.equal(hiding.size,3);assert.equal(bolts,15);
   }
-  assert.equal(new Set(worlds.slice(0,10)).size,10);
+});
+
+test('the full reach path fits the lean limit at every bearing, including the deepest tag',()=>{
+  const centre=new Vector3(),shoulder=new Vector3(),tip=new Vector3();
+  for(const gate of layout(eye,space)){
+    centre.copy(gate);
+    // 14 cm below eye level, allowing a forward reach of just 35 cm.
+    shoulder.set(0,-.14,-MAX_LEAN+.02).applyAxisAngle(new Vector3(0,1,0),gate.yaw).add(centre);
+    for(const spot of spots){
+      assert.ok(inRoom(tip,gate,spot).distanceTo(shoulder)<.35);
+      const p=spot.clone().setY(-.09).setZ(-TAG_DEPTH);
+      assert.ok(inRoom(tip,gate,p).distanceTo(shoulder)<.38);
+      assert.ok(RECESS-spot.z>MAX_LEAN+.14);
+    }
+  }
+});
+
+test('gentle fingertip pushes and slow compact reaches work across the release threshold',()=>{
+  for(const scan of [space,null]){
+    const pick=pushes(),gate=layout(eye,scan)[0];
+    for(let i=0;i<3;i++){
+      const to=inRoom(new Vector3(),gate,spots[i]);
+      const v=to.clone().sub(eye);
+      const hits=[];
+      for(let step=0;step<=100;step++){
+        const p=new Vector3().copy(eye).addScaledVector(v,step/100);
+        const index=gate.windowOnly?pick(gate,eye,[p],[],true):
+          pick(gate,eye,[],[{x:p.x,y:p.y,d:p.z}],true);
+        if(index>=0)hits.push(index);
+      }
+      assert.deepEqual(hits,[i]);
+    }
+  }
+});
+
+test('a boxed in player gets no unsafe fallback, and flight rejects a blocked arm path',()=>{
+  const obstacle={min:{x:-1,y:-.6,z:1.1},max:{x:1,y:0,z:1.5}};
+  const scene={area:space,edges:[],boxes:[],mess:null};
+  const to={...eye,z:1.31};
+  assert.ok(clearReach(eye,to,scene));
+  assert.ok(!clearReach(eye,to,{...scene,boxes:[obstacle]}));
+  assert.ok(!clearReach(eye,to,{...scene,mess:{has:()=>true}}));
+  assert.ok(!clearReach(eye,to,{...scene,edges:[[{x:-1,z:1},{x:1,z:1}]]}));
+  assert.deepEqual(layout(eye,null,[{min:{x:-1,y:-1,z:0},max:{x:1,y:.3,z:3}}]),[]);
 });
 
 test('no portal stands on, above or against furniture, whichever way Quest reports it',()=>{
@@ -225,7 +275,7 @@ test('no portal stands on, above or against furniture, whichever way Quest repor
     assert.equal(boxes.length,3);
     const mess=clutter(sys([],meshes),group,floor,y+.4);
     for(let i=0;i<20;i++)for(const [b,m] of [[boxes,null],[[],mess]]){
-      const gates=layout(at,area,b,i,[],{mess:m,shuffle:Math.random,count:8});
+      const gates=layout(at,area,b,i,[],{mess:m,shuffle:Math.random,count:5});
       assert.ok(gates.length>=2 && !gates[0].windowOnly);
       for(const g of gates)for(const [x,z] of spots)assert.ok(!over(g,x,z));
       // The same holds when there is only room for windows.
@@ -235,70 +285,134 @@ test('no portal stands on, above or against furniture, whichever way Quest repor
   }
 });
 
-test('Peek talks, hides, is found and tagged, then hides behind new portals',()=>{
-  const {group,state,ticks,close,approach,untilSearch}=fixture();
+test('only an actual push reveals Peek, a separate tag scores and new gates keep the same clock',()=>{
+  const {group,state,ticks,close,approach,untilSearch,push}=fixture();
   const toy=group.getObjectByName('Peek');
-  ticks(60);
-  assert.equal(state.phase,'hello');
-  assert.ok(toy.visible);
-  untilSearch();
-  assert.ok(!toy.visible);
-  const worlds=new Set();
-  for(let n=1;n<=7;n++){
-    assert.equal(state.round,n);
-    // Corners fit fewer, but it never drops to a single choice.
-    assert.ok(state.gates.length>=3 && state.gates.length<=Math.min(8,2+n));
-    assert.ok(state.gates.every(g=>!g.windowOnly));
-    const before=state.gates.map(g=>({...g})),target=state.search.target;
-    worlds.add(state.search.themes[target]);
-    // An empty world is only an empty world.
-    const empty=(target+1)%before.length;
-    approach(empty);ticks(60);
-    assert.equal(state.active,empty);
-    assert.ok(state.search.seen.has(empty) && !toy.visible);
-    approach(target);ticks(16);
-    assert.ok(toy.visible);
-    // Touching him while he is still hidden doesn't skip the reveal.
-    ticks(1,[toy.position.clone()]);assert.equal(state.found,n-1);
-    ticks(170);
-    assert.equal(state.search.revealed,true);
-    ticks(1,[toy.position.clone()]);
-    assert.equal(state.found,n);assert.equal(state.phase,'caught');
+  ticks(60);assert.equal(state.phase,'hello');assert.ok(toy.visible);
+  for(let n=1;n<=3;n++){
     untilSearch();
+    assert.equal(state.round,n);
+    assert.equal(state.gates.length,n===1?4:5);
+    const before=state.gates.slice(),search=state.search;
+    search.spot=n-1;search.bolt=false;
+    const empty=(search.target+1)%before.length;
+    approach(empty);ticks(60);
+    assert.ok(search.seen.has(empty) && !toy.visible);
+    push(0);push(1);push(2);
+    assert.deepEqual(search.visits[empty].moves,[1,1,1]);
+    assert.equal(state.found,n-1);
+    approach(search.target);ticks(200);
+    assert.ok(!toy.visible && !search.revealed);
+    push(n%3);assert.ok(!toy.visible);
+    const p=inRoom(new Vector3(),before[search.target],spots[search.spot]);
+    ticks(60,[p]);assert.ok(toy.visible && search.revealed);
+    assert.equal(state.found,n-1);
+    ticks(10);ticks(1,[toy.position.clone()]);
+    assert.equal(state.found,n);assert.equal(state.phase,'caught');
+    const time=state.remaining;
+    untilSearch();
+    assert.ok(state.remaining<=time && state.remaining>time-1);
     const moved=state.gates.filter(g=>before.every(b=>Math.hypot(b.x-g.x,b.z-g.z)>.3));
     assert.ok(moved.length>=state.gates.length/2);
   }
-  assert.equal(worlds.size,7);
   close();
 });
 
-test('a found Peek can still be tagged after looking away and back',()=>{
-  const {state,ticks,close,group,approach,untilSearch}=fixture();
+test('a searched target dims like an empty portal, retains pushed props and clears the spill on exit',()=>{
+  const {state,ticks,close,group,approach,untilSearch,push}=fixture();
   untilSearch();
-  const i=state.search.target;
-  approach(i);ticks(170);
+  const {target,visits}=state.search;
+  Object.assign(state.search,{spot:1,bolt:false});
+  approach(target);ticks(55);push(0);
+  assert.ok(group.getObjectByName('World spill').visible);
+  approach(target,.65);ticks(10);
+  assert.equal(state.active,-1);
+  assert.ok(!group.getObjectByName('World spill').visible);
+  let checked=0;
+  group.traverse(o=>{if(o.material?.uniforms?.checked?.value)checked++;});
+  assert.equal(checked,3);
+  assert.deepEqual(visits[target].moves,[1,0,0]);
+  approach(target);ticks(12);push(1);
   assert.ok(state.search.revealed);
-  approach((i+1)%3);ticks(40);
-  approach(i);ticks(20);
+  approach((target+1)%4);ticks(40);
+  approach(target);ticks(20);
   ticks(1,[group.getObjectByName('Peek').position.clone()]);
   assert.equal(state.found,1);
   close();
 });
 
-test('compact windows play whole rounds without walking',()=>{
+test('compact reach and pinch can open, search and tag without walking or auto-pushing',()=>{
   const {head,group,state,ticks,close,untilSearch}=fixture(null);
   for(let n=1;n<=3;n++){
     untilSearch();
-    const gate=state.gates[state.search.target];
+    const hunt=state.search,gate=state.gates[hunt.target];
+    hunt.bolt=false;hunt.spot=n-1;
     assert.ok(gate.windowOnly);
     head.rotation.y=gate.yaw;ticks(2);
     assert.equal(state.active,-1);
-    ticks(2,[head.position.clone().lerp(gate,.65)]);ticks(170);
+    const reach=p=>head.position.clone().lerp(p,.5);
+    const pinch=p=>Object.assign(reach(p),{start:true,dir:p.clone().sub(head.position).normalize()});
+    ticks(60,[reach(gate)]);ticks(5);
+    assert.equal(state.active,hunt.target);
+    assert.deepEqual(hunt.visits[hunt.target].moves,[0,0,0]);
+    const p=inRoom(new Vector3(),gate,spots[hunt.spot]);
+    ticks(1,[n===2?pinch(p):reach(p)]);ticks(35);
     const toy=group.getObjectByName('Peek');
-    assert.ok(toy.visible);
-    ticks(1,[head.position.clone().lerp(toy.position,.5)]);
+    assert.ok(toy.visible && hunt.revealed);
+    ticks(1,[n===2?pinch(toy.position):reach(toy.position)]);
     assert.equal(state.found,n);
   }
+  close();
+});
+
+test('a flutter stays in reach and scores on contact, or re-hides without subtracting a find',()=>{
+  const {head,group,state,ticks,close,approach,untilSearch,push}=fixture();
+  for(const catchIt of [true,false]){
+    untilSearch();
+    state.search.bolt=true;
+    approach(state.search.target);ticks(16);push(state.search.spot);
+    assert.equal(state.phase,'flutter');
+    const toy=group.getObjectByName('Peek');
+    ticks(50);
+    for(let i=0;i<220;i++){
+      ticks(1);
+      assert.ok(toy.position.distanceTo(head.position)<.49);
+    }
+    if(catchIt){
+      ticks(1,[toy.position.clone()]);
+      assert.equal(state.phase,'caught');
+    }else{
+      ticks(30);assert.equal(state.phase,'laugh');
+      ticks(30);assert.equal(state.phase,'search');
+    }
+    assert.equal(state.found,1);
+  }
+  close();
+});
+
+test('one 120 second clock pauses during speech and tracking loss, then shows the best and replays',()=>{
+  let ms=0;
+  const {head,group,state,ticks,close,untilSearch}=fixture(space,{trackingClock:{now:()=>ms}});
+  assert.equal(state.remaining,120);
+  untilSearch();
+  const during=state.remaining;ticks(10);
+  assert.equal(state.remaining,during);
+  ticks(65);
+  const running=state.remaining;
+  assert.ok(running<during);
+  ms+=300;ticks(1);assert.equal(state.remaining,running);
+  head.position.x=NaN;ticks(90);head.position.x=0;
+  assert.equal(state.remaining,running);
+  state.found=3;
+  ticks(Math.ceil(running/.02)+50);
+  assert.equal(state.phase,'finish');assert.equal(state.remaining,0);
+  assert.ok(state.best>=3);
+  const toy=group.getObjectByName('Peek');
+  assert.ok(toy.visible && group.getObjectByName('Peek stopwatch').visible);
+  ticks(1,[toy.position.clone()]);
+  assert.equal(state.phase,'search');assert.equal(state.round,1);
+  assert.equal(state.found,0);assert.equal(state.remaining,120);
+  assert.ok(state.best>=3);
   close();
 });
 
@@ -309,7 +423,9 @@ test('nothing is left of the guides, the seals or the home, and every line has i
     assert.equal(group.getObjectByName(name),undefined);
   close();
   assert.ok(existsSync(new URL('./peek-voice.ogg',import.meta.url)));
-  for(const kind of ['hello','hide','ready','call','nope','spot','tag','again'])
+  assert.deepEqual(LINES.again,[[0,2.02],[4.841,2.44]]);
+  assert.ok(!LINES.hide && !LINES.call);
+  for(const kind of ['hello','ready','nope','spot','tag','again'])
     assert.ok(LINES[kind].length>1 && LINES[kind].every(([at,length])=>at>=0 && length>.5 && length<8));
 });
 
@@ -322,7 +438,7 @@ test('the high-five target tracks the skinned wrist through flight and a rotated
   for(const s of [-1,1]){
     const hand=mesh.skeleton.getBoneByName(s<0?'Paw_L':'Paw_R');
     for(const t of [.18,.85,1.13]){
-      toy.pose(t,.4,.12,.4,1,0,0,false,s,1,{flight:.67});
+      toy.pose(t,.4,.12,1,0,0,false,s,1,{flight:.67});
       stage.updateMatrixWorld(true);
       const target=mesh.localToWorld(toy.paw.clone());
       const palm=hand.getWorldPosition(new Vector3());

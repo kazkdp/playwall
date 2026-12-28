@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { stashSide } from './hunt.js';
+import { ease, SNOW } from './hunt.js';
+import { spots } from './search.js';
+import { snow } from './snow.js';
 import { windowed } from './fracture.js';
 
 // Rim, zenith, horizon, ground, shade, distant hills, sun.
@@ -50,6 +52,16 @@ export function scenery(id) {
   }
   const ball=(c,x,y,z,r)=>lathe(c,x,y,z,r,r,r);
   const spot=(x,z,w,d)=>lathe(palette[4],x,Y+.002,z,w,.002,d,0,[[0,1],[1,0]],16);
+  function box(c,x,y,z,w,h,d,angle=0){
+    const co=Math.cos(angle),sn=Math.sin(angle);
+    const pts=Array.from({length:8},(_,i)=>{
+      const a=i&1?w:-w,b=i&2?h:-h;
+      return [x+co*a-sn*b,y+sn*a+co*b,z+(i&4?d:-d)];
+    });
+    for(const [a,b,f,g,k] of [[0,1,3,2,.73],[4,5,7,6,.99],[2,3,7,6,1.12],
+      [0,1,5,4,.55],[0,2,6,4,.88],[1,3,7,5,.69]])
+      for(const i of [a,b,f,a,f,g])vertex(pts[i],c,k);
+  }
   function cloud(x,y,z,s){
     for(let j=-2;j<=2;j++)lathe(id===4?0xffeced:0xfff8e8,x+j*s*.45,y,z,
       s*.73,s*(.78-.17*Math.abs(j)),s*.74);
@@ -109,10 +121,8 @@ export function scenery(id) {
       ball(0xffc639,x,Y+r*2.3,z+.008,r*.54);
     }
   }
-  // All covers share a small reachable hiding pocket. Their silhouettes
-  // differ above it. Keep the flanks free for the left and right reveals.
-  cover=1;
-  const z=-.324;
+  // Former hiding props are landmarks behind the play area.
+  const z=-1.52;
   spot(.01,z,.24,.126);
   if(id===0){
     for(let i=0;i<11;i++){
@@ -128,7 +138,6 @@ export function scenery(id) {
       }
     }
     for(let i=0;i<3;i++)ball(0x894222,.125+i*.065,.425-Math.sin(i*3)*.03,z+.085,.049);
-    cover=0;
     // A conch, two tiny starfish and a pair of distant sailboats.
     for(const s of [-1,1]){
       for(let i=0;i<5;i++){
@@ -164,12 +173,8 @@ export function scenery(id) {
   } else if(id===4){
     cloud(0,Y+.12,z,.135);cloud(-.02,Y+.226,z,.1);
     for(let i=0;i<22;i++)cloud(Math.cos(i*2.4)*1.8,Y-.025,Math.sin(i*2.4)*1.8,.54);
-  } else if(id===5){
-    ball(0xe8faff,0,Y+.114,z,.131);ball(0xfffafa,0,Y+.293,z,.101);
-    post(0x274370,0,Y+.373,z,.13,.018);post(0x273258,0,Y+.387,z,.085,.09);
-    post(0xea3d56,0,Y+.215,z,.095,.036);
-    for(const s of [-1,1])ball(0x232039,s*.035,Y+.31,z+.092,.011);
-    lathe(0xff722f,.012,Y+.282,z+.117,.017,.016,.052);
+  } else if(id===SNOW){
+    snow({lathe,ball,post,box,part:i=>{cover=i;},spot,pine},spots);
   } else if(id===6) cap(0,Y,z,1);
   else if(id===7){
     lathe(0x2d9772,0,Y+.178,z,.104,.27,.079);
@@ -183,7 +188,6 @@ export function scenery(id) {
     lathe(0x6157ac,0,Y+.082,z,.152,.147,.079);
     for(let j=-2;j<=2;j++)lathe(j%2?0xff6556:0xff8b5f,j*.052,Y+.2,z,.036,
       .169+Math.sin(j*4)*.059,.04,-j*.14);
-    cover=0;
     for(let j=0;j<10;j++){
       const x=Math.cos(j*3)*1.35,y=.12+.33*Math.sin(j*7);
       lathe(j%2?0xffb13d:0xff5488,x,y,-1.5-j*.17,.126,.069,.046);
@@ -191,29 +195,44 @@ export function scenery(id) {
       ball(0x112651,x+.067,y+.012,-1.46-j*.17,.012);
     }
   } else tower(0,Y,z,.91);
-  // A second, smaller hiding place on the far side of the tracks.
-  // It is always part of the scenery, even in an empty world.
-  const sx=stashSide(id)*.404,sz=-.47;
-  cover=0;spot(sx,sz,.165,.122);
-  cover=2;
-  if(id===0 || id===8){
-    // Scallop shell with fluted ribs and a pearl.
-    for(let i=-4;i<=4;i++){
-      const a=i*.234;
-      lathe(i%2?0xf67963:0xffb081,sx+.113*Math.sin(a),Y+.045+.113*Math.cos(a),sz,
-        .046,.153,.05,-a);
+  for(const {x,z} of spots)spot(x,z,.11,.097);
+  if(id!==SNOW){
+    // Simple, shared search props for the remaining nine worlds.
+    spots.forEach(({x,z},i)=>{
+      cover=i+1;
+      if(i===0){
+        for(let j=-3;j<=3;j++){
+          const a=j*.265;
+          lathe(j%2?0xfa7254:0xffb479,x+.057*Math.sin(a),Y+.068+.11*Math.cos(a),z,
+            .026,.118,.043,-a*.68);
+        }
+        ball(0xffefd1,x,Y+.044,z+.041,.041);
+      }else if(i===1){
+        post(0xb16437,x,Y,z,.086,.284,.086,13);
+        for(const y of [.038,.241])post(0x544665,x,Y+y,z,.092,.027);
+        post(0xffb35d,x,Y+.282,z,.091,.014);
+      }else{
+        for(let j=-1;j<=1;j++)lathe(j?palette[5]:palette[4],x+.05*j,Y+.125,z,
+          .057,j?.132:.177,.08,-.17*j);
+      }
+    });
+    // A round visiting bird (a puffer fish underwater) somersaults past.
+    cover=4;
+    ball(id===8?0xffa332:0xffcd46,0,0,0,.128);
+    lathe(0xfff2ce,0,-.042,.067,.096,.079,.062);
+    for(const s of [-1,1]){
+      lathe(0xe55936,s*.134,.012,0,.045,.084,.04,-s*.63);
+      ball(0x211634,s*.046,.025,.116,.017);
+      ball(0xffffff,s*.046-.004,.03,.13,.005);
     }
-    ball(0xfff6de,sx,Y+.057,sz+.049,.047);
-  }else if(id===1 || id===6)cap(sx,Y,sz,.64);
-  else if(id===4)cloud(sx,Y+.12,sz,.103);
-  else if(id===5 || id===9)pine(sx,Y,sz,.36);
-  else if(id===3){
-    post(0x376738,sx,Y,sz,.04,.2);
-    blossom(sx,Y+.173,sz,.8);
-  }else{
-    for(const j of [-1,0,1])lathe(j?palette[4]:palette[5],sx+.058*j,Y+.088,sz,
-      .072,j ? .146 : .217,.08,-j*.23);
+    lathe(0xff693f,0,-.009,.142,.037,.019,.027);
   }
+  // Only the very end of one folded ear can be seen, even from behind.
+  cover=6;
+  lathe(0xcb794a,0,0,0,.026,.05,.013,-.38);
+  lathe(0xffce92,0,.002,.003,.024,.048,.013,-.38);
+  lathe(0xf39087,0,0,.009,.016,.042,.01,-.38);
+  cover=0;
   const g=new T.BufferGeometry();
   g.setAttribute('coverId',new T.Float32BufferAttribute(parts,1));
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
@@ -291,21 +310,38 @@ export function landscape(parent) {
     if(!cache.has(i))cache.set(i,scenery(i));
     return cache.get(i);
   }
-  const surround={value:false},rustle={value:new T.Vector2()};
+  const surround={value:false},moves={value:new T.Vector3()};
+  const ear={value:new T.Vector3()},visitor={value:new T.Vector4()};
   const props=new T.Mesh(get(0),windowed(new T.ShaderMaterial({
-    vertexColors:true,side:T.DoubleSide,uniforms:{surround,rustle,time:u.time,theme:u.theme},
+    vertexColors:true,side:T.DoubleSide,uniforms:{surround,moves,ear,visitor,time:u.time,theme:u.theme},
     vertexShader:`
       varying vec3 ink;
       varying float z;
       uniform float theme,time;
-      uniform vec2 rustle;
+      uniform vec3 moves,ear;
+      uniform vec4 visitor;
+      mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
       attribute float coverId;
       void main(){
         vec3 p=position;
-        float motion=coverId==1.?rustle.x:(coverId==2.?rustle.y:0.);
-        float height=clamp((p.y+.345)*2.,0.,1.);
-        p.x+=motion*height*.043;
-        p.y+=abs(motion)*height*.018;
+        if(coverId>=1. && coverId<=3.){
+          float s=coverId-2.,u=moves[int(coverId)-1];
+          vec3 pivot=vec3(s*.225,-.195,-.215);
+          p-=pivot;
+          p.xy=turn(u*(s==0.?.29:-s*1.56))*p.xy;
+          p*=1.-smoothstep(.44,1.,u);
+          p+=pivot+vec3(s*.29*u,(s==0.?.34*u:0.)+.07*sin(u*3.14159),-.14*u);
+        }else if(coverId==4.){
+          p.xy=turn(visitor.w)*p.xy;
+          p+=visitor.xyz;
+        }else if(coverId==5.){
+          vec3 centre=vec3(0.,.338,-1.37);
+          p-=centre;
+          p.xy=turn(visitor.w)*p.xy;
+          p+=centre+visitor.xyz;
+        }else if(coverId==6.){
+          p=ear.y< -1.?vec3(0.):p+ear;
+        }
         ink=color;
         if(theme==0. && p.y>.28 && p.y<.76 && color.g>color.r){
           p.x+=.021*sin(time*1.6+p.z*5.)*smoothstep(.28,.58,p.y);
@@ -314,7 +350,7 @@ export function landscape(parent) {
           p.x+=.27*sin(time*.8);
           p.y+=.036*cos(time*1.4);
         }
-        if(theme==1. && color.r>.86 && color.g>.6){
+        if(coverId==0. && theme==1. && color.r>.86 && color.g>.6){
           p.xy+=.042*vec2(cos(time+position.z*9.),sin(time+position.x*8.));
           ink*=.74+.36*sin(time*3.+position.z*9.);
         }
@@ -333,16 +369,36 @@ export function landscape(parent) {
   })));
   parent.add(dome,props);
   let current=-1;
-  function show(i,t,inside){
-    u.time.value=t;surround.value=inside;rustle.value.set(0,0);
+  function show(i,t,inside,visit,age,hidden){
+    u.time.value=t;surround.value=inside;
+    moves.value.fromArray(visit.moves);
+    if(hidden<0)ear.value.set(0,-20,0);
+    else {
+      const p=spots[hidden];
+      ear.value.set(p.x+.019,p.y+.147,p.z-.022);
+    }
+    const v=visit.variant,sign=v===1?-1:1;
+    if(i===SNOW){
+      // A shudder, a sneeze, then a soft bouncing landing. Sometimes
+      // the head makes a complete turn, sometimes a little double hop.
+      const beat=age%5.4-.83;
+      const jump=ease(beat/.91),arc=4*jump*(1-jump);
+      const bounce=Math.sin(Math.PI*ease((beat-.91)/.36));
+      const wind=ease((beat+.56)/.46)*(1-ease(beat/.11));
+      visitor.value.set(sign*.116*arc+.017*wind*Math.sin(32*age),
+        (.29+v*.078)*arc-.047*wind+.066*bounce,0,
+        sign*((v===2?tau*jump:.57*arc)+.12*wind+.09*bounce));
+    }else{
+      const k=(age%4.2)/4.2;
+      visitor.value.set(sign*1.1*Math.sin(tau*k),.22+.11*Math.sin(tau*k*(2+v)),-.93,sign*tau*ease((k-.26)/.42));
+    }
     if(i!==current){
       current=i;props.geometry=get(i);u.theme.value=i;
       ['topSky','horizon','sand','shade','hill','sun'].forEach((k,j)=>u[k].value.setHex(paints[i][j+1]));
     }
     windowed(dome.material,inside);windowed(props.material,inside);
   }
-  show(0,0,false);
-  return {show,rustle:rustle.value,prepare:get,dispose(){
+  return {show,prepare:get,dispose(){
     for(const g of cache.values())if(g!==props.geometry)g.dispose();
     cache.clear();
   }};

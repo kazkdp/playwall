@@ -78,33 +78,21 @@ export function headingOf(forward) {
     ? Math.atan2(-forward.x,-forward.z) : 0;
 }
 
-export const stashSide=theme=>theme%2?1:-1;
-
-// How many portals to search: three to learn the game, then one more each
-// time he is caught.
-export const portals=found=>Math.min(8,3+found);
-
-// A fresh round. Peek takes a world he has not hidden in yet, and the other
-// portals get any of the rest. `used` starts over once he has been in all ten.
-export function round(n,used,previous,random=Math.random){
-  const order=THEMES.map((_,i)=>i);
+// First Snow is always available for the first Quest pass. Pick Peek's
+// portal independently, so a particular world never predicts his location.
+export const SNOW=5;
+export const portals=found=>found===0?4:5;
+export function round(n,random=Math.random){
+  const order=THEMES.map((_,i)=>i).filter(i=>i!==SNOW);
   for(let i=order.length-1;i>0;i--){
     const j=Math.floor(random()*(i+1));
     [order[i],order[j]]=[order[j],order[i]];
   }
-  if(used.size>=THEMES.length)used.clear();
-  const last=previous?.themes[previous.target];
-  const hideout=order.find(i=>!used.has(i) && i!==last);
-  used.add(hideout);
-  const target=Math.floor(random()*n);
-  const themes=order.filter(i=>i!==hideout).slice(0,n-1);
-  themes.splice(target,0,hideout);
-  const number=(previous?.number??0)+1;
-  const dash=number%2===0;
-  const side=dash ? -stashSide(hideout) : (random()<.5?-1:1);
-  return {target,themes,number,side,dash,
-    trick:['ears','tongue','sneeze'][(number-1)%3],
-    age:0,noticed:false,since:0,sneezed:false,revealed:false,seen:new Set()};
+  const themes=order.slice(0,Math.max(0,n-1));
+  if(n)themes.splice(Math.floor(random()*n),0,SNOW);
+  return {themes,target:n?Math.floor(random()*n):-1,spot:Math.floor(random()*3),
+    bolt:random()<.25,revealed:false,seen:new Set(),
+    visits:themes.map(()=>({moves:[0,0,0],variant:Math.floor(random()*3)}))};
 }
 
 // PlayWall supplies tracking-gated palm, fingertip and aim in stage space.

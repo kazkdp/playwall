@@ -17,7 +17,8 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
         import * as T from 'three';
         import { XRDevice,metaQuest3 } from 'iwer';
         import game from './game.js';
-        window.exercise=()=> (${exercise.toString()})(T,XRDevice,metaQuest3,game);
+        import { inRoom, spots } from './search.js';
+        window.exercise=()=> (${exercise.toString()})(T,XRDevice,metaQuest3,game,inRoom,spots);
       `},
       bundle:true,format:'esm',write:false,platform:'browser',target:'chrome120',
       define:{'import.meta.env.DEV':'false'},logLevel:'silent'
@@ -47,13 +48,13 @@ test('Quest 3 emulation renders a stereo aperture, surrounds on entry, exits and
       assert.deepEqual(result.inside,[true,true]);
       assert.ok(result.entered && result.withdrew);
       assert.ok(result.gapClosed);
-      assert.ok(result.distance<.04 && result.revealed);
+      assert.ok(result.pushDistance<.04 && result.distance<.04 && result.revealed && result.hidden);
       assert.equal(result.found,1);
       assert.equal(result.glError,0);
     } finally {await browser.close();}
   });
 
-async function exercise(T,XRDevice,metaQuest3,game){
+async function exercise(T,XRDevice,metaQuest3,game,inRoom,spots){
   const device=new XRDevice(metaQuest3);
   device.installRuntime({forceInstall:true});
   device.primaryInputMode='hand';
@@ -106,8 +107,9 @@ async function exercise(T,XRDevice,metaQuest3,game){
     });
   }
   for(let i=0;i<900 && state.phase!=='search';i++)tick(1);
-  state.search.target=0;
-  tick(1);render(false); // compile burst material
+  Object.assign(state.search,{target:0,spot:2,bolt:false});
+  state.search.themes[0]=5;
+  tick(1);render(false);
   tick(160);
   const closed=state.active===-1 && !state.search.revealed && !state.search.seen.size;
   // The poses below assume the opening straight ahead.
@@ -141,14 +143,22 @@ async function exercise(T,XRDevice,metaQuest3,game){
   await move(.18);
   const toy=group.getObjectByName('Peek');
   if(!tip)throw Error('Missing emulated right hand');
-  const offset=new T.Vector3().copy(toy.position).sub(tip);
+  const hidden=!toy.visible && !state.search.revealed;
+  const cover=inRoom(new T.Vector3(),gate,spots[2]);
   const hand=device.hands.right.position;
-  hand.set(hand.x+offset.x,hand.y+offset.y,hand.z+offset.z);
-  await sample();await sample();
-  const distance=toy.position.distanceTo(tip);
+  async function touch(p){
+    const offset=p.clone().sub(tip);
+    hand.set(hand.x+offset.x,hand.y+offset.y,hand.z+offset.z);
+    await sample();await sample();
+    const distance=p.distanceTo(tip);
+    tick(2,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
+    return distance;
+  }
+  const pushDistance=await touch(cover);
+  tick(30);render(false);
   const revealed=state.search.revealed;
-  tick(12,[{id:'right',x:tip.x,y:tip.y,d:tip.z}]);
+  const distance=await touch(toy.position);
   const glError=gl.getError();
   inst.dispose();renderer.dispose();await session.end();
-  return {stereo:views.length===2,hand:!!tip,closed,turns,window:aperture,inside,entered,withdrew,gapClosed,distance,revealed,active:state.active,found:state.found,glError};
+  return {stereo:views.length===2,hand:!!tip,closed,turns,window:aperture,inside,entered,withdrew,gapClosed,hidden,pushDistance,distance,revealed,active:state.active,found:state.found,glError};
 }

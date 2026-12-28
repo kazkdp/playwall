@@ -3,8 +3,8 @@ import * as T from 'three';
 // A single batch of world-space flecks for the entire room. Each burst
 // originates on its own seam and travels toward the room, with gravity
 // for sand and snow and buoyancy for fireflies, bubbles and petals.
-export function drifts(parent,gates){
-  const max=10*9;
+export function spill(parent){
+  const max=64;
   const geo=new T.BufferGeometry(),uv=[],index=[];
   const positions=new T.BufferAttribute(new Float32Array(max*12),3).setUsage(T.DynamicDrawUsage);
   const data=new T.BufferAttribute(new Float32Array(max*12),3).setUsage(T.DynamicDrawUsage);
@@ -53,7 +53,6 @@ export function drifts(parent,gates){
           alpha=1.-smoothstep(.65,.83,length(p*vec2(1.85,1.)));
         }else if(id==2. || id==9.){
           col=id==2.?vec3(.72,.79,1.):vec3(1.,.7,.22);
-          alpha=1.-smoothstep(.68,.93,r+5.*abs(p.x*p.y));
         }
         gl_FragColor=vec4(col,clamp(alpha,0.,1.));
         #include <colorspace_fragment>
@@ -61,28 +60,34 @@ export function drifts(parent,gates){
   });
   const mesh=new T.Mesh(geo,mat);
   mesh.frustumCulled=false;mesh.renderOrder=6;mesh.visible=false;parent.add(mesh);
-  return function update(t,search,eye,active){
-    if(!search){mesh.visible=false;return;}
+  mesh.name='World spill';
+  return function update(t,gate,id,eye,floor){
+    if(!gate){mesh.visible=false;return;}
     let n=0;
-    for(let i=0;i<gates.length;i++){
-      const gate=gates[i],id=search.themes[i];
-      if(i===active || eye.distanceTo(gate)<.63 || t<.6+i*.049)continue;
-      const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
-      const falls=id===0 || id===5 || id===7;
-      for(let j=0;j<9;j++){
-        const u=((t+i*1.71-j*.078+4.8)%4.8)/1.85;
-        if(u>=1)continue;
-        const seed=i*53+j*7.7;
-        const dx=u*(.152*Math.sin(seed)+.08*Math.cos(6*u+seed));
-        const z=.018+u*(.21+.08*Math.sin(seed));
-        const y=gate.y+.25*Math.sin(seed*1.7)+(falls ? .12-.47*u*u:.25*u-.1)+.025*Math.sin(8*u+seed);
-        const radius=(id===0||id===7 ? .006:.015)*Math.sin(Math.PI*u)**.65;
-        for(let v=0;v<4;v++){
-          positions.setXYZ(n*4+v,gate.x+c*dx+s*z,y,gate.z-s*dx+c*z);
-          data.setXYZ(n*4+v,radius,seed+u*3,id);
-        }
-        n++;
+    const c=Math.cos(gate.yaw),s=Math.sin(gate.yaw);
+    const falls=id===0 || id===5 || id===7;
+    const count=id===5?max:22;
+    const cycle=id===5?3.8:2.5;
+    for(let j=0;j<count;j++){
+      const seed=j*7.7,age=t-cycle*j/count;
+      if(age<0)continue;
+      const u=(age%cycle)/cycle;
+      const side=Math.sin(seed);
+      const dx=side*(.21+.19*u)+.046*Math.cos(6*u+seed);
+      const front=.018+u*(.48+.14*Math.sin(seed*3));
+      const x=gate.x+c*dx+s*front,z=gate.z-s*dx+c*front;
+      const start=gate.y+.28*Math.sin(seed*1.7);
+      const y=falls?Math.max(floor+.009,start-(start-floor)*u*1.25):
+        start-.27+.67*u+.025*Math.sin(8*u+seed);
+      const dist=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
+      if(dist<.34)continue;
+      const fade=Math.min(1,(dist-.34)*8,12*u,8*(1-u));
+      const radius=(id===0||id===7 ? .008:.014+.006*Math.sin(seed))*fade;
+      for(let v=0;v<4;v++){
+        positions.setXYZ(n*4+v,x,y,z);
+        data.setXYZ(n*4+v,radius,seed+u*3,id);
       }
+      n++;
     }
     mesh.visible=n>0;
     if(n){
