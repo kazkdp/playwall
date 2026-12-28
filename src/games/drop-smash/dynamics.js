@@ -8,6 +8,7 @@ import { debrisField } from './debris.js';
 
 function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
+    localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
     hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
@@ -15,6 +16,11 @@ const impactInterval=.070;
 const vertical=new Vector3(0,1,0);
 const sideways=new Quaternion(0,0,Math.SQRT1_2,Math.SQRT1_2);
 const standard=type=>type==='paint-bottle'||type==='cola';
+// Havok supplies the outward normal of this body. Positive relative
+// speed along it means closing. A static surface has no incoming motion.
+export function contactVelocity(out,b,p){
+  return out.subVectors(p,b.com).cross(b.spin).negate().add(b.incoming);
+}
 export function impactEnergy(mass,speed){
   return clamp(mass*speed*speed/58,.15,1);
 }
@@ -158,7 +164,12 @@ export function simulation(L,play=mute,random=Math.random) {
     // strongest normal, ignoring the large tangential velocity of a roll.
     if(impulse>b.peak){
       b.hit.copy(p);b.peak=impulse;b.hitMaterial=other.material;
-      b.normalSpeed=Math.abs(b.incoming.dot(normal)-(other.m?other.incoming.dot(normal):0));
+      b.normal.copy(normal);
+      contactVelocity(b.strike,b,p);
+      if(other.m)contactVelocity(force,other,p);
+      else if(other.incoming)force.copy(other.incoming);
+      else force.setScalar(0);
+      b.normalSpeed=Math.max(0,b.strike.dot(normal)-force.dot(normal));
     }
     b.impulse+=impulse;
   }
@@ -187,7 +198,7 @@ export function simulation(L,play=mute,random=Math.random) {
   }
   function damage(b) {
     const mat=b.hitMaterial, impulseSpeed=b.impulse/b.m.mass;
-    if(impulseSpeed<.12 || b.p.z>.09 || b.broken || s.clock-b.lastImpactTime<impactInterval)return;
+    if(b.normalSpeed<.15 || impulseSpeed<.12 || b.p.z>.09 || b.broken || s.clock-b.lastImpactTime<impactInterval)return;
     // Static stacks exert persistent impulses. Bound prop-on-prop damage
     // by transferred momentum so light contacts cannot break a heavy body.
     const speed=mat==='concrete'||mat==='nail'||mat==='steel_rail'
@@ -309,7 +320,11 @@ export function simulation(L,play=mute,random=Math.random) {
       opening[j]=Math.max(0,opening[j]-tick);
     }
     s.pop=clamp(s.pop+tick*4);
-    for(const b of pool) if(b.live) {b.peak=b.impulse=b.normalSpeed=0;b.incoming.copy(b.v);}
+    for(const b of pool) if(b.live){
+      b.peak=b.impulse=b.normalSpeed=0;
+      b.incoming.copy(b.v);b.spin.copy(b.w);
+      b.com.copy(b.localCOM).applyQuaternion(b.q).add(b.p);
+    }
     s.engine.step(bars,s.pitTarget==='nails'?s.pop:0);
     // A fracture may fill a slot ahead of the iterator. New bodies
     // cannot advance or be reclaimed until the next solver step.

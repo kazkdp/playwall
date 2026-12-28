@@ -40,7 +40,8 @@
 ## Pass 5
 - Local Node timings below are warm p95/p99 milliseconds for simulation + instance preparation, 3 × 540 frames at simulated 90 Hz after one cold run. Seed 17131, both lanes, 648 beads, cluster, cola and rinse. Baseline 3.82/5.08. No GPU, headset or thermal data.
 - 1A removed rigid squash and fragments immediately after event collection. Changed slots wait one tick. Latex keeps recoil. 32/32 tests passed, 4.79/7.40.
+- 1B uses pre-step COM, spin and linear motion for both contacts including the rising board. Outward normals close positively. 33/33 tests passed including spinning heel and gentle roll, 5.74/7.68.
 
 ## Next
-1. Continue [Pass 5](PASS-5.md) with 1B, pre-step point velocities.
+1. Continue [Pass 5](PASS-5.md) with 1C, complementary panels and secondary fracture.
 2. Quest 3 still needs both jambs and rear wall while leaning, rack and ring, left targets, caps and settled shards. Check frame pacing at 72/90 Hz.

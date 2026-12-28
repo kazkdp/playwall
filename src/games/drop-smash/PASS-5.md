@@ -13,7 +13,7 @@ Kas reports flawless frame pacing on Quest 3 during Pass 4 play. That is a good 
 ### 1. Brittle glass and impact timing · 30% of effort
 
 - [x] **1A. Start here.** In `dynamics.js` and `objects.js`, remove the elastic squash from glass and porcelain on ordinary contacts and breaks. Currently a full-energy glass impact can compress its height by 67% while the removed body remains visible for 33 ms. Retain latex recoil. Break the rigid shell on the contact tick, emit one burst and avoid stepping or recycling a newly spawned piece twice in the same tick.
-- [ ] **1B.** Compute closing speed at the contact on both bodies using pre-step linear and angular velocity, the world centre of mass and the contact normal. Use the normal component of `v + ω × (point − COM)`. Preserve protection against duplicate contact events, falling stacks and glancing rolls.
+- [x] **1B.** Compute closing speed at the contact on both bodies using pre-step linear and angular velocity, the world centre of mass and the contact normal. Use the normal component of `v + ω × (point − COM)`. Preserve protection against duplicate contact events, falling stacks and glancing rolls.
 - [ ] **1C.** Extend `remains.js` from two fixed wall patches to cached, complementary fracture patterns for neck, shoulder, belly and base. Preserve thickness, cap state and inherited point velocity. Keep connected glass on weak strikes and allow a heavy section to break again. Bound recursion and recycle settled debris first.
 
 **Check** gentle rebounds, spinning edge hits, progressive cracks, full drops, secondary impacts and a six-bottle wave. Ensure one cap per cola, one bead release per jar, no generic pucks, no rigid squash, no delayed intact shell and no lane escapes.

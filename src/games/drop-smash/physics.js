@@ -117,6 +117,7 @@ export function physics(H,L,pool,contact) {
     H.HP_Shape_AddChild(nails,spike,[[i*L.boardWidth/16,0,j*.102],identity,unit]);
   H.HP_Shape_AddChild(nails,box(L.boardWidth,.063,1.56),[[0,-.032,0],identity,unit]);
   const board=fixed(nails,'nail',pit.mid,-drop+.064,-aim,0,KINEMATIC,false);
+  board.incoming=new Vector3();
   const hands=Array.from({length:4},(_,i)=>fixed(sphere((i%2?.026:.052)/L.size,.63,.03),'hand',0,0,0,0,KINEMATIC,false));
 
   // Havok 1.3.14's public Embind pose getters allocate nested arrays on
@@ -151,6 +152,7 @@ export function physics(H,L,pool,contact) {
   function launch(a,asleep=false) {
     contain(a);
     const model=models[a.type];
+    a.localCOM.fromArray(model.mass[0]);
     H.HP_Body_SetShape(a.id,model.id);
     H.HP_Body_SetMotionType(a.id,DYNAMIC);
     H.HP_Body_SetMassProperties(a.id,model.mass);
@@ -181,7 +183,9 @@ export function physics(H,L,pool,contact) {
     }
     if(nailHeight<=0) remove(board);
     else {
-      board.p.y=-drop+.064-.2*(1-nailHeight);
+      const y=-drop+.064-.2*(1-nailHeight);
+      board.incoming.y=board.live?(y-board.p.y)/tick:0;
+      board.p.y=y;
       if(!board.live){pose(board);add(board);}
       else pose(board,true);
     }

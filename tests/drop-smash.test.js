@@ -328,6 +328,21 @@ test('each bounce charges fatigue once and child contacts cannot retrigger a bre
   assert.equal(s.fx.marks.filter(a=>a.active).length,1);
 });
 
+test('a spinning heel closes faster than its centre while a tangential roll stays gentle',t=>{
+  for(const spin of [0,-14]){
+    const s=rig(t),b=s.spawn('paint-bottle',s.L.pit.mid,-drop+.071,-aim);
+    b.q.setFromAxisAngle(new Vector3(0,0,1),Math.PI/2);
+    b.w.z=spin;b.w.x=18;b.v.y=-.45;s.launch(b);
+    for(let i=0;i<10&&!b.impulse;i++)s.update(tick);
+    assert.ok(b.impulse>0);
+    assert.ok(Math.abs(b.com.x-s.L.pit.mid-.21*b.m.half)<.001);
+    const expected=new Vector3().crossVectors(b.spin,b.hit.clone().sub(b.com)).add(b.incoming);
+    assert.ok(Math.abs(b.normalSpeed-expected.dot(b.normal))<1e-6);
+    if(spin)assert.ok(b.damage>0 && b.normalSpeed>1.7);
+    else assert.ok(!b.damage && b.normalSpeed<.68);
+  }
+});
+
 test('brittle shells vanish on the contact tick, fresh parts wait and latex recoils',t=>{
   for(const type of ['paint-bottle','mug','marble-jar','balloon']){
     const s=rig(t), court=new Group(),draw=objectView(new Group(),court,s);
