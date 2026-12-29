@@ -31,16 +31,18 @@ export function drawIn(s,g,ray,dt,events) {
   const braced=!boss || Math.abs(g.tx-g.x)<.12;
   let hit=braced && ray?.on?contact(g,ray,boost,pad):0;
   if(s.phase==='play' && !g.strain && !g.reel) {
-    // The beam can stay on between catches, but crossing a parked beam
-    // doesn't count as aiming. A tracked pull may finish with a steady hand.
+    // Brief crossings of a parked beam do not start a pull.
     const eye=s.field.eye;
     const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.88;
     const skittish=['dash','tease','dive'].includes(g.role.flight);
     const threatened=ray?.on && contact(g,ray,0,.10)>0;
     if(!g.tired && !g.wall && !g.escape && s.quiet<9 &&
        (approached || (threatened && (skittish || s.steady>.62)))) bolt(s,g,ray,events);
-    if(g.escape || s.steady>.62 || (g.wall && g.knock<1.35) || hit<.28) hit=0;
+    if(g.escape || (g.wall && g.knock<1.35) || hit<.28) hit=0;
+    g.beam=hit?g.beam+dt:0;
+    if(s.steady>.62 && g.beam<.35) hit=0;
   }
+  if(!hit && !g.reel && g.strain) g.beam=0;
   if(!g.reel) {
     if(hit) {
       if(!g.strain && g.age>g.chirp) {

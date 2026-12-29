@@ -6,7 +6,7 @@ import { newRound, step } from '../src/games/ghost-gulp/round.js';
 import { castList, GOLD, LIMIT, rooms, season, royal, sovereigns } from '../src/games/ghost-gulp/cast.js';
 import { playfield, destination, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
-import { contact } from '../src/games/ghost-gulp/suction.js';
+import { contact, drawIn } from '../src/games/ghost-gulp/suction.js';
 import { owner } from '../src/games/ghost-gulp/vacuum.js';
 
 function seeded(seed=811) {
@@ -530,4 +530,19 @@ test('aiming only at each boss wins across eye distances and shuffled escorts',(
     for(let i=0;i<72*60 && !s.boss;i++) step(s,1/72,boss.live?aim(boss,z-.36):idle);
     assert.equal(s.prize,king,`${castList[king].name} at ${z}, seed ${seed}`);
   }
+});
+
+test('steady acquisition needs uninterrupted contact for 350 ms',()=>{
+  const s=fresh(false);
+  run(s,5);
+  const g=s.ghosts[0];
+  s.steady=2;s.quiet=10;
+  const beam={...idle,on:true};
+  Object.assign(g,{x:0,y:idle.y,z:.2});
+  for(let i=0;i<30;i++) drawIn(s,g,beam,.01);
+  drawIn(s,g,idle,.01);
+  for(let i=0;i<34;i++) drawIn(s,g,beam,.01);
+  assert.equal(g.strain,0);
+  drawIn(s,g,beam,.01);
+  assert.ok(g.strain>0);
 });
