@@ -4,7 +4,7 @@ import { profiles } from './remains.js';
 import { matter } from './palette.js';
 import { clamp, far, near, slope, tread } from './layout.js';
 
-export const tick=1/120, capacity=72;
+export const tick=1/120, capacity=120;
 // Real outdoor steps shed water with a slight fall. It is invisible at
 // this scale and lets a slow bottle find the next edge.
 const treadFall=.03;
@@ -66,18 +66,23 @@ export function physics(H,L,pool,contact) {
       id=compound();
       // An analytically round rolling surface. Short stepped bands follow
       // the same heel, shoulder and lip as the lathe.
-      const path=profiles[type], jar=type==='marble-jar', friction=.3;
+      const path=profiles[type], jar=type.endsWith('-jar'), sweets=type==='sweets-jar', friction=.3;
       function band(lo,hi,radius,f=friction,rebound=b){
         const cylinder=shape(H.HP_Shape_CreateCylinder([0,h*lo,0],[0,h*hi,0],radius),f,rebound);
         H.HP_Shape_AddChild(id,cylinder,child);
       }
-      const heel=path[1][1],shoulder=jar?.64:type==='cola'?.37:type==='jug'?.29:.31;
-      const taper=jar?.77:type==='cola'?.57:type==='jug'?.56:.48;
+      const heel=path[1][1],shoulder=sweets?.5:jar?.64:type==='jug'?.29:.31;
+      const taper=sweets?.72:jar?.77:type==='jug'?.56:.48;
       band(-1,heel,r*(.5+.5*path[0][0]),friction,b*.96);
       band(heel,shoulder,r);
       band(shoulder,taper,r*(jar?.91:.82));
       band(taper,.9,m.neck);
-      band(.9,1,r*(jar?.95:type==='cola'?.48:type==='jug'?.51:.56),.14,b*.91);
+      band(.9,1,r*(sweets?.83:jar?.95:type==='jug'?.51:.56),.14,b*.91);
+    } else if(type==='egg'){
+      // A blunt end and a pointed one, so it wobbles off line.
+      id=compound();
+      for(const [y,size] of [[r-h,r],[h-.74*r,.74*r]])
+        H.HP_Shape_AddChild(id,shape(H.HP_Shape_CreateSphere([0,y,0],size),.45,b),child);
     } else if(type==='mug')
       id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.24,b);
     else id=sphere(r,.5,b);
@@ -158,7 +163,7 @@ export function physics(H,L,pool,contact) {
     if(a.liquid){
       // Nominal mass already includes 76% fill. Only replace that
       // portion, preserving Havok's principal frame and specific inertia.
-      const liquid=a.type==='jug'?.87:a.type==='cola'?.78:.64;
+      const liquid=a.type==='jug'?.87:.64;
       const delta=a.fill-.76;
       mass=a.properties;
       mass[0][1]=source[0][1]+a.m.half*liquid*delta*.52;

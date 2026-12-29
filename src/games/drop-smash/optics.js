@@ -3,8 +3,9 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pane } from './stage.js';
 import { clamp, containmentGLSL, surface } from './layout.js';
 import { capacities } from './debris.js';
-import { liquidView } from './liquids.js';
-import { marbleLimit, marbleRadius } from './marbles-sim.js';
+import { filmView } from './film-view.js';
+import { marble, sweet } from './grains.js';
+const level=new T.Quaternion(), unitSize=new T.Vector3(.12,.12,.12);
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3();
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
 
@@ -126,7 +127,7 @@ function sphere(){
 }
 
 export function fluidsView(court,s){
-  const {L,fx,marbles}=s, batches=[];
+  const {L,fx,marbles,sweets}=s, batches=[];
   function make(g,m,n,label,order){
     const a=instances(court,g,m,n,label,order);batches.push(a);return a;
   }
@@ -135,7 +136,8 @@ export function fluidsView(court,s){
   const beads=make(sphere(),opaque(glint+`
     float stripe=abs(sin(4.*p.y+2.*p.x*p.z+data.x));
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
-    c+=vec3(1.2*spec);`),marbleLimit,'Marbles');
+    c+=vec3(1.2*spec);`),marble.limit,'Marbles');
+  const buttons=make(new T.SphereGeometry(1,8,5),opaque('c=tint*(.6+.5*max(0.,light))+.55*spec+.12*fres;'),sweet.limit,'Sweets');
   const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),capacities.drops,'Droplets');
   // Four facets per flake, with open edges and a slight eggshell curl.
   const flake=new T.BufferGeometry();
@@ -149,9 +151,7 @@ export function fluidsView(court,s){
   const shards=make(flake,opaque(`
     if(data.x>.5)c=tint*(.62+.4*max(light,0.))+.09*gloss;
     else c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Glass grit');
-  const foam=make(new T.IcosahedronGeometry(1,1),opaque('c=mix(vec3(.72,.78,.86),tint,.72+.28*light)+.12*spec;'),
-    capacities.foam,'Cola foam');
-  const films=liquidView(court,s,instances);
+  const film=filmView(court,s);
   // A soft dark patch under anything close to a surface. Strength falls
   // with size and height, so grit and shards never leave black discs.
   const shadow=make(flatPlane(),wet('',`
@@ -160,7 +160,7 @@ export function fluidsView(court,s){
     float depth=extra.y+offset.y*extra.x;
     if(d>1. || depth<data.z || depth>data.w)discard;
     alpha=data.x*(1.-smoothstep(.1,1.,d));c=vec3(.10,.09,.12);`,.75,true,false,'',bounds),
-    120+marbleLimit,'Contact shadows',3);
+    260+marble.limit+sweet.limit,'Contact shadows',3);
   function contact(p,g,r,h,strength){
     const radius=r*(1.3+2*h);
     pos.set(p.x,g.y+.0025,p.z);
@@ -170,7 +170,7 @@ export function fluidsView(court,s){
   const rubber=new T.SphereGeometry(1,24,8,0,Math.PI*2,.21,2.64);
   const faces=rubber.index.array;
   rubber.setIndex(Array.from(faces).filter((_,i)=>Math.floor(i/6)%4!==3));
-  const film=make(rubber,opaque('c=tint*(.63+.39*max(light,0.))+.08*gloss;',`
+  const skin=make(rubber,opaque('c=tint*(.63+.39*max(light,0.))+.08*gloss;',`
     float a=atan(p.z,p.x);
     float fold=smoothstep(0.,.64,params.x);
     p.y=mix(p.y,-.76+.1*sin(a*16.+p.y*12.),fold);
@@ -190,7 +190,7 @@ export function fluidsView(court,s){
   }
   return ()=>{
     for(const a of batches)a.m.count=0;
-    particles(fx.drops,drops);particles(fx.shards,shards);particles(fx.foam,foam);
+    particles(fx.drops,drops);particles(fx.shards,shards);
     for(let i=0;i<marbles.count;i++)if(marbles.life[i]>0){
       const r=marbleRadius*marbles.life[i];
       marbles.seen(pos,i);
@@ -199,7 +199,24 @@ export function fluidsView(court,s){
       const g=surface(L,-z), h=y-g.y-r;
       if(h<.06)contact(pos,g,r,Math.max(0,h),.42);
     }
-    films();
+    for(let i=0;i<sweets.count;i++)if(sweets.life[i]>0){
+      const r=sweet.r*sweets.life[i], k=3*i;
+      sweets.seen(pos,i);
+      const {x,y,z}=pos, g=surface(L,-z), h=y-g.y-r;
+      // Tumbling in the air, lying flat once it is still.
+      const loose=clamp(3*Math.hypot(sweets.vel[k],sweets.vel[k+2])+12*h);
+      dir.set(Math.sin(i),0,Math.cos(i));spin.setFromAxisAngle(dir,sweets.turn[i]);
+      spin.slerp(level,1-loose);
+      pos.y-=r*(1-sweet.flat)*(1-loose);
+      buttons.put(pos,spin,r,r*sweet.flat,r,sweets.color[i]);
+      if(h<.05&&(i+(s.budget<.8))%2===0)contact(pos.set(x,y,z),g,r*1.15,Math.max(0,h),.36);
+    }
+    film();
+    for(const a of s.litter){
+      const {x,y,z}=a.m.part?.size??a.m.pivot??unitSize, wide=Math.max(x,y,z)/2;
+      const g=surface(L,-a.p.z);
+      if(wide>.024)contact(a.p,g,wide*.8*a.fade,0,.3*a.fade);
+    }
     for(const b of s.pool)if(b.mode==='free'&&b.entered){
       const moving=b.live&&!b.placed,at=moving?b.seen:b.p,q=moving?b.seenQ:b.q;
       const g=surface(L,-at.z);
@@ -210,7 +227,7 @@ export function fluidsView(court,s){
     }
     for(const a of fx.membranes)if(a.active){
       const t=a.age/.29,r=a.r*(1-t*t);
-      film.put(a.p,null,r,r,r,a.color,t);
+      skin.put(a.p,null,r,r,r,a.color,t);
     }
     for(const a of batches)a.finish();
   };

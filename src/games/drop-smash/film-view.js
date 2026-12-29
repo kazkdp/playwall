@@ -1,0 +1,128 @@
+import * as T from 'three';
+import { pane } from './stage.js';
+import { count, far, near, rise, tread } from './layout.js';
+import { across, onLanding, onRiser, onTread, rows } from './film.js';
+
+// One mesh over the whole flight, two flat quads a step, textured with the
+// simulated film. Thickness gives the edge, the bulge and the shine.
+export function filmView(court,s){
+  const {L,film}=s, perStep=onTread+onRiser, lift=.0022;
+  const position=[],strip=[],down=[],index=[];
+  function quad(a,b,i0,i1,along){
+    const n=position.length/3;
+    for(const [y,z,i] of [[...a,i0],[...b,i1]])for(const x of [L.min,L.max]){
+      position.push(x,y,z);strip.push((x-L.min)/film.width,i/rows);down.push(...along);
+    }
+    index.push(n,n+1,n+2,n+1,n+3,n+2);
+  }
+  for(const g of L.steps){
+    const i=g.id*perStep, low=(L.steps[g.id+1]??L.landing).y;
+    quad([g.y+lift,-g.near-lift],[g.y+lift,-g.far-lift],i,i+onTread,[0,0,-1]);
+    quad([g.y+lift,-g.far-lift],[low+lift,-g.far-lift],i+onTread,i+perStep,[0,-1,0]);
+  }
+  quad([L.landing.y+lift,-near-lift],[L.landing.y+lift,-far],count*perStep,rows,[0,0,-1]);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  g.setAttribute('strip',new T.Float32BufferAttribute(strip,2));
+  g.setAttribute('down',new T.Float32BufferAttribute(down,3));
+  g.setIndex(index);
+  const data=new Uint16Array(4*rows*across), half=T.DataUtils.toHalfFloat, edge=.12;
+  const map=new T.DataTexture(data,across,rows,T.RGBAFormat,T.HalfFloatType);
+  map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
+  const mat=new T.ShaderMaterial({...pane,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+    uniforms:{film:{value:map},cells:{value:new T.Vector2(across,rows)},wave:{value:-1},time:{value:0}},
+    vertexShader:`
+      attribute vec2 strip;attribute vec3 down;
+      varying vec2 at;varying vec3 V,A,D,N;varying float shade,tall;
+      void main(){
+        at=strip;tall=-down.y;
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        V=-mv.xyz;A=normalize(normalMatrix*vec3(1.,0.,0.));D=normalize(normalMatrix*down);
+        N=normalize(normalMatrix*(down.y<-.5?vec3(0.,0.,1.):vec3(0.,1.,0.)));
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      precision highp float;
+      uniform sampler2D film;uniform vec2 cells;uniform float wave,time;
+      varying vec2 at;varying vec3 V,A,D,N;varying float tall;
+      float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
+      float noise(vec2 p){
+        vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);
+      }
+      // Smooth B-spline lookup from four bilinear taps, so the cells never show.
+      vec4 smoothFilm(vec2 uv){
+        vec2 p=uv*cells-.5,i=floor(p),f=p-i;
+        vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3;
+        vec2 g0=w0+w1,g1=w2+w3,h0=(i-.5+w1/g0)/cells,h1=(i+1.5+w3/g1)/cells;
+        return g0.y*(g0.x*texture2D(film,h0)+g1.x*texture2D(film,vec2(h1.x,h0.y)))
+          +g1.y*(g0.x*texture2D(film,vec2(h0.x,h1.y))+g1.x*texture2D(film,h1));
+      }
+      void main(){
+        // Fray the outline below the size of a cell.
+        vec2 q=at*cells;
+        vec2 uv=at+(vec2(noise(q*.6),noise(q*.6+37.))-.5)*.9/cells;
+        vec4 f=smoothFilm(uv);
+        float mm=f.a, line=mm-${edge};
+        float aa=clamp(fwidth(line),.004,.2);
+        float cover=smoothstep(-aa*.5,aa*.5,line);
+        // The rinse: a ragged sheet of water with foam along its front.
+        float behind=wave-q.y+7.*noise(vec2(q.x*.17,time*3.)), water=0.;
+        vec3 wet=vec3(0.);
+        if(wave>0.&&behind>0.){
+          float run=noise(vec2(q.x*.42,q.y*.09+time*9.)), froth=noise(q*vec2(.8,.45)+vec2(0.,time*16.));
+          float foam=smoothstep(.45,.8,froth+.55*exp(-behind*.16))*exp(-behind*.035);
+          water=max(foam*.95,(.22+.3*run)*smoothstep(0.,2.,behind)*exp(-behind*.02));
+          wet=mix(vec3(.45,.78,.95)+.3*run,vec3(1.),foam);
+        }
+        if(cover+water<.01)discard;
+        if(cover<.01){gl_FragColor=vec4(wet,water);
+          #include <colorspace_fragment>
+          return;}
+        vec3 tint=f.rgb/max(mm,.001);
+        vec2 e=1./cells;
+        float hx=smoothFilm(uv+vec2(e.x,0.)).a-mm, hd=smoothFilm(uv+vec2(0.,e.y)).a-mm;
+        // Surface tension rounds the rim into a bead.
+        float bead=exp(-max(0.,line)*3.2);
+        vec3 eye=normalize(V), n=normalize(N-(A*hx+D*hd)*(.4+1.3*bead)
+          +(A*(noise(q*.34)-.5)+D*(noise(q*.34+19.)-.5))*.09*smoothstep(.2,1.4,mm));
+        if(dot(n,eye)<0.)n=normalize(n-eye*dot(n,eye)*1.02);
+        vec3 sun=mat3(viewMatrix)*normalize(vec3(-.45,.85,.35)), up=mat3(viewMatrix)*vec3(0.,1.,0.);
+        vec3 R=reflect(-eye,n);
+        float fres=.045+.955*pow(1.-clamp(dot(eye,n),0.,1.),4.);
+        float lit=.56+.52*max(0.,dot(n,sun))-.05*tall;
+        // What it mirrors: a dark hedge line, then bright sky with soft cloud.
+        float high=dot(R,up), cloud=smoothstep(.42,.75,noise(R.xy*3.1+4.)*.65+noise(R.xy*7.3)*.35);
+        vec3 sky=mix(vec3(.2,.3,.2),mix(vec3(.55,.8,1.),vec3(1.15),cloud),smoothstep(.02,.3,high));
+        // A thin smear lets the stone show, a deep pool is saturated.
+        float body=smoothstep(${edge},.75,mm);
+        vec3 c=pow(tint,vec3(1.+.12*body))*lit*(.86+.14*smoothstep(0.,.5,line));
+        c=mix(c,sky,fres*.85);
+        // Light coming over the hedge skims every wet edge that faces it.
+        vec3 back=mat3(viewMatrix)*normalize(vec3(.25,.62,-.74));
+        float skim=max(0.,dot(R,back));
+        c+=vec3(1.,.98,.93)*(.8*pow(skim,70.)+.035*pow(skim,8.));
+        float hot=max(0.,dot(R,sun));
+        c+=vec3(1.,.97,.9)*(1.5*pow(hot,140.)+.2*pow(hot,14.));
+        float a=cover*mix(.9,1.,body);
+        gl_FragColor=vec4(mix(c,wet,water),a+water*(1.-a));
+        #include <colorspace_fragment>
+      }`});
+  const mesh=new T.Mesh(g,mat);
+  mesh.name='Flowing paint';mesh.renderOrder=2;mesh.frustumCulled=false;court.add(mesh);
+  return ()=>{
+    mat.uniforms.wave.value=film.front;mat.uniforms.time.value=s.clock;
+    if(!film.dirty)return;
+    film.dirty=false;
+    const {depth,hue}=film;
+    for(let k=0,j=0;k<depth.length;k++,j+=4){
+      const h=depth[k];
+      if(h>.01){
+        for(let c=0;c<3;c++)data[j+c]=half(Math.exp(hue[c][k]/h)*h);
+        data[j+3]=half(h);
+      }else if(data[j+3])data.fill(0,j,j+4);
+    }
+    map.needsUpdate=true;
+  };
+}

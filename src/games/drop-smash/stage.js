@@ -151,7 +151,7 @@ export function stage(root,court,s){
   b.box(0xd8d4ca,0,L.landing.y-.2,-(near+far)/2,w,.4,far-near);
   // Side walls follow the flight, level off beside the landing and turn in
   // behind it.
-  const pitch=Math.atan2(rise,tread), top=d=>.02+copingHeight-rise/tread*Math.min(d,near);
+  const pitch=Math.atan2(rise,tread), top=d=>.02+copingHeight-rise-rise/tread*Math.min(d,near);
   const base=landingY-.6;
   for(const side of [-1,1]){
     const x=side*(L.max+thick/2);

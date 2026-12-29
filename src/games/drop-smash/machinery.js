@@ -1,11 +1,11 @@
 import * as T from 'three';
 import { batch, finish } from './stage.js';
-import { bezel, colors, controls, shelf, slope } from './layout.js';
+import { bezel, shelf, slope } from './layout.js';
 
 const oak=0xa9682f, honey=0xd59a55, dark=0x744321, steel=0xc9d0d4;
 
 // The wooden unit on the wall: one frame, a rack on the left, the opening on
-// the right with its ledge, and five round buttons under the ledge.
+// the right with its deep ledge, and one round wash button on the post between.
 export function machinery(root,dock,s){
   const {L}=s, wood=finish(false), {unit,top,shelfBase,origin,size}=L;
   const z=L.glassZ, low=shelfBase-.05, frame=batch();
@@ -31,21 +31,18 @@ export function machinery(root,dock,s){
     ledge.box(oak,side*(L.max-.012),slope*L.front/2+.02,L.front*.55,.024,.04,L.front*.8,2,.006,tip);
   ledge.finish(dock,wood).name='Launch ledge';
 
-  const fascia=batch();
-  fascia.box(oak,origin.x,L.handles.green.y,z+.242,Math.min(unit-.02,5.4*(L.handles.green.x-L.handles.red.x)),L.pad*2.7,.024,2,.008);
-  for(const key of controls){
-    const p=L.handles[key];
-    fascia.add(new T.TorusGeometry(L.pad*1.08,L.pad*.13,8,28),steel,p.x,p.y,p.z-.006,3);
-  }
-  fascia.finish(root,wood).name='Button board';
-  const buttons=controls.map((key,i)=>{
-    const p=L.handles[key], b=batch();
-    b.add(new T.SphereGeometry(L.pad*.94,24,12,0,2*Math.PI,0,Math.PI/2).scale(1,.55,1),colors[i],0,0,-.004,1,Math.PI/2);
-    const o=b.finish(root,wood);o.position.copy(p);o.name=key;
-    return o;
-  });
-  return ()=>{
-    for(let i=0;i<buttons.length;i++)
-      buttons[i].position.z=L.handles[controls[i]].z-(s.pressed[controls[i]]||0)*.012;
-  };
+  const p=L.handles.wash, plate=batch();
+  plate.add(new T.CylinderGeometry(L.pad*1.45,L.pad*1.55,.02,32),oak,p.x,p.y,p.z-.016,2,Math.PI/2);
+  plate.add(new T.TorusGeometry(L.pad*1.08,L.pad*.13,8,28),steel,p.x,p.y,p.z-.006,3);
+  plate.finish(root,wood).name='Wash plate';
+  const face=batch(), r=L.pad;
+  face.add(new T.SphereGeometry(r*.94,24,12,0,2*Math.PI,0,Math.PI/2).scale(1,.55,1),0x25a7ee,0,0,-.004,1,Math.PI/2);
+  // A white drop, so the button says what it does.
+  const drop=new T.Shape();
+  drop.moveTo(0,r*.56);drop.bezierCurveTo(r*.1,r*.3,r*.36,r*.08,r*.36,-r*.14);
+  drop.absarc(0,-r*.14,r*.36,0,-Math.PI,true);drop.bezierCurveTo(-r*.36,r*.08,-r*.1,r*.3,0,r*.56);
+  face.add(new T.ExtrudeGeometry(drop,{depth:r*.12,bevelEnabled:false,curveSegments:10}),0xffffff,0,0,r*.4,1);
+  const button=face.finish(root,wood);
+  button.position.copy(p);button.name='wash';
+  return ()=>{button.position.z=p.z-(s.pressed.wash||0)*.014;};
 }

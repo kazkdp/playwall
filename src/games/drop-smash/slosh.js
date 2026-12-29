@@ -5,19 +5,19 @@ import { clamp } from './layout.js';
 // accelerates. Work in the courtyard frame so spinning the glass through
 // a full turn never spins the contents through a full turn.
 export function resetLiquid(b){
-  b.liquid=b.type==='cola'||b.type==='paint-bottle'||b.type==='jug';
+  b.liquid=b.type==='paint-bottle'||b.type==='jug';
   b.tiltX=b.tiltZ=b.rateX=b.rateZ=b.ripple=b.phase=b.film=0;
-  b.resistance=b.type==='jug'?2.8:b.type==='cola'?3.9:6.2;
+  b.resistance=b.type==='jug'?2.8:6.2;
 }
 
 export function slosh(b,dt){
-  const cola=b.type==='cola', jug=b.type==='jug';
-  const frequency=jug?9:cola?15:12, damping=cola?3.8:jug?6.8:7.6;
+  const jug=b.type==='jug';
+  const frequency=jug?9:12, damping=jug?6.8:7.6;
   const dx=b.v.x-b.incoming.x, dz=b.v.z-b.incoming.z;
   const landing=Math.max(0,b.v.y-b.incoming.y);
   // Integrate the velocity change as an impulse. The bottom of rotating
   // glass draws liquid with it. Slip keeps fast spins from locking it in.
-  const drag=(cola?.06:jug?.085:.13)*b.m.r;
+  const drag=(jug?.085:.13)*b.m.r;
   const k=frequency*frequency;
   const impulse=k/9.81;
   const rx=b.rateX+impulse*dx-dt*(k*(b.tiltX+drag*b.w.z)+damping*b.rateX);
@@ -28,7 +28,7 @@ export function slosh(b,dt){
   b.ripple=clamp(b.ripple*(1-dt*damping*.54)+.22*landing+.18*(Math.abs(dx)+Math.abs(dz)));
   // A residual collar drains more slowly than the free surface.
   const coat=Math.min(1,b.ripple+.36*Math.hypot(b.tiltX,b.tiltZ));
-  b.film=Math.max(coat*(jug?.035:cola?.066:.145),b.film-dt*(jug?.17:cola?.11:.075));
+  b.film=Math.max(coat*(jug?.035:.145),b.film-dt*(jug?.17:.075));
   b.phase=(b.phase+dt*frequency*1.4)%(2*Math.PI);
 }
 

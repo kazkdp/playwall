@@ -2,21 +2,22 @@ import { PositionalAudio } from 'three';
 import { clamp } from './layout.js';
 
 export const voiceCount=28;
-export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,plastic:.03,pop:.018,skitter:.03,
-  fizz:.08,wood:.045,thud:.028,splash:.024};
+export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
+  candy:.011,rattle:.05,shake:.05,egg:.02,wood:.045,thud:.028,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3','clink_4','clink_5','clink_6','clink_7','clink_8'], knock:['knock_1','knock_2'],
   fracture:['shatter_1','shatter_2','shatter_3','shatter_4','shatter_5'],
-  marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip'],slosh:['slosh'],snap:['snap'],
-  skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],plastic:['plastic_1','plastic_2','plastic_3'],pop:['balloon_pop'],fizz:['cola_fizz'],splash:['splat_heavy','splash_2','splash_3'],
+  marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip','drip_2','drip_3','drip_4'],slosh:['slosh'],snap:['snap'],
+  skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],pop:['balloon_pop'],
+  candy:['candy_1','candy_2','candy_3','candy_4'],rattle:['rattle_1','rattle_2','rattle_3'],shake:['shake_1','shake_2','shake_3'],egg:['egg_1','egg_2'],splash:['splat_heavy','splash_2','splash_3'],
   split:['melon_split'],ceramic:['ceramic_break'],wood:['wood_roll'],thud:[],
 };
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
-const lengths={marble:.06,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,plastic:.16,pop:.21,fizz:.91,splash:.54,
+const lengths={marble:.06,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,candy:.05,rattle:.3,shake:.3,egg:.18,pop:.21,splash:.54,
   split:.39,ceramic:.76,wood:.14,thud:.26};
 // How long a sound may wait behind a neighbour before it is dropped.
-const patience={fracture:.13,clink:.06,skitter:.09,marble:.03,knock:.05};
-const modes={marble:2900,snap:2350,clink:1182,plastic:236,ceramic:716,skitter:2000,thud:87,wood:264,pop:215};
+const patience={fracture:.13,clink:.06,skitter:.09,marble:.03,candy:.03,knock:.05};
+const modes={marble:2900,snap:2350,clink:1182,candy:1200,egg:1700,rattle:2600,shake:1300,ceramic:716,skitter:2000,thud:87,wood:264,pop:215};
 export function synth(ctx,key){
   const rate=48000, duration=lengths[key], out=ctx.createBuffer(1,Math.round(rate*duration),rate);
   const y=out.getChannelData(0),rnd=Math.random;
@@ -29,14 +30,14 @@ export function synth(ctx,key){
       y[j+start]+=Math.sin(phase)*Math.min(1,j/10)*gain*(1-t)**3;
     }
   }
-  const wet=key==='drip'||key==='slosh'||key==='fizz'||key==='splash';
+  const wet=key==='drip'||key==='slosh'||key==='splash';
   if(wet){
     let rumble=0;
     for(let i=0;i<y.length;i++){
       const u=i/y.length, white=rnd()*2-1;
       rumble+=.13*(white-rumble);
       const env=Math.min(1,i/68)*(1-u)**1.6;
-      y[i]=(rumble*1.42+white*(key==='fizz'?.56:.14))*env;
+      y[i]=(rumble*1.42+white*.14)*env;
     }
     for(let i=0;i<108;i++) ping(rnd()*duration*.87,220+4200*rnd()**2,.01+rnd()*.062,.06+rnd()*.09,.59);
   }else if(key==='split'){
