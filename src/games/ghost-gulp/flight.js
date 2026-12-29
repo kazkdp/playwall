@@ -238,16 +238,16 @@ function steer(s,g,dt,ray) {
     const k=clamp(1-d/(g.r+other.r+.106))*24/Math.max(.01,d);
     ax+=dx*k;ay+=dy*k;az+=dz*k;
   }
-  // Untethered visitors learn to duck around an unmoving airflow.
-  // A small sweep or a fresh squeeze is enough to surprise them again.
-  if(!g.wall && s.phase==='play' && s.steady>.55 && ray?.on && !g.strain) {
+  // Untethered visitors drift around an unmoving airflow. One already held in
+  // the beam stays there: pushing it out would undo the steady .35 s catch.
+  if(!g.wall && s.phase==='play' && s.steady>.55 && ray?.on && !g.strain && !g.beam) {
     const dx=g.x-ray.x,dy=g.y-ray.y,dz=g.z-ray.z;
     const along=dx*ray.dx+dy*ray.dy+dz*ray.dz;
     const across=dx-ray.dx*along,up=dy-ray.dy*along;
     const radius=.29+.2*Math.max(0,along);
     if(along>-.12 && across*across+up*up<radius*radius) {
-      ax+=Math.sign(across||g.side)*31;
-      ay+=Math.sign(up||1)*13;
+      ax+=Math.sign(across||g.side)*13;
+      ay+=Math.sign(up||1)*4;
     }
   }
   if(g.flee>0) {

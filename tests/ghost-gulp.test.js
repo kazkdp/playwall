@@ -671,3 +671,30 @@ test('five exits restore the portal, release the tool and stop updates',()=>{
   }
   assert.deepEqual(calls,Array(5).fill([false,true]).flat());
 });
+
+test('a ghost in front of a gun already held still is caught, not pushed out of the beam',()=>{
+  for(const kind of [0,1,2,3,5,7]) for(const z of [.3,.7]) {
+    const s=fresh(false,1.24),beam={...idle,z:1,on:true};
+    run(s,5,()=>beam);
+    for(const h of s.ghosts) h.live=false;
+    const g=s.ghosts[0];
+    Object.assign(g,{live:true,kind,role:castList[kind],serial:1,age:4,x:.04,y:idle.y,z,tx:.04,ty:idle.y,tz:z,
+      vx:0,vy:0,vz:0,state:'roam',dwell:3,beam:0,strain:0,reel:0,exit:0,escape:0,flee:0,act:'',encore:99,visited:true,wall:null,leader:-1});
+    s.spawnIn=9;
+    assert.ok(s.steady>.62);
+    run(s,2.2,()=>beam);
+    assert.ok(!g.live || g.reel,`${castList[kind].name} at ${z}`);
+  }
+});
+
+test('a gulp that began before time ran out still counts',()=>{
+  const s=fresh(false);
+  run(s,5);
+  const g=s.ghosts.find(h=>h.live);
+  while(s.tank.units<CAPACITY-1) addJuice(s.tank,{kind:0,role:castList[0]});
+  g.strain=1;g.reel=.2;
+  s.time=119.995;
+  run(s,1.2);
+  assert.equal(s.phase,'finale');
+  assert.equal(s.score,1);
+});

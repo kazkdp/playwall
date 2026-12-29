@@ -51,7 +51,8 @@ export function tug(s,g,dt,spawn,events) {
   s.score--;b.credits--;
   g.live=false;
   g.thief=s.thief=null;
-  b.full=false;b.pop=1;b.glow=.67;
+  // A twice-filled gold place loses one load and keeps the other.
+  b.full=b.credits>0;b.gold=false;b.pop=1;b.glow=.67;
   events?.('stolen',b);
   // Reuse the thief's own slot first. Other visitors never disappear to
   // make space for the escapees, even during a simultaneous vortex.
@@ -68,5 +69,5 @@ export function tug(s,g,dt,spawn,events) {
     events?.('laugh',visitor);
     n++;
   }
-  b.units=0;
+  if(!b.full) b.units=0;
 }

@@ -206,6 +206,8 @@ function advance(s,dt,ray,events) {
     s.progress=s.remaining/DURATION;
     if(s.remaining<1e-8) {
       s.remaining=s.progress=s.tornado=s.pressure=0;
+      // A gulp that has begun still counts, like a load already in the air.
+      for(const g of s.ghosts) if(g.live && g.reel) caught(s,g,events);
       for(const g of s.ghosts) if(g.live) {g.holding=g.helper=null;depart(g);}
       phase(s,'finale',events);
     } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
