@@ -159,8 +159,11 @@ export function createCrystalAudio({ parent = null, getListener = null } = {}) {
     }
   }
 
+  let space = null;
   function placeHolder(holder, x, y, z) {
-    if (holder) holder.position.set(x, y, z);
+    if (!holder) return;
+    holder.position.set(x, y, z);
+    if (space) holder.position.applyMatrix4(space);
   }
 
   // ---- Nonstop Lookahead Synthwave Groove Scheduler ----
@@ -789,6 +792,7 @@ export function createCrystalAudio({ parent = null, getListener = null } = {}) {
 
   return {
     update,
+    setSpace(matrix) { space = matrix; },
     charge, playPalmLaunch,
     playGlassCrack,
     playFloorTinkle,

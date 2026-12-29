@@ -1,14 +1,10 @@
-// Static Dark Minimalist Gallery Chamber (self-owned 0x80 portal stencil) +
-// Real-Time Analytical Dynamic Light Reflections (balls & shatter flashes on walls, piers & floor!) +
-// Frameless PlayWall Portal with Sleek Top Score, Distance, Best & Crystal Energy HUD.
+// A gallery in mouth-local coordinates. The chamber owns the only entrance mask.
 import {
   Group,
   Mesh,
   PlaneGeometry,
   BoxGeometry,
   BackSide,
-  AlwaysDepth,
-  GLSL3,
   MeshBasicMaterial,
   MeshStandardMaterial,
   ShaderMaterial,
@@ -21,9 +17,6 @@ import {
   Vector4,
 } from '@iwsdk/core';
 import {
-  CRYSTAL_PORTAL_REF,
-  applyPortalStencil,
-  enforcePortalMaskMaterial,
   injectDynamicGalleryLights,
   buildStaticGalleryBaysGeometry,
 } from './materials.js';
@@ -36,63 +29,18 @@ const _colB = new Color();
 const _colTop = new Color();
 const _colBot = new Color();
 
-export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepthWindow = false }) {
+export function createTunnelStage({ PW, PH, group, free, envMap = null, primary = true, tint }) {
   const tunnelRoot = new Group();
   group.add(tunnelRoot);
 
-  const orderMask = useDepthWindow ? 1 : -60;
-  const orderDepthWin = useDepthWindow ? 2 : -59;
-  const orderVoid = useDepthWindow ? 3 : -40;
-  const orderShell = useDepthWindow ? 3 : -34;
-  const orderBays = useDepthWindow ? 4 : -25;
-
-  // ---- 1. Self-Owned Portal Stencil Mask (bit 0x80 / 128) ----
-  const maskGeo = new PlaneGeometry(PW, PH);
-  const maskMat = enforcePortalMaskMaterial(new MeshBasicMaterial(), useDepthWindow);
-  const portalMask = new Mesh(maskGeo, maskMat);
-  portalMask.position.z = useDepthWindow ? -0.006 : 0.002;
-  portalMask.renderOrder = orderMask;
-  portalMask.userData.isCrystalPortalMask = true;
-  tunnelRoot.add(portalMask);
-
-  // Optional Desktop Preview Stencil-Guarded Depth-Window Punch
-  let depthWin = null;
-  let depthWinGeo = null;
-  let depthWinMat = null;
-  if (useDepthWindow) {
-    depthWinGeo = new PlaneGeometry(PW, PH);
-    depthWinMat = applyPortalStencil(new ShaderMaterial({
-      glslVersion: GLSL3,
-      colorWrite: false,
-      depthWrite: true,
-      depthTest: true,
-      depthFunc: AlwaysDepth,
-      vertexShader: `
-        void main() {
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        out vec4 outColor;
-        void main() {
-          gl_FragDepth = 0.99999;
-          outColor = vec4(0.0);
-        }
-      `,
-    }));
-    depthWin = new Mesh(depthWinGeo, depthWinMat);
-    depthWin.position.z = -0.005;
-    depthWin.renderOrder = orderDepthWin;
-    depthWin.userData.isCrystalDepthWin = true;
-    tunnelRoot.add(depthWin);
+  const orderVoid = -40, orderShell = -34, orderBays = -25;
+  const accentTint = new Color(tint);
+  const hemi = primary ? new HemisphereLight(0x9ae8ff, 0x090e16, .92) : null;
+  if (hemi) {
+    const key = new DirectionalLight(0xf7fbff, 1.55);
+    key.position.set(1, 2.4, 2.6);
+    tunnelRoot.add(hemi, key, key.target);
   }
-
-  // ---- 2. Calm Gallery Lighting for Clearcoat Plate Glass & Brushed Slate ----
-  const hemi = new HemisphereLight(0x9ae8ff, 0x090e16, 0.92);
-  tunnelRoot.add(hemi);
-  const keyLight = new DirectionalLight(0xf7fbff, 1.55);
-  keyLight.position.set(1.0, 2.4, 2.6);
-  tunnelRoot.add(keyLight);
 
   // ---- 3. Zero-Draw-Call Dynamic Gallery Light Uniforms (Slots 0-1: active balls, Slots 2-3: shatter flashes) ----
   const dynPosArr = [
@@ -132,8 +80,8 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
     uZoneWash.value = 1.0;
   }
 
-  const voidGeo = new PlaneGeometry(PW * 2.6, PH * 2.6);
-  const voidMat = applyPortalStencil(new ShaderMaterial({
+  const voidGeo = new PlaneGeometry(PW * 1.16, PH * 1.14);
+  const voidMat = new ShaderMaterial({
     depthWrite: true,
     toneMapped: false,
     uniforms: {
@@ -170,7 +118,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
         gl_FragColor = vec4(col, 1.0);
       }
     `,
-  }));
+  });
   const voidMesh = new Mesh(voidGeo, voidMat);
   voidMesh.position.set(0, 0, -CHAMBER_DEPTH + 0.12);
   voidMesh.renderOrder = orderVoid;
@@ -180,9 +128,9 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
   const shellW = PW * 1.16;
   const shellH = PH * 1.14;
   const shellGeo = new BoxGeometry(shellW, shellH, CHAMBER_DEPTH);
-  const shellCenterZ = -CHAMBER_DEPTH * 0.5 - 0.008;
+  const shellCenterZ = -CHAMBER_DEPTH * 0.5;
   const uWashPos = { value: -1.0 };
-  const shellMat = applyPortalStencil(new ShaderMaterial({
+  const shellMat = new ShaderMaterial({
     side: BackSide,
     depthWrite: true,
     toneMapped: false,
@@ -194,6 +142,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
       uSlowMo,
       uZoneWash,
       uWashPos,
+      uTime: {value: 0},
       uHalfSize: { value: new Vector3(shellW * 0.5, shellH * 0.5, CHAMBER_DEPTH * 0.5) },
       uCenterZ: { value: shellCenterZ },
       uDynPos,
@@ -219,6 +168,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
       uniform float uSlowMo;
       uniform float uZoneWash;
       uniform float uWashPos;
+      uniform float uTime;
       uniform vec3 uHalfSize;
       uniform vec4 uDynPos[4];
       uniform vec3 uDynCol[4];
@@ -267,6 +217,13 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
           col = galleryStone + warmAccent * (topBotCove * 0.16 * breath + bayGlow * 0.11 * (1.0 - depthNorm * 0.45));
         }
 
+        // Slim moving raceways running down the coves towards the junction.
+        float track = isSide ? ny : nx;
+        float strip = abs(track-.87);
+        float run = fract((zDist+uTime*3.4)/6.);
+        float dash = pow(1.-abs(run*2.-1.),5.);
+        float lamp = (1.-smoothstep(.006,.018,strip)) + .18*exp(-strip*19.);
+        col += warmAccent * lamp * (.18 + dash*1.35 + uBeat*.07);
         // Luminous horizon-to-window architectural wash on Giant Crystal Gate breakthrough
         if (uZoneWash > 0.01) {
           float waveBand = exp(-pow((depthNorm - uWashPos) * 5.8, 2.0)) * uZoneWash;
@@ -303,7 +260,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
         gl_FragColor = vec4(col, 1.0);
       }
     `,
-  }));
+  });
   const shellMesh = new Mesh(shellGeo, shellMat);
   shellMesh.position.set(0, 0, shellCenterZ);
   shellMesh.renderOrder = orderShell;
@@ -312,7 +269,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
   // ---- 6. Static Stepped Architectural Monolith Bays with Real-Time Light Bounce (1 draw call) ----
   const baysGeo = buildStaticGalleryBaysGeometry(PW, PH);
   const baysMat = injectDynamicGalleryLights(
-    applyPortalStencil(new MeshStandardMaterial({
+    new MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       roughness: 0.72,
@@ -320,7 +277,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
       envMap,
       envMapIntensity: 0.72,
       fog: false,
-    })),
+    }),
     uDynPos,
     uDynCol,
     'bays',
@@ -352,7 +309,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
   });
   const hudMesh = new Mesh(hudGeo, hudMat);
   // Flush along top edge of the frameless PlayWall window (zero double-frame, clear center sightline)
-  hudMesh.position.set(0, PH * 0.5 - hudH * 0.5 - 0.012, 0.018);
+  hudMesh.position.set(0, PH * 0.5 - hudH * 0.5 - 0.064, 0.018);
   hudMesh.renderOrder = 18;
   free.add(hudMesh);
 
@@ -692,65 +649,6 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
     hintTex.needsUpdate = true;
   }
 
-  // ---- Zero-Allocation Cached Quest 3 Portal Stencil Guard ----
-  // Caches gallery & mask materials once after mount; respects PlayWall's hex unfold (pwClip === true)
-  // and immediately restores 0x80 portal stencil masking the instant PlayWall enters playing mode!
-  const cachedMaskMats = [];
-  const cachedGalleryMats = [];
-  let stencilCollected = false;
-
-  function syncPortalStencil(root = group) {
-    cachedMaskMats.length = 0;
-    cachedGalleryMats.length = 0;
-    stencilCollected = true;
-    root.traverse((o) => {
-      if (!o.material) return;
-      const isMask = !!o.userData?.isCrystalPortalMask;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (let i = 0; i < mats.length; i++) {
-        const m = mats[i];
-        if (!m) continue;
-        if (isMask) {
-          cachedMaskMats.push(m);
-          if (!m.userData.pwClip) enforcePortalMaskMaterial(m, useDepthWindow);
-        } else {
-          cachedGalleryMats.push(m);
-          if (!m.userData.pwClip) applyPortalStencil(m);
-        }
-      }
-    });
-  }
-
-  function ensurePortalStencil() {
-    if (!stencilCollected) syncPortalStencil(group);
-    let hostUnfolding = false;
-    for (let i = 0; i < cachedGalleryMats.length; i++) {
-      if (cachedGalleryMats[i].userData.pwClip === true) {
-        hostUnfolding = true;
-        break;
-      }
-    }
-    if (hostUnfolding) {
-      portalMask.visible = false;
-      if (depthWin) depthWin.visible = false;
-      return;
-    }
-    portalMask.visible = true;
-    if (depthWin) depthWin.visible = true;
-    for (let i = 0; i < cachedMaskMats.length; i++) {
-      const m = cachedMaskMats[i];
-      if (!m.stencilWrite || m.stencilRef !== CRYSTAL_PORTAL_REF) {
-        enforcePortalMaskMaterial(m, useDepthWindow);
-      }
-    }
-    for (let i = 0; i < cachedGalleryMats.length; i++) {
-      const m = cachedGalleryMats[i];
-      if (!m.stencilWrite || m.stencilRef !== CRYSTAL_PORTAL_REF) {
-        applyPortalStencil(m);
-      }
-    }
-  }
-
   const liveAccent = new Color(ZONES[0].accent);
   const liveSecondary = new Color(ZONES[0].secondary);
 
@@ -771,13 +669,11 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
     shootHintAlpha = 0,
     orbs = null,
   }) {
-    // O(1) zero-GC stencil guard: seamlessly restores 0x80 clipping after PlayWall's unfold animation!
-    ensurePortalStencil();
-
+    shellMat.uniforms.uTime.value = timeSec;
     const zDef = ZONES[zoneIndex % ZONES.length];
     const lerpK = 1 - Math.exp(-2.4 * dt);
 
-    _colA.setHex(zDef.accent);
+    _colA.setHex(zDef.accent).lerp(accentTint, primary ? .18 : .72);
     liveAccent.lerp(_colA, lerpK);
     _colB.setHex(zDef.secondary);
     liveSecondary.lerp(_colB, lerpK);
@@ -802,8 +698,8 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
       }
     }
 
-    hemi.color.copy(liveSecondary);
-    hemi.groundColor.copy(uVoidBot.value);
+    if (hemi) hemi.color.copy(liveSecondary);
+    if (hemi) hemi.groundColor.copy(uVoidBot.value);
 
     // Update slots 0 & 1 from up to 2 leading active flying balls (zero allocations!)
     let b0 = null;
@@ -859,13 +755,6 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
     hudMesh.removeFromParent();
     hintMesh.removeFromParent();
 
-    maskGeo.dispose();
-    maskMat.dispose();
-    if (depthWin) {
-      depthWin.removeFromParent();
-      depthWinGeo.dispose();
-      depthWinMat.dispose();
-    }
     voidGeo.dispose();
     voidMat.dispose();
     shellGeo.dispose();
@@ -884,7 +773,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, useDepth
     tunnelRoot,
     liveAccent,
     liveSecondary,
-    syncPortalStencil,
+    setHud(visible) { hudMesh.visible = visible; },
     triggerLightFlash,
     triggerZoneWash,
     update,

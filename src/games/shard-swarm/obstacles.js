@@ -26,7 +26,7 @@ export function createObstacleDirector({ PW, PH, group, occludedParent, envMap =
   occludedParent.add(prism);
   const frame=new Matrix4(), piece=new Object3D(), tint=new Color();
   const axis=new Vector3(0,0,1), delta=new Vector3();
-  let timer=0, wave=0;
+  let speedNow=0;
 
   function segment(mesh,x,y,z,X,Y,Z,r,color) {
     delta.set(X-x,Y-y,Z-z);
@@ -66,7 +66,7 @@ export function createObstacleDirector({ PW, PH, group, occludedParent, envMap =
       segment(parts,side*.035,0,.062,side*.085,.018,.168,.025,c);
   }
 
-  function spawn(tier,comfort) {
+  function spawn(tier,wave) {
     const count=wave===0?1:Math.min(6,2+Math.floor(tier/2)+(wave%3===0?1:0));
     for(let i=0;i<count;i++) {
       const b=bugs.find(item=>!item.active);
@@ -77,30 +77,45 @@ export function createObstacleDirector({ PW, PH, group, occludedParent, envMap =
         lane:count===1?0:(i%2?1:-1)*.48, z:-(wave===0?6:10)-i*.87,
         w:.25*size,h:.16*size,colorHex:shells[type]});
     }
-    wave++;
-    timer=Math.max(.85,1.95-tier*.15)+(1-comfort)*.55;
+
   }
 
-  function update(dt,t,{speed,skillTier,comfort,spawning,events}) {
+  function placeBug(b,age,z,out) {
+    const vertical=b.face%2, sign=b.face<2?1:-1;
+    const lane=(b.lane+.16*Math.sin(b.seed+age*3))*(vertical?PH:PW)*.43;
+    // Scuttle over the lip into view before striking the window.
+    const radius=(vertical?PW*.58:PH*.57)-.078*b.size;
+    const edge=radius*(1-.33*Math.max(0,1+z/1.25)**2);
+    out.x=sign*(vertical?edge:lane);
+    out.y=sign*(vertical?lane:-edge);
+  }
+
+  // Leading a surface crawler uses the same path as drawing it. Dash speed
+  // varies, so use its cycle average over the projectile's short flight.
+  function intercept(b,distance,orbSpeed,out) {
+    if(b===start) return false;
+    const approach=speedNow*(.88+.35/Math.PI+.075*b.type);
+    const eta=distance/(orbSpeed+approach);
+    out.z=Math.min(-.13,b.z+approach*eta);
+    placeBug(b,b.age+eta,out.z,out);
+    return true;
+  }
+
+  function update(dt,t,{speed,events}) {
+    speedNow=speed;
     if(start.active) {
       start.y=.035*Math.sin(t*2);
       prism.position.set(0,start.y,start.z);
       prism.rotation.y=t*1.7;
     }
-    if(spawning && (timer-=dt)<=0) spawn(skillTier,comfort);
+
     parts.count=cores.count=0;
     for(const b of bugs) {
       if(!b.active) continue;
       b.age+=dt;
       const dash=Math.max(0,Math.sin(b.age*6+b.seed));
       b.z+=dt*speed*(.88+.35*dash+.075*b.type);
-      const vertical=b.face%2, sign=b.face<2?1:-1;
-      const lane=(b.lane+.16*Math.sin(b.seed+b.age*3))*(vertical?PH:PW)*.43;
-      // Scuttle over the lip into view before striking the window.
-      const radius=(vertical?PW*.58:PH*.57)-.078*b.size;
-      const edge=radius*(1-.33*Math.max(0,1+b.z/1.25)**2);
-      b.x=sign*(vertical?edge:lane);
-      b.y=sign*(vertical?lane:-edge);
+      placeBug(b,b.age,b.z,b);
       if(b.z>=-.13) {
         b.active=false;
         events.onWindowShatter(b);
@@ -141,8 +156,14 @@ export function createObstacleDirector({ PW, PH, group, occludedParent, envMap =
     start.active=prism.visible=false;
   }
   return {
-    update,testOrbHits,clearAllActive,magnetTargets:[start,...bugs],
-    resetForRun(){clearAllActive(); timer=wave=0;},
+    intercept,spawn,update,testOrbHits,clearAllActive,
+    threat(){
+      let pressure=0;
+      for(const b of bugs) if(b.active) pressure=Math.max(pressure,Math.max(.18,1+b.z/11));
+      return pressure;
+    },
+    magnetTargets:[start,...bugs],
+    resetForRun:clearAllActive,
     spawnMenuPrism(replay,color){
       start.active=prism.visible=true;
       prism.material.color.setHex(color);

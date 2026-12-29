@@ -241,7 +241,7 @@ export function computeMagnetAim(ox, oy, oz, dx, dy, dz, targets, out, {
   maxAngleCos = 0.72,
   blend = 0.78,
   maxDist = 18.0,
-  lockedOut = null,
+  lockedOut = null, intercept = null, orbSpeed = 0,
 } = {}) {
   let bestScore = -1e9;
   let bestTx = 0;
@@ -251,7 +251,7 @@ export function computeMagnetAim(ox, oy, oz, dx, dy, dz, targets, out, {
   let bestPy = 0;
   let bestPz = 0;
   let bestPrio = 0;
-  let found = false;
+  let found = null;
 
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i];
@@ -283,7 +283,7 @@ export function computeMagnetAim(ox, oy, oz, dx, dy, dz, targets, out, {
       bestPy = t.y;
       bestPz = t.z;
       bestPrio = priority;
-      found = true;
+      found = t;
     }
   }
 
@@ -303,7 +303,14 @@ export function computeMagnetAim(ox, oy, oz, dx, dy, dz, targets, out, {
     lockedOut.priority = bestPrio;
   }
 
-  // Stronger pull the closer the player is already aimed
+  // The reticle marks the current location. Launch towards the intercept.
+  const dist = Math.hypot(bestPx-ox,bestPy-oy,bestPz-oz);
+  if (intercept && intercept(found,dist,orbSpeed,out)) {
+    const len = Math.hypot(out.x-ox,out.y-oy,out.z-oz) || 1;
+    bestTx=(out.x-ox)/len;
+    bestTy=(out.y-oy)/len;
+    bestTz=(out.z-oz)/len;
+  }
   const mx = dx * (1 - blend) + bestTx * blend;
   const my = dy * (1 - blend) + bestTy * blend;
   const mz = dz * (1 - blend) + bestTz * blend;
