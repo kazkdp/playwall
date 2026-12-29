@@ -521,3 +521,13 @@ test('moving through the scan spreads ghosts to both sides and behind, with no p
     assert.equal(s.count,0);
   }
 });
+
+test('aiming only at each boss wins across eye distances and shuffled escorts',()=>{
+  for(const king of sovereigns) for(const z of [.95,1.24,1.7]) for(let seed=1;seed<=10;seed++){
+    const s=fresh(false,z,seeded(seed));
+    s.phase='hush';s.chapter=2;s.king=king;
+    const boss=s.ghosts.at(-1);
+    for(let i=0;i<72*60 && !s.boss;i++) step(s,1/72,boss.live?aim(boss,z-.36):idle);
+    assert.equal(s.prize,king,`${castList[king].name} at ${z}, seed ${seed}`);
+  }
+});

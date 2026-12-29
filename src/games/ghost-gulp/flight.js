@@ -248,7 +248,7 @@ function steer(s,g,dt,ray) {
   // sustained speed. A fleeing ghost is available again after one dodge.
   let ax=0,ay=0,az=0;
   for(const other of s.ghosts) {
-    if(!other.live || other===g || other.exit || other.reel) continue;
+    if(!other.live || other===g || other.exit || other.reel || (boss && other.page)) continue;
     const dx=g.x-other.x,dy=g.y-other.y,dz=g.z-other.z;
     const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
     const k=clamp(1-d/(g.r+other.r+.106))*24/Math.max(.01,d);
