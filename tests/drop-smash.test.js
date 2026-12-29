@@ -499,6 +499,28 @@ test('everything on the rack can be smashed, drawn and washed without the game c
   app.dispose();
 });
 
+test('a pile at rest costs nothing to draw, and a pile that moves is drawn again',async t=>{
+  let seed=99;const random=Math.random;
+  Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);t.after(()=>{Math.random=random;});
+  const {app,frame,group,state}=create();await app.ready;
+  const {origin:o,scale}=state.view,from=[...state.targets['marble-jar']],drop=[o[0],o[1]+.5*scale,o[2]-.2*scale];
+  frame(pinch(from));
+  for(let i=1;i<=20;i++)frame(pinch(from.map((v,k)=>v+(drop[k]-v)*i/20)));
+  frame(open(drop));
+  const pile=group.getObjectByName('Marbles').instanceMatrix, sent=()=>pile.version;
+  const before=sent();
+  frame(null,72*4);assert.ok(sent()>before,'drawn while they roll');
+  frame(null,72*20);
+  const still=sent();
+  frame(null,72);assert.equal(sent(),still,'left alone once they lie still');
+  assert.ok(state.counts.marbles>100);
+  frame(open(state.targets.wash),40);frame(null,20);
+  assert.ok(sent()>still,'the wash moves them again');
+  frame(null,72*8);
+  assert.equal(state.counts.marbles,0);
+  app.dispose();
+});
+
 test('the wash button, grab, place and refill work with hands and through the SDK',async()=>{
   const created=[];
   const world={createTransformEntity(o){

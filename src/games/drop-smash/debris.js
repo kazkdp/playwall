@@ -6,13 +6,14 @@ const tau=2*Math.PI, yolk=0xffb400;
 
 function particles(n,L) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
-  const color=new Uint32Array(n),life=new Float32Array(n),stamp=new Float32Array(n);
+  const fresh=new Uint8Array(n), color=new Uint32Array(n),life=new Float32Array(n),stamp=new Float32Array(n);
   let cursor=0;
-  return {pos,vel,rad,color,life,stamp,emit(p,v,r,c,duration,mark=0){
+  // How much of the ring has ever been filled since it was last empty.
+  return {pos,vel,rad,color,life,stamp,fresh,get used(){return Math.min(cursor,n);},emit(p,v,r,c,duration,mark=0){
     const i=cursor++%n, k=3*i;
     pos[k]=clamp(p.x,L.min+r,L.max-r);pos[k+1]=p.y;pos[k+2]=clamp(p.z,-far+r,-r);
     v.toArray(vel,k);
-    rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=mark;
+    rad[i]=r;color[i]=c;life[i]=duration;stamp[i]=mark;fresh[i]=1;
   }};
 }
 
@@ -130,15 +131,16 @@ export function debrisField(s) {
     }
   }
   function sweep(d){
-    const {pos,life}=shards;
-    for(let i=0;i<life.length;i++)if(life[i]>1&&-pos[3*i+2]<d)life[i]=.35*random();
+    const {pos,life,fresh}=shards;
+    for(let i=0;i<life.length;i++)if(life[i]>1&&-pos[3*i+2]<d){life[i]=.35*random();fresh[i]=1;}
   }
   function move(batch,dt){
-    const {pos,vel,life,stamp,color,rad}=batch;
+    const {pos,vel,life,stamp,color,rad,fresh}=batch;
     for(let i=0;i<life.length;i++)if(life[i]>0){
       life[i]-=dt;
       const k=i*3, r=rad[i];
       if(batch===shards&&stamp[i]<0)continue;
+      fresh[i]=1;
       vel[k+1]-=dt*9.81;
       const old=surface(L,-pos[k+2]);
       const tx=pos[k]+vel[k]*dt,tz=pos[k+2]+vel[k+2]*dt;
@@ -173,7 +175,7 @@ export function debrisField(s) {
   }
   function clear(){
     for(const a of membranes)a.active=false;
-    drops.life.fill(0);shards.life.fill(0);s.spray?.clear();
+    drops.life.fill(0);shards.life.fill(0);shards.fresh.fill(1);s.spray?.clear();
   }
   return {shards,drops,membranes,impact,paddle,rinse,sweep,update,clear};
 }

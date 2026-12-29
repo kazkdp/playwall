@@ -3,12 +3,17 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pane } from './stage.js';
 import { clamp, containmentGLSL, surface } from './layout.js';
 import { capacities } from './debris.js';
+import { capacity } from './physics.js';
+import { keep } from './dynamics.js';
 import { filmView } from './film-view.js';
 import { marble, sweet } from './grains.js';
 import { drawStains, stainGeometry, stainLimit, stainShade } from './stains.js';
 const level=new T.Quaternion(), unitSize=new T.Vector3(.12,.12,.12);
-const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3();
+const color=new T.Color();
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
+
+// Hex colours to linear light without a power per channel per frame.
+const linear=Float32Array.from({length:256},(_,i)=>color.setRGB(i/255,0,0,T.SRGBColorSpace).r);
 
 // A batch owns its geometry (including per-instance animation channels).
 export function instances(parent,geometry,material,limit,name,order=0) {
@@ -25,17 +30,32 @@ export function instances(parent,geometry,material,limit,name,order=0) {
   const attributes=[m.instanceMatrix,m.instanceColor,a,b];
   // Three clears updateRanges after the upload. Reuse each range record.
   const ranges=attributes.map(()=>({start:0,count:0}));
+  const at=m.instanceMatrix.array, rgb=m.instanceColor.array, params=a.array, aux=b.array;
+  // Written straight into the arrays: this runs thousands of times a frame.
+  function set(i,p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=0){
+    const j=16*i, u=3*i, v=4*i;
+    if(q){
+      const {x:X,y:Y,z:Z,w:W}=q, x2=X+X,y2=Y+Y,z2=Z+Z;
+      const xx=X*x2,xy=X*y2,xz=X*z2,yy=Y*y2,yz=Y*z2,zz=Z*z2,wx=W*x2,wy=W*y2,wz=W*z2;
+      at[j]=(1-(yy+zz))*x;at[j+1]=(xy+wz)*x;at[j+2]=(xz-wy)*x;
+      at[j+4]=(xy-wz)*y;at[j+5]=(1-(xx+zz))*y;at[j+6]=(yz+wx)*y;
+      at[j+8]=(xz+wy)*z;at[j+9]=(yz-wx)*z;at[j+10]=(1-(xx+yy))*z;
+    }else{
+      at[j]=x;at[j+5]=y;at[j+10]=z;
+      at[j+1]=at[j+2]=at[j+4]=at[j+6]=at[j+8]=at[j+9]=0;
+    }
+    at[j+3]=at[j+7]=at[j+11]=0;at[j+15]=1;
+    at[j+12]=p.x;at[j+13]=p.y;at[j+14]=p.z;
+    rgb[u]=linear[c>>16&255];rgb[u+1]=linear[c>>8&255];rgb[u+2]=linear[c&255];
+    params[v]=f;params[v+1]=g;params[v+2]=h;params[v+3]=k;
+    aux[v]=l;aux[v+1]=o;aux[v+2]=r;aux[v+3]=t;
+  }
   return {
-    m,
-    put(p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=0) {
-      if (m.count===limit) return;
-      const i=m.count++;
-      if(q)matrix.compose(p,q,size.set(x,y,z));
-      else matrix.makeScale(x,y,z).setPosition(p);
-      m.setMatrixAt(i,matrix);
-      m.setColorAt(i,color.set(c));
-      a.setXYZW(i,f,g,h,k);
-      b.setXYZW(i,l,o,r,t);
+    m,set,
+    // Shrink one to nothing and leave its place in the row.
+    hide(i){at.fill(0,16*i,16*i+15);},
+    put(p,q,x,y,z,c,f,g,h,k,l,o,r,t) {
+      if(m.count<limit)set(m.count++,p,q,x,y,z,c,f,g,h,k,l,o,r,t);
     },
     finish(start=0,end=m.count){
       m.visible=!!m.count;
@@ -129,16 +149,17 @@ function sphere(){
 
 export function fluidsView(court,s){
   const {L,fx,marbles,sweets}=s, batches=[];
+  const lone=(g,m,n,label,order)=>instances(court,g,m,n,label,order);
   function make(g,m,n,label,order){
-    const a=instances(court,g,m,n,label,order);batches.push(a);return a;
+    const a=lone(g,m,n,label,order);batches.push(a);return a;
   }
   const bounds=containmentGLSL(L);
   const opaque=(fragment,vertex='')=>wet(vertex,fragment,1,true,true,'',bounds);
-  const beads=make(sphere(),opaque(glint+`
+  const beads=lone(sphere(),opaque(glint+`
     float stripe=abs(sin(4.*p.y+2.*p.x*p.z+data.x));
     if(stripe<.19) c=mix(c,vec3(1.,.96,.84),.86);
     c+=vec3(1.2*spec);`),marble.limit,'Marbles');
-  const buttons=make(new T.SphereGeometry(1,8,5),opaque('c=tint*(.6+.5*max(0.,light))+.55*spec+.12*fres;'),sweet.limit,'Sweets');
+  const buttons=lone(new T.SphereGeometry(1,8,5),opaque('c=tint*(.6+.5*max(0.,light))+.55*spec+.12*fres;'),sweet.limit,'Sweets');
   const drops=make(sphere(),opaque(glint,'p.xz*=.78-.29*p.y;'),capacities.drops,'Droplets');
   // Four facets per flake, with open edges and a slight eggshell curl.
   const flake=new T.BufferGeometry();
@@ -149,23 +170,24 @@ export function fluidsView(court,s){
     -.42,1,.36, -.72,-.9,.64, .12,.16,-.3,
   ],3));
   flake.computeVertexNormals();
-  const shards=make(flake,opaque(`
+  const shards=lone(flake,opaque(`
     if(data.x>.5)c=tint*(.62+.4*max(light,0.))+.09*gloss;
     else c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Glass grit');
   const film=filmView(court,s);
   // A soft dark patch under anything close to a surface. Strength falls
   // with size and height, so grit and shards never leave black discs.
-  const shadow=make(flatPlane(),wet('',`
+  const patch=wet('',`
     vec2 offset=coord*2.-1.;
     float d=length(offset);
     float depth=extra.y+offset.y*extra.x;
     if(d>1. || depth<data.z || depth>data.w)discard;
-    alpha=data.x*(1.-smoothstep(.1,1.,d));c=vec3(.10,.09,.12);`,.75,true,false,'',bounds),
-    260+marble.limit+sweet.limit,'Contact shadows',3);
-  function contact(p,g,r,h,strength){
+    alpha=data.x*(1.-smoothstep(.1,1.,d));c=vec3(.10,.09,.12);`,.75,true,false,'',bounds);
+  const most=keep.litter+2*capacity, shadow=make(flatPlane(),patch,most,'Contact shadows',3);
+  const beadShade=lone(flatPlane(),patch,marble.limit,'Marble shade',3), sweetShade=lone(flatPlane(),patch,sweet.limit,'Sweet shade',3);
+  function contact(p,g,r,h,strength,into=shadow,slot=into.m.count++){
     const radius=r*(1.3+2*h);
     pos.set(p.x,g.y+.0025,p.z);
-    shadow.put(pos,null,radius,1,radius,0,strength/(1+9*h),0,g.near,g.far,radius,-p.z);
+    into.set(slot,pos,null,radius,1,radius,0,strength/(1+9*h),0,g.near,g.far,radius,-p.z);
   }
   // Disconnected, ragged strips retract from the original balloon skin.
   const rubber=new T.SphereGeometry(1,24,8,0,Math.PI*2,.21,2.64);
@@ -176,18 +198,14 @@ export function fluidsView(court,s){
     float fold=smoothstep(0.,.64,params.x);
     p.y=mix(p.y,-.76+.1*sin(a*16.+p.y*12.),fold);
     p.xz*=1.+fold*(.46+.19*sin(11.*a));`),capacities.membranes,'Latex recoil');
-  function particles(pool,draw) {
-    const {life,pos:xyz,vel,rad,color}=pool;
-    for(let i=0;i<life.length;i++) if(life[i]>0){
-      const k=3*i, r=rad[i]*clamp(life[i]*4.5);
-      pos.fromArray(xyz,k);dir.fromArray(vel,k);
-      const resting=pool===fx.shards&&pool.stamp[i]<0;
-      if(!resting)pos.addScaledVector(dir,-s.lag);
-      const speed=dir.length();
-      spin.setFromUnitVectors(up,speed?dir.divideScalar(speed):up);
-      if(pool===fx.shards)draw.put(pos,spin,r*.72,r,.28*r,color[i],pool.stamp[i]===1||pool.stamp[i]===-1?1:0);
-      else draw.put(pos,spin,r,pool===fx.drops?r*(1+speed*.7):r,r,color[i]);
-    }
+  function particle(pool,draw,i,slot){
+    const {life,pos:xyz,vel,rad,color}=pool, k=3*i, r=rad[i]*clamp(life[i]*4.5), chip=pool===fx.shards;
+    pos.fromArray(xyz,k);dir.fromArray(vel,k);
+    if(!chip||pool.stamp[i]>=0)pos.addScaledVector(dir,-s.lag);
+    const speed=dir.length();
+    spin.setFromUnitVectors(up,speed?dir.divideScalar(speed):up);
+    if(chip)draw.set(slot,pos,spin,r*.72,r,.28*r,color[i],pool.stamp[i]===1||pool.stamp[i]===-1?1:0);
+    else draw.set(slot,pos,spin,r,r*(1+speed*.7),r,color[i]);
   }
   const splats=make(stainGeometry(),wet('',stainShade,.95,true,true),stainLimit,'Wall splats',2);
   const walls=drawStains(splats,s);
@@ -197,30 +215,57 @@ export function fluidsView(court,s){
     if(!(load.coat[i]>.04))return load.color[i];
     return color.set(load.color[i]).lerp(worn.set(load.dye[i]),.85*Math.min(1,load.coat[i]*1.3)).getHex();
   }
+  // Most of a mess lies still. Everything small keeps one place in its batch
+  // and is written again only after it has moved.
+  function pile(n,used,fresh,update){
+    let seen=0;
+    return into=>{
+      const count=used();
+      let start=n, end=0;
+      // Places that come into use may still hold something old.
+      for(let i=seen;i<count;i++)fresh[i]=1;
+      for(let i=0,most=Math.max(seen,count);i<most;i++)if(fresh[i]){
+        update(i);
+        if(start>i)start=i;
+        end=i+1;
+      }
+      seen=count;
+      for(const a of into){a.m.count=count;a.finish(start,end);}
+    };
+  }
+  const chips=pile(capacities.shards,()=>fx.shards.used,fx.shards.fresh,i=>{
+    const {life,stamp,fresh}=fx.shards;
+    if(life[i]>0)particle(fx.shards,shards,i,i);else shards.hide(i);
+    if(!(life[i]>0)||stamp[i]<0&&life[i]>1)fresh[i]=0;
+  });
+  const marblePile=pile(marble.limit,()=>marbles.count,marbles.fresh,i=>{
+    if(marbles.settled(i))marbles.fresh[i]=0;
+    if(!(marbles.life[i]>0)){beads.hide(i);beadShade.hide(i);return;}
+    const r=marble.r*marbles.life[i];
+    marbles.seen(pos,i);
+    beads.set(i,pos,null,r,r,r,dyed(marbles,i),i*1.7);
+    const g=surface(L,-pos.z), h=pos.y-g.y-r;
+    if(h<.06)contact(pos,g,r,Math.max(0,h),.42,beadShade,i);else beadShade.hide(i);
+  });
+  const sweetPile=pile(sweet.limit,()=>sweets.count,sweets.fresh,i=>{
+    if(sweets.settled(i))sweets.fresh[i]=0;
+    if(!(sweets.life[i]>0)){buttons.hide(i);sweetShade.hide(i);return;}
+    const r=sweet.r*sweets.life[i], k=3*i;
+    sweets.seen(pos,i);
+    const {x,y,z}=pos, g=surface(L,-z), h=y-g.y-r;
+    // Tumbling in the air, lying flat once it is still.
+    const loose=clamp(3*Math.hypot(sweets.vel[k],sweets.vel[k+2])+12*h);
+    dir.set(Math.sin(i),0,Math.cos(i));spin.setFromAxisAngle(dir,sweets.turn[i]);
+    spin.slerp(level,1-loose);
+    pos.y-=r*(1-sweet.flat)*(1-loose);
+    buttons.set(i,pos,spin,r,r*sweet.flat,r,dyed(sweets,i));
+    if(h<.05&&i%2===0)contact(pos.set(x,y,z),g,r*1.15,Math.max(0,h),.36,sweetShade,i);else sweetShade.hide(i);
+  });
   return ()=>{
     for(const a of batches)a.m.count=0;
     walls();
-    particles(fx.drops,drops);particles(fx.shards,shards);
-    for(let i=0;i<marbles.count;i++)if(marbles.life[i]>0){
-      const r=marble.r*marbles.life[i];
-      marbles.seen(pos,i);
-      const {x,y,z}=pos;
-      beads.put(pos,null,r,r,r,dyed(marbles,i),i*1.7);
-      const g=surface(L,-z), h=y-g.y-r;
-      if(h<.06)contact(pos,g,r,Math.max(0,h),.42);
-    }
-    for(let i=0;i<sweets.count;i++)if(sweets.life[i]>0){
-      const r=sweet.r*sweets.life[i], k=3*i;
-      sweets.seen(pos,i);
-      const {x,y,z}=pos, g=surface(L,-z), h=y-g.y-r;
-      // Tumbling in the air, lying flat once it is still.
-      const loose=clamp(3*Math.hypot(sweets.vel[k],sweets.vel[k+2])+12*h);
-      dir.set(Math.sin(i),0,Math.cos(i));spin.setFromAxisAngle(dir,sweets.turn[i]);
-      spin.slerp(level,1-loose);
-      pos.y-=r*(1-sweet.flat)*(1-loose);
-      buttons.put(pos,spin,r,r*sweet.flat,r,dyed(sweets,i));
-      if(h<.05&&(i+(s.budget<.8))%2===0)contact(pos.set(x,y,z),g,r*1.15,Math.max(0,h),.36);
-    }
+    for(let i=0;i<capacities.drops;i++)if(fx.drops.life[i]>0)particle(fx.drops,drops,i,drops.m.count++);
+    chips([shards]);marblePile([beads,beadShade]);sweetPile([buttons,sweetShade]);
     film();
     for(const a of s.litter){
       const {x,y,z}=a.m.part?.size??a.m.pivot??unitSize, wide=Math.max(x,y,z)/2;
@@ -239,6 +284,7 @@ export function fluidsView(court,s){
       const t=a.age/.29,r=a.r*(1-t*t);
       skin.put(a.p,null,r,r,r,a.color,t);
     }
+    shadow.m.count=Math.min(shadow.m.count,most);
     for(const a of batches)a.finish();
   };
 }

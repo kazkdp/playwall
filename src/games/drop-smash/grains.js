@@ -28,9 +28,11 @@ export function grains(s,spec) {
   const color=new Float32Array(n), life=new Float32Array(n), still=new Float32Array(n), gone=new Uint8Array(n), turn=new Float32Array(n);
   // Paint picked up on the way: how much, what colour, and the last wet cell.
   const coat=new Float32Array(n), dye=new Uint32Array(n), cell=new Int32Array(n);
+  // What the picture still has to catch up with. A pile at rest is free.
+  const fresh=new Uint8Array(n);
   const head=new Int32Array(cells), next=new Int32Array(n);
   const offset=new Vector3(), drift=new Vector3(), p=new Vector3();
-  let cursor=0, count=0, debt=0, noise=0;
+  let cursor=0, count=0, debt=0, noise=0, asleep=true;
   function spill(b){
     // The load keeps its travel. The blow into the stone is spent.
     const closing=Math.max(0,b.incoming.dot(b.normal)), load=packed(spec,b.m), per=load.length/3, dipped=b.m.ml>0;
@@ -49,8 +51,9 @@ export function grains(s,spec) {
       vel[k+2]=drift.z+(random()-.5)*spec.scatter;
       color[i]=spec.colors[j%spec.colors.length];
       life[i]=1;still[i]=gone[i]=0;turn[i]=random()*6;
-      coat[i]=dipped?.55+.45*random():0;dye[i]=b.color;cell[i]=-1;
+      coat[i]=dipped?.55+.45*random():0;dye[i]=b.color;cell[i]=-1;fresh[i]=1;
     }
+    asleep=false;
     // Clear room for the next jar now, so nothing blinks out later.
     for(let j=0;j<most;j++)gone[(cursor+j)%n]=1;
     s.stats.spilled+=per;
@@ -69,7 +72,7 @@ export function grains(s,spec) {
         const hit=Math.max(0,-.72*closing/d2);
         if(hit*len>.12)still[i]=still[j]=0;
         pos[k]+=dx*push;pos[k+1]+=dy*push;pos[k+2]+=dz*push;
-        pos[l]-=dx*push;pos[l+1]-=dy*push;pos[l+2]-=dz*push;
+        fresh[j]=1;pos[l]-=dx*push;pos[l+1]-=dy*push;pos[l+2]-=dz*push;
         vel[k]+=dx*hit;vel[k+1]+=dy*hit;vel[k+2]+=dz*hit;
         vel[l]-=dx*hit;vel[l+1]-=dy*hit;vel[l+2]-=dz*hit;
       }
@@ -90,15 +93,16 @@ export function grains(s,spec) {
     pos[k]=x;pos[k+2]=z;
   }
   function step(dt){
-    from.set(pos);head.fill(-1);
+    from.set(pos);head.fill(-1);asleep=true;
     for(let i=0;i<count;i++)if(life[i]>0){
       const k=i*3;
-      if(gone[i]){life[i]=Math.max(0,life[i]-dt/fade);if(!life[i])continue;}
+      if(gone[i]){life[i]=Math.max(0,life[i]-dt/fade);if(!life[i]){fresh[i]=1;continue;}}
       else if(still[i]>.4){
         const h=hash(Math.floor(pos[k]*invCell),Math.floor(pos[k+1]*invCell),Math.floor(pos[k+2]*invCell));
         next[i]=head[h];head[h]=i;
         continue;
       }
+      asleep=false;fresh[i]=1;
       const old=surface(L,-pos[k+2]);
       vel[k+1]-=9.81*dt;
       pos[k]+=vel[k]*dt;pos[k+1]+=vel[k+1]*dt;pos[k+2]+=vel[k+2]*dt;
@@ -129,7 +133,7 @@ export function grains(s,spec) {
       pairs(i,k);
     }
     // Rolling bottles and pieces shoulder marbles aside.
-    for(const b of s.pool)if(b.live&&b.entered&&b.v.lengthSq()>.02){
+    for(const b of s.pool)if(stirring(b)){
       const reach=b.m.r+r;
       for(let i=0;i<count;i++)if(life[i]>0){
         const k=3*i,dx=pos[k]-b.p.x;
@@ -139,10 +143,10 @@ export function grains(s,spec) {
         const len=Math.sqrt(d2),c=(reach-len)/len;
         pos[k]+=dx*c;pos[k+1]+=Math.max(0,dy*c);pos[k+2]+=dz*c;
         const hit=Math.min(1.2,Math.max(0,-((vel[k]-b.v.x)*dx+(vel[k+1]-b.v.y)*dy+(vel[k+2]-b.v.z)*dz)/len))/len;
-        vel[k]+=dx*hit;vel[k+1]+=Math.max(0,dy*hit);vel[k+2]+=dz*hit;still[i]=0;
+        vel[k]+=dx*hit;vel[k+1]+=Math.max(0,dy*hit);vel[k+2]+=dz*hit;still[i]=0;fresh[i]=1;asleep=false;
       }
     }
-    for(let i=0;i<count;i++)if(life[i]>0){
+    for(let i=0;i<count;i++)if(life[i]>0&&fresh[i]){
       const k=3*i;
       contain(k);
       pos[k+1]=Math.max(pos[k+1],surface(L,-pos[k+2]).y+r);
@@ -152,10 +156,13 @@ export function grains(s,spec) {
     while(count&&!(life[count-1]>0))count--;
     if(!count)cursor=0;
   }
+  const stirring=b=>b.live&&b.entered&&b.v.lengthSq()>.02;
   function update(dt){
     if(!count)return;
     debt+=dt;
-    while(debt+1e-10>=spec.step){step(spec.step);debt-=spec.step;}
+    const rest=asleep&&!s.pool.some(stirring);
+    if(rest)from.set(pos);
+    while(debt+1e-10>=spec.step){if(!rest)step(spec.step);debt-=spec.step;}
   }
   // Position between the last two steps, matching the display time.
   function seen(out,i){
@@ -165,15 +172,20 @@ export function grains(s,spec) {
   // Water takes everything above distance d with it.
   function wash(d){
     for(let i=0;i<count;i++)if(!gone[i]&&-pos[3*i+2]<d){
-      gone[i]=1;still[i]=0;vel[3*i+2]-=1.1;vel[3*i+1]+=.3;
+      gone[i]=1;still[i]=0;asleep=false;vel[3*i+2]-=1.1;vel[3*i+1]+=.3;
     }
   }
   // Let the oldest ones go when the headset is short of time.
   function trim(most){
     let extra=-most;
     for(let i=0;i<count;i++)if(life[i]>0&&!gone[i])extra++;
-    for(let j=0;j<n&&extra>0;j++){const i=(cursor+j)%n;if(life[i]>0&&!gone[i]){gone[i]=1;extra--;}}
+    for(let j=0;j<n&&extra>0;j++){const i=(cursor+j)%n;if(life[i]>0&&!gone[i]){gone[i]=1;asleep=false;extra--;}}
   }
-  function clear(){life.fill(0);cursor=count=debt=0;}
-  return {spec,seen,pos,vel,life,color,still,turn,coat,dye,spill,update,wash,trim,clear,get count(){return count;}};
+  function clear(){life.fill(0);asleep=true;fresh.fill(1);cursor=count=debt=0;}
+  // Drawn where it will stay, so it need not be drawn again.
+  const settled=i=>{
+    const k=3*i;
+    return !(life[i]>0)||still[i]>.4&&!gone[i]&&from[k]===pos[k]&&from[k+1]===pos[k+1]&&from[k+2]===pos[k+2];
+  };
+  return {spec,seen,settled,fresh,pos,vel,life,color,still,turn,coat,dye,spill,update,wash,trim,clear,get count(){return count;}};
 }

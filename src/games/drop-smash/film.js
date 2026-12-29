@@ -14,12 +14,12 @@ const landingLength=far-near;
 export function paintFilm(s){
   const {L,random}=s, n=rows*across, width=L.max-L.min;
   const depth=new Float32Array(n), thin=new Float32Array(n), hue=[0,1,2].map(()=>new Float32Array(n));
-  const coat=new Float32Array(n), lip=new Float32Array(across), live=new Float32Array(rows);
+  const touched=new Uint8Array(rows).fill(1), coat=new Float32Array(n), lip=new Float32Array(across), live=new Float32Array(rows);
   const tint=new Color(), at={x:0,z:0,y:0};
   // Millilitres that make one cell a millimetre deep.
   const cell=width/across*(tread/onTread)*1000;
-  const state={depth,thin,hue,live,width,dirty:true,front:-1,flow:0,where:0};
-  const channels=[thin,...hue];
+  const state={depth,thin,hue,live,touched,width,dirty:true,front:-1,flow:0,where:0};
+  const channels=[thin,...hue], [red,green,blue]=hue;
   let debt=0,front=-1,dripping=0;
   // Uneven stone: fingers form where the coat is thin.
   const noise=[];
@@ -49,10 +49,12 @@ export function paintFilm(s){
     }
     return at;
   }
+  // Rows that changed since they were last drawn.
+  const touch=k=>{touched[Math.floor(k/across)]=1;};
   function add(k,mm,r,g,b,t){
     const room=Math.min(mm,deepest-depth[k]);
     if(room<=0)return;
-    depth[k]+=room;thin[k]+=t*room;hue[0][k]+=r*room;hue[1][k]+=g*room;hue[2][k]+=b*room;
+    touch(k);depth[k]+=room;thin[k]+=t*room;hue[0][k]+=r*room;hue[1][k]+=g*room;hue[2][k]+=b*room;
   }
   // Lay `ml` of a colour round a point. A big pour has a ragged edge and runs
   // on over the lip of the tread it lands on.
@@ -83,8 +85,12 @@ export function paintFilm(s){
     const room=Math.min(mm,deepest-depth[b]);
     if(room<=1e-5)return 0;
     const share=room/depth[a];
+    touch(a);touch(b);
     depth[a]-=room;depth[b]+=room;
-    for(const c of channels){const v=c[a]*share;c[a]-=v;c[b]+=v;}
+    let v=thin[a]*share;thin[a]-=v;thin[b]+=v;
+    v=red[a]*share;red[a]-=v;red[b]+=v;
+    v=green[a]*share;green[a]-=v;green[b]+=v;
+    v=blue[a]*share;blue[a]-=v;blue[b]+=v;
     return room;
   }
   function tick(){
@@ -117,10 +123,9 @@ export function paintFilm(s){
         const left=depth[k];
         if(left>keep){
           const g=wall?.05:foot?.1:.17;
-          for(const e of [x?-1:0,x<across-1?1:0])if(e){
-            const over=left-Math.max(depth[k+e],keep*.92);
-            if(over>.05)moved+=carry(k,k+e,over*g*Math.min(1,.45+m*.5));
-          }
+          const rate=g*Math.min(1,.45+m*.5), floor=keep*.92;
+          if(x){const over=left-Math.max(depth[k-1],floor);if(over>.05)moved+=carry(k,k-1,over*rate);}
+          if(x<across-1){const over=left-Math.max(depth[k+1],floor);if(over>.05)moved+=carry(k,k+1,over*rate);}
           if(!wall&&i&&(land?i>count*perStep:i%perStep)){
             const over=depth[k]-Math.max(depth[k-size],keep);
             if(over>.12)moved+=carry(k,k-size,over*.13);
@@ -133,6 +138,7 @@ export function paintFilm(s){
     state.flow+=(flow-state.flow)*.3;state.where=pick;
   }
   function drain(k,share){
+    touch(k);
     depth[k]*=1-share;if(depth[k]<.02)share=1,depth[k]=0;
     for(const c of channels)c[k]*=1-share;
     state.dirty=true;
@@ -174,7 +180,7 @@ export function paintFilm(s){
       if(h>.5&&coat[0]<34){
         const mm=Math.min(.35*h,1.1),share=mm/h;
         coat[0]+=mm;for(let c=0;c<3;c++){coat[c+1]+=hue[c][k]*share;hue[c][k]*=1-share;}
-        thin[k]*=1-share;depth[k]-=mm;state.dirty=true;
+        touch(k);thin[k]*=1-share;depth[k]-=mm;state.dirty=true;
       }else if(h<.22&&coat[0]>.6){
         // A worn coat prints patchily.
         const mm=Math.min(.26,.05+coat[0]*.012)*(.45+rough(x*.7,i*.37));
@@ -192,7 +198,7 @@ export function paintFilm(s){
     state.front=front=d===null?-1:rowAt(d)+1;
     if(d!==null)for(let i=0;i<front;i++)if(live[i]<.2)live[i]=.2;
   }
-  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);state.front=front=-1;state.flow=dripping=0;state.dirty=true;}
+  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.flow=dripping=0;state.dirty=true;}
   function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
   return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,wash,clear,covered,rowAt,place});
 }
