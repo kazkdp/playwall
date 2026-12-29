@@ -1,66 +1,89 @@
-import { DoubleSide, Mesh, ShaderMaterial, MathUtils } from 'three';
-import { inside, metalSurface, metalVertex, solid } from './geometry.js';
+import { MathUtils } from 'three';
+import { solid } from './geometry.js';
+import { batch, band, arc, TAU } from './mechanisms.js';
 
-function loop(r,z,star=false,phase=0) {
-  const n=star ? 10 : 48;
-  return Array.from({length:n},(_,i)=>{
-    const a=i*Math.PI*2/n+phase, d=r*(star && i%2 ? .52 : 1);
-    return [-Math.sin(a)*d,Math.cos(a)*d,z];
-  });
+function turbine() {
+  const g=solid();
+  let last=arc(1.41,-.58);
+  for(const [r,z,c,k] of [
+    [1.41,-.32,0x203253],[1.34,-.23,0x86a4c4],[1.27,-.23,0x0c162c],
+    [1.26,-.21,0x3fddfc,.84],[1.22,-.21,0x36517d],[1.16,-.26,0x071129],
+    [1.08,-.21,0x6282ac],[1.02,-.2,0x243354],[.96,-.32,0x081232],
+  ]) {
+    const next=arc(r,z);
+    g.strip(last,next,c,k,false);
+    last=next;
+  }
+  g.cap(last.slice(1),[0,0,-.41],0x0c1329);
+  for(let i=0;i<24;i++) {
+    const a=i*TAU/24;
+    band(g,1.36,1.29,-.19,0x111931,0,a,.16,3);
+    band(g,1.339,1.298,-.182,0x9cffff,.84,a+.03,.088,2);
+    band(g,1.15,1.09,-.17,0xff9c16,1,a,.17,3);
+  }
+  return g;
 }
+
+function iris() {
+  const g=solid(), start=-Math.PI/3+.017, angle=-2*start;
+  let last=arc(1.01,.11,start,angle,16);
+  for(const [r,z,c] of [[.96,.19,0x68829f],[.66,.19,0x25385c],[.61,.16,0x111831],
+    [.44,.16,0x172744],[.4,.19,0x8598ae],[.19,.19,0x2d4870],[.13,.12,0x12182a]]) {
+    const next=arc(r,z,start,angle,16);
+    g.strip(last,next,c,0,false);
+    last=next;
+  }
+  band(g,.573,.468,.173,0xffac18,1,start+.12,angle-.24,16);
+  for(let i=-2;i<=2;i++) band(g,.92,.8,.199,0x62d4ff,.67,i*.24-.052,.104,2);
+  return g;
+}
+function starCore() {
+  const g=solid();
+  function star(r,z) {
+    return Array.from({length:10},(_,i)=>{
+      const a=i*TAU/10,k=i%2?.49*r:r;
+      return [-Math.sin(a)*k,Math.cos(a)*k,z];
+    });
+  }
+  let last=star(1,-.32);
+  for(const [r,z,c,k] of [
+    [1,-.06,0xae4803,.25],[.956,0,0xffc533,.7],[.88,.02,0xfff7aa,1.6],
+    [.819,.043,0xdb6307,.36],[.76,.06,0xffd028,.89],
+  ]) {
+    const next=star(r,z);
+    g.strip(last,next,c,k);
+    last=next;
+  }
+  for(let i=0;i<10;i++) g.tri(last[i],last[(i+1)%10],[0,0,.36],i%2?0xff9616:0xffda51,1.4);
+  return g;
+}
+
 export function star(root,s) {
-  const body=solid(), key=solid();
-  let last=loop(1.32,-.55);
-  for (const [r,z,c,light] of [
-    [1.32,-.26,0x273659],[1.25,-.19,0x89adc5],[1.2,-.19,0x142844],
-    [1.17,-.18,0xffbf25,1],[1.11,-.18,0x384b70],[1.07,-.22,0x0a1524],
-  ]) {
-    const next=loop(r,z);
-    body.strip(last,next,c,light);
-    last=next;
-  }
-  body.cap(last,[0,0,-.22],0x342343);
-  for (let i=0;i<48;i+=3) {
-    const arc=loop(1.155,-.161,false,i*Math.PI/24).slice(0,3);
-    body.strip(arc,arc.map(([x,y,z])=>[x*.94,y*.94,z]),0xffed89,1,false);
-  }
-  last=loop(1,-.34,true);
-  for (const [r,z,c,k] of [
-    [1,-.06,0xc04a02,0],[.94,0,0xffb313,.36],[.9,.02,0xfff6a2,1],
-    [.82,.02,0xff8c06,.34],[.77,.05,0xffd028,.6],
-  ]) {
-    const next=loop(r,z,true);
-    key.strip(last,next,c,k);
-    last=next;
-  }
-  key.cap(last,[0,0,.18],0xffb000,.6);
-  const glow={value:.1};
-  const material=new ShaderMaterial({
-    ...inside,side:DoubleSide,vertexColors:true,uniforms:{beat:glow},
-    vertexShader:metalVertex,fragmentShader:`
-      ${metalSurface}
-      uniform float beat;
-      void main(){
-        vec3 c=metal()+rgb*glow*(.57+beat);
-        c+=vec3(1.,.48,.05)*(.22+beat)*max(0.,1.-length(p.xy)*.9);
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const button=new Mesh(key.build(),material), base=new Mesh(body.build(),material);
-  root.add(base,button);
+  const rotor=batch(root,turbine(),3), lock=batch(root,iris(),3), key=batch(root,starCore(),1);
+  const smooth=MathUtils.smoothstep;
   return state=>{
-    const a=s.star, t=state.time, phase=state.phase;
-    const press=phase==='press' ? MathUtils.smoothstep(t,0,.09) :
-      phase==='charge' ? 1-MathUtils.smoothstep(t,0,.38) : 0;
-    const jump=phase==='celebrate' ? Math.sin(12*t)*Math.exp(-t*3) : 0;
-    const pulse=s.revealed ? .5+.5*Math.sin(s.age*4.2) : 0;
-    glow.value=.08+.45*pulse+press+state.orb.charge;
-    base.scale.setScalar(a.r);
-    base.position.set(a.x,a.y,a.z);
-    base.rotation.z=s.age*(s.revealed?.33:.08);
-    button.scale.setScalar(a.r*(1+.04*pulse+.11*jump));
-    button.position.set(a.x,a.y+jump*a.r*.38,a.z-.18*a.r*press);
-    button.rotation.z=jump*.35;
+    const {phase,time:t}=state, r=s.star.r, a=s.age;
+    const open=phase==='awaken'?smooth(t,0,.72):s.wave||state.orb.charge>0?1:0;
+    const settle=phase==='celebrate'?1-smooth(t,.34,.95):1;
+    const lift=open*settle;
+    const kick=phase==='wave'?Math.sin(t*14)*Math.exp(-t*4):0;
+    const z=s.star.z-r*(kick*.69+s.pulse*.31);
+    const spin=a*(.13+s.collected*.11)*(1-lift)+kick*.37;
+    const glow=.31+.15*s.collected+lift+.4*s.pulse;
+    rotor.begin(); lock.begin(); key.begin();
+    rotor.put(0,0,z,r,r,r,spin,glow);
+    rotor.put(0,0,z-.19,r*1.33,r*1.33,r,-spin*.72,glow*.59);
+    const rear=Math.min(s.half,s.roof)*.66;
+    rotor.put(0,0,-4.21,rear,rear,.41,a*.088,.35+lift);
+    for(const k of s.keys) {
+      const on=Number.isFinite(k.link)?smooth(k.link,.43,.76)*settle:0;
+      const angle=(k.index+.25)*TAU/3;
+      const d=r*((1-smooth(a,0,.5))+.21*on+lift*1.04);
+      const h=r*(1-.38*lift);
+      lock.put(Math.cos(angle)*d,Math.sin(angle)*d,z-lift*.16,h,h,h,angle+lift*.46,.026+on*1.8+s.pulse);
+    }
+    const size=r*(.58+.12*s.collected+.24*lift+.12*kick);
+    key.put(0,0,z+r*(lift*.34-.14),size,size,size,.15*(1-lift)*Math.sin(a),.025+lift*(1.34+.23*Math.sin(6*a)));
+    rotor.end(); lock.end(); key.end();
   };
 }

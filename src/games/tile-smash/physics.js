@@ -5,7 +5,7 @@ const { clamp } = MathUtils;
 export const BUBBLE = .58, RADIUS = .08, SUPER = .198, PALM = .088;
 export function palm(id) {
   return {
-    id, valid: false, ready: false, pulse: 0, reach: 0,
+    id, anchor:new Vector3(), direction:new Vector3(), valid: false, ready: false, pulse: 0, reach: 0,
     p: new Vector3(), last: new Vector3(), v: new Vector3(), n: new Vector3(),
     tip: new Vector3(), priorTip: new Vector3(), contact: new Vector3(),
   };
@@ -81,54 +81,78 @@ export function intercept(out, state, h, r) {
   const head = state.head;
   const x = h.valid ? h.p.x-head.x : .17;
   const y = h.valid ? h.p.y-head.y : -.36;
-  out.set(head.x + clamp(x,-.31,.31), head.y + clamp(y,-.51,-.25), head.z-.41);
-  const min = BUBBLE + r + .012;
-  out.z = Math.max(.035, head.z-Math.sqrt(Math.max(.16, min*min-(out.x-head.x)**2-(out.y-head.y)**2)));
+  // Project short reaches radially onto the safe sphere. Pushing Z alone
+  // can leave a low seated palm just outside both contact volumes.
+  const min=BUBBLE+r+.006;
+  const u=clamp(x,-.31,.31),v=clamp(y,-.51,-.25);
+  const w=h.valid?clamp(head.z-h.p.z,.29,.63):.45;
+  const stretch=clamp(min/Math.hypot(u,v,w),1,1.55);
+  out.set(head.x+u*stretch,head.y+v*stretch,
+    Math.max(.035,head.z-Math.sqrt(Math.max(.085,min*min-(u*u+v*v)*stretch*stretch))));
 }
 
-// Express reflected angle in wall spans. An edge-on palm still sends the
-// ball into the arena. Correction is local, bounded and fades on angled shots.
-export function aim(out, s, b, h) {
-  out.copy(b.v);
-  if (out.lengthSq() < .12) out.set(0,0,1);
-  else {
-    out.normalize();
-    // The serve curves into reach. Limit that lateral drift before reflection.
-    out.x *= .34;
-    out.y *= .34;
-    out.normalize();
+// Work in projected cell units so the same small tilt covers a similar
+// fraction of a wide, tall or child-sized opening. Never target the reactor.
+export function aim(out,s,b,h,head=null) {
+  const nx=-2*h.n.x*h.n.z, ny=-2*h.n.y*h.n.z;
+  const x=nx+clamp(h.v.x,-.5,.5)*1.26+clamp((b.p.x-h.p.x)*.74,-.08,.08);
+  const y=ny+clamp(h.v.y,-.5,.5)*1.14+clamp((b.p.y-h.p.y)*.74,-.08,.08);
+  const ax=clamp(x*6.7+(head?(h.p.x-head.x)*2.4:0),-10,10);
+  const ay=clamp(y*4.7+(head?(h.p.y-head.y+.36)*2.8:0),-7,7);
+  out.set(ax*s.dx,ay*s.dy,WALL);
+  if(!head) return out;
+
+  // Only a changed return can increase help. Compare to the last intentional
+  // pose, not to incoming ball velocity (which changes even for a still hand).
+  const active=h.v.lengthSq()>.0036 || h.anchor.distanceToSquared(h.p)>.00032 ||
+    h.direction.distanceToSquared(h.n)>.0012;
+  if(active) { h.anchor.copy(h.p); h.direction.copy(h.n); }
+  let best=Infinity,tx=0,ty=0;
+  for(const t of s.keys) {
+    if(!t.alive || t.crack) continue;
+    const k=(b.p.z-WALL)/(b.p.z-t.z);
+    const u=(b.p.x+(t.x-b.p.x)*k-out.x)/s.dx;
+    const v=(b.p.y+(t.y-b.p.y)*k-out.y)/s.dy;
+    const d=Math.hypot(u,v);
+    if(d<best && ax*t.x/s.dx>=-.55 && ay*t.y/s.dy>=-.44) {
+      best=d; tx=u; ty=v;
+    }
   }
-  out.reflect(h.n);
-  const dx = clamp((b.p.x-h.p.x)*1.3,-.13,.13);
-  const dy = clamp((b.p.y-h.p.y)*1.1,-.1,.1);
-  const x = out.x + h.v.x*.56 + dx;
-  const y = out.y + h.v.y*.52 + dy;
-  out.set(x * s.dx * 5.8 + .18*b.p.x, y * s.dy * 3.45 + .14*b.p.y, WALL);
-  const aid = clamp((s.shots-4)*.045+s.failed*.11, 0, .44);
-  if (s.revealed && aid > 0 && Math.hypot(x,y) < .43) {
-    const k = (b.p.z-WALL)/(b.p.z-s.star.z);
-    const tx = b.p.x + (s.star.x-b.p.x)*k, ty = b.p.y + (s.star.y-b.p.y)*k;
-    const distance = Math.hypot(tx-out.x,ty-out.y);
-    const f = Math.min(.38, aid*Math.min(s.size*2.2, Math.max(s.dx,s.dy))/(distance || 1));
-    out.x += (tx-out.x)*f;
-    out.y += (ty-out.y)*f;
+  const help=active ? clamp((s.failed-2)*.37,0,3.7) : 0;
+  const range=(s.level===0?1.82:1.09)+help;
+  if(best<range && best>0) {
+    const a=Math.min(.92,((s.level===0?.54:.34)+help*.79)/best);
+    out.x+=tx*s.dx*a; out.y+=ty*s.dy*a;
+    if(help>0) s.assists++;
   }
   return out;
 }
 
-export function collidingTile(s, b) {
-  const p = b.p;
-  let best = Infinity, hit = null;
-  for (const t of s.tiles) {
-    if (!t.alive || t.crack) continue;
-    const dz = Math.max(0, Math.abs(t.z-p.z)-s.depth*.5);
-    if (dz > b.r) continue;
-    const x = Math.abs(t.x-p.x), y = Math.abs(t.y-p.y);
-    const d = Math.max(0,x-s.dx*.473)**2 + Math.max(0,y-s.dy*.473)**2 + dz*dz;
-    if (d <= b.r*b.r && x*x+y*y < best) {
-      best = x*x+y*y;
-      hit = t;
+// Sweep the orb against a local, radius-expanded oriented box. Return time
+// in seconds and the first entering face normal transformed to wall space.
+// The same proxy describes both sides of tiles and the rear flippers.
+export function sweepBox(p,v,r,t,max,n) {
+  const c=Math.cos(t.yaw), s=Math.sin(t.yaw);
+  const dx=p.x-t.x, dz=p.z-t.z;
+  const x=dx*c-dz*s, y=p.y-t.y, z=dx*s+dz*c;
+  const u=v.x*c-v.z*s, w=v.x*s+v.z*c;
+  const a=t.w*.458+r, b=t.h*.458+r, d=t.d*.5+r;
+  let near=-Infinity, far=max, axis=0, sign=1;
+  for(let i=0;i<3;i++) {
+    const q=i===0?x:i===1?y:z, speed=i===0?u:i===1?v.y:w, extent=i===0?a:i===1?b:d;
+    if(Math.abs(speed)<1e-8) {
+      if(Math.abs(q)>extent) return Infinity;
+      continue;
     }
+    const dir=speed>0?-1:1;
+    const enter=(dir*extent-q)/speed;
+    if(enter>near) { near=enter; axis=i; sign=dir; }
+    far=Math.min(far,(-dir*extent-q)/speed);
+    if(near>far) return Infinity;
   }
-  return hit;
+  if(far<0 || near===-Infinity) return Infinity;
+  if(axis===0) n.set(c*sign,0,-s*sign);
+  else if(axis===1) n.set(0,sign,0);
+  else n.set(s*sign,0,c*sign);
+  return Math.max(0,near);
 }

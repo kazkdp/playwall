@@ -1,7 +1,8 @@
 import {
   BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
-  Matrix4, MathUtils, Mesh, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3,
+  Matrix4, MathUtils, Mesh, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three';
+import { batch, band, TAU } from './mechanisms.js';
 import { inside, metalSurface, oct, solid } from './geometry.js';
 
 // Six dished, open-centred shields. Project inset octagons onto a sphere,
@@ -134,9 +135,9 @@ function ribbon(root,inverse) {
 }
 
 export function orb(root) {
-  const wall=new Matrix4(), flare={value:0}, gap={value:0}, time={value:0};
+  const hue={value:new Vector3(1,.5,.01)}, wall=new Matrix4(), flare={value:0}, gap={value:0}, time={value:0};
   const shell=crossing(root,shields(),{
-    uniforms:{gap,flare},vertexColors:true,side:DoubleSide,
+    uniforms:{gap,flare,hue},vertexColors:true,side:DoubleSide,
     vertexShader:`
       attribute vec3 axis;
       attribute float finish;
@@ -155,18 +156,18 @@ export function orb(root) {
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
-      uniform float flare;
+      uniform float flare; uniform vec3 hue;
       ${metalSurface}
       void main(){
         vec3 c=metal();
         c+=vec3(.29,.086,.011)*pow(1.-abs(dot(normalize(eye),normalize(n))),2.);
-        c+=rgb*glow*(1.66+flare);
+        c+=mix(rgb,hue,.66)*glow*(1.66+flare);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   },wall);
   const core=crossing(root,new SphereGeometry(1,30,18),{
-    uniforms:{time,flare},
+    uniforms:{time,flare,hue},
     vertexShader:`
       varying vec3 p, N, V;
       void main() {
@@ -179,16 +180,37 @@ export function orb(root) {
       }`,
     fragmentShader:`
       varying vec3 p,N,V;
-      uniform float time,flare;
+      uniform float time,flare; uniform vec3 hue;
       void main(){
         float f=max(0.,dot(normalize(N),normalize(V)));
         float plasma=sin(p.y*22.+time*3.+4.*sin(6.*p.z-time)+p.x*9.);
         float k=smoothstep(.25,1.,f+.064*plasma+.12*flare);
-        gl_FragColor=vec4(1.,.16+.83*k,.006+.82*k*k*k,1.);
+        float arc=1.-smoothstep(.02,.14,abs(plasma+.6*sin(13.*p.x-time*6.)));
+        vec3 c=mix(hue,vec3(1.,.96,.76),k*k)+arc*(.27+.39*flare)+hue*.65*pow(1.-f,3.);
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   },wall);
   const trail=ribbon(root,wall);
+  const cage=solid();
+  for(let i=0;i<3;i++) for(let j=0;j<4;j++) {
+    const ring=(r)=>Array.from({length:13},(_,n)=>{
+      const a=j*TAU/4+n*.115,x=r*Math.cos(a),y=r*Math.sin(a);
+      return i===0?[x,y,0]:i===1?[x,0,y]:[0,x,y];
+    });
+    cage.strip(ring(1),ring(.964),0xffffff,1,false);
+  }
+  const hoops=crossing(root,cage.build(),{
+    uniforms:{hue},side:DoubleSide,
+    vertexShader:`void main(){vec3 local=position;
+      // split
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);}`,
+    fragmentShader:`uniform vec3 hue;
+      void main(){
+        gl_FragColor=vec4(hue+vec3(.3,.49,.52),1.);
+        #include <colorspace_fragment>
+      }`,
+  },wall);
   let angle=0;
   return (state,dt)=>{
     wall.copy(root.matrixWorld).invert();
@@ -196,14 +218,23 @@ export function orb(root) {
     time.value=state.clock;
     const build=MathUtils.smoothstep(state.stage.age,.23,.86);
     const hit=b.surge*4;
-    flare.value=hit+b.charge;
+    flare.value=hit+b.charge+b.power*hit;
+    if(b.charge>0) hue.value.set(1,.52,.018);
+    else if(state.duo>0) hue.value.set(.62,.18,1);
+    else if(hit>.1 && b.material===1) hue.value.set(1,.08,.57);
+    else if(b.v.z<0 && b.power>.4) hue.value.set(.09,.74,1);
+    else hue.value.set(1,.27,.008);
     gap.value=.024+.02*Math.sin(state.clock*3)+.22*b.charge+.094*hit+.67*(1-build);
     angle+=dt*(.62+Math.min(3,b.v.length()*.46)+.86*hit);
     for(let i=0;i<2;i++) {
       const visible=i===0?b.p.z<b.r*2:b.p.z>=-b.r*2;
-      const k=b.r*(.55+.45*build);
+      const k=b.r*(.55+.45*build)/(1.02+gap.value);
       const m=shell[i], c=core[i];
-      m.visible=c.visible=visible;
+      const h=hoops[i];
+      h.visible=m.visible=c.visible=visible;
+      h.position.copy(b.p);
+      h.rotation.set(-angle*1.34,.62*angle,angle*1.86);
+      h.scale.setScalar(k*(.91+.24*b.charge));
       c.position.copy(b.p);
       m.position.copy(b.p);
       m.rotation.set(.29+angle*.52,angle,.22+angle*.28);
@@ -215,19 +246,33 @@ export function orb(root) {
 }
 
 export function shockwave(root,s) {
-  const ring=new Mesh(new TorusGeometry(1,.034,6,56),new ShaderMaterial({
-    ...inside,transparent:true,depthWrite:false,uniforms:{alpha:{value:1}},
-    vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float alpha;void main(){gl_FragColor=vec4(1.,.81,.26,alpha);}`,
-  }));
-  root.add(ring);
+  const g=solid(),flare=solid();
+  band(g,1,.982,0,0xffab1a,1.45,0,TAU,64);
+  band(g,.977,.969,0,0xffefac,1.5,0,TAU,64);
+  for(let j=0;j<24;j++) {
+    const a=j*TAU/24;
+    band(g,.945,.918,0,0xffde62,1,a,.13,3);
+    const d=.47+.47*Math.abs(Math.sin(j*25.32));
+    flare.tri([.18*Math.cos(a-.05),.18*Math.sin(a-.05),0],
+      [.18*Math.cos(a+.05),.18*Math.sin(a+.05),0],
+      [d*Math.cos(a),d*Math.sin(a),.39],0xffc21f,2);
+  }
+  const rings=batch(root,g,6), rays=batch(root,flare,2);
   return state=>{
-    ring.visible=state.phase==='wave';
-    if(!ring.visible) return;
-    const t=state.time;
-    ring.position.copy(state.wave);
-    ring.position.z-=t*.51;
-    ring.scale.set(s.dx*t/.108,s.dy*t/.108,.23);
-    ring.material.uniforms.alpha.value=.82*(1-MathUtils.smoothstep(t,.3,.62));
+    rings.begin(); rays.begin();
+    const wave=state.phase==='wave', p=state.wave;
+    if(wave || s.pulse>0 || state.duo>0) {
+      const t=wave?state.time:s.pulse>0?.34-s.pulse:.56-state.duo;
+      const count=wave?(s.level===7?5:3):1;
+      for(let i=0;i<count;i++) {
+        const f=(t-i*.095)/(wave?.62:.34);
+        if(f<=0 || f>1) continue;
+        const d=wave?f*7.8:.81+f*2.4;
+        const z=wave?p.z+f*2.21:s.pulse>0?s.star.z+.24:-.14;
+        rings.put(0,0,z,d*s.dx,d*s.dy,1,i+t,(1-f)*2.1);
+        if(wave && i<2) rays.put(0,0,z,d*s.dx,d*s.dy,1.4,i*3-t*.22,(1-f)*2.5);
+      }
+    }
+    rings.end(); rays.end();
   };
 }

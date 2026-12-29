@@ -1,4 +1,5 @@
-import { Group, Vector3 } from 'three';
+import { mechanisms } from './mechanisms.js';
+import { Group, Vector3, MathUtils } from 'three';
 import { disposeGame, audioOut, canvasTex } from '../kit.js';
 import { makeRally } from './rally.js';
 import { arena } from './arena.js';
@@ -19,14 +20,17 @@ export default {
     const effects={sound:audio.sound};
     const rally=makeRally(PW,PH,glassZ,effects,eye);
     const { state }=rally, s=state.stage;
-    const chamber=arena(root,s), crystals=tiles(root,s,sheet,clock), button=star(root,s);
+    const machines=mechanisms(root,s), chamber=arena(root,s), crystals=tiles(root,s,sheet,clock), button=star(root,s);
     const pieces=debris(root,s,sheet,clock,audio.sound);
     effects.burst=pieces.burst;
+    effects.contact=pieces.contact;
     const energy=orb(root), wave=shockwave(root,s), gloves=hands(root,world,state);
     let running=false;
+    let cost=0;
     function draw(dt) {
       clock.value=state.clock;
       chamber(state);
+      machines(state);
       crystals(state);
       button(state);
       pieces.draw(dt);
@@ -44,10 +48,12 @@ export default {
       update(delta,_time,_touches,inputs=[]) {
         if(!running) return;
         if(head) root.worldToLocal(head.getWorldPosition(state.head));
+        cost=MathUtils.clamp(cost+(delta>.017?1:-.32),0,60);
+        s.quality=1-cost*.011;
         rally.update(delta,gloves.read(inputs));
         draw(Math.min(delta,.055));
         gloves.draw();
-        audio.update(state);
+        audio.update(state,root,head);
       },
       dispose() {
         if(state.phase==='disposed') return;

@@ -68,14 +68,25 @@ export function arena(root,s) {
   g.strip(oct(s.width*.52,s.height*.52,-.001,.012),
     oct(lipX,lipY,-.003,Math.min(lipX,lipY)*.19),0x223953);
   rib(g,lipX,lipY,-.003,.058,Math.min(.026,s.height*.036));
+  // Bolted corner plates and chevron inserts, merged with the lining.
+  for(const i of [-1,1]) for(const j of [-1,1]) {
+    const w=Math.min(lipX,lipY);
+    const plate=(a,b,c)=>[i*(lipX-.1*w+a+b),j*(lipY-.1*w-a+b),-.002-c];
+    panel(g,plate,.103*w,.041*w,.004,steel);
+    for(const sign of [-1,1]) {
+      const pin=(a,b,c)=>plate(a+sign*w*.068,b,.006+c);
+      panel(g,pin,w*.015,w*.015,.001,dark);
+      panel(g,pin,w*.009,w*.005,.002,cyan,1);
+    }
+  }
   const uniforms = {
-    dims:{value:new Vector2(x,y)}, age:{value:0}, run:{value:-10}, gold:{value:0},
+    dims:{value:new Vector2(x,y)}, age:{value:0}, run:{value:-10}, gold:{value:0}, core:{value:0},
   };
   root.add(new Mesh(g.build(),new ShaderMaterial({
     ...inside, vertexColors:true, side:DoubleSide, uniforms, vertexShader:metalVertex,
     fragmentShader: `
       uniform vec2 dims;
-      uniform float age, run, gold;
+      uniform float age, run, gold, core;
       ${metalSurface}
       void main() {
         vec2 q=abs(p.xy/dims);
@@ -83,7 +94,7 @@ export function arena(root,s) {
         float on=.15+.85*smoothstep(0.,.23,age+p.z*.085);
         float wave=gold+.85*max(0.,1.-abs(run-p.z)*.8);
         vec3 lamp=mix(vec3(.012,.65,1.),vec3(1.,.38,.028),min(1.,wave));
-        vec3 c=metal()*.74;
+        vec3 c=metal()*.59;
         float grain=fract(sin(dot(floor(vec2((p.x+p.y)*90.,p.z*980.)),vec2(1.81,9.45)))*763.3);
         c*=.88+.19*grain;
         c*=1.-.53*smoothstep(.33,.5,bay);
@@ -93,8 +104,11 @@ export function arena(root,s) {
           c=c*.53+lamp*streak*(.18+.12*grain)*on;
           c+=vec3(.32,.065,.12)*exp(-15.*abs(q.x-.60))*(1.-2.*bay);
         }
-        c+=lamp*on*(.023+.18*pool)*(1.-bay);
-        if(glow>.1) c=mix(rgb,vec3(1.,.54,.075),min(wave,1.))*on*1.62;
+        c+=lamp*on*(.016+.13*pool)*(1.-bay);
+        float halo=exp(-6.*length(q-vec2(.0,.0)));
+        c+=vec3(.014,.044,.15)*(1.-bay)*smoothstep(1.,4.,-p.z);
+        c+=halo*vec3(1.,.32,.02)*core;
+        if(glow>.1) c=mix(rgb,vec3(1.,.54,.075),min(wave,1.))*on*1.27;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -102,7 +116,8 @@ export function arena(root,s) {
   return state => {
     uniforms.age.value=s.age;
     uniforms.run.value=state.phase==='charge' ? -5+state.time*4.6 :
-      state.phase==='wave' ? -state.time*7 : -10;
-    uniforms.gold.value=.42*state.orb.charge;
+      state.phase==='wave' ? -3.6+state.time*7 : -10;
+    uniforms.core.value=s.level===7?1.4+.36*Math.sin(s.age*3):.23*s.collected;
+    uniforms.gold.value=.42*state.orb.charge+.073*s.collected+s.pulse;
   };
 }

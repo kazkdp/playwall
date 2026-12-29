@@ -1,46 +1,50 @@
 # Tile Smash
 
-Carnival ride 219, room mode, hidden wall outline, no reactor tool.
-index.js owns registration, stall and icon. game.js owns the opened/update/dispose lifecycle.
-The local root stays at room.glassZ. +Z points into passthrough and −Z into the arena.
+- Carnival 219. Registration, wall, SDK and room lifecycle unchanged. Root is at room.glassZ.
+- game.js owns creation, updates, shared audio routing, instanced resources and disposal.
+- rally.js runs a single orb at ≤1/144 s per step with a 55 ms cap. Acquisition needs two valid samples.
+- hands.js borrows and restores the SDK skeleton plus outline or draws the 25-joint fallback.
+- physics.js consumes PlaySystem hand.shape. Relative swept palm/tip contact needs no grab or pinch.
+- 8 cm normal / 19.8 cm charged radius. Preserve 58 cm plus radius from the head, including seated reach.
+- Push saturates at .39 m/s. Swipe adds spin. Pair window 82 ms, cooldown 5 s plus hand separation.
+- Only changed poses expand aim correction after misses. Stationary palms never get escalating assistance.
+- chamber.js sweeps oriented proxies, banks, back and closed shield. Exit after 7 rebounds or 1.7 s.
+- Regional chain hits can collect sockets. Each has one fuse and one charge. No timer awards a key.
+- Three keys → resolve fuses → open iris → charged serve held until contact → impact → wave → rebuild.
+- formations.js owns tile pool, fuses, stage motion and repeat variations. Depth runs from −1.72 to −4.85 m.
+- Crystal Garden has floating gemstone clusters. Ice Cathedral has linked piers. Pinball Palace uses bank lanes.
+- Jelly Factory has spring beds. The Reactor uses four counter-rotating tracks shared by graphics and collision.
+- Chain Reaction mixes linked pressure cells and ice. The Vault staggers depths. Supernova uses latitude bands.
+- Crystal chips locally. Ice propagates by contact. Jelly bends the rebound. Mirrors use rotated normals.
+- Lava and blast have delayed 3D fuses. Prism sweeps a physical row or column. Pop scatters rounded pieces.
+- geometry.js and arena.js own the 0x80 aperture, merged ribs and panel shading.
+- mechanisms.js batches sockets, travelling conduits, spring supports and deflectors. star.js drives three locks.
+- orb.js draws complementary per-fragment cuts of the armour, core, hoops and ribbon, with shared wall inverse.
+- tiles.js shares a generated atlas with debris.js. fracture.js precomputes three eight-cell Voronoi cuts.
+- Up to 112 tiles, 112 fractured instances and 384 motes. Reduce secondary sparks when frames exceed 17 ms.
+- audio.js synthesises buffers at open, routes head-relative panners to kit.audioOut and limits to 22 one-shots.
+- Run node --test src/games/tile-smash/tile-smash.test.js and npm run build.
+- Run node src/games/tile-smash/simulation.js for seeded hand streams using the actual rally.
 
-## Active files
-- geometry.js and arena.js build the chamfered chamber and the order −90 rounded
-  stencil aperture (0x80, Equal/Keep for recessed materials).
-- orb.js renders one simulation orb with complementary per-fragment Z cuts
-  on the core, shields and curved ribbon. The camera never moves.
-- hands.js borrows IWSDK's skinned hand as a sibling on the same skeleton.
-  Hide the SDK silhouette and its 999 outline together, restore both on exit.
-  Never dispose borrowed buffers. Joint segments cover missing or late profiles.
-- physics.js reads PlaySystem hand.shape, including the index/thumb midpoint.
-  Grab and poke cannot express a relative swept palm volley. hands.js also
-  checks the active XR wrist pose because failed fillPoses can leave old joints.
-- rally.js advances one orb in at most 1/144 s steps, with a 55 ms frame cap.
-  Contact disarms until the next approach. Tracking interruptions hold the serve.
-- formations.js owns eight patterns, seven materials, star position and fuses.
-  Tiles at −1.72 m and optionally −2.20 m, star −2.95 m, back −4.85 m.
-  The first pattern spans 69% of the opening at the nominal entry eye distance.
-- tiles.js shares a single procedural atlas with debris.js. fracture.js cuts
-  three eight-cell patterns. Each GPU instance carries one entire fracture.
-  Reserve 48 tile instances globally, plus 384 pooled chips, glints and blobs.
-- star.js renders the button and socket. Press → charge → ready → launch →
-  wave → celebrate → opening. A light single-hand touch gives full power.
-- audio.js synthesizes samples on open, through kit.audioOut(). Two moving hum
-  partials plus up to 22 one-shots, with six slots reserved from minor debris.
+## Verification on work, based on 4cb0bef
+- 20/20 local tests passed, including two cycles, five wall shapes, restarts, loss, head clearance and pool drain.
+- npm run build passed with a large main chunk warning. Source maps matched all 16 runtime modules.
+- Scripted 72 Hz normal wall (1.10 × .66, eye 1.35), each line in formation order.
+- Gentle returns including finisher: 12 / 6 / 6 / 7 / 6 / 6 / 13 / 13.
+- Pieces before launch: 35 / 48 / 26 / 23 / 16 / 55 / 41 / 35. Each collected three keys.
+- Simulated seconds: 23 / 15 / 15 / 16 / 16 / 15 / 29 / 26. Banks: 13 / 7 / 8 / 7 / 8 / 7 / 19 / 17.
+- Gentle, accurate, limited, push, inaccurate and bank streams all finished. Neither still nor central finished in 16.
+- Chromium WebGL scene samples (calls / triangles / instances, total across visible instanced meshes).
+- Garden 14 / 29968 / 112. Crossing 18 / 36836 / 112. Ice collapse 19 / 31894 / 213.
+- Full Chain Reaction 19 / 37484 / 339. Blast 20 / 40612 / 458. Supernova 19 / 35226 / 214.
+- Final wave 20 / 51264 / 507. Forced samples reused a scene, so some include earlier debris.
+- Software SwiftShader with blocking readback at 330 × 200 took 2.53–80.30 seconds per sample, including cold shaders.
+- Renderer memory after disposal reported zero geometries and textures. No physical FPS inference.
+- Direct Quest 3 IWER AR session, two views, 25 joints per hand through XRHandVisualAdapter and handShape.
+- Each hand returned separately. Two fallback hands in Garden measured 16 calls and 37732 triangles per eye
+  before the last contrast and socket-particle pass. The skinned path was tested with a fixture only.
 
-## Tuning and checks
-- Normal radius 8 cm, charged radius 19.8 cm, palm tolerance up to 8.8 cm.
-  Head clearance 58 cm plus radius. Forward spectacle caps at 0.43 m/s.
-- Run `node --test src/games/tile-smash/tile-smash.test.js` and `npm run build`.
-- 15 game tests passed, including stationary one-hand loops across five wall shapes.
-- Direct IWER Quest 3 checks used emulator wrist and finger poses through IWSDK
-  and handShape. Both hands returned the orb independently using the joint fallback.
-  An isolated skinned fixture checked binding, loss, recovery and original visibility.
-  The full development page timed out. No headset verification.
-- Chromium samples had 12 draws crossing with one fallback hand and 13 draws,
-  23,626 triangles during a wave without hands. These are individual frame samples.
-
-## Next Quest checks
-1. Confirm skin alignment, tracking loss, short arm reach and seated chest height.
-2. Inspect the glass seam in stereo at oblique angles and the busy cascade frame time.
-3. Listen for fatigue and balance of the approaching hum, crack and reward.
+## Hardware checks
+1. Verify stereo portal edges obliquely, overlay alignment, tracking loss, reseating and short reach.
+2. Profile standalone 72/90 Hz and thermals through ice, blast, wave and repeated game entry.
+3. Listen for localisation, hand contact balance, comfortable hum and reward headroom.
