@@ -414,6 +414,27 @@ test('throws from the room go through the opening, a prop let go elsewhere retur
 });
 
 
+test('everything on the rack can be smashed, drawn and washed without the game closing',async t=>{
+  let seed=4242;const random=Math.random;
+  Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);t.after(()=>{Math.random=random;});
+  // The wall takes the player home when a game throws, so this drives the
+  // whole game with its views, not just the simulation.
+  const {app,frame,state}=create();await app.ready;
+  const {origin:o,scale}=state.view;
+  for(const type of stock){
+    const from=[...state.targets[type]],drop=[o[0],o[1]+.5*scale,o[2]-.2*scale];
+    frame(pinch(from));assert.deepEqual(state.held,[type]);
+    for(let i=1;i<=20;i++)frame(pinch(from.map((v,k)=>v+(drop[k]-v)*i/20)));
+    for(let i=0;i<12;i++)frame(pinch(drop));
+    frame(open(drop));frame(null,72*5);
+  }
+  assert.ok(state.counts.marbles>0&&state.counts.sweets>0,'both kinds of filling were spilled and drawn');
+  assert.ok(state.stats.breaks>=stock.length-2,String(state.stats.breaks));
+  frame(open(state.targets.wash),40);frame(null,72*8);
+  assert.equal(state.stats.washes,1);
+  app.dispose();
+});
+
 test('the wash button, grab, place and refill work with hands and through the SDK',async()=>{
   const created=[];
   const world={createTransformEntity(o){

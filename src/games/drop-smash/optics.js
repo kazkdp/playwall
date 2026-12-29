@@ -192,7 +192,7 @@ export function fluidsView(court,s){
     for(const a of batches)a.m.count=0;
     particles(fx.drops,drops);particles(fx.shards,shards);
     for(let i=0;i<marbles.count;i++)if(marbles.life[i]>0){
-      const r=marbleRadius*marbles.life[i];
+      const r=marble.r*marbles.life[i];
       marbles.seen(pos,i);
       const {x,y,z}=pos;
       beads.put(pos,null,r,r,r,marbles.color[i],i*1.7);
