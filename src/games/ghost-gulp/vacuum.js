@@ -302,12 +302,16 @@ export function vacuum(parent,cast,base,glassZ) {
     frame.position.x+=spin*.0009*Math.sin(t*131);
     dial.z=spin;
     fan.rotation.z+=dt*(1+spin*(33-s.jam*25));
+    // A hooked ghost tugs the nozzle a little way after it.
+    const g=s.focus;
+    if(on && g?.hooked && g.heave>0)
+      frame.position.addScaledVector(dir.subVectors(g,frame.position).normalize(),.008*g.heave);
     dir.set(0,0,-1).applyQuaternion(frame.quaternion);
     frame.position.addScaledVector(dir,-.011*recoil);
     pos.copy(frame.position).addScaledVector(dir,.216-.014*s.jam-.008*recoil);
     aim.x=pos.x;aim.y=pos.y;aim.z=pos.z;
     aim.dx=dir.x;aim.dy=dir.y;aim.dz=dir.z;aim.on=on;
-    if(on && t>nextPulse) {h.buzz?.(.045+.105*s.load,55);nextPulse=t+.102;}
+    if(on && t>nextPulse) {h.buzz?.(.045+.105*s.load+(g?.hooked?.3*g.heave:0),55);nextPulse=t+.102;}
     return aim;
   }
   const vecZero=vec();

@@ -5,9 +5,10 @@ import { disposeGame } from '../src/games/kit.js';
 import game,{scan} from '../src/games/ghost-gulp/game.js';
 import { newRound, step } from '../src/games/ghost-gulp/round.js';
 import { castList, GOLD, LIMIT, rooms, season } from '../src/games/ghost-gulp/cast.js';
-import { playfield, destination, react } from '../src/games/ghost-gulp/flight.js';
+import { playfield, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
-import { contact, drawIn } from '../src/games/ghost-gulp/suction.js';
+import { contact } from '../src/games/ghost-gulp/suction.js';
+import { REACH, wander } from '../src/games/ghost-gulp/chase.js';
 import { addJuice, CAPACITY, load, pour } from '../src/games/ghost-gulp/juice.js';
 import { shelf, record, save, launch, nextPlace } from '../src/games/ghost-gulp/bottles.js';
 import { arcPath } from '../src/games/ghost-gulp/shelf.js';
@@ -76,16 +77,26 @@ test('cone tolerates an imperfect aim without reaching through the player',()=>{
   assert.ok(contact(g,idle,1)>0);
   g.x=0;g.z=1;
   assert.equal(contact(g,idle),0);
+  // Anything further than an arm's length or so has to be walked up to.
+  g.z=idle.z-REACH-g.r+.01;
+  assert.ok(contact(g,idle)>0);
+  g.z-=.02;
+  assert.equal(contact(g,idle),0);
 });
 
-test('extension lags the pull, recoils on release, then commits the head before awarding a catch',()=>{
-  const s=fresh(), g=s.ghosts[0];
+test('a squeeze hooks, a release springs it free half tired, and tracking loss freezes the gulp',()=>{
+  const s=fresh(), g=s.ghosts[0],events=[];
   run(s,2);
-  run(s,.11,()=>aim(g));
-  assert.ok(g.tension>0 && g.tension<g.strain);
-  run(s,.62);
-  assert.equal(g.strain,0);
-  assert.ok(g.tension<.02 && g.live);
+  for(let i=0;i<900 && !g.hooked;i++) step(s,1/90,aim(g),e=>events.push(e));
+  assert.ok(g.hooked && events.includes('hook'));
+  run(s,.5,()=>aim(g));
+  assert.ok(g.tension>0 && g.strain>.2);
+  const progress=g.strain;
+  run(s,.7,()=>idle,e=>events.push(e));
+  assert.ok(events.includes('snap') && !g.hooked && g.live);
+  assert.ok(g.worn>.4*progress && g.worn<progress);
+  run(s,.5);
+  assert.ok(g.tension<.05);
   pilot(s,()=>g.reel>.48);
   const old=g.reel;
   run(s,1,()=>null);
@@ -116,6 +127,7 @@ test('gold grants four juice, a rapid sweep powers the vortex, and the boost run
   run(s,5);
   assert.equal(s.tornado,0);
   assert.ok(s.pressure<.001);
+  run(s,9);
   const g=s.ghosts.find(g=>g.live && !g.exit && g.age>1.8);
   g.reel=.999;
   step(s,1/90,idle);
@@ -129,11 +141,14 @@ test('optional furniture anchors are transformed from world space and unsafe or 
     {...good,max:[1.8,9,.5]},{...good,min:[1.7,-.1,1.1],max:[2.1,.1,1.52]}],
     new Matrix4().makeTranslation(-2,0,0));
   assert.equal(f.perches.length,1);
-  s.quiet=0;
-  const g={kind:0,role:castList[0],serial:1,steps:1,side:1};
-  destination(s,g);
-  assert.equal(g.state,'perch');
-  assert.ok(g.ty>-.4 && g.tx<0);
+  let seats=0;
+  run(s,2);
+  const g=s.ghosts[0];
+  for(let i=0;i<30;i++) {
+    wander(s,g);
+    if(g.state==='perch') {seats++;assert.ok(g.ty>-.4 && g.tx<0);}
+  }
+  assert.ok(seats>0);
   scan(f,null,new Matrix4());
   assert.equal(f.perches.length,0);
 });
@@ -149,7 +164,7 @@ test('stationary clearance sweep covers deep and shallow rooms with no lost targ
         if(!g.live || g.exit || g.age<1.7) continue;
         assert.ok(g.x-g.r>=-1.121 && g.x+g.r<=1.191);
         assert.ok(g.y+g.r<=.78 && g.y-g.r>=-1.1);
-        assert.ok(g.z>0 && g.z<=1.45 && g.z<z);
+        assert.ok(g.z>0 && g.z<=1.45);
         assert.ok(Math.hypot(g.x,g.y-.24,g.z-z)-g.r>.49);
         maxDepth=Math.max(maxDepth,g.z);
       }
@@ -229,7 +244,7 @@ test('a moving streak advances through the four boosts and releases overdrive',(
   }
   assert.deepEqual(boosts,[3,5,7,9]);
   assert.ok(s.tornado>5);
-  run(s,7);
+  run(s,10);
   assert.equal(s.accent,0);
   assert.ok(s.pressure<.01);
 });
@@ -242,7 +257,7 @@ function trio(hz) {
   for(const [i,kind] of [0,1,GOLD].entries()) {
     // Stage a chance meeting after the entrance, away from other visitors.
     Object.assign(group[i],{age:4,kind,role:castList[kind],x:(i-1)*.29,y:.07,z:.26,
-      tx:(i-1)*.29,ty:.07,tz:.26,vx:0,vy:0,vz:0,state:'roam',dwell:3});
+      tx:(i-1)*.29,ty:.07,tz:.26,vx:0,vy:0,vz:0,state:'puff',dwell:9,breath:0,notice:0,fright:0});
   }
   return s;
 }
@@ -253,7 +268,7 @@ test('a trio braces, freezes on tracking loss, and gulps in order after release'
     const [lead,middle,last]=s.ghosts;
     const events=[];
     const record=(name,g)=>{if(name==='pop'||name==='jam') events.push([name,g.link]);};
-    run(s,.4,()=>aim(lead,.68),record,hz);
+    for(let i=0;i<4*hz && !(lead.brace>0);i++) step(s,1/hz,aim(lead,.68),record);
     assert.ok(lead.brace>0);
     assert.equal(middle.holding,lead);
     assert.equal(last.holding,middle);
@@ -273,30 +288,38 @@ test('a trio braces, freezes on tracking loss, and gulps in order after release'
 test('abandoning a rescue before commitment releases every helper without credit',()=>{
   const s=trio(90);
   const [lead,middle,last]=s.ghosts;
-  run(s,.12,()=>aim(lead,.68));
+  run(s,.7,()=>aim(lead,.68));
   assert.equal(last.holding,middle);
-  run(s,.6);
+  run(s,.7);
   assert.ok([lead,middle,last].every(g=>g.live && !g.reel && !g.helper && !g.holding && !g.link));
   assert.equal(s.score,0);
   assert.equal(s.count,0);
 });
 
-test('a sleeping ghost wakes immediately on suction and stays catchable',()=>{
-  const s=fresh(false);
-  run(s,3.11);
-  const [pip,pudding]=s.ghosts;
-  pip.live=false;
-  const cues=[];
-  const record=(name,g)=>{if(g===pudding) cues.push(name);};
-  run(s,.42,()=>idle,record);
-  assert.equal(pudding.act,'nap');
-  run(s,1.30,()=>idle,record);
-  run(s,.05,()=>aim(pudding),record);
-  assert.equal(pudding.act,'');
-  assert.ok(pudding.strain>0 && !pudding.bolted);
-  run(s,1,()=>aim(pudding),record);
-  assert.ok(pudding.reel>0);
-  assert.deepEqual(cues.filter(e=>e==='snore'||e==='wake'),['snore','wake']);
+// Put one ghost alone in a scanned room, a given distance from the player.
+function alone(kind,distance,more={}) {
+  const s=scannedRound();
+  run(s,3);
+  for(const h of s.ghosts) h.live=false;
+  s.spawnIn=99;
+  const e=s.field.eye,g=s.ghosts[0],z=e.z+distance;
+  Object.assign(g,{live:true,kind,role:castList[kind],serial:1,age:4,x:0,y:.07,z,tx:0,ty:.07,tz:z,vx:0,vy:0,vz:0,
+    state:'roam',dwell:3,breath:1,notice:0,fright:0,hooked:false,strain:0,worn:0,reel:0,exit:0,wall:null,
+    visited:true,encore:99,act:'',holding:null,helper:null,...more});
+  return {s,g,e};
+}
+
+test('a sleeper lets the player closer than an awake ghost, then wakes and runs',()=>{
+  const {s,g,e}=alone(1,1.2,{state:'sleep',act:'nap',dwell:9}),cues=[];
+  const record=name=>cues.push(name);
+  run(s,1.5,()=>idle,record);
+  assert.equal(g.act,'nap');
+  assert.equal(g.state,'sleep');
+  assert.ok(cues.includes('snore'));
+  e.z+=.6;
+  run(s,.8,()=>idle,record);
+  assert.ok(cues.indexOf('wake')<cues.indexOf('escape'));
+  assert.equal(g.state,'run');
 });
 
 const scanned={scanned:true,x0:-2.25,x1:2.25,z1:3.75,floorY:-1.2,ceilY:1.28};
@@ -317,36 +340,52 @@ function wallFixture() {
   return {world,plane,entities};
 }
 
-test('the opening gives both ghosts space and time even under continuous suction',()=>{
-  const s=scannedRound();
+test('the opening pair scatters into the room before the gun can reach it',()=>{
+  const s=scannedRound(),e=s.field.eye;
   const [pip,pudding]=s.ghosts;
-  run(s,4.55,()=>pip.live?aim(pip,.84):idle);
+  run(s,3.6,()=>pip.live?aim(pip,.84):idle);
   assert.equal(s.count,0);
-  assert.ok(pip.x<-.5 && pudding.x>.5);
-  assert.equal(pip.act,'peekaboo');
-  assert.equal(pudding.act,'nap');
-  assert.equal(pip.strain+pudding.strain,0);
+  for(const g of [pip,pudding]) assert.ok(Math.hypot(g.x-e.x,g.z-e.z)>1.2);
 });
 
-test('a ghost runs from a walk-up, then can be tracked away from the mansion',()=>{
-  const s=scannedRound();
-  run(s,5.25);
-  const g=s.ghosts[0];
-  for(const h of s.ghosts) if(h!==g) h.live=false;
-  s.spawnIn=4;
-  const e=s.field.eye;
-  Object.assign(g,{x:.25,y:e.y,z:2.24,tx:.25,ty:e.y,tz:2.24,dwell:2});
-  e.z=1.61;
-  const events=[];
+test('a ghost gasps, runs away from a walk-up and tires so a walking player can catch it',()=>{
+  const {s,g,e}=alone(3,1.4),events=[];
   run(s,.1,()=>idle,name=>events.push(name));
+  assert.equal(g.state,'roam');
+  assert.ok(!events.includes('escape') && g.fright>0);
+  run(s,.9,()=>idle,name=>events.push(name));
   assert.ok(events.includes('escape'));
-  assert.equal(g.state,'bolt');
-  run(s,.62);
-  assert.ok(g.z>2.6 && g.x>.65);
-  const behind=()=>aim(g,e.z+.2);
-  assert.ok(behind().dz>.34);
-  run(s,1.65,behind);
+  assert.ok(Math.hypot(g.x-e.x,g.z-e.z)>1.7);
+  // Follow at 1.4 m/s with the gun an arm's length ahead.
+  for(let i=0;i<90*25 && s.count===0;i++) {
+    const dx=g.x-e.x,dz=g.z-e.z,d=Math.hypot(dx,dz);
+    if(d>.85) {e.x+=dx/d*1.4/90;e.z+=dz/d*1.4/90;}
+    const o={x:e.x+dx/d*.38,y:.07,z:e.z+dz/d*.38},v=new Vector3(g.x-o.x,g.y-o.y,g.z-o.z).normalize();
+    step(s,1/90,{...o,dx:v.x,dy:v.y,dz:v.z,on:true},name=>events.push(name));
+  }
   assert.equal(s.count,1);
+  assert.ok(events.includes('puff') || events.includes('hook'));
+});
+
+test('a hooked ghost fights: following it always wins, holding still often loses it',()=>{
+  let followed=0,held=0;
+  for(let i=0;i<24;i++) for(const follow of [true,false]) {
+    const {s,g,e}=alone([0,2,1,GOLD][i%4],1.2,{state:'puff',dwell:9});
+    for(let j=0;j<i;j++) s.deck.random();
+    const ray={...idle,z:e.z+.4,dz:1,on:true};
+    let done='';
+    for(let k=0;k<90*8 && !done;k++) {
+      if(follow) {
+        const v=new Vector3(g.x-ray.x,g.y-ray.y,g.z-ray.z).normalize();
+        const u=new Vector3(ray.dx,ray.dy,ray.dz).lerp(v,1-Math.exp(-4/90)).normalize();
+        ray.dx=u.x;ray.dy=u.y;ray.dz=u.z;
+      }
+      step(s,1/90,ray,name=>{if(name==='gulp'||name==='snap') done=name;});
+    }
+    if(done==='gulp') follow?followed++:held++;
+  }
+  assert.ok(followed>=23,`followed ${followed}`);
+  assert.ok(held<=16,`held ${held}`);
 });
 
 test('scanned walls get two knocks, a look back and a departure, and stale walls cancel',()=>{
@@ -397,77 +436,55 @@ test('moving through the scan spreads ghosts to both sides and behind, with no p
   }
 });
 
-test('steady acquisition needs uninterrupted contact for 350 ms',()=>{
-  const s=fresh(false);
-  run(s,5);
-  const g=s.ghosts[0];
-  s.steady=2;s.quiet=10;
-  const beam={...idle,on:true};
-  Object.assign(g,{x:0,y:idle.y,z:.2});
-  for(let i=0;i<30;i++) drawIn(s,g,beam,.01);
-  drawIn(s,g,idle,.01);
-  for(let i=0;i<34;i++) drawIn(s,g,beam,.01);
-  assert.equal(g.strain,0);
-  drawIn(s,g,beam,.01);
-  assert.ok(g.strain>0);
-});
-
-// Continuous squeeze, bounded angular velocity, a reaction delay on each
-// new target and a fixed aiming error for that target. Pan to look for more.
-function simulate(seed,fast=false,hz=72) {
-  const s=fresh(false,1.24,seeded(seed)),e=s.field.eye;
-  s.nextTheft=Infinity; // Measure pace without theft losses.
+// Walk to the nearest ghost with a bounded turn rate, reaction delay and aiming
+// error. Speed 0 is a player who only turns on the spot.
+function simulate(seed,{walk,turn,react,error}) {
+  const s=fresh(false,1.3,seeded(seed)),e=s.field.eye,hz=72;
   s.field=playfield(e,scanned);
-  let target,delay=0,yaw=0,pitch=0,error=0,escapes=0,catches=0;
-  const speed=(fast?360:80)*Math.PI/180/hz;
+  let target,delay=0,yaw=0,pitch=0,wobble=0;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const ray={...idle,on:true};
-  const desired=g=>Math.atan2(g.x-e.x,e.z-g.z);
-  function record(name) {
-    if(name==='escape') escapes++;
-    if(name==='pop') catches++;
-  }
   for(let i=0;i<hz*122;i++){
     if(!target?.live || target.exit || target.reel || target.holding){
-      target=null;
-      let closest=.8;
+      let closest=Infinity;target=null;
       for(const g of s.ghosts) {
-        if(!g.live || g.exit || g.reel || g.holding || g.age<1.45) continue;
-        const angle=Math.abs(wrap(desired(g)-yaw));
-        if(angle<closest) {target=g;closest=angle;}
+        if(!g.live || g.exit || g.reel || g.holding || g.age<1.5) continue;
+        const d=Math.hypot(g.x-e.x,g.z-e.z);
+        if(d<closest) {target=g;closest=d;}
       }
-      delay=fast?.12:.8;
-      error=fast?0:.11*Math.sin(seed*13+i);
+      delay=react;
     }
-    if(!target) yaw+=speed*.6;
-    else if((delay-=1/hz)<=0) {
-      const dx=wrap(desired(target)+error-yaw);
-      const dy=Math.atan2(target.y-idle.y,Math.hypot(target.x-e.x,target.z-e.z))-pitch;
-      const k=Math.min(1,speed/Math.max(.0001,Math.hypot(dx,dy)));
+    if(i%18===0) wobble=error*(2*s.deck.random()-1);
+    if(target && (delay-=1/hz)<=0) {
+      const dx=wrap(Math.atan2(target.x-ray.x,ray.z-target.z)+wobble-yaw);
+      const dy=Math.atan2(target.y-ray.y,Math.hypot(target.x-ray.x,target.z-ray.z))-pitch;
+      const k=Math.min(1,turn/hz/Math.max(.0001,Math.hypot(dx,dy)));
       yaw+=k*dx;pitch+=k*dy;
+      const x=target.x-e.x,z=target.z-e.z,d=Math.hypot(x,z);
+      if(d>.85) {
+        e.x=Math.max(s.field.left+.15,Math.min(s.field.right-.15,e.x+x/d*walk/hz));
+        e.z=Math.max(.45,Math.min(s.field.back-.15,e.z+z/d*walk/hz));
+      }
     }
     ray.dx=Math.sin(yaw)*Math.cos(pitch);ray.dy=Math.sin(pitch);ray.dz=-Math.cos(yaw)*Math.cos(pitch);
-    ray.x=e.x+.27*ray.dx;ray.z=e.z+.27*ray.dz;ray.y=idle.y+.27*ray.dy;
-    step(s,1/hz,ray,record);
+    ray.x=e.x+.38*Math.sin(yaw);ray.z=e.z-.38*Math.cos(yaw);ray.y=idle.y;
+    step(s,1/hz,ray);
   }
   assert.equal(s.phase,'finale');
-  return {catches,escapes,score:s.score};
+  return s;
 }
 
-test('scanned slow and fast players meet escape and no-loss bottle targets',()=>{
-  let catches=0,escapes=0;
-  const slow=[],fast=[];
-  for(let seed=1;seed<=10;seed++){
-    const result=simulate(seed);
-    slow.push(result.score);
-    fast.push(simulate(seed,true).score);
-    catches+=result.catches;escapes+=result.escapes;
-  }
-  console.log(JSON.stringify({catches,escapes,slow,fast}));
-  const mean=values=>values.reduce((a,b)=>a+b,0)/values.length;
-  assert.ok(mean(slow)>=4 && mean(slow)<=7);
-  assert.ok(mean(fast)>=9 && mean(fast)<=11);
-  assert.ok(catches>0 && escapes/catches<=.8);
+test('chasing fills bottles for slow and quick players, standing still does not',()=>{
+  const mean=player=>{
+    let bottles=0,count=0;
+    for(let seed=1;seed<=8;seed++) {const s=simulate(seed,player);bottles+=s.score/8;count+=s.count/8;}
+    return {bottles,count};
+  };
+  const child=mean({walk:1.1,turn:1.4,react:.8,error:.12}),quick=mean({walk:1.9,turn:4.5,react:.25,error:.02});
+  const still=mean({walk:0,turn:2.4,react:.5,error:.05});
+  console.log(JSON.stringify({child,quick,still}));
+  assert.ok(child.bottles>=2 && quick.bottles>=child.bottles+2 && quick.bottles<=14);
+  assert.ok(still.count<=child.count/4);
 });
 
 test('a parked gun catches at most three visitors in two minutes',()=>{
@@ -569,13 +586,15 @@ function stealing(){
 }
 
 test('pulling pauses a thief and a rescue adds three units without dodging',()=>{
-  const s=stealing(),g=s.thief,tug=g.tug;
+  const s=stealing(),g=s.thief;
   s.spawnIn=3;
   for(const other of s.ghosts) if(other!==g) other.live=false;
+  run(s,.16,()=>aim(g,.88));
+  const tug=g.tug;
   run(s,.36,()=>aim(g,.88));
   assert.equal(g.tug,tug);
-  assert.ok(g.strain>0 && !g.bolted && !g.dodged);
-  run(s,1.1,()=>aim(g,.88));
+  assert.ok(g.strain>0 && g.hooked);
+  run(s,1.3,()=>aim(g,.88));
   assert.equal(s.thief,null);
   assert.equal(s.score,2);
   assert.equal(s.tank.units,3);
@@ -672,27 +691,12 @@ test('five exits restore the portal, release the tool and stop updates',()=>{
   assert.deepEqual(calls,Array(5).fill([false,true]).flat());
 });
 
-test('a ghost in front of a gun already held still is caught, not pushed out of the beam',()=>{
-  for(const kind of [0,1,2,3,5,7]) for(const z of [.3,.7]) {
-    const s=fresh(false,1.24),beam={...idle,z:1,on:true};
-    run(s,5,()=>beam);
-    for(const h of s.ghosts) h.live=false;
-    const g=s.ghosts[0];
-    Object.assign(g,{live:true,kind,role:castList[kind],serial:1,age:4,x:.04,y:idle.y,z,tx:.04,ty:idle.y,tz:z,
-      vx:0,vy:0,vz:0,state:'roam',dwell:3,beam:0,strain:0,reel:0,exit:0,escape:0,flee:0,act:'',encore:99,visited:true,wall:null,leader:-1});
-    s.spawnIn=9;
-    assert.ok(s.steady>.62);
-    run(s,2.2,()=>beam);
-    assert.ok(!g.live || g.reel,`${castList[kind].name} at ${z}`);
-  }
-});
-
 test('a gulp that began before time ran out still counts',()=>{
   const s=fresh(false);
   run(s,5);
   const g=s.ghosts.find(h=>h.live);
   while(s.tank.units<CAPACITY-1) addJuice(s.tank,{kind:0,role:castList[0]});
-  g.strain=1;g.reel=.2;
+  g.hooked=true;g.strain=1;g.reel=.2;
   s.time=119.995;
   run(s,1.2);
   assert.equal(s.phase,'finale');

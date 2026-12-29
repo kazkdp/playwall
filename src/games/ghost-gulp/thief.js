@@ -8,7 +8,7 @@ export function sneak(s,spawn,events) {
   if(s.thief || s.score<2 || s.time<s.nextTheft || s.remaining<=12+APPROACH+8) return;
   if(!s.ghosts.some(g=>!g.live)) {
     if(!s.ghosts.some(g=>g.exit)){
-      const idle=s.ghosts.find(g=>!g.reel && !g.strain && !g.helper && !g.holding);
+      const idle=s.ghosts.find(g=>!g.reel && !g.hooked && !g.helper && !g.holding);
       if(idle) depart(idle);
     }
     return;
@@ -43,7 +43,7 @@ export function tug(s,g,dt,spawn,events) {
     depart(g);
     return;
   }
-  if(g.strain || g.age<APPROACH) return;
+  if(g.hooked || g.age<APPROACH) return;
   const previous=g.tug;
   g.tug+=dt;
   if(Math.floor(g.tug/.92)>Math.floor(previous/.92)) events?.('creak',b);
@@ -65,7 +65,7 @@ export function tug(s,g,dt,spawn,events) {
     visitor.x=b.x;visitor.y=b.y;visitor.z=b.z;
     visitor.vx=(n-1)*.91;visitor.vy=1.4;visitor.vz=.45;
     visitor.reaction='laugh';visitor.notice=.93;
-    visitor.tired=1.4;
+    visitor.state='run';visitor.tx=b.x+(n-1)*.9;visitor.ty=b.y+.5;visitor.tz=1;
     events?.('laugh',visitor);
     n++;
   }

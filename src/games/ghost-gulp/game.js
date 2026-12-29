@@ -88,6 +88,8 @@ export default {
       }
       if(name==='opening') fx.reset();
       if(name==='knock') fx.tap(g.wall,g.kind);
+      if(name==='hook') hand?.buzz?.(.4,70);
+      if(name==='snap') hand?.buzz?.(.3,40);
       if(name==='jam') hand?.buzz?.(.19,79);
       if(name==='play') {
         fx.burst(origin.set(0,0,.01),s.room.kinds[0]);

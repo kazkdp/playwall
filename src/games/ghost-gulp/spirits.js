@@ -402,7 +402,7 @@ export function troupe(parent,cast,base) {
       pose.set(t,tug,reel,id);
       const blink=smooth((Math.cos(a*.53)-.981)*62)*(1-tug);
       const coy=g?.state==='tease'||g?.state==='inspect';
-      const startled=Math.min(1,tug+(g?.flee??0)*2+panic+surprise+(g?.escape||0)*2);
+      const startled=Math.min(1,tug+panic+surprise+(g?.escape||0)*2);
       const glance=Math.tanh(3*Math.sin(.61*a))*.107;
       const laugh=g?.reaction==='laugh',song=(g?.singing||0)>0;
       const alarm=g?.reaction==='gasp' || g?.strain>0;
@@ -459,6 +459,11 @@ export function troupe(parent,cast,base) {
         const weight=g.wall?1-smooth((g.knock-1.04)/.43):smooth(g.escape/.48);
         m.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*weight;
         if(g.wall && g.knock>1.04) m.rotation.z+=.44*(1-weight);
+      }
+      if(g.state==='puff') {
+        // Out of breath: slumped forward and heaving.
+        m.rotation.x+=.34;
+        m.scale.y*=1+.1*Math.sin(t*15);
       }
       if(g.act) {
         const u=g.beat, w=smooth(u/.16)*(1-smooth((u-.84)/.16));
