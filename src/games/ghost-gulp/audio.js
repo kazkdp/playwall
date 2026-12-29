@@ -152,6 +152,17 @@ export function orchestra(parent,listener) {
         }
         break;
       }
+      case 'uncork':{
+        const note=ratio(-9+2*(s.counted-1));
+        cork.emitter.position.copy(g);
+        play(cork.bus,'pop',.72*note,.15);
+        play(cork.bus,'box',note,.19,.042);
+        break;
+      }
+      case 'cheer':
+        for(let i=0;i<(s.personalBest?7:3);i++) stage('box',ratio([0,4,7,12,16,19,24][i]),.105,.098*i);
+        if(s.personalBest) stage('bell',1.5,.114,.63);
+        break;
       case 'giggle':case 'creak':case 'stolen':
         cork.emitter.position.copy(g);
         if(name==='giggle') {
@@ -177,7 +188,7 @@ export function orchestra(parent,listener) {
       }
       case 'softTick':stage('latch',.77,.045);break;
       case 'tick':stage('box',s.beat?1.12:2.24,.107);stage('latch',.62,.056);break;
-      case 'opening':stage('bell',.75,.087);break;
+      case 'opening':chat=0;stage('bell',.75,.087);break;
       case 'play':stage('latch',.62,.11);stage('latch',.82,.081,.112);break;
       case 'change':stage('storm',1.59,.14);stage('box',1.5,.081,.23);break;
       case 'tornado':case 'boost':

@@ -601,3 +601,46 @@ test('the thief leaves the final bottle and the last twelve seconds alone',()=>{
   assert.equal(s.thief,null);
   assert.equal(s.score,2);
 });
+
+test('last flight lands after time, partial stays uncounted, replay requires release and a new squeeze',()=>{
+  const s=fresh(false);
+  run(s,2);
+  fill(s);
+  s.time=119.68;
+  addJuice(s.tank,{kind:1,role:castList[1]});
+  const held=()=>({...idle,on:true});
+  const events=[];
+  const record=name=>events.push(name);
+  run(s,.42,held,record);
+  assert.equal(s.phase,'finale');
+  assert.equal(s.score,0);
+  run(s,1.55,held,record);
+  assert.equal(s.score,1);
+  assert.equal(s.partial.units,3);
+  run(s,1,()=>idle,record);
+  run(s,5,held,record);
+  assert.equal(s.phase,'finale');
+  assert.equal(events.filter(e=>e==='uncork').length,1);
+  assert.equal(events.filter(e=>e==='cheer').length,1);
+  run(s,.4,()=>null);
+  run(s,.2,held);
+  assert.equal(s.phase,'finale');
+  run(s,.2);
+  run(s,.2,held);
+  assert.equal(s.phase,'opening');
+  assert.equal(s.score,0);
+  assert.equal(s.remaining,120);
+  assert.ok(s.bottles.every(b=>!b.full && !b.units));
+});
+
+test('counting includes each gold refill exactly once and zero still celebrates',()=>{
+  for(const score of [0,11]){
+    const s=fresh(false),notes=[];
+    run(s,2);
+    for(let i=0;i<score;i++) {fill(s);run(s,.92);}
+    s.time=119.99;
+    run(s,7,()=>idle,name=>{if(name==='uncork') notes.push(s.counted);});
+    assert.deepEqual(notes,Array.from({length:score},(_,i)=>i+1));
+    assert.ok(s.celebrated && s.ghosts.some(g=>g.live && g.state==='again'));
+  }
+});

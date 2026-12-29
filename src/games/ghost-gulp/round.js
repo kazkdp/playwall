@@ -6,22 +6,34 @@ import { perform, follow } from './antics.js';
 import { visit } from './haunts.js';
 import { sneak, sneakFlight, tug } from './thief.js';
 import { drawIn } from './suction.js';
-import { clamp, smooth } from './math.js';
+import { clamp, mix, smooth } from './math.js';
 
 export const DURATION=120;
 
 export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1.1,.66)) {
-  const s={
-    tank:load(), transfer:load(),target:null,travel:0,bottles,
-    deck, field, doors, ghosts:Array.from({length:LIMIT},slot),
-    phase:practice?'attract':'opening', time:0, elapsed:0, remaining:DURATION, beat:3,
-    score:0, count:0, combo:0, best:record(), jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
-    thief:null,nextTheft:30,visits:0,nextVisit:0,spotlight:0, rescueAt:0, spawnIn:0, serial:0, wave:0, born:0, leader:null,
-    aimOrigin:{},sweep:0, steady:0, previous:null, progress:1, quiet:0, pressure:0, previousRay:{},
-  };
+  const s={deck,field,doors,bottles,best:record(),ghosts:Array.from({length:LIMIT},slot),
+    tank:load(),transfer:load(),aimOrigin:{},previousRay:{}};
+  reset(s,practice);
+  return s;
+}
+
+function reset(s,practice=false) {
+  s.phase=practice?'attract':'opening';
+  s.remaining=DURATION;s.beat=3;s.progress=1;
+  s.tank.units=s.transfer.units=s.travel=0;
+  s.time=s.elapsed=s.score=s.count=s.combo=s.jam=s.kick=s.accent=s.tornado=s.load=0;
+  s.visits=s.nextVisit=s.spotlight=s.socialAt=s.rescueAt=s.spawnIn=s.serial=s.born=0;
+  s.sweep=s.steady=s.quiet=s.pressure=s.counted=s.cursor=0;
+  s.nextTheft=30;s.last=-10;
+  s.previous=s.target=s.partial=s.focus=s.thief=null;
+  s.opened=s.saved=s.personalBest=s.celebrated=false;
+  for(const g of s.ghosts) g.live=false;
+  for(const b of s.bottles){
+    b.full=b.gold=false;
+    b.glow=b.units=b.pop=b.credits=0;
+  }
   deal(s);
   if(practice) spawn(s,0,0);
-  return s;
 }
 
 export function deal(s) {
@@ -128,7 +140,63 @@ function caught(s,g,events) {
 
 }
 
-function advance(s,dt,events) {
+// Count each seal once, including earlier turns of a gold slot. The five
+// pooled actors can cover overlapping journeys back to the central door.
+function finale(s,dt,ray,events) {
+  const pressed=ray?.pressed??ray?.on;
+  if(ray && !pressed) s.opened=true;
+  const squeeze=pressed && s.opened;
+  if(pressed) s.opened=false;
+  if(s.target) return;
+  if(s.tank.units) {launch(s,events,true);return;}
+  if(!s.saved) {
+    s.saved=true;
+    save(s);
+    s.nextPop=Math.max(1,s.time+.27);
+  }
+  if(s.time<s.nextPop) return;
+  if(s.counted<s.score) {
+    let b;
+    for(let i=0;i<s.bottles.length;i++) {
+      const candidate=s.bottles[s.cursor++%s.bottles.length];
+      if(candidate.credits) {b=candidate;break;}
+    }
+    if(!b) return;
+    b.credits--;b.pop=1;b.glow=1;
+    b.full=b.credits>0;
+    s.counted++;
+    events?.('uncork',b);
+    const g=spawn(s,b.kinds[0],0);
+    if(g) {
+      g.state='home';g.ex=b.x;g.ey=b.y;g.ez=b.z;
+      g.reaction='laugh';
+      events?.('laugh',g);
+    }
+    if(!b.full && b!==s.partial) b.units=0;
+    s.nextPop=s.time+.335;
+  } else if(!s.celebrated) {
+    s.celebrated=true;
+    events?.('cheer');
+    const g=spawn(s,0,0);
+    if(g) g.state='again';
+    s.nextPop=s.time+.57;
+  } else if(squeeze && s.time>=4) {
+    reset(s);
+    events?.('opening');
+  }
+}
+
+function home(s,g) {
+  const d=s.doors[0],u=smooth(g.age/1.02);
+  const hop=Math.sin(Math.PI*u);
+  g.x=mix(g.ex,d.x,smooth(u*1.6));
+  g.y=mix(g.ey,d.y,smooth(u*1.6))+.19*hop;
+  g.z=mix(g.ez,d.z,smooth((u-.61)/.39))+.164*hop;
+  g.r=(d.r+.029*hop)*smooth(g.age*9)*(1-smooth((u-.9)*10));
+  if(u>=1) g.live=false;
+}
+
+function advance(s,dt,ray,events) {
   s.kick=Math.max(0,s.kick-5.7*dt);
   s.time+=dt;
   s.elapsed+=dt;
@@ -150,10 +218,7 @@ function advance(s,dt,events) {
     } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
   }
   if(deliver(s,dt,events)) deal(s);
-  if(s.phase==='finale' && !s.target && !s.saved) {
-    save(s);
-    s.saved=true;
-  }
+  if(s.phase==='finale') finale(s,dt,ray,events);
   if(s.phase==='play'){
     sneak(s,spawn,events);
     release(s,dt);
@@ -190,12 +255,19 @@ export function step(s,delta,ray,events) {
     const dt=Math.min(remaining,1/90);
     remaining-=dt;
     s.jam=0;
-    advance(s,dt,events);
+    advance(s,dt,ray,events);
     s.focus=null; s.load=0;
     let best=0;
     for(const g of s.ghosts) {
       if(!g.live) continue;
       g.age+=dt;
+      if(g.state==='home') {home(s,g);continue;}
+      if(g.state==='again') {
+        const d=s.doors[0],u=smooth(g.age/.65);
+        g.x=d.x*(1-u);g.y=d.y+.06*u+.017*Math.sin(g.age*3);
+        g.z=mix(d.z,.085,u);g.r=.075*u;
+        continue;
+      }
       g.singing=Math.max(0,g.singing-dt);
       if(g.thief && !g.exit) sneakFlight(s,g);
       else if(s.phase==='play') {

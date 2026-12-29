@@ -24,7 +24,7 @@ export function shelf(width,height) {
   const size=Math.min(.78*pitch,.096*height);
   return Array.from({length:PLACES},(_,i)=>({
     ...load(),index:i,x:(i-4.5)*pitch,y:-.47*height+1.44*size,z:.012+.55*size,
-    size,pitch,full:false,gold:false,glow:0,pop:0,
+    size,pitch,full:false,credits:0,gold:false,glow:0,pop:0,
   }));
 }
 
@@ -36,8 +36,8 @@ export function nextPlace(s) {
 
 // A transfer owns a snapshot. Reeling and filling the next load continue
 // independently, including when several members of a chain land together.
-export function launch(s,events) {
-  if(s.target || s.tank.units<CAPACITY) return;
+export function launch(s,events,partial=false) {
+  if(s.target || !s.tank.units || (!partial && s.tank.units<CAPACITY)) return;
   s.target=nextPlace(s);
   pour(s.tank,s.transfer);
   s.travel=0;
@@ -54,7 +54,14 @@ export function deliver(s,dt,events) {
   if(s.travel<1-1e-8) return false;
   const b=s.target;
   s.target=null;
+  const full=s.transfer.units===CAPACITY;
   pour(s.transfer,b);
+  if(!full) {
+    s.partial=b;
+    b.full=false;
+    return false;
+  }
+  b.credits++;
   b.gold=s.score>=PLACES;
   b.full=true;b.glow=1;
   s.score++;

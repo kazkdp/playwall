@@ -132,7 +132,7 @@ export function display(parent,cast,base,places) {
   return {update(s,frame){
     const next=s.target||nextPlace(s);
     for(const b of s.bottles){
-      const i=b.index,active=b===s.target,outline=b===next || i<s.best;
+      const i=b.index,active=b===s.target,outline=b===next || b===s.partial || i<s.best;
       const fill=active?clamp((s.travel-.59)/.41):0;
       const glow=b.glow+(b===next?.15+.14*Math.cos(s.elapsed*5):0);
       const tug=s.thief?.thief===b?s.thief.tug/8:0;

@@ -296,7 +296,8 @@ export function vacuum(parent,cast,base,glassZ) {
     frame.quaternion.slerp(rotation,snap?1:1-Math.exp(-dt*41));
     pos.y+=.073;
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
-    const on=!!squeezed(h) && (s.phase==='attract' || s.phase==='play' || s.phase==='boss');
+    aim.pressed=!!squeezed(h);
+    const on=aim.pressed && (s.phase==='attract' || s.phase==='play' || s.phase==='boss');
     spin+=((on?1+.37*s.pressure:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);

@@ -47,7 +47,7 @@ export function tug(s,g,dt,spawn,events) {
   g.tug+=dt;
   if(Math.floor(g.tug/.92)>Math.floor(previous/.92)) events?.('creak',b);
   if(g.tug<8) return;
-  s.score--;
+  s.score--;b.credits--;
   g.live=false;
   g.thief=s.thief=null;
   b.full=false;b.pop=1;b.glow=.67;

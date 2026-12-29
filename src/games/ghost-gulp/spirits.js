@@ -621,7 +621,7 @@ export function troupe(parent,cast,base) {
         pin(a.right,g,state.doors[2],weight*(1-smooth((g.strain-.56)/.06)));
       } else {
         a.left.w=a.right.w=0;
-        if(state.phase==='attract' && !g.tension && !g.reel) {
+        if((state.phase==='attract' || g.state==='again') && !g.tension && !g.reel) {
           a.bend.z=-1;
           a.right.set(1.49,.36,.57,1);
         }

@@ -78,6 +78,12 @@ export default {
         fx.burst(g,g.kinds[g.units-1]);
         hand?.buzz?.(.48,112);
       }
+      if(name==='uncork') fx.burst(g,g.kinds[0]);
+      if(name==='cheer') {
+        fx.burst(origin.set(0,.03,.09),4,s.personalBest);
+        hand?.buzz?.(.26,85);
+      }
+      if(name==='opening') fx.reset();
       if(name==='knock') fx.tap(g.wall,g.kind);
       if(name==='jam') hand?.buzz?.(.19,79);
       if(name==='play') {
@@ -127,6 +133,7 @@ export default {
         }
         const ray=state.ray=tool.track(hand,dt,time,s);
         step(s,dt,ray,event);
+        if(ray && s.phase==='finale') ray.on=false;
         house.update(s,time,dt);
         ghosts.update(s,eye,ray);
         tool.tank.move(s,dt,time);
