@@ -478,6 +478,47 @@ test('throws from the room go through the opening, a prop let go elsewhere retur
 });
 
 
+test('glass cracks from the spot that struck, holds for a moment and then bursts from there',t=>{
+  const s=rig(t),b=s.spawn('jug',0,.1,-1.5);
+  b.fate=0;s.launch(b);b.v.set(0,-2.4,-.4);s.engine.velocity(b);
+  let began=0,last=0,hit=null;
+  for(let i=0;i<240&&!s.stats.breaks;i++){
+    s.update(tick);
+    if(!b.cracking)continue;
+    if(!began){began=s.clock;hit=b.hit.clone();}
+    if(s.stats.breaks)break;
+    assert.ok(b.raced>=last&&b.live,'one piece while the cracks run');last=b.raced;
+    assert.ok(b.hit.distanceTo(hit)<.12,'pinned near where it struck');
+  }
+  assert.equal(s.stats.breaks,1);assert.ok(last>.8);
+  assert.ok(s.clock-began>.04&&s.clock-began<.2,String(s.clock-began));
+  // Pieces next to the blow leave faster than those on the far side.
+  const parts=s.pool.filter(a=>a.live&&a.piece).map(a=>[a.p.distanceTo(b.hit),a.v.length()]).sort((x,y)=>x[0]-y[0]);
+  assert.ok(parts.length>6);
+  const mean=l=>l.reduce((n,[,v])=>n+v,0)/l.length, third=Math.floor(parts.length/3);
+  assert.ok(mean(parts.slice(0,third))>mean(parts.slice(-third)));
+});
+
+test('paint collects in the dish at the bottom, turns there without losing any and comes to rest',t=>{
+  const {film}=rig(t), total=()=>film.depth.reduce((a,v)=>a+v,0), at=count*26*across;
+  const seconds=n=>{for(let i=0;i<72*n;i++)film.update(1/72);};
+  const middle=()=>film.sample(0,-(near+far)/2), pooled=()=>film.depth.slice(at).reduce((a,v)=>a+v,0);
+  for(const [i,c] of [0xff2e88,0xffc80a,0x1c9bee,0x7a3cf0].entries())film.pour((i-1.5)*.18,-(count-1.5)*tread,900,c,.16);
+  const before=total();
+  let turned=0;for(let i=0;i<72*25;i++){film.update(1/72);turned=Math.max(turned,film.turn);}
+  assert.ok(pooled()>.4*before,'most of it runs down');assert.ok(middle()>1.5,'deepest in the middle');
+  assert.ok(turned>.2,'it turns while paint arrives');
+  assert.ok(Math.abs(total()-before)<before*.01);
+  const seen=new Set();
+  for(let k=at;k<film.depth.length;k++)if(film.depth[k]>1){const h={};new Color(film.colorOf(k)).getHSL(h);if(h.s>.35)seen.add(Math.floor(h.h*8));}
+  assert.ok(seen.size>=3,'the colours stay apart: '+seen.size);
+  seconds(90);
+  assert.equal(film.turn,0,'at rest');
+  assert.ok(film.hue.every(c=>c.every(Number.isFinite)));
+  film.wash(far);seconds(5);film.wash(null);
+  assert.ok(middle()<.05,'the wash empties it');
+});
+
 test('everything on the rack can be smashed, drawn and washed without the game closing',async t=>{
   let seed=4242;const random=Math.random;
   Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);t.after(()=>{Math.random=random;});

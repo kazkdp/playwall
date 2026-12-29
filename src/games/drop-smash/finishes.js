@@ -1,12 +1,22 @@
 // Fragment snippets for the existing instanced props. All marks stay on
 // the original surfaces, including when an item is tilted or fading out.
 export const glassFinish = `
-  float edge=smoothstep(.45,.95,fres);
-  float foot=1.-smoothstep(.012,.049,abs(p.y+.925));
-  float lip=1.-smoothstep(.01,.03,abs(p.y-.89));
-  float band=max(foot,lip);
-  c=mix(vec3(.55,.84,.89),vec3(.09,.24,.23),edge)+.96*gloss+.32*band;
-  alpha=clamp(.085+.58*fres+.61*gloss+.23*band+.27*edge,0.,.96);
+  // Thick glass seen from the side. Here s runs from the middle of the vessel to
+  // its outline. Past that there is no filling behind the wall, only glass
+  // that bends the light of the filling and the sky round the corner.
+  float ndv=abs(dot(N,V)), s=sqrt(max(0.,1.-ndv*ndv)), aa=fwidth(s)+.004;
+  vec3 dyed=vec3(floor(extra.w/1024.),mod(floor(extra.w/32.),32.),mod(extra.w,32.))/31.;
+  dyed*=dyed;
+  float wall=smoothstep(.87-aa,.87+aa,s);
+  float bright=smoothstep(.872-aa,.885,s)*(1.-smoothstep(.9,.93,s));
+  float dark=smoothstep(.93,.96,s)*(1.-smoothstep(.975,.995,s));
+  float outer=smoothstep(.985,1.,s);
+  // The heel is a solid puck, the lip a rolled bead.
+  float foot=1.-smoothstep(-.9,-.86,p.y), lip=1.-smoothstep(.015,.035,abs(p.y-.89));
+  float puck=foot*(.55+.45*sin(p.y*70.+3.*s));
+  vec3 body=mix(vec3(.62,.86,.86),dyed*1.25+.06,.62)*(.72+.45*max(0.,light));
+  c=body+vec3(.9,.97,1.)*(.62*bright+.4*outer+.35*lip+.4*puck)-.34*dark*(1.-.5*dyed)+.96*gloss;
+  alpha=clamp(.05+.72*wall+.55*foot+.3*lip+.68*gloss+.25*bright,0.,.97);
   if(extra.x>.5 && abs(p.y+.26)<.356){
     // A wrap of unbleached paper with a spot-colour paint drop.
     float y=p.y+.26;

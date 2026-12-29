@@ -14,12 +14,15 @@ function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
     properties:[[0,0,0],0,[0,0,0],[0,0,0,1]],localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
     from:new Vector3(),fromQ:new Quaternion(),seen:new Vector3(),seenQ:new Quaternion(),goal:new Vector3(),goalQ:new Quaternion(),before:new Vector3(),drift:new Vector3(),
-    coat:new Float32Array(4),compression:new Vector3(),hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
+    coat:new Float32Array(4),after:new Vector3(),afterSpin:new Vector3(),compression:new Vector3(),hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
 // What a full vessel says when it is knocked.
 const filling={marble:'rattle',sweet:'shake'};
 const impactInterval=.07;
+// Seconds the cracks take to run round a vessel before it lets go. A blow far
+// past what it can bear leaves less time.
+export const race={knock:.12,blow:.06};
 // Real bottles clatter down stairs at a walking pace, because every step
 // takes a bite out of their speed. A perfect cylinder in a solver loses far
 // less and runs away. `pace` is where that loss starts, `top` is a hard stop.
@@ -75,7 +78,7 @@ export function simulation(L,play=mute,random=Math.random) {
     // Every vessel keeps its own note from the first knock to the last.
     b.voice=between(.88,1.14);b.gait=between(.8,1.5);
     b.entered=b.broken=b.whole=false;b.placed=true;
-    b.lastImpactTime=-Infinity;b.impactSpeed=b.energy=b.damage=b.impulse=b.breakAt=0;
+    b.lastImpactTime=-Infinity;b.cracking=b.raced=b.raceTime=0;b.impactSpeed=b.energy=b.damage=b.impulse=b.breakAt=0;
     b.squash=b.recoil=b.sloshAt=b.still=b.rest=0;
     b.fade=1;b.expires=Infinity;b.stained=false;
     // Paint picked up on the outside, and the row where it last touched.
@@ -206,7 +209,7 @@ export function simulation(L,play=mute,random=Math.random) {
     s.litter.length=n;
   }
   function contact(b,other,p,impulse,normal) {
-    if(!impulse||b.broken||other.piece||other.material==='ledge')return;
+    if(!impulse||b.broken||b.cracking||other.piece||other.material==='ledge')return;
     if(s.clock-b.lastImpactTime<impactInterval&&(b.piece||b.incoming.y>=-3))return;
     // Merge one manifold. Use velocity along its strongest normal, ignoring
     // the large tangential velocity of a roll.
@@ -218,6 +221,27 @@ export function simulation(L,play=mute,random=Math.random) {
       b.normalSpeed=Math.max(0,b.strike.dot(normal)-force.dot(normal));
     }
     b.impulse+=impulse;
+  }
+  // The last knock. The shell stays in one piece for a moment, pinned where it
+  // struck, while the cracks run from that spot all the way round.
+  function shatter(b,speed){
+    if(!['glass','ceramic','rind'].includes(b.material)){rupture(b);return;}
+    b.raceTime=speed>=b.m.limit?race.blow:race.knock;
+    b.cracking=s.clock+b.raceTime;
+    b.crack.copy(point);
+    b.after.copy(b.v);b.afterSpin.copy(b.w);
+    b.v.addScaledVector(b.normal,-b.v.dot(b.normal)).multiplyScalar(.5);b.w.multiplyScalar(.45);
+    s.engine.velocity(b);
+    if(b.type!=='melon')play('snap',b.hit,clamp(.1+.07*speed,.1,.35),b.voice*(b.m.shape==='jug'?.8:1.1));
+    if(b.m.load)play(filling[b.m.load],b.hit,clamp(.2*speed,.08,.5),b.voice);
+  }
+  function crackle(b){
+    b.hit.add(b.p).sub(b.from);
+    const left=clamp((b.cracking-s.clock)/b.raceTime);
+    b.raced=1-left*left;
+    if(left>0)return;
+    b.v.copy(b.after);b.w.copy(b.afterSpin);
+    rupture(b);
   }
   function rupture(b){
     if(b.broken||b.piece)return;
@@ -275,7 +299,7 @@ export function simulation(L,play=mute,random=Math.random) {
     point.subVectors(b.hit,b.p).applyQuaternion(inv.copy(b.q).invert());
     const flat=b.hitMaterial!=='wall';
     if(speed>=b.m.limit||flat&&speed>.9&&step>=b.fate){
-      rupture(b);return;
+      shatter(b,speed);return;
     }
     if(flat&&step>=0){s.fx.paddle(b,speed);if(speed>.7)stir(b,speed);}
     // Cracks spread over the last few steps before the end.
@@ -310,9 +334,12 @@ export function simulation(L,play=mute,random=Math.random) {
     // on down the stairs in the direction the bottle was going.
     a.v.crossVectors(b.w,point).multiplyScalar(.3).addScaledVector(b.v,between(.35,.8));
     a.v.addScaledVector(b.normal,-Math.max(0,a.v.dot(b.normal)));
-    a.axis.copy(point).setY(0).normalize();
-    a.v.addScaledVector(a.axis,between(.1,.55)*(.5+.5*b.energy));
-    a.v.addScaledVector(b.normal,-between(.1,.9)*b.energy);
+    // It bursts from the spot that struck: what is next to it flies, what is
+    // furthest away hardly notices and comes down on top.
+    a.axis.copy(point).add(b.p).sub(b.hit);
+    const near=Math.exp(-a.axis.length()/(.8*b.m.half));
+    a.v.addScaledVector(a.axis.normalize(),between(.3,1.25)*(.5+.5*b.energy)*(.15+near));
+    a.v.addScaledVector(b.normal,-between(.1,.8)*b.energy*(.3+near));
     a.w.copy(b.w).multiplyScalar(.3);
     a.w.x+=between(-6,6);a.w.y+=between(-4,4);a.w.z+=between(-6,6);
     a.v.clampLength(0,1.7);
@@ -364,6 +391,7 @@ export function simulation(L,play=mute,random=Math.random) {
       if(!b.fade){retire(b);return;}
     }
     if(b.p.y<landingY-1||b.p.z>L.front&&b.p.y<-.7){retire(b);return;}
+    if(b.cracking){crackle(b);return;}
     if(b.piece){
       if(b.impulse)damage(b);
       b.still=b.v.lengthSq()<.0025&&b.w.lengthSq()<.4&&b.p.z<0?b.still+tick:0;
@@ -412,7 +440,7 @@ export function simulation(L,play=mute,random=Math.random) {
       if(!b.live)continue;
       b.from.copy(b.p);b.fromQ.copy(b.q);b.placed=false;
       b.peak=b.impulse=b.normalSpeed=0;
-      b.incoming.copy(b.v);b.spin.copy(b.w);
+      if(!b.cracking){b.incoming.copy(b.v);b.spin.copy(b.w);}
       b.com.copy(b.localCOM).applyQuaternion(b.q).add(b.p);
     }
     s.engine.step();

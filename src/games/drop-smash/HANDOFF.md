@@ -29,7 +29,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 
 ## Down the stairs (`dynamics.js`, `physics.js`)
 - Havok, private world, 120 Hz, static boxes only. `steady()` takes a bite of speed on each knock (`pace`, `top` 2.1 m/s). A stuck prop is tipped on. Drawing is interpolated and never written back.
-- Each prop is born with a `fate`: the step where the next firm knock breaks it. About 6% arrive whole.
+- Each prop is born with a `fate`: the step where the next firm knock breaks it. About 6% arrive whole. Glass, mugs and melons do not go at once: `shatter()` pins them where they struck for `race` seconds while the cracks (`b.raced`, `fissure` in `objects.js`) run round, then `rupture()`. Pieces nearest the blow fly, the far side drops.
 - Pieces that come to rest give their body back and become `s.litter`. A passing bottle wakes a few. Past `keep.litter`, or when frames run late, the oldest melt away. Paint is never cleared for speed.
 - `wash()` runs water down the flight and clears everything on it. The ledge and falling props are spared.
 
@@ -38,6 +38,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 
 ## Paint (`film.js`, `film-view.js`)
 - A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
+- The landing is a shallow dish (`pool`, `bed`). Paint levels in it without mixing the colours on top, `streams` lay fresh colours over it, and `eddies` turn it. The shader turns the picture by `film.turn`, and `settle()` now and then moves the pigment to match, so both must use the same `eddies`.
 
 ## Sound (`audio.js`)
 - 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Drips follow the flow over the edges and stop with it. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
@@ -46,8 +47,8 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (30 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
+- `node --test tests/drop-smash.test.js` (32 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
 
 ## Next
-1. Kas on Quest: shelves, two hands, new sounds, coated bottles, frame rate with a full ledge.
-2. Agreed for after that test: cracks that race over the glass before it bursts from the point of impact, and thicker looking glass.
+1. Kas on Quest: crack timing, glass, paint pool, then shelves, two hands, new sounds and frame rate with a full ledge.
+2. Offered, not chosen: a bell for survivors, more repackaged items, slow motion on the big jug.
