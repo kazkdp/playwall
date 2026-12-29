@@ -1,6 +1,6 @@
 # Hippo Chomp
 
-- Carnival ride 217, id `hippo-chomp`. The board discovers `index.js` and its animated stall automatically.
+- Carnival ride 218, id `hippo-chomp`. The board discovers `index.js` and its animated stall automatically.
 - `game.js` owns the room lifecycle. First update or opened() samples upright local baseEyeY once,
   sets the surface 43.5 cm lower and starts the pour and audio. No tracking of head bob.
 - `slap.js` samples SDK palm centres (controller grip fallback). An SDK fingertip poke cannot
