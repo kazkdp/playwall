@@ -1,23 +1,10 @@
-// Shard Swarm — Kid-First Spatial Glass-Shattering Gallery for PlayWall (Quest 3 / IWSDK 1.2.0).
-// - Frameless PlayWall portal with top Score / Distance / Best / Crystal Energy Bar HUD & interactive Start/Replay Prisms.
-// - Skill-gated warmup-to-mastery progression + invisible comfort slowdown + forgiving-to-tense Crystal Energy Bar.
-// - Bare-hand open-palm energy push (1 -> 3-orb fan -> 5-orb starburst) + two-hand Mega-Sphere + optional Quest controllers.
-// - Self-owned 0x80 portal stencil (auto-restored after PlayWall unfold), fake crystal glass (transmission: 0),
-//   optional IWSDK DepthOccludable room occlusion, room-spilling shard pool onto real floorY, and dual-bus synthwave Web Audio.
-import {
-  Group,
-  Matrix4,
-  Quaternion,
-  Vector3,
-  SceneUnderstandingSystem,
-  DepthSensingSystem,
-  DepthOccludable,
-  XRPlane,
-} from '@iwsdk/core';
+// One physical junction, one game clock and independent mouth-local combat frames.
+import { Matrix4, Vector3 } from 'three';
+import { createChamber } from './chamber.js';
+import { R, HEIGHT, aimLane } from './layout.js';
 import {
   ZONES,
   ZONE_DURATION,
-  SLOWMO_DURATION,
   SLOWMO_SPEED_SCALE,
   MAX_ENERGY,
   GAMEOVER_PRISM_DELAY,
@@ -53,12 +40,9 @@ const MEGA_SPEED = 20.5;               // m/s heavy piercing Mega-Sphere speed
 const GATE_SLOWMO_DUR = 0.85;          // dramatic slow-motion beat on Giant Crystal Gate break
 
 // Reusable scratch math objects (zero per-frame heap allocations)
-const _headWorld = new Vector3();
-const _scaleScratch = new Vector3();
 const _aimOut = { x: 0, y: 0, z: -1 };
 const _lockOut = { active: false, x: 0, y: 0, z: -2, priority: 0 };
 const _fanDir = new Vector3();
-const _planeWorld = new Vector3();
 
 function readBestMeters() {
   try {
@@ -82,7 +66,7 @@ function createPalmTracker() {
     ring[i] = { x: 0, y: 0, z: 0, t: 0, valid: false };
   }
   return {
-    ring,
+    ring, lane: -1,
     head: 0,
     armed: true,
     cooldown: 0,
@@ -93,8 +77,7 @@ function createPalmTracker() {
     lastNx: 0,
     lastNy: 0,
     lastNz: -1,
-    wasController: false,
-    wasActive: false,
+
   };
 }
 
@@ -115,125 +98,39 @@ function samplePalmVelocityZ(tracker, now) {
 }
 
 export default {
-  create({ PW, PH, group, world = null, head = null, listener = null }) {
-    // ---- 1. Wall <-> World Frame & Floor Detection (`floorY`) ----
-    group.updateWorldMatrix(true, false);
-    const toWorld = new Matrix4().copy(group.matrixWorld);
-    const wallPos = new Vector3();
-    const wallQ = new Quaternion();
-
-    let worldFloorY = 0.0;
-    let wallFloorY = -1.35;
-    let detectedPlaneFloorY = null;
-    let floorScanTimer = 0;
-
-    function recomputeFloor() {
-      if (detectedPlaneFloorY !== null) {
-        worldFloorY = detectedPlaneFloorY;
-      } else if (Math.abs(wallPos.y) > 0.25) {
-        worldFloorY = 0.0;
-      } else if (head) {
-        head.getWorldPosition(_headWorld);
-        worldFloorY = _headWorld.y - 1.35;
-      } else {
-        worldFloorY = 0.0;
-      }
-      wallFloorY = worldFloorY - wallPos.y;
-    }
-
-    function readFrame() {
-      toWorld.decompose(wallPos, wallQ, _scaleScratch);
-      recomputeFloor();
-    }
-    readFrame();
-
-    // Unclipped room-space container synced to PlayWall's transform (top HUD, orbs, shards, breached/menu prisms)
-    const free = new Group();
-    const freeEntity = world ? world.createTransformEntity(free) : null;
-    if (!freeEntity) {
-      group.add(free);
-    } else {
-      free.position.copy(wallPos);
-      free.quaternion.copy(wallQ);
-    }
-
-    // Optional IWSDK DepthOccludable container (HardOcclusion) for solid room-space balls, shards & prisms
-    // so real Quest 3 bare hands & furniture naturally occlude them!
-    const occludedGroup = new Group();
-    let occludedEntity = null;
-    if (world?.getSystem?.(DepthSensingSystem) && freeEntity) {
-      occludedEntity = world.createTransformEntity(occludedGroup, { parent: freeEntity });
-      try {
-        occludedEntity.addComponent(DepthOccludable, { mode: 'HardOcclusion' });
-      } catch { /* optional on non-depth runtimes */ }
-    } else {
-      free.add(occludedGroup);
-    }
-
-    function syncFrame() {
-      group.updateWorldMatrix(true, false);
-      const a = group.matrixWorld.elements;
-      const b = toWorld.elements;
-      let moved = false;
-      for (let i = 0; i < 16; i++) {
-        if (Math.abs(a[i] - b[i]) > 1e-4) {
-          moved = true;
-          break;
-        }
-      }
-      if (!moved) return;
-      toWorld.copy(group.matrixWorld);
-      readFrame();
-      if (freeEntity) {
-        free.position.copy(wallPos);
-        free.quaternion.copy(wallQ);
-      }
-    }
-
-    function scanFloorPlane() {
-      const su = world?.getSystem?.(SceneUnderstandingSystem);
-      const planes = su?.queries?.planeEntities?.entities;
-      if (!planes) return;
-      for (const e of planes) {
-        try {
-          const label = (e.getValue(XRPlane, 'semanticLabel') || '').toLowerCase();
-          if (label === 'floor' && e.object3D) {
-            e.object3D.getWorldPosition(_planeWorld);
-            detectedPlaneFloorY = _planeWorld.y;
-            recomputeFloor();
-            return;
-          }
-        } catch { /* plane removed */ }
-      }
-    }
-    scanFloorPlane();
-
-    // ---- 2. Procedural PMREM Studio Reflections + Subsystems ----
-    const isDesktopPreview = typeof world?.clearAll === 'function';
+  create({ PW: width, group, room, world = null, head = null, listener = null }) {
+    const chamber = createChamber({group, room, world, head, width});
+    const PW = 2*R / 1.16, PH = HEIGHT / 1.14;
     const studioEnv = createStudioEnvMap(world?.renderer ?? null);
-    const audio = createCrystalAudio({ parent: free, getListener: listener });
-    const tunnel = createTunnelStage({ PW, PH, group, free, envMap: studioEnv.texture, useDepthWindow: isDesktopPreview });
-    const vfx = createCrystalVfx({
-      PW, PH, free, occludedParent: occludedGroup, envMap: studioEnv.texture,
-      onFloorTinkle: (x, y, z) => audio.playFloorTinkle(x, y, z),
+    const audio = createCrystalAudio({parent: chamber.root, getListener: listener});
+    const lanes = chamber.sockets.map(({socket,content,def},i)=>{
+      socket.updateMatrix();
+      const options = {PW, PH, group:content, free:content, occludedParent:content,
+        envMap:studioEnv.texture, primary:i===0, tint:def.color};
+      const tunnel = createTunnelStage(options);
+      const vfx = createCrystalVfx({...options, PW:2*R, PH:HEIGHT,
+        onFloorTinkle: (x,y,z)=>audio.playFloorTinkle(x,y,z)});
+      const obstacles = createObstacleDirector(options);
+      const charge = createCharge(content);
+      const lane = {socket,tunnel,vfx,obstacles,charge,def,events:null,
+        fromPad:new Matrix4().copy(socket.matrix).invert(),hands:[]};
+      lane.events=makeEvents(lane);
+      return lane;
     });
-    const charge = createCharge(free);
-    let power = 0, pending = null;
+    const front = lanes[0];
+    chamber.mounted();
+    function soundAt(lane) { audio.setSpace(lane.socket.matrix); }
+    let power = 0, pending = null, wave = 0, nextWave = 0;
     function cancelCharge() {
       power = 0;
       pending = null;
-      charge.show(null,0,0);
+      for (const lane of lanes) lane.charge.show(null,0,0);
       audio.charge(0);
     }
-    const obstacles = createObstacleDirector({
-      PW, PH, group, free, occludedParent: occludedGroup, envMap: studioEnv.texture, useDepthWindow: isDesktopPreview,
-    });
-    // Cache portal stencil materials once all gallery meshes are mounted (zero per-frame traversal/GC!)
-    tunnel.syncPortalStencil(group);
 
-    // ---- 3. Game State & Kid-First Run Lifecycle ----
     const savedBest = readBestMeters();
     const state = {
+      chamber: chamber.pose, lanes: lanes.map(l=>({id:l.def.id, pressure:0, waves:0, shots:0})),
       phase: 'ready', // 'ready' | 'playing' | 'gameover'
       score: 0,
       distance: 0,
@@ -278,7 +175,7 @@ export default {
     let learnedShoot = false;
 
     // Start calmly waiting for the player to touch or shoot the Start Prism (zero auto-play!)
-    obstacles.spawnMenuPrism(false, ZONES[0].accent);
+    front.obstacles.spawnMenuPrism(false, ZONES[0].accent);
 
     function startNewRun(originX = 0, originY = 0, originZ = 0.34) {
       cancelCharge();
@@ -314,8 +211,14 @@ export default {
       state.shootHintTimer = learnedShoot ? 0 : 6.5;
       liveTunnelSpeed = 2.4;
 
-      obstacles.resetForRun();
-      tunnel.triggerZoneWash();
+      wave = nextWave = 0;
+      for(const [i,lane] of lanes.entries()) {
+        lane.obstacles.resetForRun();
+        lane.tunnel.triggerZoneWash();
+        Object.assign(state.lanes[i],{pressure:0,waves:0,shots:0});
+      }
+      const {tunnel,vfx} = front;
+      soundAt(front);
       tunnel.triggerLightFlash(originX, originY, -0.25, ZONES[0].accent, 2.5);
       vfx.spawnShards({
         x: originX, y: originY, z: originZ,
@@ -350,14 +253,18 @@ export default {
         state.isNewRecord = true;
       }
       writeBestMeters(state.best);
-      obstacles.clearAllActive(events);
+      for(const lane of lanes) lane.obstacles.clearAllActive();
       audio.playRunComplete(0, 0, 0.12);
     }
 
     // ---- 4. Firing Actions (Single-Hand 1->3->5 Volley & Two-Hand Mega-Sphere) ----
 
-    function fireVolley(originX, originY, originZ, dirX, dirY, dirZ, mega = false, buzzFn = null, blast = 0) {
+    function fireVolley(index, originX, originY, originZ, dirX, dirY, dirZ, mega = false, buzzFn = null, blast = 0) {
+      const lane=lanes[index];
+      const {vfx,obstacles}=lane;
+      soundAt(lane);
       if (state.phase === 'playing') {
+        state.lanes[index].shots++;
         state.shotsFired += 1;
         if (state.shotsFired >= 2) {
           learnedShoot = true;
@@ -380,7 +287,8 @@ export default {
       computeMagnetAim(originX, originY, originZ, dx, dy, dz, obstacles.magnetTargets, _aimOut, {
         maxAngleCos: 0.68,
         blend: mega ? 0.72 : 0.80,
-        maxDist: 19.5,
+        maxDist: 19.5, intercept: obstacles.intercept,
+        orbSpeed: mega ? MEGA_SPEED : blast ? ORB_SPEED*1.1 : ORB_SPEED,
       });
 
       const zDef = ZONES[state.zoneIndex % ZONES.length];
@@ -455,7 +363,23 @@ export default {
       buzzFn?.(0.28, 35);
     }
 
+    // Select a mouth per hand, independently of head orientation. A switch of
+    // axes must never turn an old world-space sample into a new push.
+    const point=new Vector3(), normal=new Vector3();
+    const localGrip={left:{},right:{}};
+    function clearHistory(tr) {
+      for(const sample of tr.ring) sample.valid=false;
+      tr.lastPushAt=-10;
+      tr.lane=-1;
+      tr.armed=true;
+    }
     function processHands(dt, hands) {
+      for(const lane of lanes) {
+        lane.hands.length=0;
+        lane.vfx.setAimLock(false);
+        lane.charge.show(null,0,0);
+      }
+      let leftSeen=false, rightSeen=false;
       trackers.left.cooldown = Math.max(0, trackers.left.cooldown - dt);
       trackers.right.cooldown = Math.max(0, trackers.right.cooldown - dt);
 
@@ -469,14 +393,29 @@ export default {
         const h = hands[i];
         const side = h.id === 'left' ? 'left' : 'right';
         const tr = trackers[side];
+        const palm=h.shape?.palm;
+        const dir=h.shape?.normal ?? h.dir;
+        if (!dir || (h.hand && !palm)) continue;
+        normal.copy(dir).transformDirection(chamber.toPad);
+        const index = aimLane(normal.x,normal.z,tr.lane);
+        if(index<0) continue;
+        if(tr.lane!==index) clearHistory(tr);
+        tr.lane=index;
+        if(side==='left') leftSeen=true; else rightSeen=true;
+        const lane=lanes[index];
+        point.copy(palm ?? h).applyMatrix4(chamber.toPad).applyMatrix4(lane.fromPad);
+        normal.transformDirection(lane.fromPad);
+        const grip=localGrip[side];
+        grip.x=point.x; grip.y=point.y; grip.z=point.z;
+        lane.hands.push(grip);
         const buzz = typeof h.buzz === 'function' ? h.buzz : null;
         if (side === 'left') leftBuzz = buzz;
         else rightBuzz = buzz;
 
         if (h.shape && h.shape.palm && h.shape.normal) {
           // Bare-hand telemetry: Open-Palm Energy Push
-          const p = h.shape.palm;
-          const n = h.shape.normal;
+          const p = point;
+          const n = normal;
           const curl = h.shape.curl;
           if (side === 'right') {
             tracked = true;
@@ -495,7 +434,6 @@ export default {
           let nz = n.z < -0.15 ? n.z * 0.72 - 0.28 : -0.95;
           const nl = Math.hypot(nx, ny, nz) || 1;
           tr.lastNx = nx / nl; tr.lastNy = ny / nl; tr.lastNz = nz / nl;
-          tr.wasController = false;
 
           const vz = samplePalmVelocityZ(tr, simTime);
           if (vz > PALM_REARM_VEL_Z) tr.armed = true;
@@ -507,46 +445,38 @@ export default {
             if (side === 'left') leftFired = true;
             else rightFired = true;
           }
-          tr.wasActive = !!h.active;
         } else {
-          // Optional Quest controller (trigger) OR desktop preview click/drag
-          const isDeskTap = isDesktopPreview && !!h.hand && !!h.active;
-          tr.lastX = h.x; tr.lastY = h.y; tr.lastZ = isDeskTap ? 0.98 : h.z;
-          if (h.dir) {
-            tr.lastNx = h.dir.x; tr.lastNy = h.dir.y; tr.lastNz = h.dir.z;
-          } else {
-            tr.lastNx = 0; tr.lastNy = 0; tr.lastNz = -1;
-          }
-          tr.wasController = !isDeskTap;
-
-          if ((h.start || isDeskTap) && tr.cooldown <= 0) {
-            tr.cooldown = isDeskTap ? 0.18 : SINGLE_COOLDOWN;
+          tr.lastX=point.x; tr.lastY=point.y; tr.lastZ=point.z;
+          tr.lastNx=normal.x; tr.lastNy=normal.y; tr.lastNz=normal.z;
+          if (h.start && tr.cooldown<=0) {
+            tr.cooldown=SINGLE_COOLDOWN;
             tr.lastPushAt = simTime;
             if (side === 'left') leftFired = true;
             else rightFired = true;
           }
-          tr.wasActive = !!h.active;
         }
       }
 
       const R = trackers.right;
+      if (!leftSeen) clearHistory(trackers.left);
       if (!tracked) {
-        for (const sample of R.ring) sample.valid=false;
-        if (!R.wasController) R.lastPushAt=-10;
+        if (!rightSeen) clearHistory(R);
         cancelCharge();
       } else if (!flat) power=0;
       else if (!pending && R.armed && !R.cooldown && (state.phase!=='gameover'||state.replayPrismSpawned)) {
         power=Math.min(1,power+dt/.82);
       }
       // Live subtle open-palm aim-lock glint (0 extra draw calls — helps bare-hand players aim intuitively!)
-      let lockShown = false;
+      // Each hand can light up its own target even across perpendicular corridors.
       for (let i = 0; i < hands.length; i++) {
         const h = hands[i];
         if (!h) continue;
         const isOpenPalm = !!(h.shape?.palm && h.shape?.normal && h.shape.curl < OPEN_PALM_CURL_MAX);
-        if (!isOpenPalm && !isDesktopPreview) continue;
+        if (!isOpenPalm) continue;
         const side = h.id === 'left' ? 'left' : 'right';
         const tr = trackers[side];
+        if(tr.lane<0) continue;
+        const {vfx,obstacles}=lanes[tr.lane];
         if (computeMagnetAim(tr.lastX, tr.lastY, tr.lastZ, tr.lastNx, tr.lastNy, tr.lastNz, obstacles.magnetTargets, _aimOut, {
           maxAngleCos: 0.72,
           blend: 0.80,
@@ -555,22 +485,22 @@ export default {
         }) && _lockOut.active && _lockOut.priority >= 2.0) {
           const zDef = ZONES[state.zoneIndex % ZONES.length];
           vfx.setAimLock(true, _lockOut.x, _lockOut.y, _lockOut.z, 0.34, state.slowMoTimer > 0 ? 0xffd028 : zDef.accent);
-          lockShown = true;
-          break;
+
         }
       }
-      if (!lockShown) vfx.setAimLock(false);
+
 
       // Detect Two-Hand Mega Push (simultaneous open palms or simultaneous dual triggers)
       const bothNow = leftFired && rightFired;
       const syncLeft = leftFired && (simTime - trackers.right.lastPushAt <= DUAL_SYNC_WINDOW);
       const syncRight = rightFired && (simTime - trackers.left.lastPushAt <= DUAL_SYNC_WINDOW);
 
-      if ((bothNow || syncLeft || syncRight) && (simTime - lastMegaAt > 0.26)) {
+      if (R.lane>=0 && R.lane===trackers.left.lane && (bothNow || syncLeft || syncRight) && (simTime - lastMegaAt > 0.26)) {
         cancelCharge();
         lastMegaAt = simTime;
         const L = trackers.left;
         const R = trackers.right;
+        const {vfx}=lanes[R.lane];
         const mx = (L.lastX + R.lastX) * 0.5;
         const my = (L.lastY + R.lastY) * 0.5;
         const mz = (L.lastZ + R.lastZ) * 0.5;
@@ -579,164 +509,182 @@ export default {
         const dz = (L.lastNz + R.lastNz) * 0.5;
         vfx.spawnPalmRing(L.lastX, L.lastY, L.lastZ, L.lastNx, L.lastNy, L.lastNz, 0xfff8e6, false);
         vfx.spawnPalmRing(R.lastX, R.lastY, R.lastZ, R.lastNx, R.lastNy, R.lastNz, 0xfff8e6, false);
-        fireVolley(mx, my, mz, dx, dy, dz, true, (amp, ms) => { leftBuzz?.(amp, ms); rightBuzz?.(amp, ms); });
+        fireVolley(R.lane,mx, my, mz, dx, dy, dz, true, (amp, ms) => { leftBuzz?.(amp, ms); rightBuzz?.(amp, ms); });
         return;
       }
 
       if (leftFired) {
         const L = trackers.left;
-        fireVolley(L.lastX, L.lastY, L.lastZ, L.lastNx, L.lastNy, L.lastNz, false, leftBuzz);
+        fireVolley(L.lane,L.lastX, L.lastY, L.lastZ, L.lastNx, L.lastNy, L.lastNz, false, leftBuzz);
       }
       // Reserve the original two-hand sync window. Snapshot aim at release.
       if (rightFired && !tracked) {
-        fireVolley(R.lastX,R.lastY,R.lastZ,R.lastNx,R.lastNy,R.lastNz,false,rightBuzz);
+        fireVolley(R.lane,R.lastX,R.lastY,R.lastZ,R.lastNx,R.lastNy,R.lastNz,false,rightBuzz);
       } else if (rightFired && power >= .21 && !pending) {
-        pending={at:simTime, power, x:R.lastX,y:R.lastY,z:R.lastZ,
+        pending={lane:R.lane,at:simTime, power, x:R.lastX,y:R.lastY,z:R.lastZ,
           dx:R.lastNx,dy:R.lastNy,dz:R.lastNz};
         power=0;
       }
       if (pending && simTime-pending.at>DUAL_SYNC_WINDOW) {
         const shot=pending;
         pending=null;
-        fireVolley(shot.x,shot.y,shot.z,shot.dx,shot.dy,shot.dz,false,null,shot.power);
+        fireVolley(shot.lane,shot.x,shot.y,shot.z,shot.dx,shot.dy,shot.dz,false,null,shot.power);
       }
-      charge.show(R,simTime,power);
+      if (R.lane>=0 && power) lanes[R.lane].charge.show(R,simTime,power);
       audio.charge(power);
     }
 
-    // ---- 5. Obstacle Impact & AR Room-Spill Event Handlers ----
+    // Impacts stay in the same coordinate system as the shot that hit.
 
-    const events = {
-      onMenuPrismSmash(p) {
-        startNewRun(p.x, p.y, p.z);
-      },
+    function makeEvents({tunnel,vfx}) {
+      return {
+        onMenuPrismSmash(p) {
+          startNewRun(p.x, p.y, p.z);
+        },
 
-      onObstacleDissolve(x, y, z, colorHex) {
-        vfx.spawnDissolvePuff(x, y, z, colorHex);
-      },
+        onGiantGateBreak(wasAuto = false) {
+          state.gatesBroken++;
+          state.zoneIndex++;
+          state.zoneTimer = 0;
+          const nextZone = ZONES[state.zoneIndex % ZONES.length];
+          if (!wasAuto) {
+            state.gateSlowMoTimer = GATE_SLOWMO_DUR;
+            state.score += pointsForSmash('gate', state.orbCount, false);
+            state.energy = refillEnergy(state.energy, 20);
+            state.refillFlashTimer = 0.40;
+            state.idleSinceHitTimer = 0;
+            state.comfort = stepComfort(state.comfort, 0.12);
+          }
+          for (const lane of lanes) lane.tunnel.triggerZoneWash();
 
-      onGiantGateBreak(wasAuto = false) {
-        state.gatesBroken++;
-        state.zoneIndex++;
-        state.zoneTimer = 0;
-        const nextZone = ZONES[state.zoneIndex % ZONES.length];
-        if (!wasAuto) {
-          state.gateSlowMoTimer = GATE_SLOWMO_DUR;
-          state.score += pointsForSmash('gate', state.orbCount, false);
-          state.energy = refillEnergy(state.energy, 20);
-          state.refillFlashTimer = 0.40;
+          vfx.spawnSplinters({
+            x: 0, y: 0, z: -0.18,
+            count: 54,
+            accentHex: nextZone.accent,
+            spreadX: PW * 0.44,
+            spreadY: PH * 0.38,
+            roomSpill: true,
+            forwardBoost: 2.2,
+          });
+          vfx.spawnImpactRing(0, 0, -0.5, nextZone.accent, Math.max(PW, PH) * 1.15);
+          tunnel.triggerLightFlash(0, 0, -2.5, nextZone.accent, 3.2);
+          audio.playGiantGateBreak(0, 0, -1.2);
+        },
+
+        onBurst(b,radius) {
+          vfx.spawnImpactRing(b.x,b.y,b.z,0x84faff,radius*2);
+          audio.playGlassShatter(b.x,b.y,b.z,true,1);
+        },
+
+        onCrystalHit(c, fromRoom = false) {
+          const prevOrbs = state.orbCount;
+          state.crystalsSmashed++;
+          state.totalHits++;
+          state.streak++;
+          state.orbCount = orbCountForStreak(state.streak);
+          state.score += pointsForSmash('cube', state.orbCount, fromRoom);
+          state.energy = refillEnergy(state.energy, fromRoom ? 12 : 8);
+          state.refillFlashTimer = 0.28;
           state.idleSinceHitTimer = 0;
-          state.comfort = stepComfort(state.comfort, 0.12);
-        }
-        tunnel.triggerZoneWash();
+          state.comfort = stepComfort(state.comfort, 0.09);
+          vfx.spawnShards({
+            x: c.x, y: c.y, z: c.z,
+            hitX: c.x, hitY: c.y,
+            count: 22,
+            spreadX: 0.13,
+            spreadY: 0.13,
+            colorHex: c.colorHex,
+            speed: fromRoom ? 2.4 : 2.9,
+            forwardBoost: fromRoom ? 0.35 : (c.z > -4.0 ? 1.6 : 0.2),
+            scale: 0.19,
+            roomSpill: fromRoom || c.z > -4.0,
+          });
+          vfx.spawnImpactRing(c.x, c.y, c.z, c.colorHex, fromRoom ? 0.48 : 0.56);
+          tunnel.triggerLightFlash(c.x, c.y, Math.min(-0.15, c.z), c.colorHex, 1.9);
+          audio.playGlassShatter(c.x,c.y,c.z,false,.5);
+          audio.playCrystalChime(c.x, c.y, c.z, state.streak);
+          if (state.orbCount > prevOrbs) {
+            audio.playStreakTierUp(c.x, c.y, c.z, state.orbCount);
+          }
+        },
 
-        vfx.spawnSplinters({
-          x: 0, y: 0, z: -0.18,
-          count: 54,
-          accentHex: nextZone.accent,
-          spreadX: PW * 0.44,
-          spreadY: PH * 0.38,
-          roomSpill: true,
-          forwardBoost: 2.2,
-        });
-        vfx.spawnImpactRing(0, 0, -0.5, nextZone.accent, Math.max(PW, PH) * 1.15);
-        tunnel.triggerLightFlash(0, 0, -2.5, nextZone.accent, 3.2);
-        audio.playGiantGateBreak(0, 0, -1.2);
-      },
+        onWindowShatter(g) {
+          if (state.phase !== 'playing') return;
+          // Forgiving-to-tense Crystal Energy Bar: light nibbles early (-10), deeper stakes late (-30),
+          // with post-hit grace and invisible comfort slowdown so kids never spiral into frustration!
+          state.streak = 0;
+          state.orbCount = 1;
+          state.comfort = stepComfort(state.comfort, -0.22);
 
-      onBurst(b,radius) {
-        vfx.spawnImpactRing(b.x,b.y,b.z,0x84faff,radius*2);
-        audio.playGlassShatter(b.x,b.y,b.z,true,1);
-      },
+          if (state.damageGraceTimer <= 0) {
+            const drain = energyDrainForTier(state.skillTier);
+            state.energy = Math.max(0, state.energy - drain);
+            state.damageGraceTimer = damageGraceForTier(state.skillTier);
+            state.damageFlashTimer = 0.45;
+          }
 
-      onCrystalHit(c, fromRoom = false) {
-        const prevOrbs = state.orbCount;
-        state.crystalsSmashed++;
-        state.totalHits++;
-        state.streak++;
-        state.orbCount = orbCountForStreak(state.streak);
-        state.score += pointsForSmash('cube', state.orbCount, fromRoom);
-        state.energy = refillEnergy(state.energy, fromRoom ? 12 : 8);
-        state.refillFlashTimer = 0.28;
-        state.idleSinceHitTimer = 0;
-        state.comfort = stepComfort(state.comfort, 0.09);
-        vfx.spawnShards({
-          x: c.x, y: c.y, z: c.z,
-          hitX: c.x, hitY: c.y,
-          count: 22,
-          spreadX: 0.13,
-          spreadY: 0.13,
-          colorHex: c.colorHex,
-          speed: fromRoom ? 2.4 : 2.9,
-          forwardBoost: fromRoom ? 0.35 : (c.z > -4.0 ? 1.6 : 0.2),
-          scale: 0.19,
-          roomSpill: fromRoom || c.z > -4.0,
-        });
-        vfx.spawnImpactRing(c.x, c.y, c.z, c.colorHex, fromRoom ? 0.48 : 0.56);
-        tunnel.triggerLightFlash(c.x, c.y, Math.min(-0.15, c.z), c.colorHex, 1.9);
-        audio.playGlassShatter(c.x,c.y,c.z,false,.5);
-        audio.playCrystalChime(c.x, c.y, c.z, state.streak);
-        if (state.orbCount > prevOrbs) {
-          audio.playStreakTierUp(c.x, c.y, c.z, state.orbCount);
-        }
-      },
+          const zDef = ZONES[state.zoneIndex % ZONES.length];
+          vfx.spawnShards({
+            x: g.x, y: g.y, z: 0.02,
+            count: 14,
+            spreadX: g.w * 0.40,
+            spreadY: g.h * 0.36,
+            colorHex: g.colorHex,
+            speed: 2.1,
+            forwardBoost: 1.65,
+            scale: 0.22,
+            roomSpill: true,
+          });
+          vfx.spawnSplinters({
+            x: g.x, y: g.y, z: 0.02,
+            count: 24,
+            accentHex: zDef.accent,
+            spreadX: g.w * 0.42,
+            spreadY: g.h * 0.36,
+            roomSpill: true,
+            forwardBoost: 1.5,
+          });
+          audio.playWindowSoftThud(g.x, g.y, 0.05);
 
-      onWindowShatter(g) {
-        if (state.phase !== 'playing') return;
-        // Forgiving-to-tense Crystal Energy Bar: light nibbles early (-10), deeper stakes late (-30),
-        // with post-hit grace and invisible comfort slowdown so kids never spiral into frustration!
-        state.streak = 0;
-        state.orbCount = 1;
-        state.comfort = stepComfort(state.comfort, -0.22);
-
-        if (state.damageGraceTimer <= 0) {
-          const drain = energyDrainForTier(state.skillTier);
-          state.energy = Math.max(0, state.energy - drain);
-          state.damageGraceTimer = damageGraceForTier(state.skillTier);
-          state.damageFlashTimer = 0.45;
-        }
-
-        const zDef = ZONES[state.zoneIndex % ZONES.length];
-        vfx.spawnShards({
-          x: g.x, y: g.y, z: 0.02,
-          count: 14,
-          spreadX: g.w * 0.40,
-          spreadY: g.h * 0.36,
-          colorHex: g.colorHex,
-          speed: 2.1,
-          forwardBoost: 1.65,
-          scale: 0.22,
-          roomSpill: true,
-        });
-        vfx.spawnSplinters({
-          x: g.x, y: g.y, z: 0.02,
-          count: 24,
-          accentHex: zDef.accent,
-          spreadX: g.w * 0.42,
-          spreadY: g.h * 0.36,
-          roomSpill: true,
-          forwardBoost: 1.5,
-        });
-        audio.playWindowSoftThud(g.x, g.y, 0.05);
-
-        if (state.energy <= 0) {
-          finishRun();
-        }
-      },
-    };
+          if (state.energy <= 0) {
+            finishRun();
+          }
+        },
+      };
+    }
 
     // ---- 6. Per-Frame Game Loop ----
 
-    function update(rawDt, t, _touches, hands) {
+    let playingLast=false, lastOpen=0;
+    function update(rawDt, t, _touches, hands=[]) {
       const dt = Math.min(0.05, Math.max(0.001, rawDt));
-      simTime += dt;
-
-      syncFrame();
-      floorScanTimer += dt;
-      if (floorScanTimer > 2.5) {
-        floorScanTimer = 0;
-        scanFloorPlane();
+      const pose=chamber.update(dt,t,hands);
+      const {obstacles,tunnel,vfx,events}=front;
+      if(pose.open>0 && !lastOpen) {
+        for (let i=1;i<lanes.length;i++) {
+          soundAt(lanes[i]);
+          audio.playSwitchSlam(0,0,0);
+          lanes[i].tunnel.triggerZoneWash();
+        }
       }
+      lastOpen=pose.open;
+      if(!pose.active) {
+        if(playingLast) {
+          cancelCharge();
+          clearHistory(trackers.left);
+          clearHistory(trackers.right);
+          audio.update(0,{active:false,slowMoMix:0});
+        }
+        playingLast=false;
+        for(const lane of lanes) {
+          lane.tunnel.setHud(false);
+          lane.tunnel.update(dt,t,{phase:state.phase,zoneIndex:state.zoneIndex,shootHintAlpha:0});
+        }
+        return;
+      }
+      playingLast=true;
+      simTime+=dt;
+      soundAt(front);
 
       // Timers for slow-mo, grace window, HUD flashes & gameover settle beat
       if (state.slowMoTimer > 0) state.slowMoTimer = Math.max(0, state.slowMoTimer - dt);
@@ -839,56 +787,40 @@ export default {
         active: state.phase === 'playing',
       });
 
-      // 2. Process bare-hand open-palm pushes, optional Quest controller triggers & gentle breacher/prism touch
-      processHands(dt, hands || []);
-      obstacles.processBreacherHands(hands || [], events);
+      processHands(dt,hands);
+      front.obstacles.processBreacherHands(front.hands,events);
 
-      // 3. Advance & render frameless dark gallery + real-time ball/shatter dynamic lights + top HUD
-      tunnel.update(dt, simTime, {
-        phase: state.phase,
-        zoneIndex: state.zoneIndex,
-        beatPulse,
-        slowMoMix,
-        score: state.score,
-        distMeters: state.distance,
-        bestMeters: state.best,
-        energy: state.energy,
-        orbCount: state.orbCount,
-        recordFlash: state.recordFlashTimer,
-        damageFlash: state.damageFlashTimer,
-        refillFlash: state.refillFlashTimer,
-        isNewRecord: state.isNewRecord,
-        shootHintAlpha,
-        orbs: vfx.orbs,
-      });
-
-      // 4. Advance & render approaching obstacles / gallery cubes / breached & menu prisms / switches / gate
-      obstacles.update(dt, t, {
-        speed: tunnelSpeed,
-        zoneIndex: state.zoneIndex,
-        skillTier: state.skillTier,
-        comfort: state.comfort,
-        spawning: state.phase === 'playing',
-        accentColor: tunnel.liveAccent,
-        events,
-      });
-
-      // 5. Advance room-crossing VFX pools (orbs, shards onto real floorY, palm rings, aim-lock glint)
-      const vfxDt = gateSlow > 0.05 ? dt * (1 - gateSlow * 0.55) : dt;
-      vfx.update(vfxDt, t, {
-        floorY: wallFloorY,
-        accentColor: tunnel.liveAccent,
-        tunnelSpeed,
-      });
-
-      // 6. Swept segment collision check for every active orb against Menu Prism, breached room cubes & gallery
-      const orbPool = vfx.orbs;
-      for (let i = 0; i < orbPool.length; i++) {
-        const o = orbPool[i];
-        if (!o.active) continue;
-        if (obstacles.testOrbHits(o, events)) {
-          vfx.deactivateOrb(i);
+      // A shared cadence preserves the original pressure as new mouths open.
+      // Alternating packs overlap in transit, but the player's energy is shared.
+      if(state.phase==='playing' && (nextWave-=dt)<=0) {
+        const index=wave%lanes.length, lane=lanes[index];
+        lane.obstacles.spawn(state.skillTier,wave++);
+        state.lanes[index].waves++;
+        nextWave=Math.max(.85,1.95-state.skillTier*.15)+(1-state.comfort)*.55;
+        soundAt(lane);
+        audio.playGlassCrack(0,0,-.3);
+      }
+      const vfxDt = gateSlow > .05 ? dt*(1-gateSlow*.55) : dt;
+      for(let i=0;i<lanes.length;i++){
+        const lane=lanes[i];
+        const {obstacles,tunnel,vfx,events}=lane;
+        soundAt(lane);
+        tunnel.setHud(true);
+        tunnel.update(dt,t,{
+          phase:state.phase,zoneIndex:state.zoneIndex,beatPulse,slowMoMix,
+          score:state.score,distMeters:state.distance,bestMeters:state.best,
+          energy:state.energy,orbCount:state.orbCount,recordFlash:state.recordFlashTimer,
+          damageFlash:state.damageFlashTimer,refillFlash:state.refillFlashTimer,
+          isNewRecord:state.isNewRecord,shootHintAlpha:i===0?shootHintAlpha:0,orbs:vfx.orbs,
+        });
+        obstacles.update(dt,simTime,{speed:tunnelSpeed,events});
+        vfx.update(vfxDt,simTime,{floorY:-HEIGHT/2,accentColor:tunnel.liveAccent,tunnelSpeed});
+        for(let j=0;j<vfx.orbs.length;j++) {
+          const o=vfx.orbs[j];
+          if(o.active && obstacles.testOrbHits(o,events)) vfx.deactivateOrb(j);
         }
+        const pressure=obstacles.threat();
+        chamber.leds.signal.value[i]=state.lanes[i].pressure=pressure;
       }
     }
 
@@ -897,23 +829,15 @@ export default {
       if (state.distance > state.best) state.best = Math.floor(state.distance);
       writeBestMeters(state.best);
 
-      charge.dispose();
       audio.dispose();
-      obstacles.dispose();
-      vfx.dispose();
-      tunnel.dispose();
+      for(const lane of lanes) {
+        lane.charge.dispose();
+        lane.obstacles.dispose();
+        lane.vfx.dispose();
+        lane.tunnel.dispose();
+      }
+      chamber.dispose();
       studioEnv.dispose();
-
-      if (occludedEntity) {
-        occludedEntity.dispose();
-      } else {
-        occludedGroup.removeFromParent();
-      }
-      if (freeEntity) {
-        freeEntity.dispose();
-      } else {
-        free.removeFromParent();
-      }
     }
 
     return {

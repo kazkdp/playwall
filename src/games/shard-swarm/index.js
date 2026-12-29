@@ -5,6 +5,7 @@ import { sky } from '../preview-kit.js';
 
 export default {
   id: 'shard-swarm', title: 'Shard Swarm', color: 0x78eaff, order: 240,
+  room: true, hideWallOutline: true,
   leak: ['comet', 'fireflies'],
   icon(g, w, h) {
     const gr = g.createLinearGradient(0, 0, 0, h);
