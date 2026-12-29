@@ -435,7 +435,16 @@ const motion=`
     if(grip.w>0.){
       vec3 joined=grip.xyz;
       if(part==2.) {
-        joined+=position-vec3(side*1.22*act.w,-.443,.182);
+        vec3 palm=position-vec3(side*1.22*act.w,-.443,.182);
+        if(bend.z<0.) {
+          // Raise the mitten, spread the fingertips, then fold them into the palm.
+          float closed=smoothstep(-.54,.54,sin(3.7*clock));
+          palm.xy=spin(2.68)*palm.xy;
+          palm.y*=mix(1.8,.86,closed);
+          palm.z+=closed*.14*smoothstep(.03,.23,palm.y);
+          palm*=1.58;
+        }
+        joined+=palm;
         paint+=vec3(.38,.21,.067)*grip.w;
       } else {
         vec3 shoulder=vec3(side*.69*act.w,-.13,.06);
@@ -606,6 +615,10 @@ export function troupe(parent,cast,base) {
         pin(a.right,g,state.doors[2],weight*(1-smooth((g.strain-.56)/.06)));
       } else {
         a.left.w=a.right.w=0;
+        if(state.phase==='attract' && !g.tension && !g.reel) {
+          a.bend.z=-1;
+          a.right.set(1.49,.36,.57,1);
+        }
         if(g.wall && g.knock>0 && g.knock<1.22) {
           const beat=Math.min(Math.abs(g.knock-.46),Math.abs(g.knock-.92));
           const reach=smooth(g.knock/.28)*(1-smooth((g.knock-.98)/.24));

@@ -216,7 +216,7 @@ export function dollhouse(inside,cast,base) {
   });
   let previous;
   return (s,index)=>{
-    const open=s.phase==='play'?smooth(s.time/.79):s.phase==='change'||s.phase==='hush'?1-smooth(s.time/.63):0;
+    const open=s.phase==='play'?smooth(s.time/.79):0;
     stage.visible=open>.001;
     if(!stage.visible) return;
     if(previous!==sets[index]){

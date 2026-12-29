@@ -152,6 +152,7 @@ export function orchestra(parent,listener) {
         }
         break;
       }
+      case 'softTick':stage('latch',.77,.045);break;
       case 'tick':stage('box',s.beat?1.12:2.24,.107);stage('latch',.62,.056);break;
       case 'opening':stage('bell',.75,.087);break;
       case 'play':stage('latch',.62,.11);stage('latch',.82,.081,.112);break;

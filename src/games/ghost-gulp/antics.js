@@ -39,7 +39,7 @@ export function rescue(s,lead,events) {
   if(s.phase!=='play' || s.elapsed<s.rescueAt || s.steady>1.7 ||
      lead.holding || lead.helper || lead.page || royal(lead.kind)) return;
   let friend=lead, direction=0;
-  for(let i=1;i<=2 && s.caught+i<s.goal;i++) {
+  for(let i=1;i<=2;i++) {
     let best=null, range=.53*s.field.size+.07;
     for(const g of s.ghosts) {
       if(!g.live || g===friend || g.exit || g.strain || g.reel || g.wall || g.escape || g.age<g.readyAt ||

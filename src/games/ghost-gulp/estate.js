@@ -336,7 +336,7 @@ function clockwork(parent,cast,night) {
   const timer=lacquer({...night.uniforms,pose:{value:new Vector4(40,0,0,0)}},{motion:`
     if(part>0.) {
       if(part>pose.x) paint*=.09;
-      else if(pose.x<=10.) paint=vec3(1.,.21,.09);
+
     }`});
   face.mount(parent,timer);
   const hand=cast();
@@ -358,7 +358,7 @@ function clockwork(parent,cast,night) {
     timer.uniforms.pose.value.x=Math.ceil(40*s.progress);
     needle.rotation.z=-TAU*s.progress;
     for(let i=0;i<3;i++){
-      const on=s.phase==='opening' ? i>=3-s.beat : i<s.chapter || s.phase==='boss' || s.phase==='award';
+      const on=s.phase==='opening' ? i>=3-s.beat : s.phase==='play';
       lights[i].scale.setScalar(on?1.17+.13*Math.cos(t*11+i):.37);
     }
   };

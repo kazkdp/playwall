@@ -1,6 +1,6 @@
 // The cast shares one articulated pattern. A row specifies the dye, width,
 // height, mouth, radius in metres, resistance in seconds, flight and costume.
-export const GOLD=4, BOSS=5, LIMIT=10;
+export const GOLD=4, BOSS=5, LIMIT=5;
 function role(name,color,width,height,mouth,radius,effort,flight,costume) {
   return {name,color,width,height,mouth,radius,effort,flight,costume};
 }
@@ -59,18 +59,12 @@ function shuffle(bag,random) {
 // Deal without replacement. The first room after a reshuffle cannot be
 // the one just completed. A seedable random source makes replays testable.
 export function season(random=Math.random) {
-  const bag=rooms.slice(), kings=sovereigns.slice();
-  let previous, lastKing;
-  return {random,night:0,deal(){
+  const bag=rooms.slice();
+  let previous;
+  return {random,deal(){
     if(!bag.length) bag.push(...rooms);
-    if(!kings.length) kings.push(...sovereigns);
     shuffle(bag,random);
-    shuffle(kings,random);
     if(bag.at(-1)===previous) bag.reverse();
-    if(kings.at(-1)===lastKing) kings.reverse();
-    const hunts=[bag.pop(),bag.pop(),bag.pop()];
-    previous=hunts[2];
-    lastKing=kings.pop();
-    return {hunts,king:lastKing,night:++this.night};
+    return previous=bag.pop();
   }};
 }

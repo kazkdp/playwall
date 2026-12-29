@@ -31,23 +31,18 @@ function pilot(s,until,seconds=140,hz=90,onEvent) {
       target=s.ghosts.find(g=>g.live && !g.exit && !g.reel && g.age>1.24);
     step(s,1/hz,target?aim(target,s.field.eye.z-.36):idle,onEvent);
   }
-  assert.ok(until(),`stuck in ${s.phase} chapter ${s.chapter} at ${s.count}`);
+  assert.ok(until(),`stuck in ${s.phase} at ${s.count}`);
 }
 
-test('deals all rooms and all bosses independently without a boundary repeat',()=>{
-  const deck=seeded(), nights=Array.from({length:28},()=>deck.deal());
-  for(let i=0;i<nights.length;i+=4){
-    assert.equal(new Set(nights.slice(i,i+4).flatMap(n=>n.hunts)).size,rooms.length);
-    if(i) assert.notEqual(nights[i-1].hunts[2],nights[i].hunts[0]);
+test('each shuffle deals all twelve rooms without a boundary repeat',()=>{
+  const deck=seeded();
+  let previous;
+  for(let i=0;i<4;i++) {
+    const batch=rooms.map(()=>deck.deal());
+    assert.deepEqual(new Set(batch),new Set(rooms));
+    assert.notEqual(batch[0],previous);
+    previous=batch.at(-1);
   }
-  for(let i=0;i<nights.length;i+=7){
-    const kings=nights.slice(i,i+7).map(n=>n.king);
-    assert.deepEqual(new Set(kings),new Set(sovereigns));
-    assert.ok(kings.every(royal));
-    if(i) assert.notEqual(nights[i-1].king,nights[i].king);
-  }
-  assert.notDeepEqual(nights[0].hunts,seeded(63).deal().hunts);
-  assert.equal(new Set([...rooms.flatMap(r=>r.kinds),...nights.map(n=>n.king)]).size,castList.length);
 });
 
 test('a pause or a long wait cannot use up the hunt, and the practice ghost is free',()=>{
@@ -62,8 +57,7 @@ test('a pause or a long wait cannot use up the hunt, and the practice ghost is f
   assert.equal(s.time,time);
   run(s,100);
   assert.equal(s.phase,'play');
-  assert.equal(s.chapter,0);
-  assert.equal(s.progress,0);
+  assert.ok(s.remaining>20 && s.remaining<22);
   assert.equal(s.ghosts.length,LIMIT);
   assert.ok(s.ghosts.some(g=>g.live));
 });
@@ -124,39 +118,6 @@ test('gold grants five, a rapid sweep powers the vortex, and the boost runs out'
   assert.equal(s.combo,1);
 });
 
-test('a parked vacuum cannot power a tornado or beat the boss',()=>{
-  const s=fresh(false);
-  run(s,150,()=>({...idle,on:true}),e=>assert.notEqual(e,'tornado'));
-  assert.equal(s.phase,'play');
-  assert.equal(s.count,0);
-  pilot(s,()=>s.phase==='boss');
-  run(s,30,()=>({...idle,on:true}));
-  assert.equal(s.phase,'boss');
-  assert.equal(s.boss,false);
-});
-
-test('two boss hand releases persist, the crown comes off first, and only one jar is dispensed',()=>{
-  const s=fresh(false);
-  pilot(s,()=>s.phase==='boss');
-  const king=s.ghosts.at(-1),events=[];
-  const record=e=>events.push(e);
-  pilot(s,()=>king.grips===1,10,90,record);
-  const side=king.tx;
-  run(s,2.8);
-  assert.ok(king.live && king.strain>=.31);
-  pilot(s,()=>king.grips===2,10,90,record);
-  assert.ok(side*king.tx<0);
-  pilot(s,()=>king.crown>0,10,90,record);
-  assert.ok(!s.boss && king.live);
-  const before=s.score;
-  pilot(s,()=>s.phase==='award',10,90,record);
-  run(s,3,()=>idle,record);
-  assert.equal(s.score,before+10);
-  assert.equal(s.progress,1);
-  assert.equal(s.prize,king.kind);
-  assert.deepEqual(events.filter(e=>['slip','crown','award'].includes(e)),['slip','slip','crown','award']);
-});
-
 test('optional furniture anchors are transformed from world space and unsafe or stale candidates are skipped',()=>{
   const s=fresh(false,1.45),f=s.field;
   const good={label:'COUCH',min:[1.51,-.64,.31],max:[1.86,-.4,.59]};
@@ -164,7 +125,7 @@ test('optional furniture anchors are transformed from world space and unsafe or 
     {...good,max:[1.8,9,.5]},{...good,min:[1.7,-.1,1.1],max:[2.1,.1,1.52]}],
     new Matrix4().makeTranslation(-2,0,0));
   assert.equal(f.perches.length,1);
-  s.chapter=1;s.quiet=0;
+  s.quiet=0;
   const g={kind:0,role:castList[0],serial:1,steps:1,side:1};
   destination(s,g);
   assert.equal(g.state,'perch');
@@ -193,14 +154,25 @@ test('stationary clearance sweep covers deep and shallow rooms with no lost targ
   }
 });
 
-test('three complete nights can be cleared from one stance at 72 and 90 Hz',()=>{
-  for(const hz of [72,90]) {
-    const deck=seeded(hz);
-    for(const z of [.57,.79,1.68]) {
-      const s=fresh(false,z,deck);
-      pilot(s,()=>s.phase==='award',150,hz);
-      assert.ok(s.count>=22+3*(s.night-1) && s.boss);
-    }
+test('one continuous round lasts exactly 120 tracked seconds at 72 and 90 Hz',()=>{
+  for(const hz of [72,90]){
+    const s=fresh();
+    run(s,150,()=>idle,null,hz);
+    assert.equal(s.ghosts.filter(g=>g.live).length,1);
+    pilot(s,()=>s.phase==='play',12,hz);
+    let ticks=0;
+    const record=name=>{if(name==='softTick') ticks++;};
+    run(s,60,()=>idle,record,hz);
+    const time=s.remaining;
+    run(s,10,()=>null,record,hz);
+    assert.equal(s.remaining,time);
+    assert.ok(Math.abs(time-60)<.02);
+    run(s,59.97,()=>idle,record,hz);
+    assert.equal(s.phase,'play');
+    run(s,.04,()=>idle,record,hz);
+    assert.equal(s.phase,'finale');
+    assert.equal(ticks,10);
+    assert.equal(s.remaining,0);
   }
 });
 
@@ -210,52 +182,6 @@ test('invalid tracking is rejected and a fresh pinch or trigger transfers owners
   assert.equal(owner([l,r],'right'),l);
   assert.equal(owner([l,{...r,start:true}],'left').id,'right');
   assert.equal(owner([{...r,z:NaN},{...l,dir:{x:0,y:0,z:0}}],'left'),null);
-});
-
-test('jar can be lifted, held past auto-advance, released and rung through to a fresh night',()=>{
-  const calls=[], group=new Group(), head=new Group();
-  head.position.set(0,.24,.772);
-  const create=()=>game.create({PW:.6,PH:.4,group,head,room:{glassZ:-.018,setPortal:v=>calls.push(v)}});
-  const a=create(), hand={id:'right',x:0,y:-.006,z:.612,dir:new Vector3(0,0,-1),active:true};
-  let t=0;
-  function frame(hands=[hand],touches=[]) {a.update(1/72,t+=1/72,touches,hands);}
-  const s=a.state.round;
-  // Start the final encounter directly. All input and interactions below
-  // are real game updates using synthetic wall-local controller poses.
-  s.ghosts[0].live=false;
-  s.phase='hush'; s.chapter=2;
-  for(let i=0;i<72*24 && s.phase!=='award';i++) {
-    // Some nights a page guards the king, who cannot be caught before it.
-    const ghost=s.ghosts.find(g=>g.live && g.state!=='guard')??s.ghosts.at(-1);
-    if(ghost.live) hand.dir.set(ghost.x,ghost.y-.067,ghost.z-.63).normalize();
-    frame();
-  }
-  assert.equal(s.phase,'award');
-  assert.equal(a.state.prize,s.king);
-  hand.active=false;
-  for(let i=0;i<120;i++) frame();
-  hand.x=-.091;hand.y=.116;hand.z=.342;hand.active=true;
-  for(let i=0;i<72*12;i++) frame();
-  assert.equal(s.held,true);
-  assert.equal(a.state.round,s);
-  hand.active=false;
-  frame();
-  assert.equal(s.held,false);
-  frame([hand],[{x:.154,y:.034,d:.312}]);
-  assert.equal(a.state.round.night,2);
-  assert.equal(a.state.prize,null);
-  assert.equal(a.state.round.score,0);
-  assert.equal(a.state.round.combo,0);
-  assert.equal(a.state.round.phase,'opening');
-  frame([]);
-  assert.equal(a.state.ray,null);
-  a.dispose();a.dispose();frame();
-  assert.equal(a.state.hand,null);
-  const b=create();
-  assert.notEqual(a.state.round,b.state.round);
-  assert.equal(b.state.round.phase,'attract');
-  b.dispose();
-  assert.deepEqual(calls,[false,true,false,true]);
 });
 
 test('one cheek jam precedes a committed pop even when tracking pauses mid-gulp',()=>{
@@ -287,43 +213,11 @@ test('a helper reacts to losing its friend, not the replacement in the same slot
   assert.equal(friend.reaction,'');
 });
 
-test('every monarch can be won with ordinary aim, even when escorts are ignored',()=>{
-  for(const king of sovereigns){
-    const s=fresh(false,1.04);
-    s.phase='hush';s.chapter=2;s.king=king;
-    const boss=s.ghosts.at(-1),events=[];
-    let escorts=0,warp=false;
-    for(let i=0;i<72*24 && s.phase!=='award';i++){
-      step(s,1/72,boss.live?aim(boss,.68):idle,e=>events.push(e));
-      escorts=Math.max(escorts,s.ghosts.filter(g=>g.live&&g.page).length);
-      warp ||= !!boss.warp;
-    }
-    assert.equal(s.prize,king,castList[king].name);
-    assert.equal(events.filter(e=>e==='award').length,1);
-    assert.equal(events.filter(e=>e==='slip').length,2);
-    assert.equal(s.ghosts.some(g=>g.live),false);
-    assert.equal(warp,king===18);
-    if([13,14,15,16,17].includes(king)) assert.ok(escorts>0);
-  }
-});
-
-test('Glutton swallows unattended helpers, then a new night clears the encounter',()=>{
-  const s=fresh(false,1.25);
-  s.phase='hush';s.chapter=2;s.king=15;
-  run(s,10);
-  assert.equal(s.ghosts.at(-1).meals,3);
-  assert.equal(s.score,0);
-  assert.equal(s.ghosts.filter(g=>g.live).length,1);
-  const next=fresh(false);
-  assert.ok(next.ghosts.every(g=>!g.live));
-  assert.equal(next.jam+next.kick+next.accent,0);
-});
-
 test('a moving streak advances through the four boosts and releases overdrive',()=>{
   const s=fresh(false);
   run(s,4);
   const target=s.ghosts[0],boosts=[];
-  s.goal=25;
+
   for(let i=0;i<15;i++){
     Object.assign(target,{live:true,kind:0,role:castList[0],reel:.999,age:2,x:.11,y:.07,z:.18});
     s.sweep=.7;
@@ -338,15 +232,12 @@ test('a moving streak advances through the four boosts and releases overdrive',(
 
 function trio(hz) {
   const s=fresh(false,1.04);
-  s.phase='change';
-  s.time=1.46;
-  run(s,3.66,()=>idle,null,hz);
-  assert.equal(s.chapter,1);
+  run(s,5.2,()=>idle,null,hz);
   const group=s.ghosts.slice(0,3);
   // The longest cheek jam between two short ones, with gold at the end.
   for(const [i,kind] of [0,1,GOLD].entries()) {
     // Stage a chance meeting after the entrance, away from other visitors.
-    Object.assign(group[i],{kind,role:castList[kind],x:(i-1)*.29,y:.07,z:.26,
+    Object.assign(group[i],{age:4,kind,role:castList[kind],x:(i-1)*.29,y:.07,z:.26,
       tx:(i-1)*.29,ty:.07,tz:.26,vx:0,vy:0,vz:0,state:'roam',dwell:3});
   }
   return s;
@@ -370,7 +261,7 @@ test('a trio braces, freezes on tracking loss, and gulps in order after release'
     assert.deepEqual(events,[['jam',0],['pop',0],['jam',1],['pop',1],['jam',2],['pop',2]]);
     assert.equal(s.score,7);
     assert.equal(s.combo,3);
-    assert.equal(s.caught,3);
+    assert.equal(s.count,3);
     assert.ok(s.ghosts.every(g=>!g.holding && !g.helper));
   }
 });
@@ -383,27 +274,7 @@ test('abandoning a rescue before commitment releases every helper without credit
   run(s,.6);
   assert.ok([lead,middle,last].every(g=>g.live && !g.reel && !g.helper && !g.holding && !g.link));
   assert.equal(s.score,0);
-  assert.equal(s.caught,0);
-});
-
-test('a simultaneous extra catch cannot close the room on a committed chain',()=>{
-  const s=trio(90), lead=s.ghosts[0];
-  s.caught=s.goal-3;
-  run(s,.4,()=>aim(lead,.68));
-  assert.ok(lead.brace);
-  const extra=s.ghosts[3];
-  assert.ok(extra.live);
-  Object.assign(extra,{age:2,z:.1,reel:.999});
-  for(let i=0;i<180 && s.caught<s.goal;i++) step(s,1/90,idle);
-  assert.equal(s.phase,'play');
-  assert.equal(s.caught,s.goal);
-  run(s,.8);
-  assert.equal(s.phase,'change');
-  assert.equal(s.count,4);
-  run(s,2);
-  assert.equal(s.chapter,2);
-  assert.equal(s.caught,0);
-  assert.ok(s.ghosts.every(g=>!g.live || (!g.link && !g.helper && !g.holding)));
+  assert.equal(s.count,0);
 });
 
 test('a sleeping ghost wakes immediately on suction and stays catchable',()=>{
@@ -522,16 +393,6 @@ test('moving through the scan spreads ghosts to both sides and behind, with no p
   }
 });
 
-test('aiming only at each boss wins across eye distances and shuffled escorts',()=>{
-  for(const king of sovereigns) for(const z of [.95,1.24,1.7]) for(let seed=1;seed<=10;seed++){
-    const s=fresh(false,z,seeded(seed));
-    s.phase='hush';s.chapter=2;s.king=king;
-    const boss=s.ghosts.at(-1);
-    for(let i=0;i<72*60 && !s.boss;i++) step(s,1/72,boss.live?aim(boss,z-.36):idle);
-    assert.equal(s.prize,king,`${castList[king].name} at ${z}, seed ${seed}`);
-  }
-});
-
 test('steady acquisition needs uninterrupted contact for 350 ms',()=>{
   const s=fresh(false);
   run(s,5);
@@ -561,7 +422,7 @@ function simulate(seed,fast=false,hz=72) {
     if(name==='escape') escapes++;
     if(name==='pop') catches++;
   }
-  for(let i=0;i<hz*120 && s.phase!=='hush';i++){
+  for(let i=0;i<hz*120;i++){
     if(!target?.live || target.exit || target.reel || target.holding){
       target=null;
       let closest=.8;
