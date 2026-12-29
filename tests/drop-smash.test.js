@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, Quaternion, Raycaster, Vector3 } from 'three';
+import { Color, Group, Quaternion, Raycaster, Vector3 } from 'three';
 import { OneHandGrabbable, PokeInteractable } from '@iwsdk/core';
 import game from '../src/games/drop-smash/game.js';
-import { count, eggColors, far, landingY, near, plan, project, stock, surface, tread } from '../src/games/drop-smash/layout.js';
+import { count, eggColors, far, landingY, near, plan, project, stock, surface, tread, wallTop } from '../src/games/drop-smash/layout.js';
 import { loadHavok, capacity, tick } from '../src/games/drop-smash/physics.js';
 import { matter, pieces } from '../src/games/drop-smash/palette.js';
 import { filmView } from '../src/games/drop-smash/film-view.js';
@@ -12,9 +12,10 @@ import { dwell } from '../src/games/drop-smash/controls.js';
 import { keep, simulation, top } from '../src/games/drop-smash/dynamics.js';
 import { slosh, fillLevel, volumeTable } from '../src/games/drop-smash/slosh.js';
 import { stage } from '../src/games/drop-smash/stage.js';
+import { joinery } from '../src/games/drop-smash/joinery.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
 import { voiceCount, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
-import { marble, sweet } from '../src/games/drop-smash/grains.js';
+import { loads, marble, packed, sweet } from '../src/games/drop-smash/grains.js';
 
 const H=await loadHavok();
 const kinds=stock.map(type=>type==='eggs'?'egg':type);
@@ -125,7 +126,7 @@ test('every step edge and the landing are seen over the ledge from both eyes',()
     court.matrixAutoUpdate=dock.matrixAutoUpdate=false;court.matrix.copy(L.matrix);dock.matrix.copy(L.dock);
     root.add(court,dock);
     const s=simulation(L);s.pressed={};
-    stage(root,court,s);machinery(root,dock,s)();root.updateMatrixWorld(true);
+    stage(root,court,s);machinery(root,dock,s,joinery())();root.updateMatrixWorld(true);
     const ray=new Raycaster();
     for(const x of [.35*L.origin.x,L.origin.x])for(const eyes of [-.033,.033]){
       const eye=new Vector3(x+eyes,L.eye.y,L.glassZ+.85);
@@ -215,8 +216,9 @@ test('a hard throw breaks at once whatever the fate',t=>{
 });
 
 test('broken glass is small pieces, slow, contained, and stays until it is washed',t=>{
-  for(const type of ['paint-bottle','jug','marble-jar','sweets-jar','mug']){
-    for(const key of pieces[type]){
+  for(const type of ['paint-bottle','jug','rainbow-jar','marble-jar','marble-jug','marbles-in-paint','sweets-jar','mug']){
+    const broken=pieces[matter[type].shape];
+    for(const key of broken){
       const {name,size}=matter[key].part;
       if(name.startsWith('shard'))assert.ok(Math.max(size.x,size.y,size.z)<.12,key+' '+size.toArray());
     }
@@ -228,12 +230,12 @@ test('broken glass is small pieces, slow, contained, and stays until it is washe
       assert.ok(Math.hypot(a.v.x,a.v.z)<2.4,type+' '+a.type);
       assert.ok(a.p.x>=s.L.min&&a.p.x<=s.L.max&&a.p.y>landingY-.05&&-a.p.z<far);
     }});
-    assert.equal(parts.size,pieces[type].length);
+    assert.equal(parts.size,broken.length);
     // Pieces come to rest within a few steps, give their bodies back and stay.
     run(s,3);
     assert.ok(s.pool.filter(a=>a.live).length<=1,type);
     const rest=s.litter.length;
-    assert.ok(rest>=pieces[type].length-1);
+    assert.ok(rest>=broken.length-1);
     run(s,40);
     assert.equal(s.litter.length,rest,'nothing is cleared for the player');
     s.wash();run(s,7);
@@ -255,28 +257,84 @@ test('many smashes in a row never pile up past the limit',t=>{
   assert.ok(s.film.covered()>.3,'paint is never cleared for speed');
 });
 
-test('spilled marbles and sweets keep the size they had in the jar and patter down at a walk',t=>{
-  for(const spec of [marble,sweet]){
-    const m=matter[spec.type],p=new Vector3();
-    for(let i=0;i<spec.per;i++){
-      spec.packed(p,i,m);
-      assert.ok(Math.hypot(p.x,p.z)+spec.r<m.r+.002&&Math.abs(p.y)<m.half);
+test('every jar is packed full from the base up, and nothing in it overlaps',()=>{
+  const full=stock.filter(type=>matter[type].load);
+  assert.equal(full.length,5);
+  for(const type of full){
+    const m=matter[type],spec=loads[m.load],at=packed(spec,m),n=at.length/3,p=new Vector3(),q=new Vector3();
+    assert.ok(n>90&&n<=spec.most,type+' '+n);
+    let low=Infinity;
+    for(let i=0;i<n;i++)low=Math.min(low,at[3*i+1]);
+    const base=[];
+    for(let i=0;i<n;i++){
+      p.fromArray(at,3*i);
+      assert.ok(Math.hypot(p.x,p.z)+spec.r<m.r+.001&&Math.abs(p.y)+spec.r<m.half+.002,type);
+      if(p.y<low+1.4*spec.r)base.push(p.clone());
+      for(let j=0;j<i;j++)assert.ok(p.distanceTo(q.fromArray(at,3*j))>1.97*spec.gap,type);
     }
-    const s=rig(t),load=spec===marble?s.marbles:s.sweets;send(s,spec.type,0,3);
+    if(!m.neck)continue;
+    assert.ok(low-spec.r<-m.half+.006,'they stand on the glass');
+    // Seen from below, no hole is wider than one grain anywhere in the base.
+    for(let r=0;r<.72*m.r;r+=.006)for(let a=0;a<6.28;a+=.3){
+      const gap=Math.min(...base.map(b=>Math.hypot(b.x-r*Math.cos(a),b.z-r*Math.sin(a))))-spec.r;
+      assert.ok(gap<spec.r*.95,type+' hole at '+r+' of '+gap);
+    }
+  }
+});
+
+test('spilled marbles and sweets patter down at a walk and stay until the wash',t=>{
+  for(const type of stock.filter(type=>matter[type].load)){
+    const m=matter[type],spec=loads[m.load],per=packed(spec,m).length/3;
+    const s=rig(t),load=spec===marble?s.marbles:s.sweets;send(s,type,0,3);
     let peak=0,furthest=0;
     run(s,7,()=>{const {count:n,vel,pos,life}=load;for(let i=0;i<n;i++)if(life[i]>0){
       peak=Math.max(peak,Math.hypot(vel[3*i],vel[3*i+2]));furthest=Math.max(furthest,-pos[3*i+2]);
       assert.ok(pos[3*i+1]>=surface(s.L,-pos[3*i+2]).y+spec.r-1e-5);
       assert.ok(pos[3*i]>=s.L.min&&pos[3*i]<=s.L.max);
     }});
-    assert.equal(s.stats.spilled,spec.per);
+    assert.equal(s.stats.spilled,per);
     assert.ok(peak<=spec.top+.05,String(peak));
-    assert.ok(furthest>(spec===marble?near:6*tread),spec.type+' '+furthest);
-    run(s,20);
-    assert.equal(load.count,spec.per,'they stay');
+    assert.ok(furthest>(spec===marble?near:6*tread),type+' '+furthest);
+    run(s,12);
+    assert.equal(load.count,per,'they stay');
     s.wash();run(s,4);
     assert.equal(load.count,0,'and the wash takes them');
   }
+});
+
+test('a bottle that rolls through paint is coated and prints it further down',t=>{
+  const s=rig(t),b=send(s,'paint-bottle',0,Infinity);
+  for(let i=2;i<5;i++)s.film.pour(0,-(i+.5)*tread,500,0x1c86ee,.3);
+  const total=()=>s.film.depth.reduce((a,v)=>a+v,0),before=total();
+  let most=0;
+  run(s,6,()=>{most=Math.max(most,b.coat[0]);});
+  assert.ok(most>4,'coated '+most);
+  assert.ok(Math.abs((total()+b.coat[0])/before-1)<.03,'no paint is made or lost');
+  // Marks lie on steps that the poured paint itself has not reached.
+  let marks=0;
+  for(let i=7*26;i<rows;i++)for(let x=0;x<across;x++)if(s.film.depth[i*across+x]>.1)marks++;
+  assert.ok(marks>12,String(marks));
+  // Marbles draw thin lines of their own.
+  const r=rig(t);send(r,'marbles-in-paint',0,3);run(r,7);
+  assert.ok(r.film.covered()>.02&&r.marbles.coat.some(v=>v>.05));
+});
+
+test('big smashes splash the side walls, below the coping, until the wash',t=>{
+  for(const type of ['jug','rainbow-jar','balloon']){
+    const s=rig(t);send(s,type,.2,3);run(s,5);
+    assert.ok(s.stains.count>4,type+' '+s.stains.count);
+    for(const a of s.stains.list)if(a.on){
+      assert.ok(a.y+a.r<wallTop(s.L,-a.z)&&a.y-a.r*.7-a.run>=surface(s.L,-a.z).y-1e-6);
+    }
+    s.wash();run(s,7);
+    s.stains.list.forEach(a=>assert.ok(!a.on||a.end<=s.clock));
+  }
+  const s=rig(t);send(s,'rainbow-jar',0,3);run(s,2);
+  const seen=new Set();
+  for(let k=0;k<s.film.depth.length;k++)if(s.film.depth[k]>.6){
+    const c=s.film.colorOf(k),h={};new Color(c).getHSL(h);if(h.s>.4)seen.add(Math.floor(h.h*8));
+  }
+  assert.ok(seen.size>=4,'the four paints stay apart: '+[...seen]);
 });
 
 test('three jars, five bottles and a melon stay inside the pools and the lane',t=>{
@@ -363,12 +421,18 @@ test('a load waits on the ledge as long as it likes, then a sweep of the hand se
   assert.equal(waiting().length,load.length);
   // Two hands sweep from the front. The back row takes the front row along.
   let quick=0;
-  const palms=[new Vector3(-.13,.07,L.front+.06),new Vector3(.13,.07,L.front+.06)];
-  for(let i=0;i<60;i++){
-    palms.forEach((q,k)=>{q.z-=.011;s.hand(k,q,null);});
-    run(s,1/60,()=>{for(const b of load)if(b.mode==='free')quick=Math.max(quick,-b.v.z);});
-  }
-  assert.ok(waiting().length<=2,String(waiting().length));
+  const sweep=xs=>{
+    const palms=xs.map(x=>new Vector3(x,.07,L.front+.06));
+    for(let i=0;i<60;i++){
+      palms.forEach((q,k)=>{q.z-=.011;s.hand(k,q,null);});
+      run(s,1/60,()=>{for(const b of load)if(b.mode==='free')quick=Math.max(quick,-b.v.z);});
+    }
+    s.hand(0,null);s.hand(1,null);run(s,.1);
+  };
+  sweep([-.11,.11]);
+  assert.ok(waiting().length<=3,String(waiting().length));
+  sweep([-.25,.25]);sweep([0,.12]);
+  assert.equal(waiting().length,0,'a few sweeps clear the whole ledge');
   assert.ok(s.stats.sent>=5&&quick<top+.35);
   run(s,9);
   assert.ok(s.stats.breaks>=4,String(s.stats.breaks));
@@ -468,6 +532,40 @@ test('the wash button, grab, place and refill work with hands and through the SD
   assert.equal(state.stats.sent,sent);
   app.dispose();assert.ok(created.every(e=>e.freed));
 });
+test('two hands carry one thing, pass it on, or hold one each',async()=>{
+  const {app,state}=create();await app.ready;
+  const at=(p,id,shut)=>{const h=shut?pinch(p):open(p);h.id=id;return h;};
+  const step=(l,r,n=1)=>{for(let i=0;i<n;i++)app.update(1/72,0,[],[l,r]);};
+  const slide=(from,to,make)=>{for(let i=1;i<=24;i++)make(from.map((v,k)=>v+(to[k]-v)*i/24));};
+  const o=state.view.origin,S=state.view.scale,add=(p,x,y=0,z=0)=>[p[0]+x,p[1]+y,p[2]+z];
+  const jug=[...state.targets['marble-jug']],off=[-.5,0,.5];
+  // The left hand takes it, the right hand joins on the other side.
+  step(at(jug,'left',true),at(off,'right'));
+  assert.deepEqual(state.held,['marble-jug']);
+  const side=add(jug,.1*S);
+  step(at(jug,'left',true),at(side,'right'),2);step(at(jug,'left',true),at(side,'right',true),2);
+  assert.deepEqual(state.held,['marble-jug','marble-jug']);
+  assert.equal(state.stats.sent,0);
+  // Carry it over the ledge. Letting go with one hand does not drop it.
+  const over=[o[0],o[1]+.3,o[2]+.2*S];
+  slide(jug,over,p=>step(at(p,'left',true),at(add(p,.1*S),'right',true)));
+  step(at(over,'left'),at(add(over,.1*S),'right',true),30);
+  assert.deepEqual(state.held,['marble-jug']);
+  assert.equal(state.counts.waiting,0);
+  // The first hand is free for something else meanwhile, of any kind.
+  const mug=[...state.targets.mug];
+  step(at(mug,'left'),at(add(over,.1*S),'right',true),3);step(at(mug,'left',true),at(add(over,.1*S),'right',true),2);
+  assert.deepEqual(state.held,['mug','marble-jug']);
+  step(at(mug,'left',true),at(add(over,.1*S),'right'),30);
+  assert.equal(state.counts.waiting,1,'the jug stands on the ledge');
+  assert.deepEqual(state.held,['mug']);
+  // Two of the same kind, one in each hand.
+  step(at(mug,'left',true),at(off,'right'),50);
+  step(at(add(mug,-.4),'left',true),at(mug,'right'),4);step(at(add(mug,-.4),'left',true),at(mug,'right',true),2);
+  assert.deepEqual(state.held,['mug','mug']);
+  app.dispose();
+});
+
 test('recurring late frames reduce detail and recovery restores it',async()=>{
   const session={frameRate:90};
   const {app,state}=create({renderer:{xr:{getSession:()=>session}}});

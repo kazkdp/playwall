@@ -1,5 +1,5 @@
 import { PositionalAudio } from 'three';
-import { clamp } from './layout.js';
+import { clamp, far } from './layout.js';
 
 export const voiceCount=28;
 export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
@@ -7,9 +7,9 @@ export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014
 const files={
   clink:['clink_1','clink_2','clink_3','clink_4','clink_5','clink_6','clink_7','clink_8'], knock:['knock_1','knock_2'],
   fracture:['shatter_1','shatter_2','shatter_3','shatter_4','shatter_5'],
-  marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip','drip_2','drip_3','drip_4'],slosh:['slosh'],snap:['snap'],
+  marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip','drip_2','drip_3','drip_4','drip_5'],slosh:['slosh'],snap:['snap'],
   skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],pop:['balloon_pop'],
-  candy:['candy_1','candy_2','candy_3','candy_4'],rattle:['rattle_1','rattle_2','rattle_3'],shake:['shake_1','shake_2','shake_3'],egg:['egg_1','egg_2'],splash:['splat_heavy','splash_2','splash_3'],
+  candy:['candy_1','candy_2','candy_3','candy_4','candy_5'],rattle:['rattle_1','rattle_2','rattle_3'],shake:['shake_1','shake_2','shake_3'],egg:['egg_1','egg_2','egg_3'],splash:['splat_heavy','splash_2','splash_3'],
   split:['melon_split'],ceramic:['ceramic_break'],wood:['wood_roll'],thud:[],
 };
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
@@ -86,7 +86,7 @@ export function courtyardSound(root,listener,L,assets=clips){
       }catch{/* Try another format, then fall back locally. */}
     }
   }
-  let ctx,ended=false;
+  let ctx,court=null,ended=false;
   async function init(){
     const head=listener?.();if(!head||ended||ctx)return;
     ctx=head.context;
@@ -118,7 +118,7 @@ export function courtyardSound(root,listener,L,assets=clips){
           y[i]=t<.012?0:low*Math.exp(-t*7.5);
         }
       }
-      room.buffer=ir;send.gain.value=.17;
+      room.buffer=ir;send.gain.value=.1;court=room;
       mix.connect(send);send.connect(room);room.connect(limit);
       nodes.push(room,send);
     }
@@ -129,7 +129,10 @@ export function courtyardSound(root,listener,L,assets=clips){
       root.add(speaker);
       const tone=ctx.createBiquadFilter?.();
       if(tone){tone.type='lowpass';tone.connect(speaker.panner);nodes.push(tone);}
-      pool.push({speaker,tone,until:0,source:null});
+      // The further down it lands, the more of it comes back off the walls.
+      let echo=null;
+      if(court){echo=ctx.createGain();echo.gain.value=0;speaker.gain.connect(echo);echo.connect(court);nodes.push(echo);}
+      pool.push({speaker,tone,echo,until:0,source:null});
     }
     // Bound cold-start network time. Avoid synthesizing long, unused
     // fracture buffers on the render thread when real takes are present.
@@ -180,8 +183,11 @@ export function courtyardSound(root,listener,L,assets=clips){
     source.playbackRate.value=pitch*(.95+Math.random()*.1);
     place(speaker,p);
     speaker.gain.gain.value=clamp(amp)*(key==='fracture'?.54:.42)/Math.sqrt(1+active*.16);
-    // Gentle touches are dull. Hard blows excite the bright glass modes.
-    if(slot.tone)slot.tone.frequency.value=2600+15000*clamp(amp)**.8;
+    // Gentle touches are dull. Hard blows excite the bright glass modes, and
+    // air and distance take the top off again.
+    const down=clamp(-p.z/far);
+    if(slot.echo)slot.echo.gain.value=.05+.3*down;
+    if(slot.tone)slot.tone.frequency.value=(2600+15000*clamp(amp)**.8)*(1-.45*down);
     source.connect(slot.tone??speaker.panner);source.start(at);
     slot.source=source;slot.until=at+source.buffer.duration/source.playbackRate.value;last[key]=at;
   }

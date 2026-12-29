@@ -1,10 +1,8 @@
 import { Vector3 } from 'three';
-import { clamp, far, surface, tread } from './layout.js';
+import { clamp, far, layers, surface, tread, wallTop } from './layout.js';
 
 export const capacities={shards:700,drops:360,membranes:10};
 const tau=2*Math.PI, yolk=0xffb400;
-// What each vessel holds, in millilitres, and how thin it is (0 is paint).
-export const contents={jug:[1900,0],'paint-bottle':[700,0],balloon:[560,1],egg:[20,.5],melon:[90,1]};
 
 function particles(n,L) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);
@@ -21,17 +19,17 @@ function particles(n,L) {
 // Droplets, glass grit and torn balloon skin. Ballistic, and never pushes a
 // solid body. Paint that lands joins the film.
 export function debrisField(s) {
-  const {L,random,film}=s;
+  const {L,random,film,stains}=s;
   const shards=particles(capacities.shards,L),drops=particles(capacities.drops,L);
   const membranes=Array.from({length:capacities.membranes},()=>({active:false,p:new Vector3(),v:new Vector3()}));
   const p=new Vector3(), v=new Vector3();
   let tear=0;
   const between=(a,b)=>a+(b-a)*random();
   // `mark` of a droplet: 0 leaves nothing, 1 to 2 leaves paint this thin.
-  function splash(b,E,color,n,radius){
+  function splash(b,E,color,n,radius,share=1){
     // Liquid leaves the way the bottle was going, fans out sideways and
     // stays low. Only a few drops jump.
-    const [full,runny]=contents[b.type], ml=full*(b.type==='jug'||b.type==='paint-bottle'?b.fill/.78:1);
+    const {runny}=b.m, ml=b.m.ml*share*(b.liquid?b.fill/.78:1);
     const forward=clamp(-b.incoming.z,0,2);
     for(let i=0;i<n;i++){
       const a=random()*tau, u=between(.25,1.25)*(.55+.45*E);
@@ -44,6 +42,16 @@ export function debrisField(s) {
       const a=between(-1,1), reach=radius*between(.7,1.5);
       film.pour(clamp(p.x+a*reach,L.min+.03,L.max-.03),Math.max(p.z-reach*(1-.5*a*a)*(.4+.6*forward),-far+.05),
         ml*.045,color,radius*between(.18,.34),runny);
+    }
+    // The side walls catch what flies out wide.
+    for(const side of [-1,1]){
+      const gap=side>0?L.max-p.x:p.x-L.min, hits=Math.round(ml**.5*.55*(.5+.5*E)*clamp(1.15-gap/.8));
+      for(let j=0;j<hits;j++){
+        const z=p.z-gap*between(-.5,.75)-.15*forward, d=clamp(-z,.03,far-.03), r=between(.013,.026)*(j%4?1:1.7);
+        // Anywhere from the foot of the wall to its top, more of it low.
+        const foot=surface(L,d).y+r+.01;
+        stains.add(side,foot+(wallTop(L,d)-r-.01-foot)*random()**1.5,-d,r,color);
+      }
     }
     // The rest carries on and lands further down.
     for(let j=1;j<=3;j++){
@@ -63,12 +71,13 @@ export function debrisField(s) {
         v.set(Math.cos(a)*u,between(.3,1.3),Math.sin(a)*u+.4*b.incoming.z);
         drops.emit(p,v,between(.006,.017),i%3?0xe83242:0xfa6456,1.6,i%4?0:2);
       }
-      film.pour(p.x,p.z,contents.melon[0],0xe2333f,.13,1);
+      film.pour(p.x,p.z,b.m.ml,0xe2333f,.13,1);
       return;
     }
-    if(type==='balloon'){
+    if(b.m.shape==='balloon'){
       const m=membranes[tear++%membranes.length];
       Object.assign(m,{active:true,age:0,color,r:b.m.r});m.p.copy(b.p);m.v.copy(b.v).multiplyScalar(.25);
+      if(!b.m.ml)return;
       splash(b,E,color,Math.round(56*detail),.2);
       s.play('splash',p,.55,1.15);
       s.spray?.burst(p,color,70,s.clock,.8);
@@ -78,15 +87,23 @@ export function debrisField(s) {
       splash(b,E,yolk,Math.round(9*detail),.05);
       s.play('splash',p,.14,1.7);
     }
-    const wet=type==='paint-bottle'||type==='jug';
+    const jug=b.m.shape==='jug', wet=b.liquid;
     if(wet){
-      const jug=type==='jug';
-      splash(b,E,color,Math.round((jug?74:46)*detail),jug?.24:.17);
+      const drips=Math.round((jug?74:46)*detail), radius=jug?.24:b.m.rainbow?.15:.17;
+      if(b.m.rainbow){
+        // Side by side, so that the colours run down as stripes and only
+        // blend where they meet.
+        const x=clamp(p.x,L.min+.24,L.max-.24);
+        for(let i=0;i<4;i++){p.x=x+(i-1.5)*.15;splash(b,E,layers[i],drips>>2,radius,.25);}
+        p.x=x;
+      }else splash(b,E,color,drips,radius);
       s.play('splash',p,.35+.35*E,jug?.85:1);
-      s.spray?.burst(p,color,Math.round((jug?90:60)*detail),s.clock,.7+.3*E);
+      const mist=Math.round((jug?90:60)*detail);
+      if(b.m.rainbow)for(const c of layers)s.spray?.burst(p,c,mist>>2,s.clock,.7+.3*E);
+      else s.spray?.burst(p,color,mist,s.clock,.7+.3*E);
     }
     // Glass grit skips on down with the pieces and stays until it is washed.
-    const thick=type==='mug'||type==='egg', grit=Math.round((type==='egg'?13:thick?16:type==='jug'?42:28)*detail);
+    const thick=type==='mug'||type==='egg', grit=Math.round((type==='egg'?13:thick?16:jug?42:28)*detail);
     for(let i=0;i<grit;i++){
       const a=random()*tau,u=between(.15,1)*(.6+.4*E)*(type==='egg'?.55:1);
       v.set(Math.cos(a)*u,between(.2,1.5)*(.5+.5*E),Math.sin(a)*u+.6*b.incoming.z);
@@ -128,7 +145,10 @@ export function debrisField(s) {
       const x=pos[k]=clamp(tx,L.min+r,L.max-r);
       let z=clamp(tz,-far+r,-r);
       const y=pos[k+1]+=vel[k+1]*dt;
-      if(tx!==x)vel[k]*=-.4;
+      if(tx!==x){
+        if(batch===drops&&stamp[i]&&stains.add(Math.sign(tx-x),y,z,r*2,color[i])){life[i]=0;continue;}
+        vel[k]*=-.4;
+      }
       let g=surface(L,-z);
       if(tz!==z||g.y>old.y&&y<g.y){z=tz!==z?z:-old.near-.002;vel[k+2]*=-.35;g=surface(L,-z);}
       pos[k+2]=z;

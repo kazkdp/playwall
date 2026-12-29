@@ -5,7 +5,7 @@ import { clamp, slope } from './layout.js';
 // discs in a row for a bottle on its side, that an open hand shoves about and
 // that shove each other. Only the back edge is open, so nothing leaves until
 // a push carries it over. A light push still lets a round thing roll.
-const vertical=new Vector3(0,1,0), reach=.065;
+const vertical=new Vector3(0,1,0), reach=.075;
 const sideways=new Quaternion(0,0,Math.SQRT1_2,Math.SQRT1_2);
 
 export function ledgeBoard(s,send){
@@ -74,7 +74,7 @@ export function ledgeBoard(s,send){
             if(gap>b.m.r+wide)continue;
             // Lean the push toward where the hand is going, so a bottle does
             // not slip off to the side of a fingertip.
-            const u=.45*x/(gap||1)+.55*h.v.x/speed, v=.45*z/(gap||1)+.55*h.v.z/speed, n=Math.hypot(u,v)||1;
+            const u=.3*x/(gap||1)+.7*h.v.x/speed, v=.3*z/(gap||1)+.7*h.v.z/speed, n=Math.hypot(u,v)||1;
             const go=(h.v.x*x+h.v.z*z)/(gap||1);
             if(go>far){far=go;nx=u/n;nz=v/n;disc=k;}
           }

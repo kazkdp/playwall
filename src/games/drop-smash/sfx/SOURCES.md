@@ -37,7 +37,28 @@ above 7 kHz are shelved down so that breaks have weight without harshness.
 | snap | A breaking_02 with C glass_02 |
 | skitter_1–4 | A falling_01, 02, 03 and hit_02 |
 | splash_2, splash_3 | B splash_01, splash_02 |
-| marble_1–4, drip, drip_2–4, candy_1–4, egg_1–2, shake_1–3 | Synthesised for this game, no recording. A shake is a burst of candy ticks |
-| rattle_1–3 | A burst of marble_1–4 |
+| marble_1–4 | Synthesised for this game, no recording |
 
 Every shatter also has a knock_1 body and a short synthesised thump.
+
+## Real recordings for fillings, eggs and drips, 2026-12-29
+
+All CC0, checked on their OpenGameArt pages. Cut, pitched, band-limited and
+levelled to match the synthesised sounds they replace.
+
+| Input | Creator and source |
+| --- | --- |
+| K | Kenney, [54 Casino sound effects](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) |
+| W | Independent.nu, submitted by qubodup, [Dripping water loop](https://opengameart.org/content/dripping-water-loop) |
+| I | Independent.nu, submitted by qubodup, [5 break, crunch impacts](https://opengameart.org/content/5-break-crunch-impacts) |
+
+| Game files | Layers |
+| --- | --- |
+| candy_1–5 | K chips-collide 1, 2 and 4, chip-lay 1 and 2, one click each |
+| shake_1–3 | K dice-shake 1–3, layered at three pitches |
+| rattle_1–3 | Single taps cut from clink_4–8 |
+| egg_1–3 | I with a drip from W |
+| drip, drip_2–5 | W, single drops |
+
+`../walnut.webp` and `../oak.webp` are timber pictures generated for this game
+with Google Gemini, not photographs.

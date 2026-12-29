@@ -5,6 +5,7 @@ import { clamp, containmentGLSL, surface } from './layout.js';
 import { capacities } from './debris.js';
 import { filmView } from './film-view.js';
 import { marble, sweet } from './grains.js';
+import { drawStains, stainGeometry, stainLimit, stainShade } from './stains.js';
 const level=new T.Quaternion(), unitSize=new T.Vector3(.12,.12,.12);
 const matrix=new T.Matrix4(), color=new T.Color(), size=new T.Vector3();
 const pos=new T.Vector3(), up=new T.Vector3(0,1,0), spin=new T.Quaternion(), dir=new T.Vector3();
@@ -56,7 +57,7 @@ export function instances(parent,geometry,material,limit,name,order=0) {
 
 // The two cream rectangles are reflections of sunlit archways. The dark
 // cobalt horizon and thin rim give transparent shells thickness over any room.
-export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='',bounds='') {
+export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=false, vertexFunctions='',bounds='',fragmentFunctions='') {
   const mat = new T.ShaderMaterial({
     ...(clipped ? pane : {}), transparent:opacity<1, depthWrite:opacity>=1,
     side:double?T.DoubleSide:T.FrontSide,
@@ -85,7 +86,7 @@ export function wet(vertex='', fragment='', opacity=.86, clipped=false, double=f
       varying vec4 data,extra;
       varying vec3 tint,p,v,n;
       varying vec2 coord;
-      float sq(float f){return f*f;}
+      ${fragmentFunctions}
       void main(){
         vec3 V=normalize(v);
         vec3 N=normalize(n);
@@ -188,14 +189,23 @@ export function fluidsView(court,s){
       else draw.put(pos,spin,r,pool===fx.drops?r*(1+speed*.7):r,r,color[i]);
     }
   }
+  const splats=make(stainGeometry(),wet('',stainShade,.95,true,true),stainLimit,'Wall splats',2);
+  const walls=drawStains(splats,s);
+  // A wet marble wears the paint it went through.
+  const worn=new T.Color();
+  function dyed(load,i){
+    if(!(load.coat[i]>.04))return load.color[i];
+    return color.set(load.color[i]).lerp(worn.set(load.dye[i]),.85*Math.min(1,load.coat[i]*1.3)).getHex();
+  }
   return ()=>{
     for(const a of batches)a.m.count=0;
+    walls();
     particles(fx.drops,drops);particles(fx.shards,shards);
     for(let i=0;i<marbles.count;i++)if(marbles.life[i]>0){
       const r=marble.r*marbles.life[i];
       marbles.seen(pos,i);
       const {x,y,z}=pos;
-      beads.put(pos,null,r,r,r,marbles.color[i],i*1.7);
+      beads.put(pos,null,r,r,r,dyed(marbles,i),i*1.7);
       const g=surface(L,-z), h=y-g.y-r;
       if(h<.06)contact(pos,g,r,Math.max(0,h),.42);
     }
@@ -208,7 +218,7 @@ export function fluidsView(court,s){
       dir.set(Math.sin(i),0,Math.cos(i));spin.setFromAxisAngle(dir,sweets.turn[i]);
       spin.slerp(level,1-loose);
       pos.y-=r*(1-sweet.flat)*(1-loose);
-      buttons.put(pos,spin,r,r*sweet.flat,r,sweets.color[i]);
+      buttons.put(pos,spin,r,r*sweet.flat,r,dyed(sweets,i));
       if(h<.05&&(i+(s.budget<.8))%2===0)contact(pos.set(x,y,z),g,r*1.15,Math.max(0,h),.36);
     }
     film();

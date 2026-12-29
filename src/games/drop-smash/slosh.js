@@ -1,17 +1,17 @@
-import { Vector3 } from 'three';
-import { clamp } from './layout.js';
+import { Color, Vector3 } from 'three';
+import { clamp, layers } from './layout.js';
 
 // A free surface follows effective gravity, lagging when the bottle
 // accelerates. Work in the courtyard frame so spinning the glass through
 // a full turn never spins the contents through a full turn.
 export function resetLiquid(b){
-  b.liquid=b.type==='paint-bottle'||b.type==='jug';
+  b.liquid=b.m.ml>0&&b.m.neck>0;
   b.tiltX=b.tiltZ=b.rateX=b.rateZ=b.ripple=b.phase=b.film=0;
-  b.resistance=b.type==='jug'?2.8:6.2;
+  b.resistance=b.m.shape==='jug'?2.8:6.2;
 }
 
 export function slosh(b,dt){
-  const jug=b.type==='jug';
+  const jug=b.m.shape==='jug';
   const frequency=jug?9:12, damping=jug?6.8:7.6;
   const dx=b.v.x-b.incoming.x, dz=b.v.z-b.incoming.z;
   const landing=Math.max(0,b.v.y-b.incoming.y);
@@ -121,6 +121,8 @@ export const surfaceVertex=`
     dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));
 `;
 
+const glsl=c=>'vec3('+new Color(c).toArray().map(v=>v.toFixed(4)).join()+')';
+export const layerGLSL=`vec3 layer(float k){return k<.5?${glsl(layers[0])}:k<1.5?${glsl(layers[1])}:k<2.5?${glsl(layers[2])}:${glsl(layers[3])};}`;
 export function surfaceFragment(path){
   let radius=path[0][0].toFixed(4);
   for(let i=1;i<path.length;i++){
@@ -130,6 +132,13 @@ export function surfaceFragment(path){
   }
   return `
     float gap=dot(p,data.xyz)-data.w-extra.x*(coord.y*coord.y-.24);
+    vec3 dye=tint;
+    if(extra.z>.5){
+      // Colours poured in one on top of the other stay level when it tilts.
+      float deep=max(0.,-gap)/.4+.09*sin(7.*coord.y+3.*p.x);
+      vec3 next=layer(floor(deep)+1.);
+      dye=mix(layer(floor(deep)),next,smoothstep(.86,1.,fract(deep)));
+    }
     if(coord.x>1.5){
       if(p.y<${path[0][1].toFixed(4)} || p.y>${path.at(-1)[1].toFixed(4)})discard;
       float r=${radius};
@@ -137,13 +146,13 @@ export function surfaceFragment(path){
       if(inset<0.)discard;
       float rimWet=1.-smoothstep(0.,.051,min(inset,.98-abs(p.y)));
       vec3 sky=vec3(.51,.79,1.);
-      c=tint*(.95+.28*max(light,0.))+sky*(.14+.47*fres)+.79*gloss;
+      c=dye*(.95+.28*max(light,0.))+sky*(.14+.47*fres)+.79*gloss;
       c=mix(c,vec3(1.,.96,.84),rimWet*(.37+.48*extra.x*6.));
     }else{
       float film=extra.y;
       if(gap>.002+film*(.72+.28*sin(23.*p.x+15.*p.z)))discard;
       float line=smoothstep(-.043,.0,gap);
-      c=tint*(.65+.44*max(light,0.)+.13*line)+.24*gloss+line*(.17+.22*abs(extra.x)*7.);
-      if(gap>.002)c=mix(tint,vec3(.88,.95,1.),.32+.44*fres)+.4*gloss;
+      c=dye*(.65+.44*max(light,0.)+.13*line)+.24*gloss+line*(.17+.22*abs(extra.x)*7.);
+      if(gap>.002)c=mix(dye,vec3(.88,.95,1.),.32+.44*fres)+.4*gloss;
     }`;
 }

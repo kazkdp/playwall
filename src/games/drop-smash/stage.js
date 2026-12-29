@@ -2,7 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { garden } from './garden.js';
-import { near, tread, shelf } from './layout.js';
+import { near, tread } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -26,8 +26,8 @@ function opening(root, L) {
   return mask;
 }
 
-// One batch per rigid piece. Material codes select limestone, glaze, end grain,
-// brass and painted trim in a single sunlit finish.
+// One batch per rigid piece. Material codes select limestone, glaze, metal and
+// leaves in a single sunlit finish. Wood has its own in joinery.js.
 export function batch() {
   const parts = [];
   function add(geometry, c, x, y, z, kind = 0, rx = 0, ry = 0, rz = 0) {
@@ -117,27 +117,6 @@ export function finish(inside = true, half = 1) {
         }else if(k<1.5){
           spec=.49; power=52.;
           c*=.9+.16*grain(uv*30.);
-        }else if(k<2.5 || k>5.5){
-          // Quarter-sawn boards. Carry grain lengthwise around the edges.
-          float along=k>5.5 && k<7.5?p.y:p.x;
-          float across=k>5.5 && k<7.5?p.x+p.z:p.y+p.z;
-          vec2 cut=vec2(along*3.,across*48.);
-          float bend=grain(cut*vec2(.78,.15))+.47*grain(cut);
-          float rings=sin(3.7*cut.y+7.*bend);
-          float fibre=grain(vec2(cut.x*2.,cut.y*4.+bend));
-          c*=.8+.16*bend+.18*fibre-.19*smoothstep(.49,1.,rings);
-          if(k>6.5 && k<7.5){
-            float h=fract(p.y/${shelf.toFixed(3)});
-            c*=.51+.52*smoothstep(.0,.36,min(h,1.-h));
-          }
-          if(k>7.5 || (k>5.5 && k<6.5 && abs(face.x)>.5))
-            c*=.52+.48*smoothstep(-.42,.2,p.z);
-          if(k>7.5 && face.y>.5){
-            // Contact shade centred under each of the two pickup inlays.
-            vec2 base=vec2(abs(p.x)-side*.5,p.z-.15);
-            c*=.53+.47*smoothstep(.031,.137,length(base*vec2(.87,1.)));
-          }
-          spec=.053; power=30.;
         }else if(k<3.5){
           spec=.74; power=60.;
           float stripe=reflect(-V,N).y;

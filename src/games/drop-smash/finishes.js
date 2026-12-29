@@ -62,3 +62,16 @@ export const melonFinish = `
   if(p.y>.989)skin=vec3(.16,.19,.044);
   c=skin*(.63+.54*max(0.,light))+.29*gloss+.09*fres;
 `;
+
+// Paint picked up on the way down, in streaks round the body. extra.y is how
+// much there is and extra.z its colour, five bits a channel.
+export const smearFinish = `
+  if(extra.y>.01){
+    vec3 dye=vec3(floor(extra.z/1024.),mod(floor(extra.z/32.),32.),mod(extra.z,32.))/31.;
+    float t=atan(p.x,p.z);
+    float streak=.5+.2*sin(p.y*9.+2.*sin(t*2.+p.y*3.))+.17*sin(t*3.-p.y*15.+1.3)+.13*sin(t*7.+p.y*31.);
+    float cover=smoothstep(-.05,.05,streak-1.+min(extra.y,1.)*1.05)*step(abs(p.y),.86);
+    c=mix(c,dye*dye*(.55+.5*max(0.,light))+.7*gloss,cover);
+    alpha=mix(alpha,.98,cover);
+  }
+`;

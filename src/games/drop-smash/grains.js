@@ -1,49 +1,43 @@
 import { Vector3 } from 'three';
 import { clamp, far, surface } from './layout.js';
+import { pack } from './packing.js';
 
 // Marbles and sweets: many equal small things with their own cheap solver.
 // Real 16 mm marbles vanish on a headset, so these are 30 mm, with the same
 // size inside the jar and out of it.
-const ring=(out,m,count,i,radius,y,turn)=>{
-  const a=i/count*2*Math.PI+turn;return out.set(Math.sin(a)*radius,y,Math.cos(a)*radius);
-};
 export const marble={
-  type:'marble-jar',limit:576,per:96,r:.015,flat:1,step:1/180,sound:'marble',loud:.13,
+  name:'marble',limit:720,most:230,r:.015,gap:.0148,flat:1,step:1/180,sound:'marble',loud:.13,
   bounce:[.42,.16],scrape:.11,roll:.12,top:1.7,carry:.9,scatter:.35,
   colors:[0xff2f6e,0x1c86ee,0x2fd06b,0xffcf12,0xff7a14,0x9a4bff],
-  packed(out,j,m){
-    const layer=Math.floor(j/12), i=j%12, inner=i>=8, y=-m.half*.86+layer*.0265;
-    return inner?ring(out,m,4,i-8,.36*(m.r-.012),y,layer*.42):ring(out,m,8,i,.79*(m.r-.012),y,layer*.42);
-  },
 };
 // Button-shaped sweets. They land dull, tumble a little and lie down flat.
 export const sweet={
-  type:'sweets-jar',limit:840,per:210,r:.0115,flat:.6,step:1/120,sound:'candy',loud:.12,
+  name:'sweet',limit:1080,most:290,r:.0115,gap:.0104,flat:.6,step:1/120,sound:'candy',loud:.12,
   bounce:[.2,.2],scrape:.3,roll:1.1,top:1.5,carry:.9,scatter:.5,
   colors:[0xff1f3d,0xffd400,0x24b83a,0xff7a00,0x8a35e8,0xff4fae,0x19b7ee],
-  packed(out,j,m){
-    const layer=Math.min(11,Math.floor(j/17)), i=j-layer*17, y=-m.half*.86+layer*.0162;
-    if(j>=12*17-18)return ring(out,m,j%3?12:6,j,(j%3?.62:.3)*(m.r-.016),-m.half*.86+11.4*.0162,j*.7);
-    return ring(out,m,17,i,(m.r-.0165)*(layer?1:.9),y,layer*.19);
-  },
 };
+export const loads={marble,sweet};
+// Where every grain sits in a full vessel, three numbers each.
+export const packed=(spec,m)=>pack(m,spec.r,spec.gap);
 const fade=.5, cells=4096;
 function hash(x,y,z) {return (x*73856093 ^ y*19349663 ^ z*83492791)&(cells-1);}
 
 export function grains(s,spec) {
-  const {L,random}=s, {limit:n,per,r}=spec, invCell=1/(2.3*r);
+  const {L,random,film}=s, {limit:n,most,r}=spec, invCell=1/(2.3*r);
   const pos=new Float32Array(3*n), from=new Float32Array(3*n), vel=new Float32Array(3*n);
   const color=new Float32Array(n), life=new Float32Array(n), still=new Float32Array(n), gone=new Uint8Array(n), turn=new Float32Array(n);
+  // Paint picked up on the way: how much, what colour, and the last wet cell.
+  const coat=new Float32Array(n), dye=new Uint32Array(n), cell=new Int32Array(n);
   const head=new Int32Array(cells), next=new Int32Array(n);
   const offset=new Vector3(), drift=new Vector3(), p=new Vector3();
   let cursor=0, count=0, debt=0, noise=0;
   function spill(b){
     // The load keeps its travel. The blow into the stone is spent.
-    const closing=Math.max(0,b.incoming.dot(b.normal));
+    const closing=Math.max(0,b.incoming.dot(b.normal)), load=packed(spec,b.m), per=load.length/3, dipped=b.m.ml>0;
     for(let j=0;j<per;j++){
       const i=cursor, k=i*3;
       cursor=(cursor+1)%n;count=Math.min(n,Math.max(count,i+1));
-      spec.packed(offset,j,b.m).applyQuaternion(b.q);
+      offset.fromArray(load,3*j).applyQuaternion(b.q);
       pos[k]=clamp(b.p.x+offset.x,L.min+r,L.max-r);
       pos[k+2]=clamp(b.p.z+offset.z,-far+r,-r);
       pos[k+1]=Math.max(surface(L,-pos[k+2]).y+r,b.p.y+offset.y);
@@ -55,9 +49,10 @@ export function grains(s,spec) {
       vel[k+2]=drift.z+(random()-.5)*spec.scatter;
       color[i]=spec.colors[j%spec.colors.length];
       life[i]=1;still[i]=gone[i]=0;turn[i]=random()*6;
+      coat[i]=dipped?.55+.45*random():0;dye[i]=b.color;cell[i]=-1;
     }
     // Clear room for the next jar now, so nothing blinks out later.
-    for(let j=0;j<per;j++)gone[(cursor+j)%n]=1;
+    for(let j=0;j<most;j++)gone[(cursor+j)%n]=1;
     s.stats.spilled+=per;
   }
   // Equal spheres. Separate the overlap and spend most of the approach.
@@ -79,6 +74,14 @@ export function grains(s,spec) {
         vel[l]-=dx*hit;vel[l+1]-=dy*hit;vel[l+2]-=dz*hit;
       }
     const h=hash(X,Y,Z);next[i]=head[h];head[h]=i;
+  }
+  // Through a puddle and out the other side: a wet grain draws a thin line.
+  function track(i,k){
+    const c=film.cellAt(pos[k],pos[k+2]);
+    if(c===cell[i])return;
+    cell[i]=c;
+    if(film.depth[c]>.45){coat[i]=1;dye[i]=film.colorOf(c);}
+    else if(coat[i]>.05){film.dab(c,.17,dye[i]);coat[i]-=.045;}
   }
   function contain(k){
     const x=clamp(pos[k],L.min+r,L.max-r), z=clamp(pos[k+2],-far+r,-r);
@@ -120,6 +123,7 @@ export function grains(s,spec) {
           vel[k]*=keep;vel[k+2]*=keep;
         }
         turn[i]+=run*dt/r;
+        if(run>.05)track(i,k);
         still[i]=run<.05&&speed<.3?still[i]+dt:0;
       }else turn[i]+=dt*(9+i%7);
       pairs(i,k);
@@ -171,5 +175,5 @@ export function grains(s,spec) {
     for(let j=0;j<n&&extra>0;j++){const i=(cursor+j)%n;if(life[i]>0&&!gone[i]){gone[i]=1;extra--;}}
   }
   function clear(){life.fill(0);cursor=count=debt=0;}
-  return {spec,seen,pos,vel,life,color,still,turn,spill,update,wash,trim,clear,get count(){return count;}};
+  return {spec,seen,pos,vel,life,color,still,turn,coat,dye,spill,update,wash,trim,clear,get count(){return count;}};
 }
