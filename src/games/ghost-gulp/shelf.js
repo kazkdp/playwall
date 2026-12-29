@@ -89,8 +89,16 @@ export function display(parent,cast,base,places) {
         bottle=status[gl_InstanceID];
         if(bottle.x<.5) p=vec3(0.);
         if(part==1.) {
-          if(bottle.x<1.5) p=vec3(0.);
-          p.y+=.34*bottle.z;
+          if(bottle.w<0.) {
+            float u=1.+bottle.w;
+            p-=vec3(0.,1.5,0.);
+            p.xy=spin(u*9.)*p.xy*(1.-u*u);
+            p+=vec3(.68*u,1.5+2.3*sin(u*3.14),.84*u);
+          } else if(bottle.x<1.5) p=vec3(0.);
+          else {
+            p.xy=spin(.49*bottle.w*sin(clock*21.))*(p.xy-vec2(0.,1.4))+vec2(0.,1.4);
+            p.y+=.28*bottle.z+.19*bottle.w;
+          }
         }
         if(bottle.y>.5) paint=mix(paint,vec3(1.,.55,.09),.78);
         p=(instanceMatrix*vec4(p,1.)).xyz;`,
@@ -127,7 +135,8 @@ export function display(parent,cast,base,places) {
       const i=b.index,active=b===s.target,outline=b===next || i<s.best;
       const fill=active?clamp((s.travel-.59)/.41):0;
       const glow=b.glow+(b===next?.15+.14*Math.cos(s.elapsed*5):0);
-      status[i].set(b.full?2:outline?1:0,b.gold || (b===next && s.score>=PLACES)?1:0,glow,0);
+      const tug=s.thief?.thief===b?s.thief.tug/8:0;
+      status[i].set(b.full?2:outline||b.pop?1:0,b.gold || (b===next && s.score>=PLACES)?1:0,glow,b.pop?-b.pop:tug);
       juice.set(i,active&&fill?s.transfer:b,b.x,bottom+.091*r,z,.446*r,.97*r,active&&fill?fill:1);
     }
     arc.update(s,frame);

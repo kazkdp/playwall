@@ -34,7 +34,7 @@ export function orchestra(parent,listener) {
     speakers.push(emitter);
     return {emitter,bus};
   }
-  const vacuum=speaker(), house=speaker(), choir=[speaker(),speaker(),speaker()];
+  const cork=speaker(), vacuum=speaker(), house=speaker(), choir=[speaker(),speaker(),speaker()];
   const music=gain(house.bus,.8);
   house.emitter.position.set(0,.04,-.06);
   let disposed=false;
@@ -152,6 +152,16 @@ export function orchestra(parent,listener) {
         }
         break;
       }
+      case 'giggle':case 'creak':case 'stolen':
+        cork.emitter.position.copy(g);
+        if(name==='giggle') {
+          play(cork.bus,'ha',1.26,.136);
+          play(cork.bus,'ha',1.48,.115,.18);
+        } else if(name==='creak'){
+          play(cork.bus,'eep',.68,.086);
+          play(cork.bus,'latch',.79,.052,.094);
+        } else play(cork.bus,'pop',1.18,.17);
+        break;
       case 'launch':
         tool('steam',1.44,.103);
         for(let i=0;i<5;i++) tool('glass',ratio(-12+i*3),.069,.124*i);

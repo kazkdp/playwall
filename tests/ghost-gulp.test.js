@@ -415,6 +415,7 @@ test('steady acquisition needs uninterrupted contact for 350 ms',()=>{
 // new target and a fixed aiming error for that target. Pan to look for more.
 function simulate(seed,fast=false,hz=72) {
   const s=fresh(false,1.24,seeded(seed)),e=s.field.eye;
+  s.nextTheft=Infinity; // Measure pace without theft losses.
   s.field=playfield(e,scanned);
   let target,delay=0,yaw=0,pitch=0,error=0,escapes=0,catches=0;
   const speed=(fast?360:80)*Math.PI/180/hz;
@@ -545,4 +546,58 @@ test('best persists between sessions, including when access is blocked mid-round
     if(old) Object.defineProperty(globalThis,'localStorage',old);
     else delete globalThis.localStorage;
   }
+});
+
+function stealing(){
+  const s=fresh(false,1.24);
+  run(s,2);
+  for(let i=0;i<2;i++){fill(s);run(s,1);}
+  s.time=29.9;
+  run(s,.05);
+  assert.equal(s.thief,null);
+  run(s,1.7);
+  assert.ok(s.thief && s.thief.thief.full);
+  return s;
+}
+
+test('pulling pauses a thief and a rescue adds three units without dodging',()=>{
+  const s=stealing(),g=s.thief,tug=g.tug;
+  s.spawnIn=3;
+  for(const other of s.ghosts) if(other!==g) other.live=false;
+  run(s,.36,()=>aim(g,.88));
+  assert.equal(g.tug,tug);
+  assert.ok(g.strain>0 && !g.bolted && !g.dodged);
+  run(s,1.1,()=>aim(g,.88));
+  assert.equal(s.thief,null);
+  assert.equal(s.score,2);
+  assert.equal(s.tank.units,3);
+});
+
+test('eight seconds of tugging frees catchable ghosts and the next transfer repairs the gap',()=>{
+  const s=stealing(),g=s.thief,b=g.thief;
+  s.spawnIn=20;
+  run(s,7.99-g.tug);
+  assert.equal(s.score,2);
+  run(s,.04);
+  assert.equal(s.thief,null);
+  assert.equal(s.score,1);
+  assert.equal(b.full,false);
+  assert.ok(s.ghosts.some(h=>h.live && h.reaction==='laugh' && h.age>=h.readyAt));
+  fill(s);
+  assert.equal(s.target,b);
+  run(s,1);
+  assert.equal(s.score,2);
+  assert.ok(b.full);
+});
+
+test('the thief leaves the final bottle and the last twelve seconds alone',()=>{
+  const s=stealing();
+  s.score=1;
+  run(s,24);
+  assert.equal(s.score,1);
+  assert.equal(s.thief,null);
+  s.score=2;s.time=108;
+  run(s,11);
+  assert.equal(s.thief,null);
+  assert.equal(s.score,2);
 });

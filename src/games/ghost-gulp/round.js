@@ -4,6 +4,7 @@ import { castList, GOLD, LIMIT, points, royal, season } from './cast.js';
 import { depart, destination, formation, fly, slot, react } from './flight.js';
 import { perform, follow } from './antics.js';
 import { visit } from './haunts.js';
+import { sneak, sneakFlight, tug } from './thief.js';
 import { drawIn } from './suction.js';
 import { clamp, smooth } from './math.js';
 
@@ -15,7 +16,7 @@ export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1
     deck, field, doors, ghosts:Array.from({length:LIMIT},slot),
     phase:practice?'attract':'opening', time:0, elapsed:0, remaining:DURATION, beat:3,
     score:0, count:0, combo:0, best:record(), jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
-    visits:0,nextVisit:0,spotlight:0, rescueAt:0, spawnIn:0, serial:0, wave:0, born:0, leader:null,
+    thief:null,nextTheft:30,visits:0,nextVisit:0,spotlight:0, rescueAt:0, spawnIn:0, serial:0, wave:0, born:0, leader:null,
     aimOrigin:{},sweep:0, steady:0, previous:null, progress:1, quiet:0, pressure:0, previousRay:{},
   };
   deal(s);
@@ -35,6 +36,7 @@ function spawn(s,kind,door,leader=null) {
   const g=s.ghosts.find(h=>!h.live);
   if(!g) return null;
   const d=s.doors[door];
+  g.thief=null;
   g.page=g.meals=g.warp=0;
   g.wall=null;g.visited=false;g.knock=g.escape=g.tired=0;
   g.act='';g.beat=g.encore=0;g.entrance=false;
@@ -102,6 +104,7 @@ function caught(s,g,events) {
   }
   if(s.phase==='play') react(s,g,'caught',events);
   addJuice(s.tank,g);
+  if(g.thief) s.thief=null;
   launch(s,events);
   s.count++;
   s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
@@ -151,7 +154,10 @@ function advance(s,dt,events) {
     save(s);
     s.saved=true;
   }
-  if(s.phase==='play') release(s,dt);
+  if(s.phase==='play'){
+    sneak(s,spawn,events);
+    release(s,dt);
+  }
 }
 
 export function step(s,delta,ray,events) {
@@ -191,14 +197,15 @@ export function step(s,delta,ray,events) {
       if(!g.live) continue;
       g.age+=dt;
       g.singing=Math.max(0,g.singing-dt);
-      if(s.phase==='play') {
+      if(g.thief && !g.exit) sneakFlight(s,g);
+      else if(s.phase==='play') {
         g.escape=Math.max(0,g.escape-dt);
         g.tired=Math.max(0,g.tired-dt);
         if(g.age>18 && !g.exit && !g.strain && !g.reel && !g.holding) depart(g);
         visit(s,g,dt,events);
         perform(s,g,dt,events);
       }
-      fly(s,g,dt,ray);
+      if(!g.thief || g.exit) fly(s,g,dt,ray);
       if(s.phase==='finale') continue;
       if(!g.live || (!g.reel && g.age<g.readyAt) || g.z<.012 || g.exit) continue;
       if(g.holding) {
@@ -216,6 +223,7 @@ export function step(s,delta,ray,events) {
         caught(s,g,events);
         continue;
       }
+      if(g.thief) tug(s,g,dt,spawn,events);
       if(rank>best) {best=rank;s.focus=g;}
       s.load=Math.max(s.load,rank>0?(royal(g.kind)?1:.65):0);
     }

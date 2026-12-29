@@ -152,7 +152,7 @@ export function react(s,target,action,events) {
   if(s.elapsed<(s.socialAt||0)) return;
   let best=null,range=1.17;
   for(const g of s.ghosts) {
-    if(!g.live || g===target || g.exit || g.strain || g.reel || g.age<g.readyAt || g.wall || g.notice>0 || g.holding || g.helper) continue;
+    if(!g.live || g.thief || g===target || g.exit || g.strain || g.reel || g.age<g.readyAt || g.wall || g.notice>0 || g.holding || g.helper) continue;
     const d=Math.hypot(g.x-target.x,g.y-target.y,g.z-target.z);
     if(d<range) {best=g;range=d;}
   }

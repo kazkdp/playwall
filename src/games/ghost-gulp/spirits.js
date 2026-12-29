@@ -4,7 +4,7 @@ import { castList, colors, GOLD, LIMIT, royal } from './cast.js';
 import { smooth } from './math.js';
 const ink=0x201333, milk=0xfff6e3, gold=0xffb738;
 
-function sculpture(cast,k,small=false) {
+function sculpture(cast,k,small=false,masked=false) {
   const b=cast(), color=colors[k], boss=royal(k);
   const {width:fat,height:tall,mouth:mw,costume}=castList[k];
   const profile=[[.018,-1.42],[.32,-1.3],[.63,-1.12],[.84,-.97],[.95,-.85],
@@ -74,6 +74,11 @@ function sculpture(cast,k,small=false) {
     }
     if(costume==='fin') for(let i=0;i<2;i++)
       b.line(i?0x2c73e2:0x7af6ff,s*.62,.31-i*.33,.02,s*1.22,.88-i*.55,-.75,.185,.012);
+    if(masked) {
+      b.oval(ink,s*.352,.144,.766,.387,.33,.109,12,0,s*.41,s*.22);
+      b.line(ink,s*.56,.17,.653,s*.974,.331,.04,.125,.092,8);
+      b.line(ink,0,.18,.87,s*.23,.18,.843,.086,.072);
+    }
     const eyeX=s*.36*fat;
     const tilt=k===2||boss?s*.22:k===0?-s*.16:0;
     b.tag=4;
@@ -502,6 +507,7 @@ const surface=`
   }`;
 
 export function troupe(parent,cast,base) {
+  const masked=sculpture(cast,2,false,true);
   const bodies=colors.map((_,k)=>sculpture(cast,k));
   const minis=colors.map((_,k)=>sculpture(cast,k,true));
   const inverse=new Quaternion(), local=vec();
@@ -520,7 +526,7 @@ export function troupe(parent,cast,base) {
     group.add(mesh);
     function animate(k,t,id,tug=0,reel=0,g=null,captive=-1) {
       mesh.visible=true;
-      mesh.geometry=(small?minis:bodies)[k];
+      mesh.geometry=g?.thief?masked:(small?minis:bodies)[k];
       const a=t*4.2+id;
       const beat=g?.beat||0, gag=g?.act;
       const weight=smooth(beat/.16)*(1-smooth((beat-.84)/.16));
@@ -626,6 +632,11 @@ export function troupe(parent,cast,base) {
           local.multiplyScalar(1-.48*smooth(beat/.19));
           a.right.set(local.x,local.y,local.z,reach);
         }
+        if(g.thief && g.age>1 && !g.exit) {
+          const hand=g.side===1?a.left:a.right;
+          pin(hand,g,g.thief,smooth((g.age-1)/.38)*(1-smooth(g.strain*2)));
+          hand.y+=.12*Math.sin(g.age*21);
+        }
         if(g.holding) clasp(a,g,g.holding,g);
         if(g.helper) clasp(a,g,g.helper,g.helper);
       }
@@ -637,6 +648,7 @@ export function troupe(parent,cast,base) {
     }
   }
   return {update,puppet,dispose(){
+    masked.dispose();
     for(const geo of bodies) geo.dispose();
     for(const geo of minis) geo.dispose();
   }};
