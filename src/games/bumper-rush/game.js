@@ -34,7 +34,7 @@ export default {
       fx.cue(type,sim,index);
     });
     dashboard.draw(sim,wheel,0);
-    draw(sim,0);
+    draw(sim,0,scene.update(0,sim));
     return {
       state: { fit, wheel, sim },
       opened() {
@@ -59,8 +59,7 @@ export default {
         time+=sim.elapsed;
         sound?.update(sim,wheel);
         dashboard.draw(sim,wheel,time);
-        scene.update(time);
-        draw(sim,time);
+        draw(sim,time,scene.update(time,sim));
         fx.draw(sim,sim.elapsed);
       },
       dispose() {

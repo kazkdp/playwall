@@ -82,6 +82,7 @@ export function engine() {
         play(rubber,225,62,.42,.37);
         play(tone,1480,335,.67,.1,.09);
         break;
+      case 'rail': play(rubber,138,59,.18,.18); play(click,435,108,.09,.17); break;
       case 'rub':
         play(click,580,120,.12,.64);
         play(rubber,270,64,.20,.31);

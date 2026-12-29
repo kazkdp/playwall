@@ -50,25 +50,3 @@ export function readout(parent) {
     return true;
   };
 }
-
-// Stagger short runs of running lights. The cabinet and the player's view stay fixed.
-export function finishLights(road) {
-  const groups=[];
-  for (let i=0;i<3;i++) {
-    const p=paint();
-    for (const side of [-1,1]) for (let j=0;j<8;j++) {
-      p.box(0xffffff,side*.382,.083,-.135*(j*3+i+1),.047,.009,.105,0,false);
-    }
-    groups.push(p.mesh(road));
-  }
-  return (s,time)=>{
-    for (let i=0;i<3;i++) {
-      const m=groups[i];
-      m.visible=!!s.sprint;
-      if (m.visible) {
-        m.material.color.setHex((Math.floor(time*8)+i)%3===0 ? 0xfffbbc : s.photo ? 0xffac10 : 0x10dadc);
-        m.material.color.multiplyScalar(s.sprint);
-      }
-    }
-  };
-}

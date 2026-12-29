@@ -1,6 +1,8 @@
+import { DEPTH } from './route.js';
+export { DEPTH };
 import { attractions } from './attractions.js';
 import { speedLines } from './speed.js';
-import { finishLights } from './signals.js';
+import { circuit } from './ribbon.js';
 import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Object3D, TorusGeometry } from 'three';
 import { bumper, GOLD, INK, IVORY, kart, plate, PALETTE, PI, RED, paint } from './paint.js';
 import { bubbleLift, STUN } from './arsenal.js';
@@ -14,33 +16,9 @@ import { exhaustTrails } from './exhaust.js';
 import { RAMPS, RUN, SETTLE, deck, slope } from './flight.js';
 import { ITEMS } from './course.js';
 
-export const LANE = .235, DEPTH = .428;
+export const LANE = .235;
 const FAR = 3.28;
 const BROWN = 0x853520;
-function circuit(road) {
-  const p = paint(), tape = paint();
-  p.box(0x37395b,0,-.014,-1.78,.8,.028,3.56);
-  // Satin tarmac, recessed shoulder strips and moving reflectors.
-  p.box(0x303455,0,.0005,-1.78,.108,.001,3.56);
-  for (const side of [-1,1]) {
-    p.box(0x303455,.235*side,.0005,-1.78,.108,.001,3.56);
-    p.box(INK,.325*side,.001,-1.78,.031,.002,3.56);
-    p.box(0x6470a3,.31*side,.002,-1.78,.004,.002,3.56);
-    p.box(GOLD,.343*side,.002,-1.78,.009,.002,3.56);
-    p.box(INK,.382*side,.022,-1.78,.053,.056,3.56);
-    p.box(IVORY,.382*side,.054,-1.78,.053,.04,3.56);
-    for (let i=0;i<10;i++) {
-      const z = -.46-i*.36;
-      tape.box(0xfff5d6,side*LANE*.5,.003,z,.01,.003,.18);
-      tape.box(0xffda65,.325*side,.004,z,.012,.004,.037,0,false);
-      tape.box(RED,.382*side,.054,z,.057,.044,.18);
-      tape.box(0xffeb8b,.382*side,.078,z,.036,.004,.023,0,false);
-    }
-  }
-  p.mesh(road);
-  return tape.mesh(road);
-}
-
 function checks(p,y,z,w,n,horizontal) {
   const size=w/n;
   for (let i=0;i<n;i++) for (let j=0;j<3;j++) {
@@ -159,7 +137,6 @@ export function track(road) {
   const movingDraw=moving(road,LANE,DEPTH);
   const extras=attractions(road,LANE,DEPTH);
   const lines=speedLines(road);
-  const sprintDraw=finishLights(road);
   const trails=exhaustTrails(road);
   const cars = PALETTE.map((_,i)=>vehicle(road,i));
   // At least 2.0 m between rows, with just over 3 m in view.
@@ -210,11 +187,11 @@ export function track(road) {
     pose.updateMatrix();
     mesh.setMatrixAt(mesh.count++,pose.matrix);
   }
-  return function draw(s,time) {
+  return function draw(s,time,bend=0) {
     const d = s.cars[0].d;
     grid.visible = d < DEPTH-.18;
     grid.position.z = d;
-    tape.position.z = d%.36;
+    tape(d);
     finish.visible = s.length-d < FAR;
     finish.position.z = d-s.length-DEPTH;
     for (const batch of batches) batch.count=0;
@@ -229,7 +206,6 @@ export function track(road) {
     powersDraw(s,time);
     movingDraw(s,time);
     extras(s);
-    sprintDraw(s,time);
     lines(s);
     if (s.pickup && s.item) {
       const u=1-s.pickup/PICKUP;
@@ -266,7 +242,7 @@ export function track(road) {
       model.root.position.set(x,.004+.002*Math.sin(18*time+i)+.063*hop+lift+.022*Math.abs(settle)+.048*(1-Math.cos(c.flip+c.roll)),z);
       model.root.rotation.set(c.flip+c.pitch+.16*nod-.20*land*land+.095*settle+(!c.climb && !c.jump ?  .11*rush+.105*kick-.09*c.drag : 0),PI*2*(spin+shock)-.034*lean,c.roll+.33*hop+.017*lean+.24*wobble+.28*wind);
       model.body.position.y=-.009*Math.sin(PI*c.climb)-.006*kick-.013*spring+.004*c.float+.002*Math.sin(time*15+i)*Math.min(1,c.speed);
-      model.body.rotation.z=-lean*.012+.045*wobble;
+      model.body.rotation.z=-lean*.012+.045*wobble-.046*bend;
       const stand=!i && s.phase==='finish' && s.rank===1 ? Math.min(1,s.age*3) : 0;
       const rise=model.hands(c,time,spin+c.chicken+c.bubble,stand,c.grip||0);
       const eject=Math.sin(PI*Math.min(1,c.flat/.8));
@@ -284,7 +260,7 @@ export function track(road) {
       model.driver.position.y=.071+rise-.009*spring+.114*eject/model.root.scale.y;
       model.driver.scale.multiplyScalar(1-.28*dent);
       model.driver.scale.y*=1+1.6*eject;
-      model.driver.rotation.set(.13*hop+.17*Math.sin(28*time)*spin+.33*rush+.37*kick-.6*c.drag-.65*lift-.28*settle-.38*nod,c.look-.036*lean+stand*.92,.07*Math.sin(time*7+i)-.48*wobble+.6*eject);
+      model.driver.rotation.set(.13*hop+.17*Math.sin(28*time)*spin+.33*rush+.37*kick-.6*c.drag-.65*lift-.28*settle-.38*nod,c.look-.036*lean+stand*.92,.07*Math.sin(time*7+i)-.48*wobble+.6*eject-.15*bend);
       model.exhaust.visible=c.boost>0;
       const thrust=Math.min(1,c.boost*6);
       model.exhaust.material.color.setHex(c.super ? 0xff8d32 : 0xffffff);

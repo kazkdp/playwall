@@ -1,3 +1,4 @@
+import { PATCHES, RUN, section } from './route.js';
 import { clamp } from './steering.js';
 import { launch, climb, fly, resetFlight } from './flight.js';
 import { award, bump, driving, interrupt, resetRewards } from './rewards.js';
@@ -36,6 +37,7 @@ export function race(emit) {
       phase:'grid', age:0, sector:0, checkpoint:0, speed:SPEED[s.heat], light:-1, rank:4,
       spin:0, gum:0, charge:0, item:null, pickup:0, target:1,
       splatter:0, stain:null, tyre:null, jelly:0,
+      railSide:0,railAt:0,railTime:0,railReady:true,
       hits:0, boosts:0, jumps:0, pickups:0, sprint:0, photo:false, elapsed:0,
     });
     resetRewards(s);
@@ -368,7 +370,8 @@ export function race(emit) {
     }
     // Ease up the pace through both flying checkpoints.
     s.sprint=clamp((player.d-s.length+6)/2,0,1);
-    const targetSpeed=SPEED[s.heat]*(1+s.sector*.12+.14*s.sprint);
+    const drop=section(player.d*RUN/s.length,PATCHES.drop,.84);
+    const targetSpeed=SPEED[s.heat]*(1+s.sector*.12+.14*s.sprint+.068*drop);
     s.speed+=(targetSpeed-s.speed)*(1-Math.exp(-dt*1.6));
     for (let i=0;i<cars.length;i++) {
       const c=cars[i];
@@ -382,6 +385,21 @@ export function race(emit) {
     // flex against a curb, while the metal body still clears it.
     const reach=s.tube ? .83 : LIMIT-.19*player.inflate;
     player.x=clamp(player.x,-reach,reach);
+    s.railTime=Math.max(0,s.railTime-dt);
+    // A hard shove or a deliberate trip to full lock flexes the bumper once.
+    // Holding the rim there must not produce a repeated rattle.
+    if (Math.abs(player.x)<reach-.16 && !s.railTime) s.railReady=true;
+    if (s.railReady && Math.abs(player.x)>LIMIT-.014 && !player.jump && !player.climb) {
+      s.railReady=false;
+      s.railTime=.38;
+      s.railAt=player.d;
+      s.railSide=Math.sign(player.x);
+      player.side=-s.railSide;
+      player.fore=0;
+      player.kick=-s.railSide*3.3;
+      player.bounce=REBOUND;
+      emit('rail');
+    }
     aim();
     drivers(dt);
     s.rank = 1;

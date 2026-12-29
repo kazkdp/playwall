@@ -51,6 +51,10 @@ export function impacts(road,lane,depth) {
         b.size=.011;
         b.duration=1.35;
         b.color=PALETTE[i%PALETTE.length];
+      } else if (type==='rail') {
+        b.vx=-Math.sign(x)*Math.abs(b.vx);
+        b.vz+=.34;
+        b.color=i%4?color:0x37808b;
       } else if (type==='ring') {
         b.x+=.119*Math.cos(a);
         b.y+=.119*Math.sin(a);
@@ -105,7 +109,9 @@ export function impacts(road,lane,depth) {
   function cue(type,s,index) {
     const c=s.cars[0], other=s.cars[index];
     const x=c.x*lane, z=-depth;
-    if (type==='rub') {
+    if (type==='rail') {
+      burst('rail',.349*s.railSide,.043,z,0x28223d);
+    } else if (type==='rub') {
       burst(type,(c.x+other.x)*lane*.5,.05+c.lift,z-(other.d-c.d)*.5,c.boost?0x52ffff:GOLD);
     } else if (type==='pop') {
       burst('ring',other.x*lane,.11+other.lift,z-(other.d-c.d),0x67faff);
