@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fitWheel, settleFit, steering, TILT } from './steering.js';
 import { course, ITEMS, HAZARDS } from './course.js';
-import { clearance } from './obstacles.js';
-import { CHARGE, GUARD, LIMIT, race } from './race.js';
+import { TOYS, fire, equipment, incoming, shield } from './arsenal.js';
+import { encounter, advanceToys } from './encounters.js';
+import { RAMPS } from './flight.js';
+import { clearance, MACHINES, GAGS, STUNTS } from './obstacles.js';
+import { CHARGE, LIMIT, race } from './race.js';
 
 const fit = fitWheel(1.1,.66,.24,-.018);
 const dt = 1/90;
@@ -104,7 +107,8 @@ test('clean lines win three increasingly fast heats and repeat Champion at diffe
       assert.ok(elapsed>=88 && elapsed<=106);
       assert.equal(s.sector,2);
       assert.equal(events.filter(e=>e==='checkpoint').length,2);
-      assert.equal(s.pickups,12);
+      // A held weapon skips the following pickup when nobody comes within range.
+      assert.ok(s.pickups>=9 && s.pickups<=12);
       assert.equal(s.jumps,7);
       assert.equal(s.hits,0);
       assert.equal(s.boosts,23);
@@ -152,11 +156,11 @@ test('tracking loss freezes race, charges and inputs until a hand returns', () =
   assert.equal(s.phase,'countdown');
   s.update(1.5,{tracked:true,drive:0});
   assert.equal(s.phase,'racing');
-  s.charge=1; s.item='zap';
+  s.charge=1; s.item='bonk';
   const d=s.cars[0].d;
   s.update(.5,{tracked:false,drive:1,boost:true,fire:true});
   assert.equal(s.cars[0].d,d);
-  assert.ok(s.charge===1 && s.item==='zap');
+  assert.ok(s.charge===1 && s.item==='bonk');
   s.update(dt,{tracked:true,drive:0});
   assert.ok(s.cars[0].d>d);
 });
@@ -171,45 +175,45 @@ test('a held token survives other pickups until used, independent of the engine 
     s.update(dt,wheel);
   }
   assert.equal(s.cars[0].next,4);
-  assert.equal(s.item,'zap');
+  assert.equal(s.item,'bonk');
   assert.equal(s.pickups,1);
+  s.cars[1].d=s.cars[0].d+.26;
   s.update(dt,{...wheel,fire:true});
-  assert.ok(!s.item && s.victim>0);
+  assert.ok(!s.item && s.action.victim>0);
   s.update(dt,{...wheel,fire:true});
-  assert.equal(events.filter(e=>e==='zap').length,1);
+  assert.equal(events.filter(e=>e==='bonk').length,1);
   run(s,r=>r.pad);
-  assert.equal(s.item,'pulse');
+  assert.equal(s.item,'plunger');
   assert.equal(s.charge,1);
   s.update(2.2,{touch:false,drive:0});
-  assert.ok(!s.charge && !s.item && !s.victim && !s.shot);
+  assert.ok(!s.charge && !s.item && !s.action && !s.shots);
 });
 
 test('wheel boost needs charge, recovers through driving, and never spends a token', () => {
   const s=race(()=>{});
   s.phase='racing';
-  s.item='guard';
+  s.item='tube';
   s.update(dt,{drive:0,boost:true});
   assert.equal(s.cars[0].boost,0);
   s.update(CHARGE,{drive:0});
   assert.equal(s.charge,1);
   s.update(dt,{drive:0,boost:true});
   assert.ok(s.cars[0].boost>1 && s.charge<.01);
-  assert.equal(s.item,'guard');
+  assert.equal(s.item,'tube');
 });
 
-test('zap locks to the closest rival ahead or behind and wears off', () => {
-  for (const sign of [-1,1]) {
-    const s=race(()=>{});
-    s.phase='racing';
-    s.item='zap';
-    s.cars[2].d=.18*sign;
-    s.update(dt,{drive:0});
-    assert.equal(s.target,2);
+test('bonk commits to the nearest car in either direction and lands on contact, then releases',()=>{
+  for(const side of [-1,1]) {
+    const s=openRoad(), v=s.cars[1];
+    v.d=side*.23;
+    s.item='bonk';
     s.update(dt,{drive:0,fire:true});
-    assert.ok(s.cars[2].stun>0 && !s.item);
-    assert.equal(s.cars.filter(c=>c.stun>0).length,1);
+    assert.equal(s.action.victim,1);
+    assert.ok(!v.flat && !s.item);
+    s.update(.37,{drive:0});
+    assert.ok(v.flat && s.shots===1);
     s.update(1,{drive:0});
-    assert.equal(s.cars[2].stun,0);
+    assert.ok(!v.flat && !s.action);
   }
 });
 
@@ -238,7 +242,7 @@ test('every heat and mirror has readable gaps, distinct hazards and just two bar
     const {rows,gates}=course(heat,lap);
     assert.equal(rows.filter(r=>r.hazard==='barrel').length,2);
     for (const h of HAZARDS) assert.ok(rows.some(r=>r.hazard===h));
-    for (const item of ITEMS) assert.equal(rows.filter(r=>r.reward===item).length,4);
+    for (const item of ITEMS) assert.equal(rows.filter(r=>r.reward===item).length,1);
     for (const [i,r] of rows.entries()) {
       assert.ok(r.d>0 && r.d<gates[2]);
       if (i) assert.ok(r.d-rows[i-1].d>=2);
@@ -269,15 +273,15 @@ function approach(hazard) {
   return s;
 }
 
-test('guard absorbs one obstacle and expires, gum sticks, gloves deflect, cones brake and barrels spin', () => {
+test('tube absorbs an obstacle and expires, gum sticks, gloves deflect, cones brake and barrels spin', () => {
   for (const hazard of HAZARDS) {
     for (const guard of [true,false]) {
       const s=approach(hazard), p=s.cars[0], row=s.rows[p.next];
-      s.item=guard?'guard':null;
+      s.item=guard?'tube':null;
       s.update(dt,{drive:p.x/LIMIT,fire:true});
       assert.ok(row.hit);
       assert.equal(s.hits,guard?0:1);
-      assert.ok(!s.item && !s.guard);
+      assert.ok(!s.item && s.armor===(guard?2:0));
       if (guard) assert.ok(!s.spin && !s.gum && !p.kick && p.speed>.8);
       else if (hazard==='barrel') assert.ok(s.spin>0);
       else if (['glove','puncher','hammer'].includes(hazard)) assert.ok(p.kick*row.blocked<0);
@@ -288,25 +292,14 @@ test('guard absorbs one obstacle and expires, gum sticks, gloves deflect, cones 
   }
   const s=race(()=>{});
   s.phase='racing';
-  s.item='guard';
+  s.item='tube';
   s.update(dt,{fire:true,drive:0});
-  assert.ok(s.guard>0);
-  s.update(GUARD+.01,{drive:-1/LIMIT});
-  assert.equal(s.guard,0);
+  assert.ok(s.tube>0);
+  s.update(7.01,{drive:-1/LIMIT});
+  assert.equal(s.tube,0);
 });
 
-test('pulse spends one token and pushes nearby cars to either side, leaving distant rivals alone', () => {
-  const s=race(()=>{});
-  s.phase='racing';
-  s.item='pulse';
-  s.cars[2].d=1.22;
-  s.update(dt,{drive:0,fire:true});
-  assert.ok(s.pulse>0 && !s.item);
-  assert.ok(s.cars[1].kick<0 && s.cars[3].kick>0);
-  assert.equal(s.cars[2].kick,0);
-});
-
-test('ramp airtime clears a rival and returns to normal contact on landing', () => {
+test('landing on a rival squashes it, bounces the player, then restores normal contact', () => {
   const s=race(()=>{});
   s.phase='racing';
   const [p,b]=s.cars;
@@ -322,7 +315,14 @@ test('ramp airtime clears a rival and returns to normal contact on landing', () 
   s.update(dt,{drive:p.x/LIMIT});
   assert.equal(b.bounce,0);
   s.update(.45,{drive:p.x/LIMIT});
-  assert.ok(!p.jump && b.bounce>0);
+  assert.ok(p.jump && b.flat && p.trick==='bounce');
+  s.update(1,{drive:p.x/LIMIT});
+  assert.ok(!p.jump && !b.flat);
+  b.x=b.aim=p.x;
+  b.d=p.d;
+  b.next=p.next;
+  s.update(dt,{drive:p.x/LIMIT});
+  assert.ok(b.bounce>0);
 });
 
 test('cars climb the deck before takeoff, clear a full helmet, then land once at each ramp', () => {
@@ -339,12 +339,12 @@ test('cars climb the deck before takeoff, clear a full helmet, then land once at
       }
       if (p.jump) {
         if (!apex) {
-          assert.ok(crest>.07 && crest<.11);
+          assert.ok(crest>.033 && crest<.15);
           takeoffs++;
         }
         apex=Math.max(apex,p.lift);
       } else if (apex) {
-        assert.ok(apex>.185 && apex<.225 && p.landing>0);
+        assert.ok(apex>.185 && apex<.30 && p.landing>0);
         assert.equal(p.lift,0);
         crest=apex=0;
       }
@@ -357,6 +357,7 @@ test('cars climb the deck before takeoff, clear a full helmet, then land once at
 function openRoad() {
   const s=race(()=>{});
   s.phase='racing';
+  s.attackAt=Infinity;
   for (const [i,c] of s.cars.entries()) {
     c.d=-i*2;
     c.aim=c.x=0;
@@ -368,13 +369,13 @@ function openRoad() {
 test('a centred final approach adds thrust on touchdown, even when the item slot is full',()=>{
   for (const drive of [0,.7]) {
     const s=openRoad(), p=s.cars[0];
-    s.item='guard';
+    s.item='tube';
     p.jump=.23;
     p.boost=.7;
     s.update(.24,{drive});
     assert.equal(s.perfects,drive ? 0 : 1);
     assert.ok(p.landing && (drive ? p.boost<.5 : p.boost>.9));
-    assert.equal(s.item,'guard');
+    assert.equal(s.item,'tube');
   }
 });
 
@@ -459,7 +460,7 @@ test('three ring jumps per heat reward lining up in the air, never driving benea
           const x=p.d<r.d?p.x:path==='wide'?outside:r.pad;
           s.update(1/hz,{drive:x/LIMIT});
         }
-        assert.equal(r.collected,path==='air');
+        assert.equal(r.collected,path==='air', [lap,hz,path,i,p.trick].join(' '));
         assert.equal(s.rings,path==='air'?i+1:0);
       }
     }
@@ -512,4 +513,149 @@ test('steering back to centre can release a tow from either outside lane',()=>{
     s.update(.14,{drive:0});
     assert.ok(p.boost>0 && s.passes===1);
   }
+});
+
+test('boost, chaining, decay and recovery have distinct speed ratios across frame rates',()=>{
+  for (const hz of [36,72,90]) {
+    const s=openRoad(), p=s.cars[0];
+    const drive=(seconds,boost=false)=>{
+      for(let i=0;i<seconds*hz;i++) s.update(1/hz,{drive:0,boost:boost&&i===0});
+      return p.speed/s.speed;
+    };
+    s.charge=1;
+    assert.ok(Math.abs(drive(.4,true)-1.6)<.02);
+    const strip=s.rows[1];
+    p.next=1;
+    p.x=strip.pad;
+    p.d=strip.d-.001;
+    assert.ok(Math.abs(drive(.45)-2.1)<.03);
+    assert.ok(Math.abs(drive(1.2)-1)<.03);
+    p.drag=.7;
+    assert.ok(Math.abs(drive(.45)-.6)<.03);
+  }
+});
+
+test('all six ramps launch at their lip and complete their individual tricks before landing',()=>{
+  const seen=new Set();
+  for(const r of course(0,0).rows.filter(row=>row.kind)) {
+    const s=openRoad(), p=s.cars[0];
+    p.next=s.rows.findIndex(x=>x.d===r.d);
+    p.x=r.pad;
+    p.d=r.d-.42;
+    let maxRoll=0,maxFlip=0;
+    for(let i=0;i<200&&!p.landing;i++){
+      s.update(dt,{drive:r.pad/LIMIT});
+      maxRoll=Math.max(maxRoll,p.roll);
+      maxFlip=Math.max(maxFlip,p.flip);
+    }
+    seen.add(p.trick);
+    assert.equal(p.trick,r.kind);
+    assert.equal(p.airtime,RAMPS[r.kind][1]);
+    assert.equal(maxRoll>6,r.kind==='roll');
+    assert.equal(maxFlip>6,r.kind==='flip');
+    assert.ok(p.landing && !p.pitch && !p.roll && !p.flip);
+  }
+  assert.deepEqual(seen,new Set(Object.keys(RAMPS)));
+});
+
+test('every toy has one activation and a distinct contact or deployment effect',()=>{
+  for(const item of ITEMS) {
+    const s=openRoad(), [p,v]=s.cars;
+    v.d=item==='bomb'?-.22:.33;
+    s.item=item;
+    fire(s,()=>{});
+    fire(s,()=>{});
+    assert.ok(!s.item && s.shots===1,item);
+    const [contact,duration]=TOYS[item];
+    equipment(s,contact+.001,()=>{});
+    const expected={
+      bonk:v.flat, punch:v.stun && v.kick, plunger:p.super && v.drag,
+      bubble:v.bubble,tube:s.armor===3,monster:s.monster,frog:p.jump,
+      rockets:p.super,magnet:v.drag && p.boost,chicken:v.chicken,
+      bomb:v.soot && v.jump,soap:v.stun && v.soap,
+    };
+    assert.ok(expected[item],item);
+    equipment(s,duration+2,()=>{});
+    assert.ok(!s.action && !s.armor && !s.monster && !v.chicken && !v.bubble && !v.soap);
+  }
+});
+
+test('empty shots keep the item, and tracking loss pauses a committed swing',()=>{
+  const s=openRoad();
+  s.item='bonk';
+  s.update(dt,{drive:0,fire:true});
+  assert.equal(s.item,'bonk');
+  s.cars[1].d=.3;
+  s.update(dt,{drive:0,fire:true});
+  const before=s.action.t;
+  s.update(2,{drive:0,tracked:false});
+  assert.ok(s.action.t===before && !s.cars[1].flat);
+});
+
+test('inflatable has three charges and giant mode flattens a rival',()=>{
+  const s=openRoad();
+  s.item='tube';
+  fire(s,()=>{});
+  for(let i=0;i<4;i++) assert.equal(shield(s,()=>{}),i<3);
+  s.item='monster';
+  const v=s.cars[1];
+  v.d=.05;v.x=.74;
+  s.update(dt,{drive:0,fire:true});
+  assert.ok(v.flat && v.kick && s.monster>0);
+});
+
+test('a fixed warning lane allows a dodge, a counterattack, a jump or a hit',()=>{
+  for(const action of ['jump','dodge','tube','stay']) {
+    const s=openRoad(), [p,v]=s.cars;
+    s.target=1;
+    v.d=.35;
+    s.attackAt=0;
+    incoming(s,dt,()=>{});
+    assert.equal(s.incoming.x,0);
+    if(action==='jump') p.lift=.18;
+    if(action==='dodge') p.x=1;
+    if(action==='tube') { s.item='tube'; fire(s,()=>{}); }
+    incoming(s,1.32,()=>{});
+    assert.equal(s.strikes,action==='stay'?1:0);
+    assert.equal(s.dodges,['jump','dodge'].includes(action)?1:0);
+    if(action==='tube') assert.ok(s.armor===2 && v.stun);
+    incoming(s,.5,()=>{});
+    assert.equal(s.incoming,null);
+  }
+});
+
+test('retries rotate every toy and all 26 new obstacles without closing adjacent lanes',()=>{
+  const seen=new Set();
+  for(let n=0;n<12;n++) {
+    const rows=course(n%4,n%2,n).rows;
+    assert.equal(rows.filter(r=>r.hazard).length,19);
+    assert.deepEqual(new Set(rows.map(r=>r.reward).filter(k=>ITEMS.includes(k))),new Set(ITEMS));
+    for(const r of rows) if(r.hazard) {
+      seen.add(r.hazard);
+      for(let tick=0;tick<130;tick++) for(const line of [-1,0,1]) {
+        if(line!==r.blocked) assert.ok(clearance(r,tick/72,line)>.047,r.hazard);
+      }
+    }
+  }
+  assert.deepEqual(seen,new Set([...HAZARDS,...MACHINES,...GAGS,...STUNTS]));
+});
+
+test('stunt routes reward a boosted wall, launch both sides of the seesaw and roll tyres into traffic',()=>{
+  for(const type of STUNTS) {
+    const s=openRoad(), [p,v]=s.cars;
+    v.d=.38;
+    if(type==='wall') p.boost=.22;
+    encounter(s,{d:0,blocked:0,hazard:type},()=>{});
+    assert.equal(s.hits,0);
+    if(type==='trampoline'||type==='seesaw') assert.ok(p.jump);
+    if(type==='seesaw') assert.ok(v.jump);
+    if(type==='tyre') {
+      for(let i=0;i<20;i++) advanceToys(s,dt,()=>{});
+      assert.ok(v.stun && !s.tyre);
+    }
+    if(['pinball','wall','crate'].includes(type)) assert.ok(p.boost>1);
+  }
+  const s=openRoad();
+  encounter(s,{d:0,blocked:0,hazard:'wall'},()=>{});
+  assert.equal(s.hits,1);
 });

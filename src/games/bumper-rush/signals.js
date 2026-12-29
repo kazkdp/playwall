@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace }
 import { CHAIN, NOTICE } from './rewards.js';
 import { paint } from './paint.js';
 
-const labels=['DRAFT','PULL OUT','SLINGSHOT','BUMP','BUMP ×2','BUMP ×3','BUMP ×4','BUMP ×5',
+const labels=['BOOST!','DODGED!','DODGE!','ROLL!','BOING!','GET CLOSE','SQUASH!','SUPER!','DRAFT','PULL OUT','SLINGSHOT','BUMP','BUMP ×2','BUMP ×3','BUMP ×4','BUMP ×5',
   'GOLD RING','NEAR MISS','PERFECT','FINAL DASH','PHOTO FINISH','CENTER'];
 
 // Use the starting light bay for one callout at a time. Bake type once.
@@ -17,7 +17,7 @@ export function readout(parent) {
   labels.forEach((label,i)=>{
     const y=i*128+56;
     g.fillStyle='#b62a51'; g.fillText(label,192,y+7,352);
-    g.fillStyle=i<3?'#91fff0':i===8?'#ffdd33':'#fff4cd';
+    g.fillStyle=label==='DODGE!'?'#ff7665':label==='GOLD RING'?'#ffdd33':'#fff4cd';
     g.fillText(label,192,y,352);
     g.fillStyle='#4f3a65'; g.fillRect(16,y+44,352,11);
   });
@@ -34,6 +34,7 @@ export function readout(parent) {
   return s=>{
     let label='',fill=0;
     if (s.photo) { label='PHOTO FINISH'; fill=1; }
+    else if (s.incoming && !s.incoming.hit) { label='DODGE!'; fill=1-s.incoming.t/1.32; }
     else if (s.draft) { label=s.draft===1?'PULL OUT':'DRAFT'; fill=s.draft; }
     else if (s.noticeTime) {
       label=s.notice;

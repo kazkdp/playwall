@@ -1,24 +1,26 @@
-import { RUN, deck, slope } from './flight.js';
+import { RAMPS, RUN, deck, slope } from './flight.js';
 import { BoxGeometry, Shape, ShapeGeometry } from 'three';
 import { GOLD, INK, IVORY, PI, paint } from './paint.js';
 
 // The same silhouettes are stamped into the 3D tokens and the button atlas.
 // Coordinates are measured from the centre, with Y up.
-export const BADGES = {
-  zap: {color:0x9722eb, name:'ZAP', shapes:[
-    [[-4,19],[13,19],[3,5],[14,5],[-9,-21],[-4,-4],[-14,-4]],
-  ]},
-  guard: {color:0x008bbd, name:'GUARD', shapes:[
-    [[0,19],[17,13],[15,-4],[10,-12],[0,-20],[-10,-12],[-15,-4],[-17,13]],
-  ]},
-  pulse: {color:0xe43868, name:'PULSE', shapes:[
-    Array.from({length:16},(_,i)=>{
-      const r=i%2?10:21;
-      return [r*Math.cos(i*PI/8),r*Math.sin(i*PI/8)];
-    }),
-  ]},
+const disc=(x,y,r)=>Array.from({length:14},(_,i)=>[x+r*Math.cos(i*PI/7),y+r*Math.sin(i*PI/7)]);
+const rocket=[[-5,-11],[-10,-16],[-10,-6],[-6,-2],[-6,11],[0,20],[6,11],[6,-2],[10,-6],[10,-16],[5,-11],[0,-20]];
+const mallet=[[-17,9],[-12,19],[19,5],[14,-6],[2,0],[-7,-20],[-13,-17],[-4,3]];
+export const BADGES={
+  bonk:{color:0xe52643,name:'BONK',shapes:[mallet]},
+  punch:{color:0xcf1638,name:'PUNCH',shapes:[disc(1,7,14),disc(-12,0,7),[[-10,-8],[10,-8],[10,-17],[-10,-17]]]},
+  plunger:{color:0xd95217,name:'PULL',shapes:[[[-3,19],[3,19],[3,0],[11,-5],[14,-12],[19,-12],[19,-17],[-19,-17],[-19,-12],[-14,-12],[-11,-5],[-3,0]]]},
+  bubble:{color:0x0e9cce,name:'BUBBLE',shapes:[disc(-5,-5,12),disc(10,10,7),disc(-10,13,4)]},
+  tube:{color:0x1287b7,name:'BOUNCE',shapes:Array.from({length:9},(_,i)=>disc(14*Math.sin(i*PI*2/9),14*Math.cos(i*PI*2/9),5))},
+  monster:{color:0x52a424,name:'GIANT',shapes:[disc(0,-6,11),disc(-13,6,5),disc(0,12,6),disc(13,6,5)]},
+  frog:{color:0x009e72,name:'HOP',shapes:[[[-20,-2],[0,19],[20,-2],[8,-2],[8,-18],[-8,-18],[-8,-2]]]},
+  rockets:{color:0xe56708,name:'ROCKET',shapes:[rocket]},
+  magnet:{color:0x942baf,name:'MAGNET',shapes:[[[-16,16],[-7,16],[-7,-5],[0,-10],[7,-5],[7,16],[16,16],[16,-8],[6,-18],[-6,-18],[-16,-8]]]},
+  chicken:{color:0xef9422,name:'CLUCK',shapes:[disc(0,1,13),disc(-4,14,6),disc(4,14,5),[[9,4],[21,-2],[9,-6]],disc(6,-12,6)]},
+  bomb:{color:0x50316c,name:'BOMB',shapes:[disc(-3,-4,14),[[1,7],[6,18],[17,14],[15,10],[9,12],[6,6]]]},
+  soap:{color:0xe44195,name:'SOAP',shapes:[[[-18,-9],[9,-17],[18,-6],[-10,2]],disc(4,8,6),disc(13,16,3)]},
 };
-
 export function prize(type) {
   const p=paint(), {color,shapes}=BADGES[type];
   p.drum(GOLD,0,0,0,.074,.022,PI/2,.074,24);
@@ -80,26 +82,31 @@ export function gum() {
   return p.mesh();
 }
 
-export function ramp() {
+export function ramp(kind) {
+  const [,,,color,trim]=RAMPS[kind];
   const p=paint();
   // Rolled turquoise launch deck with illuminated chevrons and striped curbs.
   for (let i=0;i<16;i++) {
-    const u=(i+.5)/16, y=deck(u), z=RUN*(1-u), tilt=slope(u);
+    const u=(i+.5)/16, y=deck(u,kind), z=RUN*(1-u), tilt=slope(u,kind);
     const length=RUN/16/Math.cos(tilt)+.0003;
     p.box(0x072948,0,y/2,z,.208,y+.001,RUN/16);
     p.add(new BoxGeometry(.21,.006,length).rotateX(tilt),
-      i%2 ? 0x00769e : 0x006690,0,y+.002,z);
+      i%2 ? color : color & 0xeeeeee,0,y+.002,z);
     for (const side of [-1,1]) {
       p.add(new BoxGeometry(.017,.013,length).rotateX(tilt),
         Math.floor(i/2)%2 ? 0xffc32e : INK,.10*side,y+.006,z);
       p.add(new BoxGeometry(.006,.005,length).rotateX(tilt),
-        0x74ffff,.086*side,y+.006,z,false);
+        trim,.086*side,y+.006,z,false);
     }
   }
   for (const u of [.19,.46,.72]) for (const side of [-1,1]) {
-    const arrow=new BoxGeometry(.092,.004,.022).rotateY(-side*.55).rotateX(slope(u));
-    p.add(arrow,0xbaffff,.034*side,deck(u)+.011,RUN*(1-u),false);
+    const arrow=new BoxGeometry(.092,.004,.022).rotateY(-side*.55).rotateX(slope(u,kind));
+    p.add(arrow,0xbaffff,.034*side,deck(u,kind)+.011,RUN*(1-u),false);
   }
-  p.box(0xfffbbb,0,deck(1)+.006,0,.212,.012,.013,0,false);
+  if (kind==='spring') {
+    for(let i=0;i<4;i++) p.ring(IVORY,0,.012+i*.011,.054,.06,.005,PI/2,16);
+    p.drum(trim,0,.054,.054,.079,.013);
+  }
+  p.box(trim,0,deck(1,kind)+.006,0,.212,.012,.013,0,false);
   return p.mesh();
 }

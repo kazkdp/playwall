@@ -1,14 +1,17 @@
+import { attractions } from './attractions.js';
+import { speedLines } from './speed.js';
 import { finishLights } from './signals.js';
 import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Object3D, TorusGeometry } from 'three';
-import { bumper, GOLD, INK, IVORY, kart, PALETTE, PI, RED, paint } from './paint.js';
-import { GRID, START, SPIN, REBOUND, ZAP, PICKUP, GUM } from './race.js';
+import { bumper, GOLD, INK, IVORY, kart, plate, PALETTE, PI, RED, paint } from './paint.js';
+import { bubbleLift, STUN } from './arsenal.js';
+import { GRID, START, SPIN, REBOUND, PICKUP, GUM } from './race.js';
 
 import { cones, glove, gum, prize, ramp } from './prizes.js';
 import { controls } from './drivers.js';
 import { moving } from './moving.js';
 import { powers } from './powers.js';
 import { exhaustTrails } from './exhaust.js';
-import { RUN, SETTLE, deck, slope } from './flight.js';
+import { RAMPS, RUN, SETTLE, deck, slope } from './flight.js';
 import { ITEMS } from './course.js';
 
 export const LANE = .235, DEPTH = .428;
@@ -115,6 +118,12 @@ function vehicle(road,i) {
   const rubber = new Group();
   root.add(rubber);
   bumper(rubber);
+  const number=paint();
+  plate(number,i);
+  const badge=number.mesh(body);
+  // Move its pivot to the top screw, leaving a loose plate after a hit.
+  badge.geometry.translate(0,-.057,-.078);
+  badge.position.set(0,.057,.078);
   const wire = paint();
   wire.drum(INK,0,.047,0,.0025,.094,0,.002,6);
   wire.ball(PALETTE[i],0,.096,0,.013);
@@ -134,7 +143,7 @@ function vehicle(road,i) {
     trim.ring(GOLD,0,.138,-.005,.023,.004,PI/2);
     stripe=trim.mesh(body);
   }
-  return {root,body,hands,rubber,driver,antenna,stripe,exhaust};
+  return {root,body,badge,hands,rubber,driver,antenna,stripe,exhaust};
 }
 
 function pool(road,model,count) {
@@ -148,6 +157,8 @@ function pool(road,model,count) {
 export function track(road) {
   const tape = circuit(road), finish = arch(road), grid = startGrid(road);
   const movingDraw=moving(road,LANE,DEPTH);
+  const extras=attractions(road,LANE,DEPTH);
+  const lines=speedLines(road);
   const sprintDraw=finishLights(road);
   const trails=exhaustTrails(road);
   const cars = PALETTE.map((_,i)=>vehicle(road,i));
@@ -155,8 +166,9 @@ export function track(road) {
   const props = {
     barrel:pool(road,cask(),3), glove:pool(road,glove(),3),
     gum:pool(road,gum(),3), cones:pool(road,cones(),3),
-    strip:pool(road,pad(),3), ramp:pool(road,ramp(),3),
+    strip:pool(road,pad(),3),
   };
+  for (const kind in RAMPS) props[kind]=pool(road,ramp(kind),1);
   for (const key of ITEMS) props[key]=pool(road,prize(key),3);
   const powersDraw=powers(road,LANE,DEPTH);
   const gumPaint=paint();
@@ -216,7 +228,9 @@ export function track(road) {
     pointer.visible=s.phase!=='finish' && !s.pickup;
     powersDraw(s,time);
     movingDraw(s,time);
+    extras(s);
     sprintDraw(s,time);
+    lines(s);
     if (s.pickup && s.item) {
       const u=1-s.pickup/PICKUP;
       const size=1-u*u;
@@ -234,35 +248,55 @@ export function track(road) {
       const z=-DEPTH-gap, x=c.x*LANE;
       model.root.visible = z < -.082 && z > -3.52;
       if (!model.root.visible) continue;
-      const rebound = c.bounce/REBOUND, shock=c.stun/ZAP;
+      const rush=Math.max(0,c.speed/s.speed-1);
+      const kick=Math.sin(PI*c.surge/.34);
+      const wind=Math.sin(32*c.wind)*c.wind;
+      const rebound = c.bounce/REBOUND, shock=c.stun/STUN;
       const end = c.fore*c.fore;
       const rock = Math.sin(PI*4*(1-rebound))*rebound;
       const wobble = rock*c.side*(1-.86*end);
       const nod = rock*c.fore;
       const squash = .31*rebound*Math.cos(PI*3*(1-rebound));
       model.rubber.scale.set(1-squash*(1-1.29*end),1+squash*.61,1+squash*(.29-1.29*end));
-      const lift=c.lift, land=c.landing/SETTLE;
+      const lift=c.lift+bubbleLift(c), land=c.landing/SETTLE;
       const settle=land*Math.sin(PI*3*(1-land));
       const spring=land*Math.sin(PI*2*(1-land));
       model.rubber.scale.y*=1-.29*spring;
       const hop = Math.sin(PI*(spin+shock)), lean = Math.max(-7,Math.min(7,c.vx));
-      model.root.position.set(x,.004+.002*Math.sin(18*time+i)+.063*hop+lift+.009*Math.abs(settle),z);
-      model.root.rotation.set(c.pitch+.16*nod-.20*land*land+.095*settle+(!c.climb && !c.jump ? .042*c.boost : 0),PI*2*(spin+shock)-.034*lean,.33*hop+.017*lean+.24*wobble);
-      model.body.position.y=-.011*spring+.002*Math.sin(time*15+i)*Math.min(1,c.speed);
+      model.root.position.set(x,.004+.002*Math.sin(18*time+i)+.063*hop+lift+.022*Math.abs(settle)+.048*(1-Math.cos(c.flip+c.roll)),z);
+      model.root.rotation.set(c.flip+c.pitch+.16*nod-.20*land*land+.095*settle+(!c.climb && !c.jump ?  .11*rush+.105*kick-.09*c.drag : 0),PI*2*(spin+shock)-.034*lean,c.roll+.33*hop+.017*lean+.24*wobble+.28*wind);
+      model.body.position.y=-.009*Math.sin(PI*c.climb)-.006*kick-.013*spring+.004*c.float+.002*Math.sin(time*15+i)*Math.min(1,c.speed);
       model.body.rotation.z=-lean*.012+.045*wobble;
-      model.hands(c,time);
-      model.driver.position.y=.071-.004*spring+.005*Math.min(1,c.cheer*6);
-      model.driver.rotation.set(.13*hop-.65*lift-.28*settle-.38*nod,c.look-.036*lean,.07*Math.sin(time*7+i)-.48*wobble);
+      const stand=!i && s.phase==='finish' && s.rank===1 ? Math.min(1,s.age*3) : 0;
+      const rise=model.hands(c,time,spin+c.chicken+c.bubble,stand,c.grip||0);
+      const eject=Math.sin(PI*Math.min(1,c.flat/.8));
+      model.badge.position.z=.078+.014*eject;
+      model.badge.rotation.z=.36*wobble+.12*nod+.09*Math.sin(38*time)*rush;
+      model.badge.rotation.x=-.25*Math.abs(nod);
+      const dent=c.flat ? Math.min(1,c.flat*4) : !i && s.jelly ? .68*Math.sin(PI*s.jelly/.63) : 0;
+      const pop=Math.sin(PI*Math.min(1,c.flat/.28));
+      model.root.scale.set(1+.28*dent,1-.72*dent+.19*pop,1+.22*dent).multiplyScalar(1+.61*c.inflate);
+      model.driver.scale.setScalar(1-.29*c.inflate);
+      model.body.rotation.y=.13*Math.sin(time*23)*Math.min(1,c.chicken*6);
+      model.body.rotation.x=.19*Math.sin(time*8)*Math.min(1,c.bubble*5);
+      model.body.scale.set(1-.065*end*squash,1-.13*Math.abs(squash),1+.2*squash);
+      // Helmet pops free on a hard squash, then drops back into the seat.
+      model.driver.position.y=.071+rise-.009*spring+.114*eject/model.root.scale.y;
+      model.driver.scale.multiplyScalar(1-.28*dent);
+      model.driver.scale.y*=1+1.6*eject;
+      model.driver.rotation.set(.13*hop+.17*Math.sin(28*time)*spin+.33*rush+.37*kick-.6*c.drag-.65*lift-.28*settle-.38*nod,c.look-.036*lean+stand*.92,.07*Math.sin(time*7+i)-.48*wobble+.6*eject);
       model.exhaust.visible=c.boost>0;
       const thrust=Math.min(1,c.boost*6);
-      model.exhaust.scale.set(1,.8+.38*thrust,thrust*(1.35+.33*Math.sin(time*37+i)));
-      model.antenna.rotation.z = 1.15*wobble+.19*Math.sin(10*time+i)+.038*lean;
-      model.antenna.rotation.x = .18+.14*Math.sin(17*time+i)+c.boost*.22+.48*settle+.91*nod;
+      model.exhaust.material.color.setHex(c.super ? 0xff8d32 : 0xffffff);
+      model.exhaust.scale.set(1+.32*kick,.8+.38*thrust+.4*kick,thrust*(1.1+1.2*rush+1.3*kick+.33*Math.sin(time*37+i)));
+      model.antenna.position.y=.058+.025*dent+.03*eject;
+      model.antenna.rotation.z = 1.15*wobble+1.5*wind+.19*Math.sin(10*time+i)+.038*lean;
+      model.antenna.rotation.x = .18+.14*Math.sin(17*time+i)+rush*.81+.21*kick+.48*settle+.91*nod;
       if (model.stripe) {
         model.stripe.visible=s.heat>=2;
         model.stripe.position.y=model.driver.position.y-.071;
       }
-      const size=1-1.75*lift;
+      const size=Math.max(.19,1-2.3*lift);
       put(shadows,x,c.climb ? lift+.013 : .003,z,c.climb ? c.pitch : 0,size,1,0,size);
     }
     trails(s,cars[0],time);
@@ -278,10 +312,11 @@ export function track(road) {
         }
       } else if (r.reward==='ramp') {
         // Keep the foot of the ramp behind the window as it passes the sill.
-        put(props.ramp,r.pad*LANE,.004,z,0,1,1,0,Math.min(1,(-z-.01)/RUN));
+        const spring=r.kind==='spring' && d>r.d ? 1+1.5*Math.sin(Math.PI*Math.min(1,(d-r.d)/.25)):1;
+        put(props[r.kind],r.pad*LANE,.004,z,0,1,spring,0,Math.min(1,(-z-.01)/RUN));
         if (z<-.43) {
           const u=.14+.73*((time*1.75)%1);
-          put(sweep,r.pad*LANE,.023+deck(u),z+RUN*(1-u),slope(u));
+          put(sweep,r.pad*LANE,.023+deck(u,r.kind),z+RUN*(1-u),slope(u,r.kind));
         }
       } else if (r.reward) {
         put(props[r.reward],r.pad*LANE,.004,z,0);

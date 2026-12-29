@@ -1,19 +1,19 @@
 import { clamp } from './steering.js';
-import { climb, fly, resetFlight } from './flight.js';
+import { launch, climb, fly, resetFlight } from './flight.js';
 import { award, bump, driving, interrupt, resetRewards } from './rewards.js';
+import { advanceToys, encounter } from './encounters.js';
 import { clearance } from './obstacles.js';
 import { steerAI, response } from './rivals.js';
 import { course, ITEMS } from './course.js';
 
+import { incoming, equipment, fire, flatten, knock, resetArsenal, shield } from './arsenal.js';
 const SPEED = [.86,.93,1,1.07];
-export const PULSE = .54;
-export const GUARD = 8;
 export const GUM = 1.35;
 export const CHARGE = 12;
 export const GRID = [0, -1, 0, 1, -1, 1];
 export const START = [0, .118, .35, .118, -.17, -.17];
 export const REBOUND = .42;
-export const ZAP = .78, SHOT = .28, PICKUP = .42;
+export const PICKUP = .42;
 export const SPIN = .89;
 export const LIMIT = 1.13;
 export const PAD = .91;
@@ -25,24 +25,28 @@ const WIDTH = .158/.235, LENGTH = .174;
 export function race(emit) {
   const cars = GRID.map(() => ({ x: 0, d: 0, vx: 0, speed: 0, boost: 0, kick: 0, aim: 0, next: 0, cooldown: 0, bounce: 0, side: 0, fore: 0, stun: 0, jump: 0 }));
   const player = cars[0];
-  const s = { cars, heat:0, trophies:0, lap:0 };
+  const s = { cars, heat:0, trophies:0, lap:0, round:0 };
   let rows;
 
   function grid() {
-    const route = course(s.heat,s.lap);
+    const route = course(s.heat,s.lap,s.round);
     rows = route.rows;
     Object.assign(s,{
       rows, count:rows.length, gates:route.gates, length:route.gates.at(-1),
       phase:'grid', age:0, sector:0, checkpoint:0, speed:SPEED[s.heat], light:-1, rank:4,
-      spin:0, gum:0, charge:0, item:null, pickup:0, guard:0, block:0, pulse:0, pulseX:0, target:1, shot:0, victim:0,
+      spin:0, gum:0, charge:0, item:null, pickup:0, target:1,
+      splatter:0, stain:null, tyre:null, jelly:0,
       hits:0, boosts:0, jumps:0, pickups:0, sprint:0, photo:false, elapsed:0,
     });
     resetRewards(s);
+    resetArsenal(s);
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       c.d = START[i];
       c.x = c.aim = GRID[i];
       c.vx = c.kick = c.next = c.speed = c.boost = c.cooldown = c.bounce = c.stun = c.side = c.fore = 0;
+      c.flat=0;
+      c.super=c.surge=c.drag=c.wind=0;
       c.decision=c.look=c.cheer=c.steer=0;
       c.cheerDuration=.64;
       c.ahead=START[i]>.05;
@@ -53,7 +57,12 @@ export function race(emit) {
 
   function drive(c, i, dt, turn) {
     const r = c.next < s.count ? rows[c.next] : null;
+    c.flat=Math.max(0,c.flat-dt);
     c.boost = Math.max(0, c.boost - dt);
+    c.super=Math.min(c.boost,Math.max(0,c.super-dt));
+    c.surge=Math.max(0,c.surge-dt);
+    c.wind=Math.max(0,c.wind-dt);
+    c.drag=Math.max(0,c.drag-dt);
     if (fly(c,dt) && !i) {
       emit('land');
       if (s.straight>=.13) {
@@ -81,18 +90,29 @@ export function race(emit) {
           if (Math.abs(lane - c.aim) < .6) pace = Math.min(pace, .82);
         }
       }
-      const chase = clamp(gap * (gap<0 ? .045 : .20), -.04, .24) * clamp((s.length-player.d)/8,0,1);
+      // Rivals spend a short catch-up burst in open road. Let the player
+      // escape during a boost, and leave the final sprint entirely to pace.
+      const close=clamp((s.length-player.d-2)/5,0,1);
+      const offset=i===LEAD ? .28 : i===2 ? .08 : -.14*i;
+      const chase=clamp((gap+offset)*(gap>0 ? .83 : .12),-.07,player.boost ? .27 : .62)*close;
       pace += chase + .068 * Math.sin(c.d * .8 + i * 2) +
         (i === LEAD ? .041 + .003 * s.heat : i === 2 ? .028 : .006);
-      if (c.boost) pace += i === LEAD ? .35 : .30;
+      if (c.boost) pace += i === LEAD ? .48 : .44;
     } else {
       c.aim = turn * LIMIT;
       pace+=s.draft*.085;
-      if (c.boost) pace += .43;
+      if (c.boost) pace=c.super ? 2.1 : 1.6;
+      if (c.drag) pace=.6;
       if (s.gum) pace *= .54;
       if (s.spin) pace = .24;
     }
-    if (c.stun) pace *= .36;
+    if (c.chicken || c.soap) {
+      c.kick+=dt*72*Math.sin(s.age*(c.chicken?15:9));
+      pace*=.63;
+    }
+    if (i && c.drag) pace*=.56;
+    if (c.bubble) pace=.21;
+    if (c.stun || c.flat>.26) pace *= .36;
     c.speed += (pace * s.speed - c.speed) * (1 - Math.exp(-12 * dt));
     const old = c.x;
     c.x = clamp(old + (c.aim - old) * (1 - Math.exp(-(i ? response(i) : 16) * dt)) + c.kick * dt, -LIMIT, LIMIT);
@@ -102,45 +122,30 @@ export function race(emit) {
     c.vx = (c.x - old) / dt;
     const prev=rows[c.next-1];
     if (!i && prev?.ring && c.d>=prev.ring && c.before<prev.ring &&
-        c.jump && c.lift>.13 && Math.abs(c.x-prev.pad)<.36) {
+        c.jump && c.trick===prev.kind && c.lift>.13 && Math.abs(c.x-prev.pad)<.36) {
       prev.collected=true;
       s.rings++;
       c.boost+=.38;
       award(s,'GOLD RING',.25);
       emit('ring');
     }
+    if (!i && prev?.kind==='monster' && c.before<prev.d+.88 && c.d>=prev.d+.88 &&
+        c.lift<.08 && Math.abs(c.x-prev.pad)<.57) {
+      prev.broken=true;
+      if (!shield(s,emit) && !c.boost) {
+        c.speed*=.3;
+        c.drag=.5;
+        s.hits++;
+        interrupt(s);
+      }
+      emit('smash');
+    }
     if (!r || c.d < r.d) return;
     c.next++;
+    if (!i && c.jump && r.reward==='ramp' && c.trick!==r.kind) return;
     const gap=!i && r.hazard && !c.jump ? clearance(r,s.age,c.x) : Infinity;
     if (gap<0) {
-      r.struckAt=s.age;
-      r.hit=true;
-      if (s.guard) {
-        s.guard=0;
-        s.block=.34;
-        emit('block');
-        return;
-      }
-      s.hits++;
-      interrupt(s);
-      c.boost=0;
-      if (r.hazard==='gum') {
-        s.gum=GUM;
-      } else if (r.hazard==='glove' || r.hazard==='hammer' || r.hazard==='puncher') {
-        c.kick=(r.blocked ? -r.blocked : c.x>=0 ? 1 : -1)*17;
-        c.bounce=REBOUND;
-        c.side=Math.sign(c.kick);
-        c.fore=-.35;
-        c.speed*=.36;
-      } else if (r.hazard==='cones' || r.hazard==='ball') {
-        c.speed*=r.hazard==='ball' ? .43 : .15;
-        c.bounce=REBOUND;
-        c.side=Math.sign(c.x-r.blocked);
-        c.fore=-1;
-      } else {
-        s.spin=SPIN;
-      }
-      emit(r.hazard);
+      encounter(s,r,emit);
       return;
     }
     if (!s.spin && gap<.047) {
@@ -152,7 +157,14 @@ export function race(emit) {
     if (r.reward==='strip' || r.reward==='ramp') {
       const ramp = r.reward==='ramp';
       if (ramp && !c.jump) return;
-      c.boost = Math.max(c.boost, i ? .65 : ramp ? 1.16 : PAD);
+      if (!i && !ramp && c.boost>0) {
+        c.super=1.17;
+        award(s,'SUPER!');
+        emit('super');
+      }
+      c.surge=.34;
+      c.drag=0;
+      c.boost = Math.max(c.boost,c.super, i ? .65 : ramp ? 1.16 : PAD);
       if (!i) {
         s.gum=0;
         s.boosts++;
@@ -182,15 +194,33 @@ export function race(emit) {
       const a = cars[i];
       for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j], dx = a.x - b.x, dz = Math.abs(a.d-b.d)/LENGTH;
-        if (dz>=1 || Math.abs(dx)>=WIDTH) continue;
-        const overlap=WIDTH*Math.cbrt(1-dz*dz*dz)-Math.abs(dx);
+        const armored=!i && (s.armor || s.monster);
+        const scale=armored ? 1.32 : 1;
+        if (dz>=scale || Math.abs(dx)>=WIDTH*scale || a.bubble || b.bubble) continue;
+        const overlap=WIDTH*scale*Math.cbrt(1-(dz/scale)**3)-Math.abs(dx);
         if (overlap<=0) continue;
         // Compare the physical heights of the skirts, including the climb.
-        if (Math.abs(a.lift-b.lift)>.136) continue;
+        const diff=a.lift-b.lift;
+        if (!i && impact && !b.flat && a.jump && a.jump<a.airtime*.45 &&
+            !b.jump && diff>.086 && diff<.145 && Math.abs(dx)<.5 && dz<.82) {
+          flatten(b);
+          launch(a,'bounce',.46,.54);
+          award(s,'SQUASH!',.18);
+          emit('squash',0,j);
+          continue;
+        }
+        if (Math.abs(diff)>.136 || a.flat>.28 || b.flat>.28) continue;
         const sign = dx >= 0 ? 1 : -1;
         if (impact && !i && !b.cooldown && !s.spin) {
           // One spring response per contact. Boost adds punch, never hand speed.
-          const punch = a.boost ? 1.3 : 1;
+          if (armored) {
+            knock(b,-sign,22);
+            if (s.monster) flatten(b);
+            shield(s,emit);
+            bump(s,j);
+            continue;
+          }
+          const punch = a.super ? 1.8 : a.boost ? 1.3 : 1;
           a.kick = sign * 3;
           b.kick = -sign * 8 * punch;
           b.speed *= .78;
@@ -232,6 +262,7 @@ export function race(emit) {
         // Wait for the bumper to clear before celebrating. A little hysteresis
         // prevents frantic waves when two cars trade inches at the line.
         const gap=c.d-player.d;
+        if (player.boost && gap<=0 && c.before>player.before && Math.abs(c.x-player.x)<1.25) c.wind=.45;
         if (s.age>1 && Math.abs(gap)>.095 && c.ahead!==(gap>0)) {
           c.ahead=gap>0;
           const winner=gap>0 ? c : player;
@@ -265,40 +296,17 @@ export function race(emit) {
     if (wheel.boost && s.charge>=1) {
       s.charge=0;
       s.gum=0;
+      if (player.boost) {
+        player.super=1.2;
+        award(s,'SUPER!');
+        emit('super');
+      }
+      player.surge=.34;
+      player.drag=0;
       player.boost = Math.max(PAD,player.boost) + .82;
       emit('turbo');
     }
-    if (!wheel.fire || !s.item) return;
-    const item=s.item;
-    s.item=null;
-    s.pickup=0;
-    if (item==='zap') {
-      s.victim=s.target;
-      const c=cars[s.victim];
-      c.stun=ZAP;
-      c.boost=0;
-      s.shot=SHOT;
-      emit('zap',0,s.victim);
-    } else if (item==='guard') {
-      s.guard=GUARD;
-      s.gum=0;
-      emit('guard');
-    } else if (item==='pulse') {
-      s.pulse=PULSE;
-      s.pulseX=player.x;
-      for (let i=1;i<cars.length;i++) {
-        const c=cars[i], dx=c.x-player.x;
-        if (Math.hypot(c.d-player.d,dx*.235)>.95) continue;
-        c.side=dx>=0 ? 1 : -1;
-        c.fore=0;
-        c.bounce=REBOUND;
-        c.kick=c.side*15;
-        c.speed*=.3;
-        c.boost=0;
-        c.cooldown=.45;
-      }
-      emit('pulse');
-    }
+    if (wheel.fire) fire(s,emit);
   }
 
   function tick(dt, turn) {
@@ -310,11 +318,8 @@ export function race(emit) {
     }
     s.elapsed+=dt;
     s.age += dt;
-    s.block = Math.max(0,s.block-dt);
+    equipment(s,dt,emit);
     s.pickup = Math.max(0,s.pickup-dt);
-    s.shot = Math.max(0,s.shot-dt);
-    s.pulse = Math.max(0,s.pulse-dt);
-    s.guard = Math.max(0,s.guard-dt);
     s.gum = Math.max(0,s.gum-dt);
     s.checkpoint = Math.max(0,s.checkpoint-dt);
     if (s.phase === 'finish') {
@@ -335,6 +340,7 @@ export function race(emit) {
           s.heat = Math.min(3, s.heat + 1);
           s.lap++;
         }
+        s.round++;
         grid();
       }
       return;
@@ -353,6 +359,8 @@ export function race(emit) {
     s.spin = Math.max(0, s.spin - dt);
     s.charge=Math.min(1,s.charge+dt/CHARGE);
     driving(s,turn,dt);
+    advanceToys(s,dt,emit);
+    incoming(s,dt,emit);
     if (s.sector<2 && player.d>=s.gates[s.sector]) {
       s.sector++;
       s.checkpoint=1.5;
@@ -370,6 +378,10 @@ export function race(emit) {
     contacts(true);
     // A deflected rival may have displaced a neighbour against the rail.
     contacts(false);
+    // Keep an enlarged skirt inside the rails. The ring is soft enough to
+    // flex against a curb, while the metal body still clears it.
+    const reach=s.tube ? .83 : LIMIT-.19*player.inflate;
+    player.x=clamp(player.x,-reach,reach);
     aim();
     drivers(dt);
     s.rank = 1;
@@ -386,6 +398,7 @@ export function race(emit) {
     }
     if (player.d >= s.length) {
       s.phase = 'finish';
+      s.incoming=null;
       if (s.rank===1) player.cheer=player.cheerDuration=1.5;
       s.age = 0;
       if (s.rank === 1) s.trophies = Math.min(3, s.heat + 1);

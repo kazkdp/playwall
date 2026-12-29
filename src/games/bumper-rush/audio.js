@@ -41,13 +41,30 @@ export function engine() {
     switch (event) {
       case 'beep': play(tone,503,503,.29,.16); break;
       case 'go': play(tone,1006,1006,.66,.19); play(rubber,503,503,.64,.09); break;
+      case 'rockets': case 'super':
+        play(click,320,45,.27,.46); play(brass,115,710,.49,.12);
+        play(air,830,9500,.88,.55,.06,.12); break;
       case 'boost': play(air,390,5900,.72,.54,0,.19); play(tone,320,1790,.5,.11); break;
       case 'pickup': play(tone,790,1580,.27,.1); break;
-      case 'zap': play(brass,1650,85,.33,.09); play(click,3500,240,.28,.55); break;
+      case 'warn': play(tone,820,520,.19,.12);play(tone,820,520,.19,.12,.26);break;
+      case 'skid': play(air,3600,430,.57,.37); break;
+      case 'kick': case 'rubber': case 'smash': play(click,2300,90,.29,.37);play(rubber,570,113,.21,.22);break;
+      case 'bonk': case 'punch': play(air,230,3200,.32,.26,0,.23); break;
+      case 'smack': case 'squash':
+        play(click,1100,84,.12,.59); play(rubber,318,52,.24,.36);
+        play(tone,120,740,.31,.14,.13); break;
+      case 'frog': case 'tube': play(rubber,93,780,.44,.22); break;
+      case 'monster': play(brass,63,176,.56,.12); break;
+      case 'plunger': case 'magnet': play(rubber,850,90,.28,.21); play(tone,130,1230,.44,.13,.26); break;
+      case 'pop': play(tone,1450,230,.12,.2); play(click,2300,300,.08,.27);break;
+      case 'bubble': case 'soap':
+        for(let j=0;j<4;j++) play(tone,330+j*130,1120,.09,.11,j*.07);
+        break;
+      case 'chicken': play(brass,480,820,.12,.09);play(brass,770,240,.2,.08,.13);break;
+      case 'bomb': play(air,3100,8100,.58,.21);break;
+      case 'boom': play(click,710,60,.44,.62);play(rubber,123,34,.46,.34);break;
       case 'turbo': play(air,260,7400,1.14,.62,0,.1); play(tone,185,1230,.58,.14); break;
-      case 'guard': play(tone,420,1240,.42,.14); play(air,4500,7200,.26,.13); break;
       case 'block': play(rubber,750,1480,.29,.16); play(click,4200,230,.19,.29); break;
-      case 'pulse': play(air,3300,210,.58,.48); play(rubber,164,45,.5,.28); break;
       case 'gum': play(rubber,195,469,.14,.18); play(tone,283,74,.32,.11,.14); break;
       case 'glove': play(click,290,105,.18,.65); play(rubber,73,560,.4,.27); break;
       case 'cones':
@@ -94,8 +111,8 @@ export function engine() {
     update(s, wheel) {
       const racing=s.phase==='racing' && wheel.tracked;
       const car=s.cars[0];
-      motor.pitch.value=66+(racing ? car.speed*112+car.lift*190+Math.min(1,car.boost*5)*22 : 0);
-      motor.volume.value=racing?.042:.009;
+      motor.pitch.value=66+(racing ? car.speed*104+car.lift*230+Math.min(1,car.boost*5)*78+car.super*48 : 0);
+      motor.volume.value=racing ? .039+.022*Math.min(1,car.boost*5) : .009;
       const next=Math.floor(Math.max(0,Math.abs(wheel.drive)-.68)*26);
       if (wheel.held && next!==detent) play(click,1800,540,.063,.12);
       detent=next;

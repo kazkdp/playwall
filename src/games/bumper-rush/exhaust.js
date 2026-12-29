@@ -37,7 +37,7 @@ export function exhaustTrails(road) {
       a.across.set(1,0,0).applyQuaternion(model.body.quaternion).applyQuaternion(quaternion);
       a.d=c.d;
       a.t=t;
-      a.power=Math.min(1,c.boost*6);
+      a.power=Math.min(1,c.boost*6)*(c.super ? 1.45 : 1);
     }
     let n=0;
     for (;n<count;n++) {
@@ -48,7 +48,8 @@ export function exhaustTrails(road) {
         const k=n*8+j, side=j<4?-1:1, edge=j%4, core=edge===1||edge===2;
         const x=.029*side+edges[edge]*fade;
         pos.setXYZ(k,a.center.x+x*a.across.x,a.center.y+x*a.across.y+(core ? .004 : 0),z+x*a.across.z);
-        rgb.setXYZ(k,core?fade:.02,core?1:.46*fade,1);
+        if (a.power>1) rgb.setXYZ(k,1,core?1:.22*fade,core?.43:.02);
+        else rgb.setXYZ(k,core?fade:.02,core?1:.46*fade,1);
       }
     }
     count=n;

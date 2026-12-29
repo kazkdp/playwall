@@ -1,6 +1,7 @@
 import { PokeInteractable, Pressed } from '@iwsdk/core';
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { BADGES } from './prizes.js';
+import { target } from './arsenal.js';
 import { ITEMS } from './course.js';
 import { GOLD, INK, PALETTE, PI, paint } from './paint.js';
 
@@ -141,11 +142,12 @@ export function buttons(axis,world) {
     draw(s,t) {
       boost.draw(Math.floor(s.charge*10),s.charge>=1,t);
       item.draw(ITEMS.indexOf(s.item)+1,!!s.item,t);
-      const ahead=s.cars[s.target].d>=s.cars[0].d;
-      arrow.visible=s.item==='zap';
+      const victim=target(s,s.item);
+      const ahead=s.cars[victim].d>=s.cars[0].d;
+      arrow.visible=!!victim;
       arrow.position.y=ahead ? .038 : -.038;
       arrow.rotation.z=ahead?0:PI;
-      arrow.material.color.setHex(PALETTE[s.target]);
+      arrow.material.color.setHex(PALETTE[victim]);
     },
     dispose() { boost.dispose(); item.dispose(); },
   };

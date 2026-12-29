@@ -87,7 +87,7 @@ export function bumper(parent) {
 }
 
 // Race numbers stay legible from behind without six text textures.
-function plate(p,i) {
+export function plate(p,i) {
   p.box(IVORY,0,.048,.076,.027,.022,.004);
   if (!i) {
     p.box(JET,0,.048,.0785,.004,.017,.001);
@@ -115,7 +115,7 @@ export function kart(parent,color,animated=false) {
   p.ball(0x25496e,0,.069,-.043,.042,.018,.012,12);
   p.ball(0x8df6ff,-.012,.078,-.052,.019,.002,.003,8,false);
   p.box(JET,0,.047,.073,.101,.021,.009);
-  plate(p,i);
+  if (!animated) plate(p,i);
   for (const k of [-1,1]) {
     // Bullet fenders rising into tail fins, twin lamps and hot exhausts.
     const x=k*.054;
@@ -156,6 +156,13 @@ export function kart(parent,color,animated=false) {
     h.ball(JET,k*.033,.026,0,.006,.012,.012,10);
     h.ball(trim,k*.037,.026,0,.004,.008,.008,8);
   }
+  // A ridged crest, goggles, twin pips, a star or a fin identify each helmet.
+  if(i===0) h.box(GOLD,0,.061,.004,.008,.007,.038);
+  if(i===1) h.box(IVORY,0,.057,.018,.054,.005,.012);
+  if(i===2) for(const side of [-1,1]) h.ring(GOLD,side*.014,.028,-.037,.012,.002,0,10);
+  if(i===3) for(const side of [-1,1]) h.ball(IVORY,side*.018,.059,0,.009);
+  if(i===4) for(let j=0;j<3;j++) h.box(GOLD,0,.032,.034,.005,.023,.003,j*PI/3);
+  if(i===5) h.box(JET,0,.06,.002,.005,.014,.042);
   const driver=h.mesh(parent);
   driver.position.set(0,.071,-.005);
   return driver;

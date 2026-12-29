@@ -2,8 +2,8 @@ import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial, Object3D } from '
 import { PALETTE, GOLD, IVORY, PI, paint } from './paint.js';
 import { BADGES, buildCone } from './prizes.js';
 
-const COLORS={zap:0xaa45ff, gum:0xff48cf, glove:0xff3049, cones:0xff8121, block:0x35f5ff,
-  land:0xb7bfed, jump:0x42fff4, turbo:0x54ffff, boost:0x24ddff, pulse:0xff4986};
+const COLORS={gum:0xff48cf, glove:0xff3049, cones:0xff8121, block:0x35f5ff,
+  land:0xb7bfed, jump:0x42fff4, turbo:0x54ffff, boost:0x24ddff};
 const STRENGTH={win:94,barrel:15,boost:2,land:20,glove:14,cones:8,block:24};
 
 // All bursts reuse a fixed pool. Only one set of traffic cones can be in
@@ -73,6 +73,11 @@ export function impacts(road,lane,depth) {
         b.vz=.22+.1*i;
         b.duration=.78;
         b.size=i===1 ? 1.14 : .75;
+      } else if (type==='smash') {
+        b.size=.015;
+        b.duration=.51;
+        b.vy+=.21;
+        if(i%3===1) b.color=PALETTE[i%6];
       } else if (type==='barrel') {
         b.size=.012;
         b.duration=.62;
@@ -86,7 +91,7 @@ export function impacts(road,lane,depth) {
         b.vy=.14+Math.random()*.17;
         b.size=.012+.014*Math.random();
         b.duration=.32;
-      } else if (type==='rub' || type==='glove' || type==='block' || type==='pulse') {
+      } else if (type==='rub' || type==='glove' || type==='block') {
         // A short fan of sparks points away from the actual point of contact.
         b.vx=.79*Math.cos(a);
         b.vy=.68*Math.sin(a)+.27;
@@ -102,8 +107,10 @@ export function impacts(road,lane,depth) {
     const x=c.x*lane, z=-depth;
     if (type==='rub') {
       burst(type,(c.x+other.x)*lane*.5,.05+c.lift,z-(other.d-c.d)*.5,c.boost?0x52ffff:GOLD);
-    } else if (type==='zap') {
-      burst(type,other.x*lane,.09+other.lift,z-(other.d-c.d),COLORS.zap);
+    } else if (type==='pop') {
+      burst('ring',other.x*lane,.11+other.lift,z-(other.d-c.d),0x67faff);
+    } else if (type==='smack' || type==='squash') {
+      burst('rub',other.x*lane,.09+other.lift,z-(other.d-c.d),GOLD);
     } else if (type==='pickup') {
       burst(type,x,.14,z,BADGES[s.item].color);
     } else if (type==='perfect' || type==='ring' || type==='miss') {
@@ -114,9 +121,13 @@ export function impacts(road,lane,depth) {
       burst(type,x,.21,z,GOLD);
     } else if (type==='jump' || type==='land') {
       burst(type,x,.017+c.lift,z,COLORS[type]);
-    } else if (type==='turbo' || type==='pulse') {
-      burst(type,x,.064+c.lift,z+.08,COLORS[type]);
-    } else if (type==='barrel' || type==='block' || type==='gum' || type==='cones' || type==='glove') {
+    } else if (type==='super'||type==='rockets'||type==='turbo') {
+      burst('turbo',x,.064+c.lift,z+.08,type==='turbo'?COLORS.turbo:GOLD);
+    } else if (type==='smash' || type==='kick' || type==='skid') {
+      burst('smash',x,.069,z,s.stain==='balloons'?0xff2994:GOLD);
+    } else if (type==='block') {
+      burst('block',x,.07+c.lift,z,COLORS.block);
+    } else if (type==='barrel' || type==='gum' || type==='cones' || type==='glove') {
       const row=s.rows[c.next-1];
       burst(type,row.blocked*lane,.063,z,COLORS[type]);
     }
@@ -157,7 +168,7 @@ export function impacts(road,lane,depth) {
         mesh=clouds;
         const r=b.kind==='land' ? k*(.6+u) : 2*k;
         pose.scale.set(r,r*.8,r);
-      } else if (b.kind==='rub' || b.kind==='glove' || b.kind==='block' || b.kind==='pulse') {
+      } else if (b.kind==='rub' || b.kind==='glove' || b.kind==='block') {
         pose.rotation.set(0,0,b.turn);
         pose.scale.set(k*(8-5*u),k*1.36,k);
       } else {
