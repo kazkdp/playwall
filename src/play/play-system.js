@@ -425,7 +425,7 @@ export class PlaySystem extends createSystem({
   // What a board gets on top: its rides, and the way to open one.
   boardKit(def) {
     if (def.kind !== 'board') return null;
-    const rides = ridesOf(def.id);
+    const rides = ridesOf(def.id).slice(0, def.places); // no `places`: all of them
     return { rides, open: (id, cell) => this.openRide(rides.find(g => g.id === id), cell) };
   }
   // Build the game hidden and start sending it to the GPU (prewarm.js).

@@ -15,6 +15,7 @@
 // and room: true. A game with board: '<that id>' is a ride: it shows on that
 // board and not on the main wall; the rest of its folder is the same as any
 // game's (no `tool`: tools come from the main wall's reactor). A board's
+// `places` is the most rides it shows (the first ones in `order`). Its
 // create() also gets { rides, open(id, {x, y, r}) }; it may return opened()
 // (it is on show now), pause() (a ride is opening) and resume(id) (back from it). A board must stop
 // its own sounds in pause() and add no lights.

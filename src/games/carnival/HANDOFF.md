@@ -6,7 +6,7 @@ adding, changing or removing a ride never touches it.
 
 ## Files
 - `layout.js`: pure. The grid picks the columns that give the biggest stalls for any number of rides
-  (tests cover 1 to 24). `picker` opens a stall only for a fingertip that comes in from the front.
+  (tests cover 1 to 24). The board shows at most 20 rides (`places` in `index.js`; a test fails on a 21st). `picker` opens a stall only for a fingertip that comes in from the front.
 - `stalls.js`: one mesh per booth, one shared atlas (each ride's `preview.back` and title). The ride's
   own `preview.build` lives in the round window and leans out when a hand is near.
 - `fair.js`: dusk world behind the glass (stencil 0x80), frame, bunting, sign, all bulbs in one draw.
