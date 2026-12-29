@@ -1,14 +1,10 @@
-// Shard Swarm: light startup metadata & live portal diorama (loaded at startup).
-// Features the calm minimalist cove-lit gallery, beveled glass panes, and our self-contained
-// chamfered glass cube with glowing internal core (zero exterior orbiting rings!).
-import {
-  Group, Mesh, BoxGeometry, PlaneGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, AdditiveBlending,
-} from '@iwsdk/core';
+// Keep the animated main-wall preview independent of the lazy game bundle.
+import { Color, Float32BufferAttribute, InstancedMesh, MeshBasicMaterial,
+  Object3D, OctahedronGeometry } from 'three';
 import { sky } from '../preview-kit.js';
 
 export default {
-  id: 'shard-swarm', title: 'Shard Swarm', color: 0x87cbff, order: 141,
+  id: 'shard-swarm', title: 'Shard Swarm', color: 0x78eaff, order: 240,
   leak: ['comet', 'fireflies'],
   icon(g, w, h) {
     const gr = g.createLinearGradient(0, 0, 0, h);
@@ -90,69 +86,63 @@ export default {
       rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       g.fillStyle = rad;
       g.fillRect(0, 0, w, h);
+      for (const scale of [.14, .28, .49]) {
+        g.strokeStyle = 'rgba(95,218,255,.42)';
+        g.lineWidth = 1 + 4 * scale;
+        g.strokeRect(cx - w*scale, cy - h*scale*.74, 2*w*scale, 1.48*h*scale);
+      }
     },
     build(group, { r, depth }) {
-      const bayMat = new MeshStandardMaterial({ color: 0x161d28, roughness: 0.78, metalness: 0.22 });
-      const glassMat = new MeshStandardMaterial({
-        color: 0xd8f8ff,
-        emissive: 0x005e73,
-        emissiveIntensity: 0.35,
-        roughness: 0.05,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.28,
-      });
-      const coreMat = new MeshBasicMaterial({ color: 0xfff8eb, toneMapped: false });
-      const haloMat = new MeshBasicMaterial({
-        color: 0x00f0ff,
-        transparent: true,
-        opacity: 0.32,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      });
-
-      // Two completely static dark gallery bays inside the portal
-      const pierGeo = new BoxGeometry(r * 0.10, r * 1.15, r * 0.10);
-      const beamGeo = new BoxGeometry(r * 1.28, r * 0.09, r * 0.10);
-      for (const zFrac of [0.22, 0.54]) {
-        const bay = new Group();
-        const l = new Mesh(pierGeo, bayMat); l.position.x = -r * 0.58;
-        const ri = new Mesh(pierGeo, bayMat); ri.position.x = r * 0.58;
-        const top = new Mesh(beamGeo, bayMat); top.position.y = r * 0.54;
-        bay.add(l, ri, top);
-        bay.position.z = depth * zFrac;
-        group.add(bay);
+      // Bake the facet shading once. All six legs, armour and visor share one draw.
+      const geo = new OctahedronGeometry(r);
+      const shades = [];
+      for (let i = 0; i < geo.attributes.normal.count; i++) {
+        const n = geo.attributes.normal;
+        const light = .65 + n.getY(i)*.32 - n.getX(i)*.26 + n.getZ(i)*.24;
+        shades.push(light, light, light);
       }
-
-      // Self-Contained Chamfered Glass Cube with Glowing Internal Core
-      const outerCube = new Mesh(new BoxGeometry(r * 0.30, r * 0.30, r * 0.30), glassMat);
-      outerCube.position.set(0, 0, depth * 0.56);
-      const innerCore = new Mesh(new BoxGeometry(r * 0.15, r * 0.15, r * 0.15), coreMat);
-      innerCore.position.copy(outerCube.position);
-      const halo = new Mesh(new PlaneGeometry(r * 0.52, r * 0.52), haloMat);
-      halo.position.copy(outerCube.position);
-      group.add(innerCore, outerCube, halo);
-
-      // Pair of clean beveled glass panes flanking the cube
-      const paneGeo = new BoxGeometry(r * 0.30, r * 0.62, r * 0.025);
-      const paneL = new Mesh(paneGeo, glassMat);
-      paneL.position.set(-r * 0.36, 0, depth * 0.42);
-      const paneR = new Mesh(paneGeo, glassMat);
-      paneR.position.set(r * 0.36, 0, depth * 0.42);
-      group.add(paneL, paneR);
-
-      return {
-        update(_dt, t) {
-          const py = Math.sin(t * 2.0) * r * 0.04;
-          outerCube.position.y = py;
-          outerCube.rotation.set(0.45 + t * 0.42, t * 0.85, 0.2);
-          innerCore.position.y = py;
-          innerCore.rotation.set(-0.35 - t * 0.55, t * 1.15, 0.3);
-          halo.position.y = py;
-          halo.scale.setScalar(0.94 + Math.sin(t * 3.6) * 0.07);
-        },
-      };
+      geo.setAttribute('color', new Float32BufferAttribute(shades, 3));
+      const bug = new InstancedMesh(geo, new MeshBasicMaterial({
+        vertexColors: true, toneMapped: false,
+      }), 20);
+      bug.frustumCulled = false;
+      group.add(bug);
+      const part = new Object3D(), color = new Color();
+      let slot = 0, painted = false;
+      function piece(x, y, z, w, h, d, tilt, tint) {
+        part.position.set(x*r, y*r, z*r);
+        part.scale.set(w, h, d);
+        part.rotation.z = tilt;
+        part.updateMatrix();
+        bug.setMatrixAt(slot, part.matrix);
+        if (!painted) bug.setColorAt(slot, color.setHex(tint));
+        slot++;
+      }
+      piece(0, 0, 0, .39, .38, .22, 0, 0x268aba);
+      for (const side of [-1, 1]) {
+        piece(side*.15, .15, .08, .15, .29, .16, side*.54, 0xa5faff);
+        piece(side*.22, -.17, .09, .12, .21, .14, -side*.55, 0x50ccf9);
+      }
+      piece(0, -.05, .21, .36, .20, .09, 0, 0x06172a);
+      piece(0, -.05, .30, .27, .11, .06, 0, 0xff421c);
+      piece(0, -.05, .36, .15, .05, .02, 0, 0xffefb5);
+      const legStart = slot;
+      function update(_dt, t) {
+        bug.position.set(r*.075*Math.sin(t*2), r*.038*Math.sin(t*6), depth*(.48+.10*Math.sin(t*2)));
+        bug.rotation.z = .09*Math.cos(t*2);
+        slot = legStart;
+        for (const side of [-1, 1]) for (let row = -1; row <= 1; row++) {
+          const lift = .07*side*Math.sin(9*t + row*Math.PI);
+          const knee = .59 - .07*row*row;
+          const y = row*.25 + lift;
+          piece(side*.37, y, 0, .24, .073, .07, side*(.4+lift*1.7), 0x54bafa);
+          piece(side*(knee+.088), y-.09, .03, .077, .24, .075, side*(.55+lift), 0xb6ffff);
+        }
+        painted = true;
+        bug.instanceMatrix.needsUpdate = true;
+      }
+      update(0, 0);
+      return { update };
     },
   },
   load: () => import('./game.js'),
