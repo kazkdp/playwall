@@ -33,7 +33,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (25 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
+- `node --test tests/drop-smash.test.js` (24 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
 
 ## Next
 1. Kas on Quest: pushing a load, ledge depth, wash button spot, paint speed, rattle and drip volume, frame rate with a full ledge.
