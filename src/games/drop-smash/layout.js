@@ -2,12 +2,13 @@ import { Matrix4, Vector3 } from 'three';
 
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 // Rack slots, two per shelf from the top.
-export const stock=['paint-bottle','paint-bottle','jug','mug','cola','balloon','marble-jar','melon'];
+export const stock=['paint-bottle','jug','marble-jar','sweets-jar','balloon','eggs','mug','melon'];
 export const colors=[0xffcf12,0xf22b35,0x25b84a,0x1c86ee,0xff7a14];
-export const controls=['yellow','red','green','blue','orange'];
-// One flight of outdoor stairs in true metres: 16 steps, 2.8 m down.
-export const slope=.05, count=16, rise=.175, tread=.27, near=count*tread, far=near+1.75;
-export const landingY=-.04-count*rise, copingHeight=.34;
+export const eggColors=[0xff5fa2,0x35c4f0,0xffd23c,0x7ed957,0xb07cff,0xff8a4c];
+// One flight of outdoor stairs in true metres. The first tread lies a full
+// rise below the ledge, so tipping the flight never lifts it above the ledge.
+export const slope=.05, count=15, rise=.175, tread=.27, near=count*tread, far=near+1.75;
+export const landingY=-.04-(count+1)*rise, copingHeight=.34;
 export const shelf=.4, bezel=.05;
 
 // The wall is split 50/50. Left: the rack. Right: the staircase. Nothing in
@@ -23,9 +24,9 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   const y=floor+clamp(h*.56-.08,.42,1.02);
   const shelfBase=floor+h*.23, top=Math.max(shelfBase+4*shelf*size+.03,y+.42*h), bottom=y-.012;
   const origin=new Vector3((left+unit)/2,y,glassZ-.024);
-  const front=.258/size, wall=.05;
+  const front=.4/size, wall=.05;
   const dock=new Matrix4().makeScale(size,size,size).setPosition(origin);
-  const steps=Array.from({length:count},(_,id)=>({id,near:id*tread,far:(id+1)*tread,y:-.04-id*rise}));
+  const steps=Array.from({length:count},(_,id)=>({id,near:id*tread,far:(id+1)*tread,y:-.04-(id+1)*rise}));
   const landing={id:count,y:landingY,near,far};
   const L={PW,PH,unit,floor,half,min:-half+wall,max:half-wall,wall,size,origin,glassZ,eye,front,dock,steps,landing,
     top,bottom,shelfBase,left};
@@ -40,10 +41,10 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   const column=(unit-left)/2;
   L.slots=stock.map((type,i)=>new Vector3(-left-column*(1.5-(i%2)),
     shelfBase+(3-(i>>1))*shelf*size,glassZ+.15*size+.01));
-  L.pad=clamp(unit*.05,.02,.036);
-  const pitch=Math.min((unit-left-.09)/controls.length,.12);
-  L.handles={};
-  controls.forEach((key,i)=>{L.handles[key]=new Vector3(origin.x+(i-2)*pitch,y-.052,glassZ+.262);});
+  // One button, on the post between rack and stairs: above the hands that
+  // push the load, and in sight of both halves.
+  L.pad=clamp(unit*.045,.024,.036);
+  L.handles={wash:new Vector3(-.008,y+.27*h,glassZ+.076)};
   return L;
 }
 function tilt(L){

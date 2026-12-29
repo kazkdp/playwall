@@ -1,0 +1,169 @@
+import { Color } from 'three';
+import { clamp, count, far, near, tread } from './layout.js';
+
+// Paint as a thin film on one long strip: tread, riser, tread, riser, ...,
+// landing. Every cell holds a depth in millimetres and its pigment. Thick
+// parts run, a coat stays behind, and nothing ever has to be thrown away
+// because more paint just means a deeper film.
+export const across=48, onTread=16, onRiser=10, onLanding=104;
+const perStep=onTread+onRiser, size=across;
+export const rows=count*perStep+onLanding;
+export const filmTick=1/40, deepest=14;
+const landingLength=far-near;
+
+export function paintFilm(s){
+  const {L,random}=s, n=rows*across, width=L.max-L.min;
+  const depth=new Float32Array(n), thin=new Float32Array(n), hue=[0,1,2].map(()=>new Float32Array(n));
+  const coat=new Float32Array(n), lip=new Float32Array(across), live=new Float32Array(rows);
+  const tint=new Color(), at={x:0,z:0,y:0};
+  // Millilitres that make one cell a millimetre deep.
+  const cell=width/across*(tread/onTread)*1000;
+  const state={depth,thin,hue,live,width,dirty:true,front:-1,flow:0,where:0};
+  const channels=[thin,...hue];
+  let debt=0,front=-1,dripping=0;
+  // Uneven stone: fingers form where the coat is thin.
+  const noise=[];
+  for(let i=0;i<1024;i++)noise[i]=random();
+  function rough(x,y){
+    const X=Math.floor(x),Y=Math.floor(y),u=x-X,v=y-Y,f=(a,b)=>noise[(a*57+b*131)&1023];
+    return (f(X,Y)*(1-u)+f(X+1,Y)*u)*(1-v)+(f(X,Y+1)*(1-u)+f(X+1,Y+1)*u)*v;
+  }
+  for(let x=0;x<across;x++){
+    lip[x]=.12+.8*rough(x*.29,7.3);
+    for(let i=0;i<rows;i++)coat[i*across+x]=.16+.26*rough(x*.31,i*.13)+.13*rough(x*.83+40,i*.71);
+  }
+  const riser=i=>i<count*perStep&&i%perStep>=onTread;
+  // Row on the strip for a distance down the flight.
+  function rowAt(d){
+    if(d>=near)return Math.min(rows-1,count*perStep+Math.floor((d-near)/landingLength*onLanding));
+    const id=Math.max(0,Math.floor(d/tread));
+    return id*perStep+Math.min(onTread-1,Math.floor((d-id*tread)/tread*onTread));
+  }
+  function place(i,x){
+    const id=Math.floor(i/perStep);
+    at.x=L.min+(x+.5)/across*width;
+    if(i>=count*perStep){at.y=L.landing.y;at.z=-near-(i-count*perStep+.5)/onLanding*landingLength;}
+    else{
+      const k=i-id*perStep;
+      at.z=-(id*tread+Math.min(1,(k+.5)/onTread)*tread);at.y=L.steps[id].y-Math.max(0,k-onTread)*.0175;
+    }
+    return at;
+  }
+  function add(k,mm,r,g,b,t){
+    const room=Math.min(mm,deepest-depth[k]);
+    if(room<=0)return;
+    depth[k]+=room;thin[k]+=t*room;hue[0][k]+=r*room;hue[1][k]+=g*room;hue[2][k]+=b*room;
+  }
+  // Lay `ml` of a colour round a point. A big pour has a ragged edge and runs
+  // on over the lip of the tread it lands on.
+  function pour(px,pz,ml,color,radius,runny=0){
+    const X=(px-L.min)/width*across-.5, I=rowAt(-pz)+.5, R=Math.max(.8,radius/width*across);
+    const x0=Math.max(0,Math.ceil(X-R*1.35)),x1=Math.min(across-1,Math.floor(X+R*1.35));
+    const i0=Math.max(0,Math.ceil(I-R*1.35)),i1=Math.min(rows-1,Math.floor(I+R*1.35));
+    const seed=random()*50, weight=(x,i)=>{
+      const dx=(x-X)/R,di=(i-I)/R,q=Math.hypot(dx,di);
+      const edge=R<2?1.1:.62+.7*rough(seed+2.2+1.6*dx/(q+.1),seed+2.2+1.6*di/(q+.1));
+      return q<edge?1-.55*q/edge:0;
+    };
+    let sum=0;
+    for(let i=i0;i<=i1;i++)for(let x=x0;x<=x1;x++)sum+=weight(x,i);
+    if(!sum)return;
+    tint.set(color);
+    // Pigments multiply, like real paint: yellow over blue goes green.
+    const r=Math.log(clamp(tint.r,.012,1)),g=Math.log(clamp(tint.g,.012,1)),b=Math.log(clamp(tint.b,.012,1));
+    const mm=ml/cell/sum;
+    for(let i=i0;i<=i1;i++){
+      live[i]=1;
+      for(let x=x0;x<=x1;x++){const w=weight(x,i);if(w)add(i*across+x,mm*w,r,g,b,runny);}
+    }
+    state.dirty=true;
+  }
+  // Carry a depth from one cell to another with its pigment.
+  function carry(a,b,mm){
+    const room=Math.min(mm,deepest-depth[b]);
+    if(room<=1e-5)return 0;
+    const share=room/depth[a];
+    depth[a]-=room;depth[b]+=room;
+    for(const c of channels){const v=c[a]*share;c[a]-=v;c[b]+=v;}
+    return room;
+  }
+  function tick(){
+    let flow=0,pick=0;
+    for(let i=rows-1;i>=0;i--){
+      if(live[i]<=0)continue;
+      const wall=riser(i), land=i>=count*perStep, edge=!land&&i%perStep===onTread-1, foot=!land&&i%perStep===perStep-1;
+      const washed=front>=0&&i<front;
+      let moved=0;
+      for(let q=0;q<across;q++){
+        const x=i&1?q:across-1-q, k=i*size+x;
+        if(washed&&depth[k])drain(k,.045);
+        const h=depth[k];
+        if(h<.004){if(h)drain(k,1);continue;}
+        const keep=washed?0:coat[k], m=h-keep, quick=washed?4:1+1.9*thin[k]/h;
+        // Paint has a little body: a thin remainder does not creep for ever.
+        if(m<=(washed||wall||edge?0:land?.3:.12))continue;
+        if(i<rows-1){
+          let f=0;
+          if(wall)f=(.1+.26*m)*quick;
+          else if(edge){const over=m-(washed?0:lip[x]/Math.sqrt(quick));if(over>0)f=(.1+.16*over)*quick*over/m;}
+          else f=(land?.012+.02*m:.035+.085*m)*quick+Math.max(0,.13*(h-depth[k+size]))*(land?1:.6);
+          if(f>0){
+            const go=carry(k,k+size,m*Math.min(.82,f));
+            moved+=go;
+            if(edge&&go>.004){flow+=go;if(random()*flow<go)pick=k;}
+          }
+        }else if(washed)drain(k,.4);
+        // Level out: sideways everywhere, and back up a tread that is filling.
+        const left=depth[k];
+        if(left>keep){
+          const g=wall?.05:foot?.1:.17;
+          for(const e of [x?-1:0,x<across-1?1:0])if(e){
+            const over=left-Math.max(depth[k+e],keep*.92);
+            if(over>.05)moved+=carry(k,k+e,over*g*Math.min(1,.45+m*.5));
+          }
+          if(!wall&&i&&(land?i>count*perStep:i%perStep)){
+            const over=depth[k]-Math.max(depth[k-size],keep);
+            if(over>.12)moved+=carry(k,k-size,over*.13);
+          }
+        }
+      }
+      if(moved>.02){live[i]=1;for(const j of [i-1,i+1])if(j>=0&&j<rows)live[j]=Math.max(live[j],.5);state.dirty=true;}
+      else live[i]=washed&&i<rows?live[i]-.004:live[i]-.05;
+    }
+    state.flow+=(flow-state.flow)*.3;state.where=pick;
+  }
+  function drain(k,share){
+    depth[k]*=1-share;if(depth[k]<.02)share=1,depth[k]=0;
+    for(const c of channels)c[k]*=1-share;
+    state.dirty=true;
+  }
+  function update(dt){
+    debt+=dt;
+    while(debt>=filmTick){
+      debt-=filmTick;tick();
+      // Single drips and glugs where paint goes over an edge, never a loop.
+      // They thin out with the flow and then stop.
+      dripping+=filmTick*clamp(state.flow*.3-.35,0,4.5);
+      if(dripping>=1){
+        dripping=random()*.7-.35;
+        const p=place(Math.floor(state.where/across)+onRiser,state.where%across), much=clamp(state.flow/5);
+        s.play('drip',p,.09+.17*much,1.25-.5*much+.25*random());
+      }
+    }
+  }
+  function sample(x,z){return depth[rowAt(-z)*across+clamp(Math.floor((x-L.min)/width*across),0,across-1)];}
+  // Colour of a wet spot, or null where the stone is bare.
+  function colorAt(x,z){
+    const k=rowAt(-z)*across+clamp(Math.floor((x-L.min)/width*across),0,across-1), h=depth[k];
+    if(h<.3)return null;
+    return tint.setRGB(Math.exp(hue[0][k]/h),Math.exp(hue[1][k]/h),Math.exp(hue[2][k]/h)).getHex();
+  }
+  // Water has come down as far as this distance. Everything above it rinses.
+  function wash(d){
+    state.front=front=d===null?-1:rowAt(d)+1;
+    if(d!==null)for(let i=0;i<front;i++)if(live[i]<.2)live[i]=.2;
+  }
+  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);state.front=front=-1;state.flow=dripping=0;state.dirty=true;}
+  function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
+  return Object.assign(state,{pour,update,sample,colorAt,wash,clear,covered,rowAt,place});
+}

@@ -37,6 +37,7 @@ above 7 kHz are shelved down so that breaks have weight without harshness.
 | snap | A breaking_02 with C glass_02 |
 | skitter_1–4 | A falling_01, 02, 03 and hit_02 |
 | splash_2, splash_3 | B splash_01, splash_02 |
-| marble_1–4, drip, plastic_1–3 | Synthesised for this game, no recording |
+| marble_1–4, drip, drip_2–4, candy_1–4, egg_1–2, shake_1–3 | Synthesised for this game, no recording. A shake is a burst of candy ticks |
+| rattle_1–3 | A burst of marble_1–4 |
 
 Every shatter also has a knock_1 body and a short synthesised thump.

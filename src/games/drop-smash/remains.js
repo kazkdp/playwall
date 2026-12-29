@@ -6,12 +6,12 @@ import * as T from 'three';
 export const profiles={
   'paint-bottle':[[.84,-1],[.98,-.96],[1,-.89],[1,.31],[.95,.4],[.51,.62],[.47,.86],[.56,.9],[.56,.98],[.38,1],[.37,.9]],
   jug:[[.81,-1],[1,-.9],[1,.22],[.94,.46],[.67,.67],[.43,.72],[.43,.87],[.51,.89],[.51,.97],[.32,1]],
-  cola:[[.7,-1],[.99,-.94],[1,-.68],[.86,-.38],[.96,-.16],[1,.37],[.95,.5],[.45,.77],[.41,.9],[.48,.94],[.45,1]],
+  'sweets-jar':[[.78,-1],[.95,-.94],[1,-.82],[1,.46],[.93,.64],[.76,.76],[.73,.84],[.83,.88],[.83,1],[.66,1]],
   'marble-jar':[[.87,-1],[1,-.92],[1,.64],[.88,.77],[.84,.86],[.95,.91],[.95,1],[.76,1]],
 };
 export const mugProfile=[[0,-1],[.79,-1],[.96,-.89],[1,.96],[.96,1],[.87,1],[.85,-.76],[0,-.76]];
 export const closures={
-  cola:[.48,0xff1d13], 'marble-jar':[.97,0xffaf17],
+  'sweets-jar':[.88,0xff4f9a], 'marble-jar':[.97,0xffaf17],
   jug:[.55,0xe5ab56], 'paint-bottle':[.55,0xfaf6ea],
 };
 function radius(path,y){
@@ -100,9 +100,8 @@ function handle(m){
   return part(points,new Array(points.length/3).fill(0),'ceramic','handle',.03);
 }
 export function brokenParts(type,m){
-  if(type==='cola')return [closure(type,m)];
   if(type==='mug')return [handle(m),ring(type,m,'base',.12,j=>[-.98,-.5+.16*j],true),...shards(type,m,5,-.45,.95)];
-  const jar=type==='marble-jar', neck=jar?.7:.5;
+  const jar=type.endsWith('-jar'), neck=jar?.7:.5;
   return [closure(type,m),ring(type,m,'neck',.09,j=>[neck+.1*j,.985]),
     ring(type,m,'base',.2,j=>[-.985,-.68+.11*j],true),...shards(type,m,type==='jug'?9:7,-.7,jar?.66:.42)];
 }

@@ -1,29 +1,29 @@
 import { Vector3, Quaternion } from 'three';
-import { clamp, colors, controls, count, landingY, slope, surface } from './layout.js';
+import { clamp, colors, count, eggColors, far, landingY, surface } from './layout.js';
 import { matter, pieces, rainbow, secondary } from './palette.js';
 import { wedges } from './fracture.js';
 import { capacity, physics, tick } from './physics.js';
-import { marbles } from './marbles-sim.js';
+import { grains, marble, sweet } from './grains.js';
+import { paintFilm } from './film.js';
+import { ledgeBoard } from './ledge.js';
 import { slosh, resetLiquid, reactLiquid } from './slosh.js';
 import { debrisField } from './debris.js';
 
 function body(){
   return {mode:'idle',p:new Vector3(),q:new Quaternion(),v:new Vector3(),w:new Vector3(),
     properties:[[0,0,0],0,[0,0,0],[0,0,0,1]],localCOM:new Vector3(),com:new Vector3(),spin:new Vector3(),normal:new Vector3(),strike:new Vector3(),
-    from:new Vector3(),fromQ:new Quaternion(),seen:new Vector3(),seenQ:new Quaternion(),goal:new Vector3(),goalQ:new Quaternion(),
+    from:new Vector3(),fromQ:new Quaternion(),seen:new Vector3(),seenQ:new Quaternion(),goal:new Vector3(),goalQ:new Quaternion(),before:new Vector3(),drift:new Vector3(),
     compression:new Vector3(),hit:new Vector3(),crack:new Vector3(),incoming:new Vector3(),axis:new Vector3()};
 }
 const mute=()=>{};
 const impactInterval=.07;
-const vertical=new Vector3(0,1,0);
-const sideways=new Quaternion(0,0,Math.SQRT1_2,Math.SQRT1_2);
 // Real bottles clatter down stairs at a walking pace, because every step
 // takes a bite out of their speed. A perfect cylinder in a solver loses far
 // less and runs away. `pace` is where that loss starts, `top` is a hard stop.
 export const pace=1.05, top=2.1;
-// Seconds a prop waits on the ledge, a whole survivor lies at the bottom and
-// broken pieces stay before they melt away.
-export const linger={ledge:5,whole:12,piece:13,fade:.5};
+// The mess stays until the player washes it. These are the most pieces and
+// whole survivors kept at full detail. Past that the oldest melt away.
+export const keep={litter:320,whole:10}, fade=.5, washSpeed=3.2;
 
 // Havok supplies the outward normal of this body. Positive relative
 // speed along it means closing. A static surface has no incoming motion.
@@ -38,10 +38,10 @@ export function impactEnergy(mass,speed){
 export function simulation(L,play=mute,random=Math.random) {
   const pool=Array.from({length:capacity},body);
   const s={L,pool,play,random,clock:0,lag:0,budget:1,
-    stats:{sent:0,breaks:0,stepHits:0,whole:0,popped:0,spilled:0,pushes:0},engine:null};
+    litter:[],rinse:null,
+    stats:{sent:0,breaks:0,stepHits:0,whole:0,spilled:0,pushes:0,washes:0},engine:null};
   const turn=new Quaternion(),inv=new Quaternion(),point=new Vector3(),force=new Vector3();
-  const palms=Array.from({length:4},()=>({p:new Vector3(),v:new Vector3(),on:false,at:0}));
-  let debt=0,serial=0,hue=0,stepping=false;
+  let debt=0,tidy=0,serial=0,hue=0,stepping=false;
   const between=(a,b)=>a+(b-a)*random();
   function retire(b) {s.engine?.remove(b); b.mode='idle'; if(stepping)b.changedAt=s.clock;}
   function spawn(type,x,y,z,color,piece=false) {
@@ -55,12 +55,12 @@ export function simulation(L,play=mute,random=Math.random) {
       if(rank<best||rank===best&&a.serial<b.serial){b=a;best=rank;}
     }
     if(!b)return null;
-    if(b.live)retire(b);
+    if(b.live){if(b.piece)bake(b);else retire(b);}
     if(stepping)b.changedAt=s.clock;
     b.type=type;b.m=matter[type];b.mass=b.m.mass;b.material=b.m.material;b.piece=secondary(type);
     b.serial=++serial;b.mode='free';b.age=0;b.part=-1;
     b.color=color??(rainbow(type)?colors[hue++%colors.length]:b.m.color);
-    b.fill=type==='cola'?.86:between(.7,.85);
+    b.fill=between(.7,.85);
     resetLiquid(b);
     b.p.set(x,y,z);b.q.identity();b.v.setScalar(0);b.w.setScalar(0);
     b.normal.set(0,-1,0);b.strike.setScalar(0);b.incoming.setScalar(0);b.spin.setScalar(0);
@@ -68,47 +68,69 @@ export function simulation(L,play=mute,random=Math.random) {
     // Every shell has a step it will not get past. A few have none and make
     // it down whole, which is what keeps you watching.
     const fate=b.m.fate;
-    b.fate=!fate?Infinity:type!=='cola'&&random()<.06?Infinity:Math.round(between(...fate));
+    b.fate=!fate?Infinity:random()<.06?Infinity:Math.round(between(...fate));
     // Every vessel keeps its own note from the first knock to the last.
     b.voice=between(.88,1.14);b.gait=between(.8,1.5);
-    b.entered=b.broken=b.unsealed=false;b.placed=true;
-    b.lastImpactTime=-Infinity;b.impactSpeed=b.energy=b.damage=b.impulse=b.breakAt=b.fizz=0;
-    b.squash=b.recoil=b.sloshAt=b.still=b.wait=b.rest=0;
+    b.entered=b.broken=b.whole=false;b.placed=true;
+    b.lastImpactTime=-Infinity;b.impactSpeed=b.energy=b.damage=b.impulse=b.breakAt=0;
+    b.squash=b.recoil=b.sloshAt=b.still=b.rest=0;
     b.fade=1;b.expires=Infinity;
     return b;
   }
-  // Lay a prop on the ledge. It waits there until a hand sends it off.
-  function perch(b,x,z,wait=linger.ledge){
-    const {m}=b, round=m.neck>0||b.type==='mug', half=round?m.half:m.r;
-    b.goal.set(clamp(x,L.min+half+.01,L.max-half-.01),0,clamp(z,m.r+.03,L.front-m.r-.015));
-    b.goal.y=slope*b.goal.z+m.r+.003;
-    b.goalQ.identity();
-    if(round)b.goalQ.setFromAxisAngle(vertical,(random()<.5?-1:1)*between(.03,.14)).multiply(sideways);
-    // Two props never share a place. The one already there goes first.
-    for(const a of pool)if(a!==b&&a.mode==='perch'){
-      const reach=(a.m.neck?a.m.half:a.m.r)+half;
-      if(Math.abs(a.goal.x-b.goal.x)<reach&&Math.abs(a.goal.z-b.goal.z)<a.m.r+m.r+.01)roll(a,.7);
-    }
-    b.mode='perch';b.wait=wait;b.handled=s.clock+.4;b.v.setScalar(0);b.w.setScalar(0);
-    play('wood',b.goal,.35);
+  // A broken piece that has come to rest gives its solver body back and lies
+  // there as scenery, so a whole load of bottles can stay smashed.
+  function bake(b){
+    if(b.p.y>landingY-.5&&b.p.z<0)s.litter.push({type:b.type,m:b.m,color:b.color,part:b.part,parent:b.parent,fade:b.fade,
+      end:b.expires,slide:0,p:b.p.clone(),q:b.q.clone()});
+    retire(b);
   }
-  function launch(b){
+  // A bottle coming through knocks a few of them loose again.
+  function stir(b,speed){
+    let woken=0;
+    for(let i=s.litter.length-1;i>=0&&woken<3;i--){
+      const a=s.litter[i];
+      if(a.end<Infinity||a.p.distanceToSquared(b.hit)>.024)continue;
+      const c=spawn(a.type,a.p.x,a.p.y+.004,a.p.z,a.color,true);
+      if(!c)return;
+      s.litter.splice(i,1);woken++;
+      c.part=a.part;c.parent=a.parent;c.q.copy(a.q);
+      c.v.set(between(-.4,.4),between(.2,.5)*speed,.5*b.v.z);c.w.set(between(-7,7),between(-5,5),between(-7,7));
+      s.engine.launch(c);
+    }
+  }
+  // Six loose eggs take the place of the tray.
+  function hatch(b,each){
+    for(let i=0;i<6;i++){
+      point.set((i%3-1)*.073,.012,(Math.floor(i/3)-.5)*.073).applyQuaternion(b.q);
+      const e=spawn('egg',b.p.x+point.x,b.p.y+point.y,b.p.z+point.z,eggColors[i]);
+      if(!e)break;
+      e.q.copy(b.q);each(e,point.x,point.z);
+    }
+    b.mode='ghost';b.v.setScalar(0);
+  }
+  function perch(b,x,z){
+    if(b.type==='eggs'){hatch(b,(e,ox,oz)=>board.place(e,x+ox,z+oz));play('wood',b.p,.25);return;}
+    board.place(b,x,z);
+    play('wood',b.goal,b.type==='balloon'?.12:.35);
+    if(b.m.neck)play('clink',b.goal,.06,b.voice);
+  }
+  function launch(b,thrown=false){
+    if(b.type==='eggs'){
+      hatch(b,e=>{e.v.copy(b.v);e.v.x+=between(-.25,.25);e.v.z+=between(-.2,.2);launch(e,thrown);});
+      return;
+    }
     b.placed=true;b.mode='free';
-    b.v.x=clamp(b.v.x,-1.4,1.4);b.v.y=clamp(b.v.y,-4,2.4);b.v.z=Math.max(b.v.z,-4.2);
+    // A throw was already bent to go through the opening.
+    if(!thrown){b.v.x=clamp(b.v.x,-1.4,1.4);b.v.y=clamp(b.v.y,-4,2.4);b.v.z=Math.max(b.v.z,-4.2);}
     s.engine.launch(b);s.stats.sent++;
   }
-  function roll(b,speed){
-    const u=clamp(speed,.55,1.3);
-    b.p.copy(b.goal);b.q.copy(b.goalQ);
-    b.v.set(.1*(random()-.5),0,-u);b.w.set(-u/b.m.r,0,0);
-    launch(b);
-  }
+  const board=ledgeBoard(s,b=>launch(b));
   // Let go of a held prop. Position and velocity are in ledge coordinates.
   function drop(b){
     const {p,v,m}=b, tall=m.neck?m.half:m.r;
     b.q.normalize();
     const over=Math.abs(p.x)<L.half+.1&&p.z>-.06&&p.z<L.front+.14&&p.y>-.12;
-    if(over&&p.y<slope*p.z+tall+.2&&v.lengthSq()<.8){perch(b,p.x,p.z);return true;}
+    if(over&&p.y<.62&&v.lengthSq()<.9){perch(b,p.x,p.z);return true;}
     if(over||p.z<=-.06&&Math.abs(p.x)<L.half){launch(b);return true;}
     // A throw from further back is bent gently so that it goes through the
     // opening. Anything else let go in the room returns to the rack.
@@ -120,41 +142,62 @@ export function simulation(L,play=mute,random=Math.random) {
         v.x=(clamp(x,-edge,edge)-p.x)/Math.max(.05,-(p.z-tall-.05)/v.z);
         const rise=clamp(p.y+v.y*t-4.905*t*t,tall+.08,.85);
         v.y=(rise-p.y+4.905*t*t)/t;
-        b.mode='free';b.placed=true;
-        s.engine.launch(b);s.stats.sent++;
+        launch(b,true);
         return true;
       }
     }
     retire(b);
     return false;
   }
-  // Each round button sends one bottle of its own colour.
-  function press(key){
-    const color=colors[controls.indexOf(key)];
-    if(color===undefined)return;
-    for(const a of pool)if(a.mode==='perch'&&a.button)roll(a,.7);
-    const b=spawn('paint-bottle',0,.22,L.front*.55,color);
-    if(!b)return;
-    b.q.copy(sideways);
-    perch(b,between(-.5,.5)*(L.max-b.m.half),L.front*.5,.32);
-    b.button=true;
+  // Water runs down the flight and takes the whole mess with it. Props on
+  // the ledge or still on their way down are left alone.
+  function wash(){
+    if(s.rinse)return;
+    s.rinse={d:-.1,step:-1,next:0,end:0};s.stats.washes++;
   }
-  // Open palms and fingertips push what is on the ledge. The prop leaves at
-  // the speed of the hand, so there is no collision to kick it.
-  function hand(i,p){
-    const h=palms[i];
-    if(!p){h.on=false;return;}
-    const dt=s.clock-h.at;
-    if(!h.on){h.v.setScalar(0);h.p.copy(p);h.at=s.clock;h.on=true;}
-    else if(dt>0){
-      force.subVectors(p,h.p).divideScalar(dt).clampLength(0,4);
-      h.v.lerp(force,.5);h.p.copy(p);h.at=s.clock;
+  function flush(){
+    const w=s.rinse;
+    if(w.end){if(s.clock>w.end){s.film.wash(null);s.rinse=null;}return;}
+    w.d+=washSpeed*tick;
+    const d=Math.max(.001,Math.min(w.d,far)), g=surface(L,d);
+    s.film.wash(d);s.fx.sweep(d);
+    if(g.id!==w.step||s.clock>=w.next){
+      w.next=s.clock+.06;
+      if(g.id!==w.step)play('splash',point.set(0,g.y,-d),.2+.1*random(),between(1.15,1.5));
+      w.step=g.id;s.fx.rinse(d);
+      s.marbles.wash(d);s.sweets.wash(d);
+      for(const b of pool)if(b.live&&(b.piece||b.whole)&&-b.p.z<d)b.expires=Math.min(b.expires,s.clock+fade+.2);
     }
-    if(h.v.z>-.12)return;
-    for(const b of pool)if(b.mode==='perch'&&s.clock>=b.handled){
-      const reach=.05/L.size, dx=Math.max(0,Math.abs(p.x-b.goal.x)-(b.m.neck?b.m.half:b.m.r));
-      if(Math.hypot(dx,p.y-b.goal.y,p.z-b.goal.z)<b.m.r+reach){roll(b,-h.v.z*.8);s.stats.pushes++;}
+    for(const a of s.litter)if(a.end===Infinity&&-a.p.z<d){a.end=s.clock+.25+.35*random();a.slide=between(.9,1.6);}
+    if(w.d>far+.4)w.end=s.clock+2.4;
+  }
+  // Keep the pile inside what the headset can draw. Paint costs nothing
+  // extra however much there is, so it always waits for the wash.
+  function housekeep(){
+    tidy=s.clock+.25;
+    let extra=-Math.round(keep.litter*(.35+.65*s.budget));
+    for(const a of s.litter)if(a.end===Infinity)extra++;
+    for(let i=0,n=0;i<s.litter.length&&n<Math.min(8,extra);i++)
+      if(s.litter[i].end===Infinity){s.litter[i].end=s.clock+fade;n++;}
+    if(s.budget<.75){s.marbles.trim(marble.limit*s.budget*.7);s.sweets.trim(sweet.limit*s.budget*.7);}
+    let whole=-keep.whole,first=null;
+    for(const b of pool)if(b.live&&b.whole&&b.expires===Infinity){whole++;if(!first||b.serial<first.serial)first=b;}
+    if(whole>0)first.expires=s.clock+fade;
+  }
+  function clean(){
+    let n=0;
+    for(const a of s.litter){
+      if(a.end<Infinity){
+        a.fade=clamp((a.end-s.clock)/.3);
+        if(!a.fade)continue;
+        if(a.slide){
+          const old=surface(L,-a.p.z);a.p.z=Math.max(a.p.z-a.slide*tick,-far+.02);
+          a.p.y+=surface(L,-a.p.z).y-old.y;
+        }
+      }
+      s.litter[n++]=a;
     }
+    s.litter.length=n;
   }
   function contact(b,other,p,impulse,normal) {
     if(!impulse||b.broken||other.piece||other.material==='ledge')return;
@@ -183,23 +226,22 @@ export function simulation(L,play=mute,random=Math.random) {
     s.stats.breaks++;
     s.engine.remove(b);
     s.fx.impact(b,E);
-    const key={melon:'split',balloon:'pop',mug:'ceramic'}[b.type]??'fracture';
-    play(key,b.hit,.45+.5*Math.sqrt(E),(b.type==='jug'?.78:b.type==='marble-jar'?.93:1)*between(.94,1.06));
-    if(E>.4&&b.type!=='balloon')play('thud',b.hit,.8*E);
+    const key={melon:'split',balloon:'pop',mug:'ceramic',egg:'egg'}[b.type]??'fracture';
+    play(key,b.hit,.45+.5*Math.sqrt(E),(b.type==='jug'?.78:b.type.endsWith('-jar')?.93:1)*between(.94,1.06));
+    if(E>.4&&b.type!=='balloon'&&b.type!=='egg')play('thud',b.hit,.8*E);
     if(b.type==='balloon'){b.breakAt=s.clock+.03;b.squash=.24;return;}
     fragment(b);
   }
   function knock(b,speed,neck){
     // Loudness follows the blow. A full bottle rings lower than an empty
     // one, the neck higher than the belly. Stone adds a thump.
-    if(b.type==='cola'){
-      play('plastic',b.hit,clamp(.2*speed**1.2,.05,.7),b.voice*(1.35-.45*b.fill));
-      return;
-    }
+    if(b.type==='egg'){play('knock',b.hit,clamp(.1*speed,.04,.2),1.5*b.voice);return;}
     if(b.type==='melon'){play('thud',b.hit,clamp(speed*.26,.1,.7),.69);return;}
     if(b.type==='balloon'){play('slosh',b.hit,clamp(speed*.14,.07,.4),.84);return;}
     play('clink',b.hit,clamp(.17*speed**1.4,.05,.9),
       b.voice*(neck?1.2:1)*(1.22-.27*b.fill)*(b.type==='jug'?.71:b.type==='mug'?.86:1));
+    // What is inside answers a moment later: that rattle is half the fun.
+    if(b.type.endsWith('-jar'))play(b.type==='marble-jar'?'rattle':'shake',b.hit,clamp(.2*speed,.08,.6),between(.9,1.12));
     if(speed>1.2)play('knock',b.hit,clamp(.12*speed**1.4,.05,.5),b.voice*(b.type==='jug'?.7:.95));
   }
   function damage(b){
@@ -221,9 +263,9 @@ export function simulation(L,play=mute,random=Math.random) {
     point.subVectors(b.hit,b.p).applyQuaternion(inv.copy(b.q).invert());
     const flat=b.hitMaterial!=='wall';
     if(speed>=b.m.limit||flat&&speed>.9&&step>=b.fate){
-      if(b.type!=='cola'){rupture(b);return;}
-      if(!b.unsealed)uncap(b);
+      rupture(b);return;
     }
+    if(flat&&step>=0){s.fx.paddle(b,speed);if(speed>.7)stir(b,speed);}
     // Cracks spread over the last few steps before the end.
     if(b.material==='glass'||b.type==='mug'||b.type==='melon'){
       if(speed>.8&&step>=b.fate-3){b.crack.copy(point);b.damage=clamp(1-(b.fate-step)*.25,.2,1);}
@@ -245,42 +287,33 @@ export function simulation(L,play=mute,random=Math.random) {
     b.w.y+=rough*between(-4,4);b.w.z+=rough*between(-3.2,3.2);
     s.engine.velocity(b);
   }
-  function uncap(b){
-    b.unsealed=true;b.fizz=2.4;s.stats.popped++;
-    play('snap',b.hit,.45,.8);play('fizz',b.hit,.6);
-    shed(b,0,true);
-  }
-  function shed(b,index,pop=false){
+  function shed(b,index){
     const key=pieces[b.type][index],{part}=matter[key];
     const a=spawn(key,b.p.x,b.p.y,b.p.z,part.color??b.color,true);
     if(!a)return;
     a.part=index;a.parent=b.type;a.q.copy(b.q);
-    a.expires=s.clock+linger.piece+random()*2;
     point.copy(part.pivot).applyQuaternion(b.q);
     a.p.add(point);
-    if(pop){
-      a.v.copy(b.v).addScaledVector(a.axis.set(0,1,0).applyQuaternion(b.q),2.4);
-    }else{
-      // Breaking spends most of the energy. What is left carries the pieces
-      // on down the stairs in the direction the bottle was going.
-      a.v.crossVectors(b.w,point).multiplyScalar(.3).addScaledVector(b.v,between(.35,.8));
-      a.v.addScaledVector(b.normal,-Math.max(0,a.v.dot(b.normal)));
-      a.axis.copy(point).setY(0).normalize();
-      a.v.addScaledVector(a.axis,between(.1,.55)*(.5+.5*b.energy));
-      a.v.addScaledVector(b.normal,-between(.1,.9)*b.energy);
-      a.w.copy(b.w).multiplyScalar(.3);
-      a.w.x+=between(-6,6);a.w.y+=between(-4,4);a.w.z+=between(-6,6);
-      a.v.clampLength(0,1.7);
-    }
+    // Breaking spends most of the energy. What is left carries the pieces
+    // on down the stairs in the direction the bottle was going.
+    a.v.crossVectors(b.w,point).multiplyScalar(.3).addScaledVector(b.v,between(.35,.8));
+    a.v.addScaledVector(b.normal,-Math.max(0,a.v.dot(b.normal)));
+    a.axis.copy(point).setY(0).normalize();
+    a.v.addScaledVector(a.axis,between(.1,.55)*(.5+.5*b.energy));
+    a.v.addScaledVector(b.normal,-between(.1,.9)*b.energy);
+    a.w.copy(b.w).multiplyScalar(.3);
+    a.w.x+=between(-6,6);a.w.y+=between(-4,4);a.w.z+=between(-6,6);
+    a.v.clampLength(0,1.7);
     s.engine.launch(a);
   }
   function fragment(b){
     if(b.type==='marble-jar')s.marbles.spill(b);
+    if(b.type==='sweets-jar')s.sweets.spill(b);
     if(b.type==='melon'){
       for(let j=0;j<wedges.length;j++){
         const a=spawn('fruit',b.p.x,b.p.y,b.p.z,b.color,true);
         if(!a)break;
-        a.q.copy(b.q);a.part=j;a.expires=s.clock+linger.piece+random()*2;
+        a.q.copy(b.q);a.part=j;
         point.copy(wedges[j].pivot).multiplyScalar(b.m.r).applyQuaternion(b.q);
         a.p.add(point);
         a.v.crossVectors(b.w,point).multiplyScalar(.3).addScaledVector(b.v,.55);
@@ -288,7 +321,11 @@ export function simulation(L,play=mute,random=Math.random) {
         a.w.copy(b.w).multiplyScalar(.4);
         s.engine.launch(a);
       }
-    }else if(pieces[b.type])for(let i=0;i<pieces[b.type].length;i++)shed(b,i);
+    }else if(pieces[b.type]){
+      // In a big pile-up every other small shard is left out.
+      let loose=0;for(const a of pool)if(a.live&&a.piece)loose++;
+      for(let i=0;i<pieces[b.type].length;i++)if(i<3||loose<48||i%2)shed(b,i);
+    }
     retire(b);
   }
   function advance(b) {
@@ -298,12 +335,17 @@ export function simulation(L,play=mute,random=Math.random) {
       return;
     }
     b.age+=tick;
-    if(s.clock>b.expires-linger.fade){
-      b.fade=clamp((b.expires-s.clock)/linger.fade);
+    if(s.clock>b.expires-fade){
+      b.fade=clamp((b.expires-s.clock)/fade);
       if(!b.fade){retire(b);return;}
     }
     if(b.p.y<landingY-1||b.p.z>L.front&&b.p.y<-.7){retire(b);return;}
-    if(b.piece){if(b.impulse)damage(b);return;}
+    if(b.piece){
+      if(b.impulse)damage(b);
+      b.still=b.v.lengthSq()<.0025&&b.w.lengthSq()<.4&&b.p.z<0?b.still+tick:0;
+      if(b.still>.3&&b.expires===Infinity)bake(b);
+      return;
+    }
     if(b.type==='balloon'){
       // Damped spring, in the direction of the last contact.
       b.recoil-=(1150*b.squash+18*b.recoil)*tick;
@@ -323,31 +365,25 @@ export function simulation(L,play=mute,random=Math.random) {
       b.v.z=clamp(b.v.z,-top,.9);b.v.x=clamp(b.v.x,-1.1,1.1);
       s.engine.velocity(b);
     }
-    if(b.fizz>0){
-      b.fizz-=tick;b.fill=Math.max(.07,b.fill-tick*.34);
-      s.fx.fizz(b);
-      if(b.fizz<=0)s.engine.weigh(b);
-    }
-    const g=surface(L,-b.p.z), slow=b.v.lengthSq()<.02;
-    b.still=slow&&g?b.still+tick:0;
+    const g=surface(L,-b.p.z), slow=b.v.lengthSq()<.02||b.entered&&b.v.z>-.12&&Math.abs(b.v.y)<.15;
+    b.still=slow?b.still+tick:0;
+    if(!g&&b.still>.4){b.v.set(0,.1,-.7);s.engine.velocity(b);b.still=0;}
     if(g&&g.id<count&&b.still>.55){
       // Resting on a tread. Tip it over the edge, turning a lengthways
       // bottle across the stairs so that it can roll again.
       b.axis.set(0,1,0).applyQuaternion(b.q);
-      b.v.set(b.v.x,.25,-.6);b.w.set(-.6/b.m.r,Math.abs(b.axis.z)>.5?3*Math.sign(b.axis.x*b.axis.z||1):0,0);
+      b.v.set(b.v.x,.25,Math.max(-.6,b.v.z-.6));b.w.set(-.6/b.m.r,Math.abs(b.axis.z)>.5?3*Math.sign(b.axis.x*b.axis.z||1):0,0);
       s.engine.velocity(b);b.still=0;
-    }else if(g===L.landing&&b.expires===Infinity&&(b.still>.4||b.age>14)){
-      b.expires=s.clock+linger.whole;s.stats.whole++;
+    }else if(g===L.landing&&!b.whole&&(b.still>.4||b.age>14)){
+      b.whole=true;s.stats.whole++;
     }
   }
   function step(){
     s.clock+=tick;
+    board.step(tick);
     for(const b of pool){
-      if(b.mode==='perch'){
-        b.p.lerp(b.goal,.16);b.q.slerp(b.goalQ,.16);
-        if(b.liquid)slosh(b,tick);
-        if((b.wait-=tick)<=0)roll(b,.7);
-      }
+      if(b.mode==='perch'&&b.liquid){b.incoming.copy(b.v);b.v.copy(b.drift);slosh(b,tick);}
+      else if(b.mode==='ghost'&&(b.fade-=tick/.22)<=0)retire(b);
       if(!b.live)continue;
       b.from.copy(b.p);b.fromQ.copy(b.q);b.placed=false;
       b.peak=b.impulse=b.normalSpeed=0;
@@ -361,6 +397,9 @@ export function simulation(L,play=mute,random=Math.random) {
     for(const b of pool)if(b.changedAt!==s.clock&&(b.live||b.mode==='free'&&b.breakAt))advance(b);
     stepping=false;
     s.fx.update(tick);
+    if(s.rinse)flush();
+    if(s.clock>=tidy)housekeep();
+    clean();
   }
   // Draw between the last two solver states. 120 Hz steps on a 72 or 90 Hz
   // display otherwise alternate short and long moves. Solver poses are
@@ -377,10 +416,10 @@ export function simulation(L,play=mute,random=Math.random) {
     debt+=delta;
     while(debt+1e-10>=tick){debt-=tick;step();}
     present();
-    if(s.marbles.count)s.marbles.update(delta);
+    s.marbles.update(delta);s.sweets.update(delta);s.film.update(delta);
   }
-  s.fx=debrisField(s);s.marbles=marbles(s);
-  return Object.assign(s,{spawn,launch,drop,perch,roll,retire,update,press,hand,
+  s.film=paintFilm(s);s.fx=debrisField(s);s.marbles=grains(s,marble);s.sweets=grains(s,sweet);
+  return Object.assign(s,{spawn,launch,drop,perch,retire,update,wash,hand:board.hand,
     init(H){s.engine=physics(H,L,pool,contact);},
-    dispose(){s.engine?.dispose();s.engine=null;s.fx.clear();s.marbles.clear();}});
+    dispose(){s.engine?.dispose();s.engine=null;s.fx.clear();s.marbles.clear();s.sweets.clear();s.film.clear();s.litter.length=0;}});
 }

@@ -1,18 +1,28 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.js';
-import { colors, clamp, containmentGLSL } from './layout.js';
+import { glassFinish, capFinish, glazeFinish, melonFinish } from './finishes.js';
+import { clamp, containmentGLSL, eggColors } from './layout.js';
 import { wedges, wedgeGeometry, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
 import { profiles, mugProfile, closures, partGeometry } from './remains.js';
-import { marbleColors, marbleRadius, packed, perJar } from './marbles-sim.js';
-import { brittle, matter, pieces } from './palette.js';
+import { marble, sweet } from './grains.js';
+import { matter, pieces } from './palette.js';
 
 // The glass profile turns inward at the lip. Only the outer run forms
 // the volume lookup and free-surface clipping boundary.
-const interiors={};
+const interiors={}, grains={'marble-jar':marble,'sweets-jar':sweet};
 for(const [type,path] of Object.entries(profiles)){
-  if(type!=='marble-jar')interiors[type]=path.slice(0,-3);
+  if(!grains[type])interiors[type]=path.slice(0,-3);
+}
+// Sweets lie at every angle in the jar.
+const lean=Array.from({length:23},(_,i)=>new T.Quaternion().setFromEuler(new T.Euler(i*1.7,i*2.9,i*.8)));
+const lie=lean.map(()=>new T.Quaternion());
+function trayGeometry(){
+  const parts=[new T.BoxGeometry(.232,.012,.158)];
+  for(let i=0;i<6;i++)parts.push(new T.CylinderGeometry(.034,.026,.03,10,1,true).translate((i%3-1)*.073,.006,(Math.floor(i/3)-.5)*.073));
+  const g=mergeGeometries(parts);for(const a of parts)a.dispose();
+  return g;
 }
 const fissure=`
   if(data.w>0.){
@@ -23,24 +33,27 @@ const fissure=`
     if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
   }`;
 
-function models(parent,L) {
+function models(parent,L,reserve=false) {
+  const sides=reserve?12:20;
   const inside=!!L, bounds=L?containmentGLSL(L):'';
   const center=new T.Vector3();
   const wet=(vertex,fragment,alpha,clip,double,functions)=>
-    material(vertex,fragment,alpha,clip,double,functions,bounds);
+    material(vertex,reserve?fragment+'\nc*=.64;':fragment,alpha,clip,double,functions,bounds);
   const batches=[], glass={},liquid={};
-  const solid=wet('','',1,inside);
-  function batch(g,label,material=solid,n=100,order=0){
-    const a=instances(parent,g,material,n,label,order);batches.push(a);return a;
+
+  function batch(g,label,material,n=100,order=0,stockLimit=48){
+    const limit=reserve?stockLimit:n;
+    const a=instances(parent,g,material,limit,reserve?'Stock '+label:label,order);
+    batches.push(a);
+    return a;
   }
-  const crystal=wet('','alpha=.14+.62*fres+.44*gloss;'+fissure,.36,inside,true);
-  const pet=wet('','alpha=.12+.5*fres+.34*gloss;',.3,inside,true);
+  const crystal=wet('',glassFinish+fissure,.36,inside,true);
   for(const [key,path] of Object.entries(profiles)){
-    glass[key]=batch(lathe(path,20),key,key==='cola'?pet:crystal,40,7);
-    if(key!=='marble-jar'){
+    glass[key]=batch(lathe(path,sides),key,crystal,40,7);
+    if(!grains[key] && !(reserve&&key==='jug')){
       const fill=interiors[key];
-      const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],20);
-      const sheet=new T.PlaneGeometry(2,2.9,12,1);
+      const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],sides);
+      const sheet=new T.PlaneGeometry(2,2.9,reserve?6:12,1);
       const uv=sheet.attributes.uv;
       for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+2);
       liquid[key]=batch(mergeGeometries([shell,sheet]),'Fill',
@@ -49,27 +62,29 @@ function models(parent,L) {
       shell.dispose();sheet.dispose();
     }
   }
-  const cap=batch(new T.CylinderGeometry(1,1,2,16),'Closures');
-  const handle=batch(new T.TorusGeometry(1,.216,8,20),'Handles');
-  const globe=batch(new T.SphereGeometry(1,20,14),'Latex',
+  const cap=batch(new T.CylinderGeometry(1,1,2,reserve?12:16),'Closures',wet('',capFinish,1,inside));
+  const handle=batch(new T.TorusGeometry(1,.216,reserve?5:8,reserve?12:20),'Handles',wet('','',1,inside));
+  const globe=batch(new T.SphereGeometry(1,sides,reserve?9:14),'Latex',
     wet(`p.xz*=1.-.155*p.y;
       vec3 axis=params.yzw;
       float h=1.-params.x, w=inversesqrt(h);
       p=w*p+(h-w)*dot(p,axis)*axis;
       localNormal=normal/w+(1./h-1./w)*dot(normal,axis)*axis;`,
       'c+=vec3(.17*gloss);alpha=.72+.26*fres;',.89,inside,true),60,6);
-  const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
-    wet('',`float a=atan(p.x,p.z);float u=sin(11.*a+sin(21.*p.y)*.22+.14*cos(a*53.));
-      c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;
+  const melon=batch(new T.SphereGeometry(1,reserve?14:24,reserve?10:16),'Watermelon',
+    wet('',melonFinish+`
       if(data.w>0.){
         float d=length(p-data.xyz);
         c*=1.-.62*(1.-smoothstep(.03,.08+data.w,d));
         if(d<data.w && abs(sin(17.*(p.y-data.y)+.21*sin(24.*a)))<.085)c=vec3(.66,.06,.03);
       }`,1,inside));
-  const bead=batch(new T.IcosahedronGeometry(1,1),'Packed beads',
-    wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400);
-  const mug=batch(lathe(mugProfile,20),'Porcelain',
-    wet('',fissure,1,inside,true));
+  const bead=batch(new T.IcosahedronGeometry(1,reserve?0:1),'Packed beads',
+    wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400,0,3*marble.per);
+  const button=batch(new T.SphereGeometry(1,reserve?6:8,reserve?4:5),'Packed sweets',wet('','c+=.1*gloss;',1,inside),2200,0,2*sweet.per);
+  const egg=batch(new T.SphereGeometry(1,16,12),'Eggs',wet('p.xz*=1.-.13*p.y;','c=tint*(.66+.42*max(0.,light))+.16*gloss;',1,inside),80);
+  const tray=batch(trayGeometry(),'Egg tray',wet('','c=tint*(.6+.45*max(0.,light));',1,inside),8);
+  const mug=batch(lathe(mugProfile,sides),'Porcelain',
+    wet('',glazeFinish+fissure,1,inside,true));
   const broken={};
   if(inside){
     const facet='attribute float facet;';
@@ -84,13 +99,13 @@ function models(parent,L) {
       c*=1.-.24*data.x;`,1,true,true,facet);
     for(const keys of Object.values(pieces))for(const key of keys){
       const part=matter[key].part, mat=part.material==='glass'?shell:part.material==='ceramic'?glaze:lid;
-      broken[key]=batch(partGeometry(part),key,mat,14,mat===shell?7:0);
+      broken[key]=batch(partGeometry(part),key,mat,48,mat===shell?7:0);
     }
   }
   const fruit=[];
   if(inside)for(const wedge of wedges){
     const g=wedgeGeometry(wedge);
-    fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),12));
+    fruit.push(batch(g,'Rind and flesh',wet('tint=color;','',1,true,true,'attribute vec3 color;'),40));
   }
   const spot=new T.Vector3(), local=new T.Vector3(), inverse=new T.Quaternion();
   let q;
@@ -103,7 +118,8 @@ function models(parent,L) {
     const damage=clamp((b.damage||0)*.53,0,.95);
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     if(glass[type]){
-      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage);
+      const paint=type==='paint-bottle';
+      glass[type].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,paint?1:0);
       const fill=liquid[type];
       if(fill && r>0){
         // Transform the plane into the nonuniformly scaled bottle frame.
@@ -114,17 +130,17 @@ function models(parent,L) {
         fill.put(center,q,radius,height,radius,color,local.x,local.y,local.z,level,
           .026+energy*.078*Math.sin(b.phase||0),b.film||0);
       }
-      const cola=type==='cola',jar=type==='marble-jar';
+      const load=grains[type];
       const [neck,stopper]=closures[type];
-      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper);
-      if(cola){
-        cap.put(offset(0,h*.046,0),q,r*1.014,h*.223,r*1.014,0xf0241f);
-        cap.put(offset(0,h*.121,0),q,r*1.018,h*.021,r*1.018,0xfff5c9);
-      }
+      const finish=type==='jug'?1:paint?2:type==='marble-jar'?3:0;
+      cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper,finish);
       if(type==='jug')handle.put(offset(.79*r,h*.6,0),q,r*.418,h*.28,r*.33,0x97e4ef);
-      if(jar)for(let i=0;i<perJar;i++){
-        packed(local,i,m).multiplyScalar(scale);
-        bead.put(offset(local.x,local.y,local.z),q,marbleRadius*scale,marbleRadius*scale,marbleRadius*scale,marbleColors[i%marbleColors.length]);
+      if(load)for(let i=0;i<load.per;i++){
+        load.packed(local,i,m).multiplyScalar(scale);
+        offset(local.x,local.y,local.z);
+        const size=load.r*scale, hue=load.colors[i%load.colors.length];
+        if(load===marble)bead.put(spot,q,size,size,size,hue);
+        else button.put(spot,lie[i%lie.length].multiplyQuaternions(q,lean[i%lean.length]),size,size*load.flat,size,hue);
       }
     }else if(type==='balloon'){
       // Flatten against the struck face even when the knot is sideways.
@@ -143,17 +159,36 @@ function models(parent,L) {
     }else if(type==='mug'){
       mug.put(center,q,r,h,r,color,local.x,local.y,local.z,damage);
       handle.put(offset(r*1.09,h*.12,0),q,r*.484,h*.57,r*.52,color);
+    }else if(type==='egg')egg.put(center,q,r,h,r,color);
+    else if(type==='eggs'){
+      const size=scale;
+      tray.put(offset(0,-.024*size,0),q,size,size,size,color);
+      if(b.mode!=='ghost')for(let i=0;i<6;i++)
+        egg.put(offset((i%3-1)*.073*size,.012*size,(Math.floor(i/3)-.5)*.073*size),q,matter.egg.r*size,matter.egg.half*size,matter.egg.r*size,eggColors[i]);
     }else if(type==='melon')melon.put(center,q,r,h,r,color,local.x,local.y,local.z,damage);
     else if(type==='fruit'&&inside){
       const radius=matter.melon.r*(b.fade??1);
       fruit[b.part].put(center,q,radius,radius,radius,0xffffff);
     }else if(m.part && inside){
       const size=b.fade??1;
-      broken[type].put(center,q,size,size,size,m.material==='plastic'?m.color:color,0,type.startsWith('marble-jar')?0:1);
+      broken[type].put(center,q,size,size,size,color,0,type.includes('-jar')?0:1);
     }
   }
   return {draw,begin(){for(const a of batches)a.m.count=0;},end(){for(const a of batches)a.finish();}};
 }
+// Draw the darker shelf stock just once. No bodies, controls or updates.
+export function shelfStock(parent){
+  const copies=models(parent,null,true);
+  return {
+    add(type,x,y,z,color,yaw=0){
+      const m=matter[type], p=new T.Vector3(x,y+m.half,z);
+      const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw);
+      copies.draw({type,m,p,q,color:color??m.color,fill:.78});
+    },
+    finish:copies.end,
+  };
+}
+
 export function objectView(root,court,s) {
   const room=models(root), world=models(court,s.L),{L}=s;
   const pose={p:new T.Vector3(),q:new T.Quaternion()}, tilt=new T.Quaternion(),axis=new T.Vector3(1,0,0);
@@ -177,6 +212,7 @@ export function objectView(root,court,s) {
       }
       b.p=p;b.q=turn;
     }
+    for(const a of s.litter)world.draw(a);
     room.end();world.end();
   };
 }
