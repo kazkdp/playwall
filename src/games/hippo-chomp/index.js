@@ -14,7 +14,7 @@ function back(g,w,h) {
 }
 
 export default {
-  id: 'hippo-chomp', title: 'Hippo Chomp', color: 0xff304a, order: 217,
+  id: 'hippo-chomp', title: 'Hippo Chomp', color: 0xff304a, order: 218,
   board: 'carnival', room: true, hideWallOutline: true,
   icon(g, w, h) {
     back(g,w,h);
