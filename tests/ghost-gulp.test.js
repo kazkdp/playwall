@@ -8,6 +8,8 @@ import { playfield, destination, react } from '../src/games/ghost-gulp/flight.js
 import { walls } from '../src/games/ghost-gulp/haunts.js';
 import { contact, drawIn } from '../src/games/ghost-gulp/suction.js';
 import { addJuice, CAPACITY, load, pour } from '../src/games/ghost-gulp/juice.js';
+import { shelf, record, save, launch, nextPlace } from '../src/games/ghost-gulp/bottles.js';
+import { arcPath } from '../src/games/ghost-gulp/shelf.js';
 import { owner } from '../src/games/ghost-gulp/vacuum.js';
 
 function seeded(seed=811) {
@@ -463,6 +465,7 @@ test('a parked gun catches at most three visitors in two minutes',()=>{
   for(let seed=1;seed<=10;seed++) {
     const s=fresh(false,1.24,seeded(seed));
     run(s,120,()=>({...idle,z:.94,on:true}));
+    assert.equal(s.score,0);
     assert.ok(s.count<=3,`seed ${seed}: ${s.count}`);
   }
 });
@@ -481,4 +484,65 @@ test('juice values, separate colour bands and overflow survive a pour',()=>{
   assert.equal(bottle.kinds[CAPACITY-1],GOLD);
   assert.equal(tank.units,3);
   assert.deepEqual([...tank.kinds.slice(0,3)],[GOLD,GOLD,GOLD]);
+});
+
+function fill(s){
+  while(s.tank.units<CAPACITY) addJuice(s.tank,{kind:0,role:castList[0]});
+  launch(s);
+}
+
+test('transfer scores on landing, keeps catching, switches room and wraps to gold',()=>{
+  const s=fresh(false);
+  run(s,2);
+  const first=s.room;
+  fill(s);
+  run(s,.8);
+  assert.equal(s.score,0);
+  addJuice(s.tank,{kind:1,role:castList[1]});
+  run(s,.1);
+  assert.equal(s.score,1);
+  assert.equal(s.tank.units,3);
+  assert.notEqual(s.room,first);
+  assert.equal(s.phase,'play');
+  for(let i=0;i<10;i++) {fill(s);run(s,.91);}
+  assert.equal(s.score,11);
+  assert.ok(s.bottles[0].gold);
+  assert.equal(nextPlace(s).index,1);
+});
+
+test('shelf margins and every bead on the arc clear the player',()=>{
+  const arc=arcPath(),p=new Vector3();
+  for(const w of [.6,1.5,2.8]) for(const h of [.4,.9,1.8]) {
+    for(const b of shelf(w,h)){
+      assert.ok(Math.abs(b.x)+b.size/2<w/2-.04);
+      assert.ok(b.y+b.size*.22<-.28*h && b.z>b.size/2);
+      for(const eye of [new Vector3(0,.2,.62),new Vector3(-.6,0,1.4)]){
+        for(const from of [eye, new Vector3(.2,.13,.32), eye.clone().multiplyScalar(2).sub(b)]){
+          arc.begin(from,b,eye);
+          for(let i=0;i<=100;i++) assert.ok(arc.sample(p,i/100,eye).distanceTo(eye)>.374);
+        }
+      }
+    }
+  }
+});
+
+test('best persists between sessions, including when access is blocked mid-round',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  const storage=new Map();
+  try {
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+      getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),
+    }});
+    save({score:6,best:0});
+    assert.equal(storage.get('playwall_ghost_gulp_best'),'6');
+    assert.equal(record(),6);
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('blocked');}});
+    assert.equal(record(),0);
+    const s={score:7,best:6};
+    save(s);
+    assert.equal(s.best,7);
+  } finally {
+    if(old) Object.defineProperty(globalThis,'localStorage',old);
+    else delete globalThis.localStorage;
+  }
 });

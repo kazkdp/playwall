@@ -9,6 +9,8 @@ import { clamp } from './math.js';
 import { walls } from './haunts.js';
 import { playfield } from './flight.js';
 import { season } from './cast.js';
+import { shelf } from './bottles.js';
+import { display } from './shelf.js';
 import { newRound, step } from './round.js';
 
 // PlaySystem supplies optional world-space boxes from SceneUnderstanding.
@@ -58,8 +60,10 @@ export default {
     const tool=vacuum(glass,cast,base,room.glassZ);
     const award=prizes(glass,cast,base,ghosts,world,room.glassZ);
     const fx=airflow(glass,cast,base);
+    const bottles=shelf(PW,PH);
+    const rack=display(glass,cast,base,bottles);
     const deck=season();
-    const night=practice=>newRound(playfield(eye,space?.()),house.doors,deck,practice);
+    const night=practice=>newRound(playfield(eye,space?.()),house.doors,deck,practice,bottles);
     const state={round:night(true),hand:null,ray:null,prize:null};
     let disposed=false,audio,time=0,hand=null,scanIn=0;
     const origin=vec();
@@ -69,6 +73,10 @@ export default {
       if(name==='pop' || name==='practice') {
         fx.burst(state.ray,g.kind);
         hand?.buzz?.(.44,63);
+      }
+      if(name==='bottle'){
+        fx.burst(g,g.kinds[g.units-1]);
+        hand?.buzz?.(.48,112);
       }
       if(name==='knock') fx.tap(g.wall,g.kind);
       if(name==='jam') hand?.buzz?.(.19,79);
@@ -122,6 +130,7 @@ export default {
         house.update(s,time,dt);
         ghosts.update(s,eye,ray);
         tool.tank.move(s,dt,time);
+        rack.update(s,tool.frame);
         award.display(s,time,state.prize,eye,event);
         fx.update(dt,time,ray,s,tool.frame);
         audio?.update(time,ray,tool.spin,s);
@@ -129,7 +138,7 @@ export default {
       dispose() {
         if(disposed) return;
         disposed=true;
-        tool.tank.dispose();award.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
+        rack.dispose();tool.tank.dispose();award.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.
       },

@@ -224,6 +224,7 @@ function collector(frame,cast,metal) {
   const last=vec(),speed=vec(),drift=vec(),impulse=vec(),inv=new Quaternion();
   let moving=false,vx=0,vz=0;
   function move(s,dt) {
+    lid.rotation.x=-1.66*(s.target?smooth(s.travel*12)*(1-smooth((s.travel-.4)*7)):0);
     const tilt=juice.pose;
     if(frame.visible && moving && dt>0){
       drift.subVectors(frame.position,last).divideScalar(dt).clampLength(0,1.5);

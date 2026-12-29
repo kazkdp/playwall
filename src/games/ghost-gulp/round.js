@@ -1,4 +1,5 @@
-import { addJuice, CAPACITY, load, pour } from './juice.js';
+import { addJuice, load } from './juice.js';
+import { deliver, launch, record, save, shelf } from './bottles.js';
 import { castList, GOLD, LIMIT, points, royal, season } from './cast.js';
 import { depart, destination, formation, fly, slot, react } from './flight.js';
 import { perform, follow } from './antics.js';
@@ -8,12 +9,12 @@ import { clamp, smooth } from './math.js';
 
 export const DURATION=120;
 
-export function newRound(field,doors,deck=season(),practice=true) {
+export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1.1,.66)) {
   const s={
-    tank:load(), transfer:load(),
+    tank:load(), transfer:load(),target:null,travel:0,bottles,
     deck, field, doors, ghosts:Array.from({length:LIMIT},slot),
     phase:practice?'attract':'opening', time:0, elapsed:0, remaining:DURATION, beat:3,
-    score:0, count:0, combo:0, best:0, jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
+    score:0, count:0, combo:0, best:record(), jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
     visits:0,nextVisit:0,spotlight:0, rescueAt:0, spawnIn:0, serial:0, wave:0, born:0, leader:null,
     aimOrigin:{},sweep:0, steady:0, previous:null, progress:1, quiet:0, pressure:0, previousRay:{},
   };
@@ -101,13 +102,10 @@ function caught(s,g,events) {
   }
   if(s.phase==='play') react(s,g,'caught',events);
   addJuice(s.tank,g);
-  if(s.tank.units>=CAPACITY) {
-    pour(s.tank,s.transfer);
-    events?.('launch',g);
-  }
+  launch(s,events);
   s.count++;
   s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
-  s.best=Math.max(s.best,s.combo);
+
   s.last=s.elapsed;
   s.quiet=0;
   if(s.phase==='play' && [3,5,7,9].includes(s.combo)) {
@@ -147,6 +145,11 @@ function advance(s,dt,events) {
       for(const g of s.ghosts) if(g.live) {g.holding=g.helper=null;depart(g);}
       phase(s,'finale',events);
     } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
+  }
+  if(deliver(s,dt,events)) deal(s);
+  if(s.phase==='finale' && !s.target && !s.saved) {
+    save(s);
+    s.saved=true;
   }
   if(s.phase==='play') release(s,dt);
 }

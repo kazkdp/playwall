@@ -1,0 +1,60 @@
+import { CAPACITY, load, pour } from './juice.js';
+import { clamp } from './math.js';
+
+const KEY='playwall_ghost_gulp_best';
+export const PLACES=10;
+export const FLIGHT=.9;
+
+export function record() {
+  try {
+    const value=Number(localStorage.getItem(KEY));
+    return Number.isSafeInteger(value) && value>0?value:0;
+  } catch {return 0;}
+}
+
+export function save(s) {
+  s.personalBest=s.score>s.best;
+  if(!s.personalBest) return;
+  s.best=s.score;
+  try {localStorage.setItem(KEY,String(s.score));} catch { /* Keep the session best. */ }
+}
+
+export function shelf(width,height) {
+  const pitch=Math.min((width-.094)/PLACES,.21);
+  const size=Math.min(.78*pitch,.096*height);
+  return Array.from({length:PLACES},(_,i)=>({
+    ...load(),index:i,x:(i-4.5)*pitch,y:-.47*height+1.44*size,z:.012+.55*size,
+    size,pitch,full:false,gold:false,glow:0,
+  }));
+}
+
+export function nextPlace(s) {
+  for(const b of s.bottles) if(!b.full) return b;
+  return s.bottles[s.score%PLACES];
+}
+
+// A transfer owns a snapshot. Reeling and filling the next load continue
+// independently, including when several members of a chain land together.
+export function launch(s,events) {
+  if(s.target || s.tank.units<CAPACITY) return;
+  s.target=nextPlace(s);
+  pour(s.tank,s.transfer);
+  s.travel=0;
+  events?.('launch',s.target);
+}
+
+export function deliver(s,dt,events) {
+  for(const b of s.bottles) b.glow=Math.max(0,b.glow-dt*1.42);
+  if(!s.target) return false;
+  s.travel=clamp(s.travel+dt/FLIGHT);
+  if(s.travel<1-1e-8) return false;
+  const b=s.target;
+  s.target=null;
+  pour(s.transfer,b);
+  b.gold=s.score>=PLACES;
+  b.full=true;b.glow=1;
+  s.score++;
+  events?.('bottle',b);
+  launch(s,events);
+  return true;
+}

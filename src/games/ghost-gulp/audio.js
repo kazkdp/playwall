@@ -152,6 +152,19 @@ export function orchestra(parent,listener) {
         }
         break;
       }
+      case 'launch':
+        tool('steam',1.44,.103);
+        for(let i=0;i<5;i++) tool('glass',ratio(-12+i*3),.069,.124*i);
+        break;
+      case 'bottle':{
+        const spot=choir[seat++%choir.length];
+        spot.emitter.position.copy(g);
+        play(spot.bus,'pop',.78,.29);
+        play(spot.bus,'box',1,.135,.044);
+        play(spot.bus,'box',1.5,.12,.135);
+        play(spot.bus,'bell',1,.083,.22);
+        break;
+      }
       case 'softTick':stage('latch',.77,.045);break;
       case 'tick':stage('box',s.beat?1.12:2.24,.107);stage('latch',.62,.056);break;
       case 'opening':stage('bell',.75,.087);break;
