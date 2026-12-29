@@ -262,8 +262,8 @@ function poolsOfLight(parent,cast,night) {
   mesh.geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));
 }
 
-// Cut-paper charms drift out of the eaves. One little silhouette per hunt.
-// Select an existing mesh on the chapter change, never rebuild in play.
+// Cut-paper charms drift out of the eaves. One little silhouette per room.
+// Select an existing mesh on the room change, never rebuild in play.
 function charms(parent,night,cast) {
   const cuts=[
     [[0,1],[.21,.29],[.95,.3],[.38,-.16],[.58,-.91],[0,-.5],[-.58,-.91],[-.38,-.16],[-.95,.3],[-.21,.29]],
@@ -336,7 +336,7 @@ function clockwork(parent,cast,night) {
   const timer=lacquer({...night.uniforms,pose:{value:new Vector4(40,0,0,0)}},{motion:`
     if(part>0.) {
       if(part>pose.x) paint*=.09;
-      else if(pose.x<=10.) paint=vec3(1.,.21,.09);
+
     }`});
   face.mount(parent,timer);
   const hand=cast();
@@ -358,7 +358,7 @@ function clockwork(parent,cast,night) {
     timer.uniforms.pose.value.x=Math.ceil(40*s.progress);
     needle.rotation.z=-TAU*s.progress;
     for(let i=0;i<3;i++){
-      const on=s.phase==='opening' ? i>=3-s.beat : i<s.chapter || s.phase==='boss' || s.phase==='award';
+      const on=s.phase==='opening' ? i>=3-s.beat : s.phase==='play';
       lights[i].scale.setScalar(on?1.17+.13*Math.cos(t*11+i):.37);
     }
   };
@@ -390,9 +390,7 @@ export function estate(parent,cast,base,w,h,eye) {
     }
     paint*=mix(vec3(1.),face.rgb*.79+.47,.66);
     if(finish.z>.9) paint=(paint*.67+face.rgb*.58)*(1.+pose.y);
-    p.x+=.007*pose.z*sin(clock*34.)*smoothstep(-.29,.23,p.y);
   `,surface:`
-    c*=1.-.64*pose.z;
 
     c=mix(c,vec3(.18,.114,.39),smoothstep(.82,4.,-local.z)*.64);
     c+=.036*vec3(.24,.52,1.)*max(0.,n.y);
@@ -420,7 +418,7 @@ export function estate(parent,cast,base,w,h,eye) {
   };
   grounds(scenery); mansion(scenery);
   scenery.mount(inside,night);
-  const dim=heavens(inside,cast,night);
+  heavens(inside,cast,night);
   const theatre=dollhouse(inside,cast,base);
   const cat=cast();
   cat.oval(ink,0,0,0,.021,.029,.017,10);
@@ -458,18 +456,8 @@ export function estate(parent,cast,base,w,h,eye) {
   poolsOfLight(inside,cast,night);
   const weather=charms(inside,night,cast);
   const updateClock=clockwork(inside,cast,night);
-  const eyes=cast();
-  for(const side of [-1,1]) {
-    eyes.light=1;
-    eyes.oval(0xffd164,side*.083,.025,.01,.068,.041,.016,14,0,0,side*.37);
-    eyes.oval(ink,side*.073,.024,.024,.018,.036,.008,10);
-    eyes.oval(cream,side*.066,.037,.03,.009,.011,.004,8);
-  }
-  const stare=eyes.mount(inside,night);
-  stare.position.z=-.23;
   const doorsMat=lacquer({...base,hinges:{value:hinges},face:{value:tint},pose:{value:pulse}},{motion:`
     if(finish.z>.9) paint=(paint*.71+face.rgb*.53)*(1.+pose.y);
-    paint*=1.-pose.z*.7;
     vec4 h=hinges[int(abs(part)) - 1];
     vec2 pivot=vec2(h.x+sign(part)*h.z,h.y);
     mat2 rot=spin(-sign(part)*h.w);
@@ -492,27 +480,20 @@ export function estate(parent,cast,base,w,h,eye) {
   });
   const nextColor=new Color();
   return {doors,update(s,t,dt){
-    const hush=s.phase==='hush';
-    const reveal=s.phase==='play' && s.time<1.15 || s.phase==='boss' && s.time<1.73;
-    const blackout=hush?smooth(s.time/.62):0;
+    const reveal=s.phase==='play' && s.time<1.15;
     hue.lerp(nextColor.set(s.room.color),1-Math.exp(-dt*4));
     tint.set(hue.r,hue.g,hue.b,0);
     const theme=themes.indexOf(s.room.name);
     theatre(s,theme);
-    dim(blackout);
-    familiar.visible=!hush && s.phase!=='boss';
     familiar.rotation.y=.29*Math.sin(t*1.82);
     weather(theme);
     pulse.set(pulse.x+((reveal?1.97:0)-pulse.x)*(1-Math.exp(-dt*11)),
-      reveal?.73:.06*Math.sin(t*3)+.73*smooth((Math.sin(t*.64)-.97)*34),blackout,theme);
-    stare.visible=hush && s.time>.45;
-    stare.scale.set(1,smooth((s.time-.45)/.34)*(.61+.39*Math.sin(s.time*3.8)),1);
-    stare.position.z=-.22+.128*smooth((s.time-.48)/1.69);
+      reveal?.73:.06*Math.sin(t*3)+.73*smooth((Math.sin(t*.64)-.97)*34),0,theme);
     updateClock(s,t);
     for(let i=0;i<hinges.length;i++) {
       let open=reveal?1:0;
       for(const g of s.ghosts) if(g.live && g.door===i)
-        open=Math.max(open,smooth(g.age/.21)*(1-smooth((g.age-1.05)/.36)),smooth(g.exit*3),g.warp?1:0);
+        open=Math.max(open,smooth(g.age/.21)*(1-smooth((g.age-1.05)/.36)),smooth(g.exit*3));
       const a=hinges[i];
       a.w+=(open*2.39-a.w)*(1-Math.exp(-dt*19));
     }

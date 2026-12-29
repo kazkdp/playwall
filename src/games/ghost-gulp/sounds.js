@@ -75,10 +75,6 @@ export function instruments(ctx) {
     low+=.27*(n-low);
     return (n-low)*exp(-6*u);
   });
-  make('storm',1.18,(t,u)=>{
-    low+=.031*(rng()*2-1-low);
-    return (low+.085*sin(335*t+3*sin(t*12)))*(1-u)**2;
-  },.027);
   make('wind',1.67,()=>rng()*2-1);
   return bank;
 }

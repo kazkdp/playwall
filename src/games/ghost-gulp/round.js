@@ -1,39 +1,54 @@
-import { castList, GOLD, LIMIT, points, royal, season } from './cast.js';
+import { addJuice, load } from './juice.js';
+import { deliver, launch, record, save, shelf } from './bottles.js';
+import { castList, GOLD, LIMIT, season } from './cast.js';
 import { depart, destination, formation, fly, slot, react } from './flight.js';
-import { entrance, march, teleport } from './encounters.js';
 import { perform, follow } from './antics.js';
 import { visit } from './haunts.js';
+import { sneak, sneakFlight, tug } from './thief.js';
 import { drawIn } from './suction.js';
-import { clamp, smooth } from './math.js';
+import { clamp, mix, smooth } from './math.js';
 
-export function newRound(field,doors,deck=season(),practice=true) {
-  const s={
-    ...deck.deal(), deck, field, doors, ghosts:Array.from({length:LIMIT},slot),
-    phase:practice?'attract':'opening', time:0, elapsed:0, chapter:0, beat:3,
-    score:0, count:0, combo:0, best:0, jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
-    visits:0,nextVisit:0,spotlight:0, rescueAt:0, caught:0, goal:0, spawnIn:0, serial:0, wave:0, born:0, leader:null,
-    aimOrigin:{},boss:false, sweep:0, steady:0, previous:null, progress:0, quiet:0, prize:0, pressure:0, held:false, previousRay:{},
-  };
-  setup(s);
-  if(practice) spawn(s,0,0);
+export const DURATION=120;
+
+export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1.1,.66)) {
+  const s={deck,field,doors,bottles,best:record(),ghosts:Array.from({length:LIMIT},slot),
+    tank:load(),transfer:load(),aimOrigin:{},previousRay:{}};
+  reset(s,practice);
   return s;
 }
 
-function setup(s) {
-  s.room=s.hunts[s.chapter];
-  s.goal=5+s.chapter*2+Math.min(3,s.night-1);
-  s.caught=s.born=s.wave=s.spawnIn=s.quiet=0;
+function reset(s,practice=false) {
+  s.phase=practice?'attract':'opening';
+  s.remaining=DURATION;s.beat=3;s.progress=1;
+  s.tank.units=s.transfer.units=s.travel=0;
+  s.time=s.elapsed=s.score=s.count=s.combo=s.jam=s.kick=s.accent=s.tornado=s.load=0;
+  s.visits=s.nextVisit=s.spotlight=s.socialAt=s.rescueAt=s.spawnIn=s.serial=s.born=0;
+  s.sweep=s.steady=s.quiet=s.pressure=s.counted=s.cursor=0;
+  s.nextTheft=30;s.last=-10;
+  s.previous=s.target=s.partial=s.focus=s.thief=null;
+  s.opened=s.saved=s.personalBest=s.celebrated=false;
+  for(const g of s.ghosts) g.live=false;
+  for(const b of s.bottles){
+    b.full=b.gold=false;
+    b.glow=b.units=b.pop=b.credits=0;
+  }
+  deal(s);
+  if(practice) spawn(s,0,0);
+}
+
+function deal(s) {
+  s.room=s.deck.deal();
+  s.wave=0;
   s.entry=Math.floor(s.deck.random()*4);
   s.direction=s.deck.random()<.5?1:-1;
   s.leader=null;
 }
 
 function spawn(s,kind,door,leader=null) {
-  const boss=royal(kind);
-  const g=boss?s.ghosts[LIMIT-1]:s.ghosts.find(h=>!h.live);
-  if(!g || (!boss && g===s.ghosts[LIMIT-1])) return null;
+  const g=s.ghosts.find(h=>!h.live);
+  if(!g) return null;
   const d=s.doors[door];
-  g.page=g.meals=g.warp=0;
+  g.thief=null;
   g.wall=null;g.visited=false;g.knock=g.escape=g.tired=0;
   g.act='';g.beat=g.encore=0;g.entrance=false;
   g.readyAt=s.phase==='play'?2.48:1.13;
@@ -42,8 +57,9 @@ function spawn(s,kind,door,leader=null) {
   g.live=true; g.kind=kind; g.door=door; g.serial=s.serial++;
   g.role=castList[kind]; g.leader=leader?.serial??-1;
   g.side=(g.serial%2?1:-1)*s.direction;
-  g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.cooldown=g.grace=0;
-  g.tension=g.spring=g.orbit=g.whip=g.crown=g.grips=g.steps=g.dwell=0;
+  g.bolted=g.dodged=false;
+  g.beam=g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.grace=0;
+  g.tension=g.spring=g.orbit=g.whip=g.steps=g.dwell=0;
   g.vx=g.vy=g.vz=0;
   g.x=d.x; g.y=d.y; g.z=d.z; g.r=0;
   g.tx=g.x; g.ty=g.y; g.tz=g.z;
@@ -61,11 +77,10 @@ function phase(s,name,events) {
 function release(s,dt) {
   if((s.spawnIn-=dt)>0) return;
   const {pattern,kinds,interval}=s.room;
-  const opening=s.chapter===0?2:3;
+  const opening=2;
   if(!s.born) {
     for(let i=0;i<opening;i++) {
-      const kind=s.chapter===0?i:kinds[(s.entry+i)%kinds.length];
-      const g=spawn(s,kind,i===0?1:i===opening-1?2:0);
+      const g=spawn(s,i,i+1);
       formation(s,g,i,opening);
     }
     s.born=opening;
@@ -73,10 +88,6 @@ function release(s,dt) {
     return;
   }
   const group=pattern==='train'?3:pattern==='pairs'?2:1;
-  const cap=4+s.chapter;
-  let active=0;
-  for(const g of s.ghosts) if(g.live && !g.exit) active++;
-  if(active>=cap) {s.spawnIn=.26;return;}
   const rank=(s.born-opening)%group;
   const lane=pattern==='peek'?(s.wave%2)*3:s.wave;
   const door=1+((s.entry+lane*s.direction)%4+4)%4;
@@ -86,7 +97,7 @@ function release(s,dt) {
   if(!rank) s.leader=g;
   s.born++;
   if(rank+1===group) s.wave++;
-  s.spawnIn=rank+1<group?.54:interval*(1.68-.1*s.chapter)*(.81+s.deck.random()*.32);
+  s.spawnIn=rank+1<group?.54:interval*1.58*(.81+s.deck.random()*.32);
 }
 
 function caught(s,g,events) {
@@ -97,14 +108,15 @@ function caught(s,g,events) {
     phase(s,'opening',events);
     return;
   }
-  if(s.phase==='play') react(s,g,'caught',events);
-  s.score+=points(g.kind);
+  react(s,g,'caught',events);
+  addJuice(s.tank,g);
+  if(g.thief) s.thief=null;
+  launch(s,events);
   s.count++;
   s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
-  s.best=Math.max(s.best,s.combo);
   s.last=s.elapsed;
   s.quiet=0;
-  if(s.phase==='play' && [3,5,7,9].includes(s.combo)) {
+  if(s.combo>=3 && s.combo<=9 && s.combo%2) {
     s.accent=s.combo;
     if(s.combo>=7 && s.sweep>.12) {
       s.tornado=s.combo>=9?5.4:3.7;
@@ -112,31 +124,72 @@ function caught(s,g,events) {
     }
     events?.('boost',g);
   }
-  if(s.phase==='play' && s.combo>=3 && s.sweep>.12 && !s.tornado) {
+  if(s.combo>=3 && s.sweep>.12 && !s.tornado) {
     s.sweep=0;
     events?.('tornado',g);
     s.tornado=4.2;
   }
   events?.('pop',g);
-  if(royal(g.kind)) {
-    for(const h of s.ghosts) h.live=false;
-    s.boss=true;
-    s.prize=g.kind;
-    s.progress=1;
-    phase(s,'award',events);
-  } else if(s.phase==='play' && ++s.caught>=s.goal) {
-    // Finish a committed rescue before closing the shutters. Another
-    // simultaneous catch in the vortex can meet the quota mid-chain.
-    if(s.ghosts.some(h=>h.live && h.reel && (h.helper || h.link))) return;
-    s.progress=(s.chapter+1)/4;
-    s.tornado=0;
-    s.leader=null;
-    for(const h of s.ghosts) if(h.live && !h.reel) depart(h);
-    phase(s,s.chapter===2?'hush':'change',events);
+}
+
+// Count each seal once, including earlier turns of a gold slot. The five
+// pooled actors can cover overlapping journeys back to the central door.
+function finale(s,ray,events) {
+  const pressed=ray?.pressed??ray?.on;
+  if(ray && !pressed) s.opened=true;
+  const squeeze=pressed && s.opened;
+  if(pressed) s.opened=false;
+  if(s.target) return;
+  if(s.tank.units) {launch(s,events,true);return;}
+  if(!s.saved) {
+    s.saved=true;
+    save(s);
+    s.nextPop=Math.max(1,s.time+.27);
+  }
+  if(s.time<s.nextPop) return;
+  if(s.counted<s.score) {
+    let b;
+    for(let i=0;i<s.bottles.length;i++) {
+      const candidate=s.bottles[s.cursor++%s.bottles.length];
+      if(candidate.credits) {b=candidate;break;}
+    }
+    if(!b) return;
+    b.credits--;b.pop=1;b.glow=1;
+    b.full=b.credits>0;
+    s.counted++;
+    events?.('uncork',b);
+    const g=spawn(s,b.kinds[0],0);
+    if(g) {
+      g.state='home';g.ex=b.x;g.ey=b.y;g.ez=b.z;
+      g.reaction='laugh';
+      g.x=b.x;g.y=b.y;g.z=b.z;
+      events?.('laugh',g);
+    }
+    if(!b.full && b!==s.partial) b.units=0;
+    s.nextPop=s.time+.335;
+  } else if(!s.celebrated) {
+    s.celebrated=true;
+    events?.('cheer');
+    const g=spawn(s,0,0);
+    if(g) g.state='again';
+    s.nextPop=s.time+.57;
+  } else if(squeeze && s.time>=4) {
+    reset(s);
+    events?.('opening');
   }
 }
 
-function advance(s,dt,events) {
+function home(s,g) {
+  const d=s.doors[0],u=smooth(g.age/1.02);
+  const hop=Math.sin(Math.PI*u);
+  g.x=mix(g.ex,d.x,smooth(u*1.6));
+  g.y=mix(g.ey,d.y,smooth(u*1.6))+.19*hop;
+  g.z=mix(g.ez,d.z,smooth((u-.61)/.39))+.164*hop;
+  g.r=(d.r+.029*hop)*smooth(g.age*9)*(1-smooth((u-.9)*10));
+  if(u>=1) g.live=false;
+}
+
+function advance(s,dt,ray,events) {
   s.kick=Math.max(0,s.kick-5.7*dt);
   s.time+=dt;
   s.elapsed+=dt;
@@ -147,21 +200,29 @@ function advance(s,dt,events) {
     const beat=Math.max(0,3-Math.floor(s.time/.51));
     if(beat!==s.beat) { s.beat=beat;events?.('tick'); }
     if(!beat) phase(s,'play',events);
-  } else if(s.phase==='change' && s.time>1.46) {
-    s.chapter++;
-    setup(s); phase(s,'play',events);
-  } else if(s.phase==='hush' && s.time>2.25) {
-    phase(s,'boss',events);
-    entrance(s,spawn(s,s.king,0),spawn);
+  } else if(s.phase==='play') {
+    const before=Math.ceil(s.remaining);
+    s.remaining=Math.max(0,DURATION-s.time);
+    s.progress=s.remaining/DURATION;
+    if(s.remaining<1e-8) {
+      s.remaining=s.progress=s.tornado=s.pressure=0;
+      // A gulp that has begun still counts, like a load already in the air.
+      for(const g of s.ghosts) if(g.live && g.reel) caught(s,g,events);
+      for(const g of s.ghosts) if(g.live) {g.holding=g.helper=null;depart(g);}
+      phase(s,'finale',events);
+    } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
   }
-  if(s.phase==='play' && s.caught<s.goal) release(s,dt);
+  if(deliver(s,dt,events)) deal(s);
+  if(s.phase==='finale') finale(s,ray,events);
+  if(s.phase==='play'){
+    sneak(s,spawn,events);
+    release(s,dt);
+  }
 }
 
-// Catches light the dial. Pausing, missing and taking a break never lose a
-// night. A boss keeps each earned hand release even if the hose is let go.
 export function step(s,delta,ray,events) {
   s.focus=null; s.load=0;
-  if(!ray && s.phase!=='attract' && s.phase!=='award') return;
+  if(!ray && s.phase!=='attract' && s.phase!=='finale') return;
   if(ray?.on) {
     if(s.previous) {
       const p=s.previous;
@@ -188,25 +249,31 @@ export function step(s,delta,ray,events) {
   for(let remaining=clamp(delta,0,.2);remaining>1e-8;) {
     const dt=Math.min(remaining,1/90);
     remaining-=dt;
-    if(s.phase==='award') {s.time+=dt;s.jam=0;s.kick=Math.max(0,s.kick-5.7*dt);continue;}
     s.jam=0;
-    advance(s,dt,events);
+    advance(s,dt,ray,events);
     s.focus=null; s.load=0;
     let best=0;
     for(const g of s.ghosts) {
       if(!g.live) continue;
       g.age+=dt;
+      if(g.state==='home') {home(s,g);continue;}
+      if(g.state==='again') {
+        const d=s.doors[0],u=smooth(g.age/.65);
+        g.x=d.x*(1-u);g.y=d.y+.06*u+.017*Math.sin(g.age*3);
+        g.z=mix(d.z,.085,u);g.r=.075*u;
+        continue;
+      }
       g.singing=Math.max(0,g.singing-dt);
-      if(s.phase==='play') {
+      if(g.thief && !g.exit) sneakFlight(s,g);
+      else if(s.phase==='play') {
         g.escape=Math.max(0,g.escape-dt);
         g.tired=Math.max(0,g.tired-dt);
         if(g.age>18 && !g.exit && !g.strain && !g.reel && !g.holding) depart(g);
         visit(s,g,dt,events);
         perform(s,g,dt,events);
       }
-      if(g.warp) {teleport(s,g,dt);continue;}
-      fly(s,g,dt,ray);
-      if(g.page && g.age>=1.35 && !g.reel) march(s,g,dt);
+      if(!g.thief || g.exit) fly(s,g,dt,ray);
+      if(s.phase==='finale') continue;
       if(!g.live || (!g.reel && g.age<g.readyAt) || g.z<.012 || g.exit) continue;
       if(g.holding) {
         follow(s,g,dt,events);
@@ -223,11 +290,10 @@ export function step(s,delta,ray,events) {
         caught(s,g,events);
         continue;
       }
+      if(g.thief) tug(s,g,dt,spawn,events);
       if(rank>best) {best=rank;s.focus=g;}
-      s.load=Math.max(s.load,rank>0?(royal(g.kind)?1:.65):0);
+      s.load=Math.max(s.load,rank>0?.65:0);
     }
-    if(s.phase==='play') s.progress=(s.chapter+Math.min(1,s.caught/s.goal))/4;
-    if(s.phase==='boss') s.progress=.75+.25*s.ghosts.at(-1).strain;
     s.pressure+=(smooth(s.tornado)-s.pressure)*(1-Math.exp(-dt*6));
   }
 }

@@ -5,10 +5,15 @@ import { clamp } from './math.js';
 // a vertical SDK polygon. Intersect it at ghost height so the mitten lands
 // on the face, even for a short or angled section of wall.
 export function walls(field,world,inverse) {
+  for(const w of field.walls) w.entity=null;
   field.walls.length=0;
   if(!field.scanned) return;
   const sys=world?.getSystem?.(SceneUnderstandingSystem);
-  const transform=new Matrix4(), eye=field.eye;
+  const eye=field.eye;
+  const {transform,start,end,a,b,point}=field.scratch??={
+    transform:new Matrix4(),start:new Vector3(),end:new Vector3(),
+    a:new Vector3(),b:new Vector3(),point:new Vector3(),
+  };
   for(const entity of sys?.queries?.planeEntities?.entities??[]) {
     try {
       const plane=entity.getValue(XRPlane,'_plane'), mesh=entity.object3D;
@@ -16,26 +21,34 @@ export function walls(field,world,inverse) {
         !/^(wall|wall_face|unknown|)$/i.test(plane.semanticLabel??'')) continue;
       mesh.updateWorldMatrix(true,false);
       transform.multiplyMatrices(inverse,mesh.matrixWorld);
-      const points=Array.from(plane.polygon,p=>new Vector3(p.x,p.y??0,p.z).applyMatrix4(transform));
+      const points=plane.polygon;
       const y=clamp(eye.y-.14,field.floor+.4,field.ceil-.28);
-      const hits=[];
-      for(let i=0;i<points.length;i++) {
-        const a=points[i],b=points[(i+1)%points.length];
-        if((a.y<y)!==(b.y<y)) hits.push(a.clone().lerp(b,(y-a.y)/(b.y-a.y)));
+      const last=points[points.length-1];
+      start.set(last.x,last.y??0,last.z).applyMatrix4(transform);
+      let hits=0;
+      for(const p of points) {
+        end.set(p.x,p.y??0,p.z).applyMatrix4(transform);
+        if((start.y<y)!==(end.y<y)) {
+          (hits++?b:a).lerpVectors(start,end,(y-start.y)/(end.y-start.y));
+        }
+        start.copy(end);
       }
-      if(hits.length!==2) continue;
-      const [a,b]=hits, span=a.distanceTo(b);
+      if(hits!==2) continue;
+      const span=a.distanceTo(b);
       if(!Number.isFinite(span) || span<.85) continue;
       let nx=(b.z-a.z)/span,nz=(a.x-b.x)/span;
       if((eye.x-a.x)*nx+(eye.z-a.z)*nz<0) {nx=-nx;nz=-nz;}
       for(const t of [.5,.25,.75]) {
-        const point=a.clone().lerp(b,t);
+        point.lerpVectors(a,b,t);
         const x=point.x+.39*nx,z=point.z+.39*nz;
         if(x<field.left+.09 || x>field.right-.09 || z<.24 || z>field.back-.09 ||
           Math.hypot(x-eye.x,z-eye.z)<.81 || Math.hypot(x,z)>4.8) continue;
         if(field.perches.some(b=>x>b.left-.14 && x<b.right+.14 &&
            z>b.edge-.14 && z<b.back+.14 && y<b.y+.2)) continue;
-        field.walls.push({x,y,z,point,entity,dx:nx,dy:0,dz:nz});
+        const w=field.wallPool[field.walls.length]??={point:new Vector3()};
+        w.x=x;w.y=y;w.z=z;w.entity=entity;w.point.copy(point);
+        w.dx=nx;w.dy=0;w.dz=nz;
+        field.walls.push(w);
         break;
       }
     } catch { /* SDK removal during a scan. Drop the missing plane. */ }
@@ -51,7 +64,11 @@ export function visit(s,g,dt,events) {
        g.strain || g.reel || g.holding || g.helper || g.exit || g.flee ||
        g.state==='bolt' || g.act || g.notice || g.visited) return;
     const wall=f.walls[s.visits%f.walls.length];
-    g.wall=wall;g.arriveBy=g.age+4.8;
+    // Snapshot the contact while the next SDK refresh reuses its buffers.
+    const w=g.contactWall??={point:new Vector3()};
+    w.x=wall.x;w.y=wall.y;w.z=wall.z;w.entity=wall.entity;
+    w.dx=wall.dx;w.dy=0;w.dz=wall.dz;w.point.copy(wall.point);
+    g.wall=w;g.arriveBy=g.age+4.8;
     g.visited=true;
     g.leader=-1;
     g.state='wall';g.dwell=Infinity;
