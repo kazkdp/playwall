@@ -1,9 +1,14 @@
 import { Matrix4, Vector3 } from 'three';
 
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-// Rack slots, two per shelf from the top.
-export const stock=['paint-bottle','jug','marble-jar','sweets-jar','balloon','eggs','mug','melon'];
+// Rack slots, three per shelf from the top. Twelve is the most that hands can
+// tell apart at this size.
+export const perShelf=3;
+export const stock=['paint-bottle','jug','rainbow-jar', 'marble-jar','marble-jug','marbles-in-paint',
+  'sweets-jar','sweets-balloon','balloon', 'eggs','mug','melon'];
 export const colors=[0xffcf12,0xf22b35,0x25b84a,0x1c86ee,0xff7a14];
+// The four paints in the layered jar, from the top.
+export const layers=[0xff2e88,0xffc80a,0x1c9bee,0x7a3cf0];
 export const eggColors=[0xff5fa2,0x35c4f0,0xffd23c,0x7ed957,0xb07cff,0xff8a4c];
 // One flight of outdoor stairs in true metres. The first tread lies a full
 // rise below the ledge, so tipping the flight never lifts it above the ledge.
@@ -38,9 +43,9 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
     L.angle=(lo+hi)/2;L.matrix=tilt(L);
     if(project(L,seat,0,landingY,far).y>top-.36*(top-bottom))hi=L.angle;else lo=L.angle;
   }
-  const column=(unit-left)/2;
-  L.slots=stock.map((type,i)=>new Vector3(-left-column*(1.5-(i%2)),
-    shelfBase+(3-(i>>1))*shelf*size,glassZ+.15*size+.01));
+  const column=(unit-left)/perShelf;
+  L.slots=stock.map((type,i)=>new Vector3(-left-column*(perShelf-.5-i%perShelf),
+    shelfBase+(3-Math.floor(i/perShelf))*shelf*size,glassZ+.15*size+.01));
   // One button, on the post between rack and stairs: above the hands that
   // push the load, and in sight of both halves.
   L.pad=clamp(unit*.045,.024,.036);
@@ -57,6 +62,11 @@ export function containmentGLSL(L){
     p.z=clamp(p.z,${(-far).toFixed(5)},0.);
     return p;
   }`;
+}
+// Top of the side walls, a coping's height over the slope of the stairs.
+export function wallTop(L,d){
+  const first=L.steps[0], fall=(first.y-landingY)/(near-first.near);
+  return landingY+copingHeight+fall*Math.max(0,near-d);
 }
 export function surface(L,d) {
   return d<0||d>far ? null : L.steps[Math.floor(d/tread)]??L.landing;

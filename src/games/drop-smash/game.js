@@ -7,6 +7,8 @@ import { objectView } from './objects.js';
 import { fluidsView } from './optics.js';
 import { gpuSpray } from './gpu-spray.js';
 import { machinery } from './machinery.js';
+import { joinery } from './joinery.js';
+import { shades } from './shade.js';
 import { controls, handsInFront } from './controls.js';
 import { courtyardSound } from './audio.js';
 
@@ -49,19 +51,19 @@ export default {
     const sound=courtyardSound(root,listener,L);
     const s=simulation(L,sound.play);
     stage(root,court,s);
-    const fixtures=machinery(root,dock,s);
+    const wood=joinery(), fixtures=machinery(root,dock,s,wood);
     const input=controls(s,root,world,eye), hands=handsInFront(world);
-    const bodies=objectView(root,court,s), liquids=fluidsView(court,s);
+    const bodies=objectView(root,court,s), liquids=fluidsView(court,s), shade=shades(root,s);
     s.spray=gpuSpray(court,s);
     const timing=frameWindow();
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
-      fixtures();bodies(input.rack);liquids();s.spray.update();
+      fixtures();shade(input.rack);bodies(input.rack);liquids();s.spray.update();
     }
     draw();
     // Prewarm traverses synchronously. No geometry or shaders are created
     // by the async dependency; gate updates even on a host warm-up timeout.
-    const ready=Promise.all([loadHavok(),sound.ready]).then(([H])=>{
+    const ready=Promise.all([loadHavok(),sound.ready,wood.ready]).then(([H])=>{
       if(!disposed){s.init(H);started=true;}
     });
     return {
@@ -99,7 +101,7 @@ export default {
       dispose(){
         if(disposed)return;
         disposed=true;
-        input.dispose();hands.dispose();sound.dispose();s.dispose();
+        input.dispose();hands.dispose();sound.dispose();s.dispose();wood.dispose();
         root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
         // Host disposeTree owns all attached geometries and materials.
       },

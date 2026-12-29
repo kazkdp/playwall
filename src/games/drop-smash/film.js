@@ -151,13 +151,42 @@ export function paintFilm(s){
       }
     }
   }
-  function sample(x,z){return depth[rowAt(-z)*across+clamp(Math.floor((x-L.min)/width*across),0,across-1)];}
+  const column=x=>clamp(Math.floor((x-L.min)/width*across),0,across-1);
+  const cellAt=(x,z)=>rowAt(-z)*across+column(x);
+  const mix=(h,r,g,b)=>tint.setRGB(Math.exp(r/h),Math.exp(g/h),Math.exp(b/h)).getHex();
+  const colorOf=k=>mix(depth[k]||1,hue[0][k],hue[1][k],hue[2][k]);
+  function sample(x,z){return depth[cellAt(x,z)];}
   // Colour of a wet spot, or null where the stone is bare.
-  function colorAt(x,z){
-    const k=rowAt(-z)*across+clamp(Math.floor((x-L.min)/width*across),0,across-1), h=depth[k];
-    if(h<.3)return null;
-    return tint.setRGB(Math.exp(hue[0][k]/h),Math.exp(hue[1][k]/h),Math.exp(hue[2][k]/h)).getHex();
+  function colorAt(x,z){const k=cellAt(x,z);return depth[k]<.3?null:colorOf(k);}
+  // A thin mark in one cell.
+  function dab(k,mm,color){
+    tint.set(color);
+    add(k,mm,Math.log(clamp(tint.r,.012,1)),Math.log(clamp(tint.g,.012,1)),Math.log(clamp(tint.b,.012,1)),0);
+    state.dirty=true;
   }
+  // Something wide rolls over one row. It lifts paint where the film is wet
+  // and lays it down again where the stone is dry, so none is made or lost.
+  // `coat` holds millimetres of one cell, then the three pigment sums.
+  function roll(x0,x1,z,coat){
+    const i=rowAt(-z);
+    for(let x=column(x0),end=column(x1);x<=end;x++){
+      const k=i*across+x, h=depth[k];
+      if(h>.5&&coat[0]<34){
+        const mm=Math.min(.35*h,1.1),share=mm/h;
+        coat[0]+=mm;for(let c=0;c<3;c++){coat[c+1]+=hue[c][k]*share;hue[c][k]*=1-share;}
+        thin[k]*=1-share;depth[k]-=mm;state.dirty=true;
+      }else if(h<.22&&coat[0]>.6){
+        // A worn coat prints patchily.
+        const mm=Math.min(.26,.05+coat[0]*.012)*(.45+rough(x*.7,i*.37));
+        if(mm<.05)continue;
+        const share=mm/coat[0];
+        add(k,mm,coat[1]/coat[0],coat[2]/coat[0],coat[3]/coat[0],0);
+        for(let c=0;c<4;c++)coat[c]*=1-share;
+        state.dirty=true;
+      }
+    }
+  }
+  const coatColor=coat=>mix(coat[0],coat[1],coat[2],coat[3]);
   // Water has come down as far as this distance. Everything above it rinses.
   function wash(d){
     state.front=front=d===null?-1:rowAt(d)+1;
@@ -165,5 +194,5 @@ export function paintFilm(s){
   }
   function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);state.front=front=-1;state.flow=dripping=0;state.dirty=true;}
   function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
-  return Object.assign(state,{pour,update,sample,colorAt,wash,clear,covered,rowAt,place});
+  return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,wash,clear,covered,rowAt,place});
 }

@@ -45,7 +45,7 @@ export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
   const rack=stock.map((type,i)=>{
     const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='mug'||type==='eggs'?m.half:m.r)*L.size;
-    return {type,m,p,color:type==='paint-bottle'?colors[1]:type==='jug'?0x35c9d6:type==='balloon'?colors[3]:type==='mug'?colors[4]:m.color,
+    return {type,m,p,color:{'paint-bottle':colors[1],balloon:colors[3],mug:colors[4]}[type]??m.color,
       scale:1,fill:.78,q:new T.Quaternion(),cool:0};
   });
   const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:L.pad}));
@@ -53,9 +53,13 @@ export function controls(s,root,world,eye) {
     radius:Math.max(.048,item.m.r*L.size*.85)});
   for(const t of targets){t.rotation=new T.Quaternion();t.captured=false;t.held=0;t.done=false;}
   const sdk=proxies(world,root,targets),tip=new T.Vector3(),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
-  const grips=sides.map(id=>({id,t:null,b:null,lost:0,closed:false,interrupted:false,
+  const span=new T.Vector3(),pose=new T.Quaternion(),turning=new T.Quaternion(),along=new T.Vector3();
+  const grips=sides.map(id=>({id,t:null,b:null,lost:0,owns:false,at:new T.Vector3(),turn:new T.Quaternion(),closed:false,interrupted:false,
     last:new T.Vector3(),base:new T.Vector3(),offset:new T.Vector3(),v:new T.Vector3(),
     ring:new T.Mesh(new T.TorusGeometry(.071,.004,6,24),new T.MeshBasicMaterial({color:0xffec85}))}));
+  // Both hands on one thing: the line between them when the second one took
+  // hold, and how the thing was turned at that moment.
+  const both={b:null,line:new T.Vector3(),q:new T.Quaternion(),offset:new T.Vector3()};
   s.pressed={};
   for(const g of grips)root.add(g.ring);
   let hue=0;
@@ -65,10 +69,12 @@ export function controls(s,root,world,eye) {
     const from=ray?point:eye;
     let best=Infinity, selected=null;
     for(const t of targets){
-      if(t.item?.cool>0||grips[0].t===t||grips[1].t===t)continue;
+      if(t.item?.cool>0||!t.item&&(grips[0].t===t||grips[1].t===t))continue;
       const d=point.distanceTo(t.p);
       let score=Infinity;
-      if(t.captured&&d<.19)score=d-.08;
+      // The SDK has given this one to the other hand already.
+      const taken=grips[0].t===t&&grips[0].owns||grips[1].t===t&&grips[1].owns;
+      if(t.captured&&!taken&&d<.19)score=d-.08;
       else if(d<(t.item?t.radius+.039:t.radius+.022))score=d;
       // Only a controller may work the button from a distance.
       else if((t.item||ray) && dir.z<-.09 && !g.closed && point.z>t.p.z && dir.lengthSq()>.042){
@@ -82,9 +88,44 @@ export function controls(s,root,world,eye) {
     }
     return selected;
   }
+  // How the hand itself is turned: from the SDK when it holds the item, or
+  // worked out from how far the hand has moved.
+  const handPose=(g,at)=>g.owns&&g.t.captured?pose.copy(g.t.rotation)
+    :pose.setFromEuler(euler.set((g.base.z-at.z)*2,(at.x-g.base.x)*2,g.base.x-at.x));
+  const other=g=>grips[g===grips[0]?1:0];
+  // The next hand on something that is already held, if it is close enough.
+  function shared(g){
+    const o=other(g), b=o.b;
+    if(!b||g.t||both.b||b.mode!=='held')return null;
+    // Distance to the middle line of the vessel, so either end will do.
+    along.set(0,1,0).applyQuaternion(b.q);span.subVectors(point,b.p);
+    const reach=b.m.neck?(b.m.half-b.m.r*.5)*L.size:0;
+    span.addScaledVector(along,-clamp(span.dot(along),-reach,reach));
+    const gap=span.length()-b.m.r*L.size;
+    // Something else on the rack may be closer.
+    for(const t of targets)if(t.item&&!(t.item.cool>0)&&point.distanceTo(t.p)-t.radius<gap)return null;
+    return gap<.075?o:null;
+  }
+  function join(g,o,h){
+    g.b=o.b;g.t=o.t;g.owns=false;g.lost=0;g.v.copy(o.v);
+    g.last.copy(point);g.at.copy(point);
+    both.b=g.b;both.q.copy(g.b.q);both.line.subVectors(grips[1].at,grips[0].at);
+    both.offset.lerpVectors(g.at,o.at,.5).sub(g.b.p).negate();
+    h.buzz?.(.18,20);
+  }
+  // One hand lets go and the other carries on from exactly where it is.
+  function leave(g){
+    const o=other(g), b=g.b;
+    both.b=null;
+    o.base.copy(o.at);o.offset.subVectors(b.p,o.at);
+    if(g.owns){sdk?.release(g.t);g.t.captured=false;}
+    o.turn.copy(handPose(o,o.at)).invert().multiply(b.q);
+    g.t=g.b=null;g.owns=false;
+  }
   function release(g,lost){
     const {t,b}=g;
     if(lost)g.interrupted=true;
+    if(b&&both.b===b){leave(g);return;}
     if(b){
       if(lost)s.retire(b);
       else{
@@ -94,7 +135,8 @@ export function controls(s,root,world,eye) {
         s.drop(b);
       }
     }
-    sdk?.release(t);g.t=g.b=null;
+    if(g.owns)sdk?.release(t);
+    g.t=g.b=null;g.owns=false;
   }
   function grab(g,t,h) {
     const a=t.item;
@@ -104,9 +146,9 @@ export function controls(s,root,world,eye) {
       b.mode='held';b.q.copy(a.q);b.fill=a.fill;
       g.b=b;g.offset.subVectors(a.p,point);
       a.cool=.6;a.scale=0;
-      if(rainbow(a.type)&&a.type!=='jug')a.color=colors[hue++%colors.length];
+      if(rainbow(a.type))a.color=colors[hue++%colors.length];
     }else t.touch=true;
-    g.t=t;g.last.copy(point);g.base.copy(point);g.v.setScalar(0);g.lost=0;
+    g.t=t;g.owns=other(g).t!==t;g.turn.identity();g.last.copy(point);g.at.copy(point);g.base.copy(point);g.v.setScalar(0);g.lost=0;
     h.buzz?.(.18,20);
   }
   const palm=new T.Vector3(),finger=new T.Vector3();
@@ -143,8 +185,11 @@ export function controls(s,root,world,eye) {
       if(!Number.isFinite(point.lengthSq())){if(g.t)release(g,true);continue;}
       if(g.interrupted){if(pressed&&!h.start)continue;g.interrupted=false;}
       if(!g.t){
-        const t=candidate(h,g);
-        if(t&&(t.captured||pressed&&!g.closed))grab(g,t,h);
+        const o=shared(g), t=o?null:candidate(h,g);
+        if(o){
+          if(pressed&&!g.closed)join(g,o,h);
+          else{ring.visible=true;ring.position.copy(point);ring.scale.setScalar(.8);}
+        }else if(t&&(t.captured||pressed&&!g.closed))grab(g,t,h);
         else if(t){
           if(!t.item&&open&&point.distanceTo(t.p)<t.radius+.019)t.touch=true;
           ring.visible=true;ring.position.copy(t.p);ring.position.z+=t.radius;
@@ -155,7 +200,8 @@ export function controls(s,root,world,eye) {
       if(!g.t)continue;
       if(g.lost){g.last.copy(point);g.v.setScalar(0);g.lost=0;}
       if(g.last.distanceToSquared(point)>.43**2){release(g,true);continue;}
-      const end=!pressed&&(!g.t.captured||h.end);
+      g.at.copy(point);
+      const end=!pressed&&(!(g.owns&&g.t.captured)||h.end);
       if(g.b){
         stroke.subVectors(point,g.last).divideScalar(Math.max(dt,.008)).clampLength(0,3.4);
         if(!end||stroke.lengthSq()>.0025)g.v.lerp(stroke,end?.58:.43);
@@ -166,10 +212,22 @@ export function controls(s,root,world,eye) {
           g.b.v.copy(g.v);
           slosh(g.b,Math.min(dt,1/30));
         }
-        if(!end)g.offset.multiplyScalar(Math.exp(-dt*14));
-        g.b.p.copy(point).add(g.offset);
-        if(g.t.captured)g.b.q.copy(g.t.rotation);
-        else g.b.q.setFromEuler(euler.set((g.base.z-point.z)*2,(point.x-g.base.x)*2,g.base.x-point.x));
+        if(both.b===g.b){
+          // Carried between two hands. The line from one to the other steers
+          // it, like a tray, and both hands have to let go before it falls.
+          const o=other(g);
+          span.subVectors(grips[1].at,grips[0].at);along.copy(both.line);
+          if(span.lengthSq()>.0016&&along.lengthSq()>.0016)
+            turning.setFromUnitVectors(along.normalize(),span.normalize());
+          else turning.identity();
+          if(!end)both.offset.multiplyScalar(Math.exp(-dt*7));
+          g.b.q.copy(turning).multiply(both.q);
+          g.b.p.lerpVectors(g.at,o.at,.5).add(both.offset);
+        }else{
+          if(!end)g.offset.multiplyScalar(Math.exp(-dt*14));
+          g.b.p.copy(point).add(g.offset);
+          g.b.q.copy(handPose(g,point)).multiply(g.turn);
+        }
       }else g.t.touch=true;
       if(end)release(g,false);
       else g.last.copy(point);
