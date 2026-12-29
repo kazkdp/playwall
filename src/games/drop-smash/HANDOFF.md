@@ -33,6 +33,9 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - Pieces that come to rest give their body back and become `s.litter`. A passing bottle wakes a few. Past `keep.litter`, or when frames run late, the oldest melt away. Paint is never cleared for speed.
 - `wash()` runs water down the flight and clears everything on it. The ledge and falling props are spared.
 
+## Speed (`optics.js`)
+- Marbles, sweets and glass chips keep one place each in their batch and are written again only when `fresh` is set. Anything that moves or recolours one must set it, or it stays on screen where it was. Paint rows work the same way (`film.touched`). Piles at rest skip their solver.
+
 ## Paint (`film.js`, `film-view.js`)
 - A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
 
@@ -43,7 +46,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (29 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
+- `node --test tests/drop-smash.test.js` (30 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
 
 ## Next
 1. Kas on Quest: shelves, two hands, new sounds, coated bottles, frame rate with a full ledge.

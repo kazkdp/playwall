@@ -1,7 +1,16 @@
 import * as T from 'three';
 import { pane } from './stage.js';
-import { count, far, near, rise, tread } from './layout.js';
-import { across, onLanding, onRiser, onTread, rows } from './film.js';
+import { count, far, near } from './layout.js';
+import { across, onRiser, onTread, rows } from './film.js';
+
+// Half floats for the texture. Depths stay between nothing and 14 mm, so none
+// of the special cases of a general converter are needed.
+const single=new Float32Array(1), bits=new Uint32Array(single.buffer);
+function half(v){
+  if(v<6.2e-5)return 0;
+  single[0]=v;
+  return (bits[0]+4096>>13)-114688;
+}
 
 // One mesh over the whole flight, two flat quads a step, textured with the
 // simulated film. Thickness gives the edge, the bulge and the shine.
@@ -26,7 +35,7 @@ export function filmView(court,s){
   g.setAttribute('strip',new T.Float32BufferAttribute(strip,2));
   g.setAttribute('down',new T.Float32BufferAttribute(down,3));
   g.setIndex(index);
-  const data=new Uint16Array(4*rows*across), half=T.DataUtils.toHalfFloat, edge=.12;
+  const data=new Uint16Array(4*rows*across), edge=.12;
   const map=new T.DataTexture(data,across,rows,T.RGBAFormat,T.HalfFloatType);
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
   const mat=new T.ShaderMaterial({...pane,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
@@ -111,17 +120,28 @@ export function filmView(court,s){
       }`});
   const mesh=new T.Mesh(g,mat);
   mesh.name='Flowing paint';mesh.renderOrder=2;mesh.frustumCulled=false;court.add(mesh);
+  const {depth,touched,hue:[red,green,blue]}=film;
+  const pigment=new Float32Array(3*depth.length).fill(NaN), light=new Float32Array(3*depth.length);
   return ()=>{
     mat.uniforms.wave.value=film.front;mat.uniforms.time.value=s.clock;
     if(!film.dirty)return;
     film.dirty=false;
-    const {depth,hue}=film;
-    for(let k=0,j=0;k<depth.length;k++,j+=4){
-      const h=depth[k];
-      if(h>.01){
-        for(let c=0;c<3;c++)data[j+c]=half(Math.exp(hue[c][k]/h)*h);
-        data[j+3]=half(h);
-      }else if(data[j+3])data.fill(0,j,j+4);
+    for(let i=0;i<rows;i++)if(touched[i]){
+      touched[i]=0;
+      for(let k=i*across,j=4*k,end=k+across;k<end;k++,j+=4){
+        const h=depth[k];
+        if(h>.01){
+          // Paint on the move mostly keeps its colour, so remember it. A
+          // change under half a per cent cannot be seen.
+          const r=red[k]/h,g=green[k]/h,b=blue[k]/h, c=3*k;
+          if(!(Math.abs(r-pigment[c])+Math.abs(g-pigment[c+1])+Math.abs(b-pigment[c+2])<.006)){
+            pigment[c]=r;pigment[c+1]=g;pigment[c+2]=b;
+            light[c]=Math.exp(r);light[c+1]=Math.exp(g);light[c+2]=Math.exp(b);
+          }
+          data[j]=half(light[c]*h);data[j+1]=half(light[c+1]*h);data[j+2]=half(light[c+2]*h);
+          data[j+3]=half(h);
+        }else if(data[j+3])data[j]=data[j+1]=data[j+2]=data[j+3]=0;
+      }
     }
     map.needsUpdate=true;
   };

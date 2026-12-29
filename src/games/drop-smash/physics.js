@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { wedges } from './fracture.js';
 import { profiles } from './remains.js';
 import { matter } from './palette.js';
