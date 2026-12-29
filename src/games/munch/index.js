@@ -7,33 +7,33 @@ export default {
   title: 'Monster Munch',
   color: 0xff4081,
   order: 110,
-  icon(c, w, h) {
-    sky(c, w, h, '#6ec8ff', '#ffedab');
-    c.save();
-    c.scale(w, h);
-    c.fillStyle = '#161438';
-    c.strokeStyle = '#55ffec';
-    c.lineWidth = 0.04;
-    c.beginPath();
-    c.ellipse(0.5, 0.77, 0.34, 0.105, 0, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.translate(0.49, 0.45);
-    c.rotate(0.42);
-    c.fillStyle = '#e54135';
-    c.fillRect(-0.26, -0.11, 0.52, 0.23);
-    c.fillRect(-0.26, -0.25, 0.22, 0.21);
-    c.fillStyle = '#273255';
-    c.fillRect(0.13, -0.24, 0.09, 0.16);
-    c.fillRect(-0.3, -0.3, 0.3, 0.065);
-    c.fillStyle = '#ffe68d';
-    c.fillRect(-0.22, -0.21, 0.13, 0.12);
+  icon(g, w, h) {
+    sky(g, w, h, '#6ec8ff', '#ffedab');
+    g.save();
+    g.scale(w, h);
+    g.fillStyle = '#161438';
+    g.strokeStyle = '#55ffec';
+    g.lineWidth = 0.04;
+    g.beginPath();
+    g.ellipse(0.5, 0.77, 0.34, 0.105, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.translate(0.49, 0.45);
+    g.rotate(0.42);
+    g.fillStyle = '#e54135';
+    g.fillRect(-0.26, -0.11, 0.52, 0.23);
+    g.fillRect(-0.26, -0.25, 0.22, 0.21);
+    g.fillStyle = '#273255';
+    g.fillRect(0.13, -0.24, 0.09, 0.16);
+    g.fillRect(-0.3, -0.3, 0.3, 0.065);
+    g.fillStyle = '#ffe68d';
+    g.fillRect(-0.22, -0.21, 0.13, 0.12);
     for (const x of [-0.17, 0.015, 0.19]) {
-      c.beginPath();
-      c.arc(x, 0.12, 0.08, 0, Math.PI * 2);
-      c.fill();
+      g.beginPath();
+      g.arc(x, 0.12, 0.08, 0, Math.PI * 2);
+      g.fill();
     }
-    c.restore();
+    g.restore();
   },
   preview: {
     back(c, w, h) {

@@ -1,7 +1,6 @@
 // All scan data are converted once into stage-local metres. The town itself
 // runs in toy units, so a late scan can refit a live round without respawning it.
-import { Box3, Matrix4, Vector3, XRMesh, SceneUnderstandingSystem } from '@iwsdk/core';
-import { readPlanes } from '../../wall/play-space.js';
+import { Box3, Matrix4, Vector3, XRMesh, XRPlane, SceneUnderstandingSystem } from '@iwsdk/core';
 
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const finite = Number.isFinite;
@@ -12,36 +11,50 @@ export function scanRoom(world, inverse, space) {
     walls = [];
   let floor,
     floorY = finite(space?.floorY) ? space.floorY : -1.35;
-  for (const p of readPlanes(world, inverse)) {
-    const label = String(p.label).toLowerCase();
-    const pts = p.pts.filter((q) => finite(q.x) && finite(q.z) && finite(q.y));
+  const su = world?.getSystem?.(SceneUnderstandingSystem);
+  // space() exposes the play bounds. Use the SDK's existing plane entities
+  // for the polygon edges and tabletop heights that those bounds omit.
+  for (const e of su?.queries?.planeEntities?.entities ?? []) {
+    let pts, normal, vertical, label;
+    try {
+      const plane = e.getValue(XRPlane, '_plane');
+      if (!plane?.polygon?.length || !e.object3D) continue;
+      e.object3D.updateWorldMatrix(true, false);
+      const frame = new Matrix4().multiplyMatrices(inverse, e.object3D.matrixWorld);
+      label = String(plane.semanticLabel ?? '').toLowerCase();
+      vertical = plane.orientation === 'vertical';
+      normal = new Vector3(0, 1, 0).transformDirection(frame);
+      pts = Array.from(plane.polygon, (q) => new Vector3(q.x, q.y ?? 0, q.z).applyMatrix4(frame));
+      if (pts.some((q) => !finite(q.x + q.y + q.z))) continue;
+    } catch {
+      continue;
+    }
     if (!pts.length) continue;
     const box = new Box3().setFromPoints(pts);
-    if (label === 'floor' && pts.length >= 3 && Math.abs(p.n.y) > 0.9 && box.max.y - box.min.y < 0.08) {
+    if (label === 'floor' && pts.length >= 3 && Math.abs(normal.y) > 0.9 && box.max.y - box.min.y < 0.08) {
       if (!floor || box.min.y < floorY) {
         floor = pts;
         floorY = box.min.y;
       }
-    } else if (p.vertical && /wall|door|window/.test(label)) {
-      const n = Math.hypot(p.n.x, p.n.z);
-      if (n > 0.8) walls.push({ x: pts[0].x, z: pts[0].z, nx: p.n.x / n, nz: p.n.z / n });
+    } else if (vertical && /wall|door|window/.test(label)) {
+      const n = Math.hypot(normal.x, normal.z);
+      if (n > 0.8) walls.push({ x: pts[0].x, z: pts[0].z, nx: normal.x / n, nz: normal.z / n });
     } else if (
       /table|desk|storage|chair|couch|sofa|bed|shelf/.test(label) ||
-      (!p.vertical && !/ceiling|floor/.test(label) && box.max.y > floorY + 0.16 && box.min.y < floorY + 1.2)
+      (!vertical && !/ceiling|floor/.test(label) && box.max.y > floorY + 0.16 && box.min.y < floorY + 1.2)
     ) {
       const b = footprint(box, label);
       blocks.push(b);
       if (
         /table|desk/.test(label) &&
-        !p.vertical &&
-        p.n.y > 0.98 &&
+        !vertical &&
+        normal.y > 0.98 &&
         pts.length >= 3 &&
         box.max.y - box.min.y < 0.025
       )
         tops.push({ pts, b, y: box.max.y });
     }
   }
-  const su = world?.getSystem?.(SceneUnderstandingSystem);
   for (const e of su?.queries?.meshEntities?.entities ?? []) {
     try {
       if (!e.object3D || !e.getValue(XRMesh, 'isBounded3D')) continue;

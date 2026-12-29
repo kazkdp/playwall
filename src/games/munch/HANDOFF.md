@@ -1,39 +1,39 @@
 # Monster Munch • Tiny Town
 
-- Branch `codex/monster-munch-tiny-town`, based on `6609255`. Previous game available there.
-- Keep ID `munch`, title Monster Munch, order 110, original colour, lazy load and PlayWall exit.
-- `index.js` is the small locomotive preview. `game.js` implements create/update/dispose and numeric debug state.
-- Group contains the two painted landscape layers and moving train in `diorama.js`. Mask 0x80 yields to pwClip.
-- Room entity mirrors group.matrixWorld. Wall metres, +Z toward player, Y up. Floor comes from XRPlane or space().floorY.
-- `pit.js` stamps 0xc0 after opaque toys, then draws the tapered well and lip. Toy shader clips below-floor sightlines.
-- `room.js` reads PlayWall planes and bounded XRMesh corners. The solver fits one rectangle to clear floor.
-- The layout can rotate 90 degrees. Furniture and the wall stay excluded. No tabletops or depth occlusion required.
-- Recheck every 1.28 s. Keep a valid layout, refit the same pieces if newly blocked, wait if no safe fit.
-- `steering.js` uses existing SDK hand/controller rays. Continuous floor targeting has no fixed grab target.
-- Reject slopes under 0.105. Allow 85 ms settling and 190 ms ownership grace. Grid detours only outside the town.
-- `town.js` places seeded sites, starter marbles, arch by a clear edge and two loops sampled in `routes.js`.
-- Normal start diameter 28 cm. Radii in toy units start at min(0.14 / scale, 0.214) and grow to 0.435.
-- `simulation.js` owns all parts and reactions. Narrow toys fit end first. Each completed fall scores once internally.
-- Cars brake at broken roads. The locomotive pulls trailing cars along the spline. Interruptions leave edible loose cars.
-- Break the footing to tip the crane, a leg to roll the wheel, or a slab to release the house and roof.
-- The rocket struggles once, then falls or lands spent. Clearing the last major pieces enables debris cleanup.
-- All gone → burp, confetti, reset after 1.42 s. No feeding, tier gates, hand grabs, power-ups or extra worlds.
-- `toys.js` builds centimetre-scale models. `renderer.js` packs parts into instanced shape pools and swaps out eaten slots.
-- Reuse GPU resources between rounds. `audio.js` lazily makes seven positioned voices with no music transport.
-- PlaySystem disposes the clipped group. Game dispose disconnects audio and frees the room group and SDK entity.
+- Branch `codex/monster-munch-tiny-town`. The previous game is in main's history at e6ce6db.
+- Preserve ID munch, title Monster Munch, order 110, colour, lazy loading, PlayWall input and exit.
+- index.js holds a light locomotive preview. game.js implements create/update/dispose and debug state.
+- diorama.js owns painted landscape layers and moving viaduct train in the clipped group. Mask 0x80 yields to pwClip.
+- Free entity follows group.matrixWorld. Wall metres, +Z toward viewer, +Y up. Floor from XRPlane or space().floorY.
+- pit.js stamps 0xc0 after opaque toys. A stretched well and shader clip below-floor sightlines through the same ellipse.
+- room.js fits a rotatable rectangle to clear floor, avoiding the wall, XRPlane furniture and bounded XRMesh footprints.
+- Recheck every 1.28 s. Preserve a valid layout, refit the same objects if blocked and wait if there is no safe fit.
+- Optional cable to a flat table/desk plane 32–90 cm high within 1.04 m of the arch. Biting the arch reels in the parcels.
+- Boxes alone never enable the cable. The basket stays at the arch without a suitable surface. No required elevated targets.
+- steering.js projects either SDK ray. Reject slopes under 0.105. Settle for 85 ms, hold ownership for 190 ms.
+- Freeze on loss. Only resume immediately for the same hand within 65 ms and 12 cm. Controllers have optional pulses.
+- town.js rotates railway, fair, orchard and works layouts in one world. Reduced traffic in small rooms.
+- Normal initial diameter 28 cm. Toy radii start at min(0.14 / scale, 0.214) and grow to 0.435 with consumed mass.
+- routes.js intersects sampled splines. Gates stop queues. A removed barrier lets traffic surge for 1.35 s before roads peel.
+- simulation.js owns each item and its cargo once. Intercept a train or cut a rail. Bite a barrier or a bakery delivery.
+- Wheel rolls into other sites, crane tips into its frame, slab releases walls and roof. Rocket fires once and comes down.
+- Fire engine extends its ladder. Mixer spills gumballs, tower spills water. Remaining crumbs converge after the last major.
+- All gone → burp, confetti, restart after 1.42 s. No feeding, tier gates, grabbing, power-ups or extra worlds.
+- toys.js uses centimetres. renderer.js batches by shape, packs out eaten slots, and reuses GPU resources between rounds.
+- audio.js lazily positions seven voices. Dispose releases audio, room meshes and SDK entity. PlaySystem owns clipped art.
 
 ## Checks
-- `node --test tests/munch.test.js` passed 27/27, including geometry, steering, cascades, delayed scan and lifecycle.
-- Node sweep cleared three towns and entered round four, 139–142 pieces, 16 meshes and 10 materials throughout.
-- Peak 13 concurrent falls and 37 effect/tether instances. Mean desktop update with stats ~0.42 ms over 3,435 steps.
-- Two internal desktop WebGL samples during development measured 14–16 calls and 53,224–55,436 triangles, game only.
-- `npm run build` passed. Rollup warned about Zod annotations, IWSDK sourcemaps and chunk size.
-- Vite IWER in system Chromium passed via remote.dispatch. Direct pose assignment had timed out.
-- Final pass opened via __open, ate 1 with controller and reached 16 with hands, __home, reopened at 0, __home.
-- No page or frame errors. jsDelivr certificate failures and 404s occurred. SDK hand/controller visuals unverified.
-- These are desktop and emulator results only. No physical Quest test, stereo comfort or headset FPS measurement.
+- 33/33 game tests passed, covering clearances, scans, tracking, crossings, cascades, retries, round resets and disposal.
+- Scripted desktop sweep cleared three towns and entered round four (198–210 pieces, 18 meshes and 11 materials).
+- Peak 16 simultaneous falls and 37 transient instances. 3,446 updates averaged ~1.41 ms with stats under local load.
+- Two internal desktop WebGL samples showed 17 calls, 73,466 and 74,398 triangles in the game-only view.
+- Vite IWER in system Chromium passed. Controller bite, switch to hands, 4 consumed, Home, reopen at 0, Home.
+- No page or frame errors observed. jsDelivr certificate errors and 404s occurred. SDK model appearance unverified.
+- Production build passed with Zod annotation, IWSDK sourcemap and chunk size warnings.
+- First full run failed the folder contract. Fixed icon signature and read existing IWSDK entities inside the game.
+- Final npm test passed 705/705. The emulator pass preceded those integration fixes. No physical Quest measurements.
 
 ## Next Quest checks
-1. Try either hand seated and standing. Test first bite, room corners, tracking loss and handoff in scanned and unscanned rooms.
-2. Check floor alignment, depth and clipping by the sofa. Try train nose/middle, broken bridge, crane, wheel and rocket.
-3. Clear twice. Pull home during a fall and during reset. Check silence, reopen, and profile frame time under load.
+1. Test seated and standing, both hands, brief tracking loss, controller haptics and a first bite from across the room.
+2. Check real floor alignment, arch beside furniture and optional cable. Compare the engine, middle wagon and barrier.
+3. Clear twice, exit mid-collapse and reopen. Check audio, comfort, draw cost and frame times in stereo.
