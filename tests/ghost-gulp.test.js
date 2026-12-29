@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
+import { disposeGame } from '../src/games/kit.js';
 import game,{scan} from '../src/games/ghost-gulp/game.js';
 import { newRound, step } from '../src/games/ghost-gulp/round.js';
-import { castList, GOLD, LIMIT, rooms, season, royal, sovereigns } from '../src/games/ghost-gulp/cast.js';
+import { castList, GOLD, LIMIT, rooms, season } from '../src/games/ghost-gulp/cast.js';
 import { playfield, destination, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
 import { contact, drawIn } from '../src/games/ghost-gulp/suction.js';
@@ -48,7 +49,7 @@ test('each shuffle deals all twelve rooms without a boundary repeat',()=>{
   }
 });
 
-test('a pause or a long wait cannot use up the hunt, and the practice ghost is free',()=>{
+test('a pause or a long wait cannot use up the round, and the practice ghost is free',()=>{
   const s=fresh();
   run(s,12);
   assert.equal(s.phase,'attract');
@@ -299,7 +300,7 @@ test('a sleeping ghost wakes immediately on suction and stays catchable',()=>{
 });
 
 const scanned={scanned:true,x0:-2.25,x1:2.25,z1:3.75,floorY:-1.2,ceilY:1.28};
-function scannedHunt() {
+function scannedRound() {
   const s=fresh(false,1.24);
   s.field=playfield(s.field.eye,scanned);
   return s;
@@ -317,7 +318,7 @@ function wallFixture() {
 }
 
 test('the opening gives both ghosts space and time even under continuous suction',()=>{
-  const s=scannedHunt();
+  const s=scannedRound();
   const [pip,pudding]=s.ghosts;
   run(s,4.55,()=>pip.live?aim(pip,.84):idle);
   assert.equal(s.count,0);
@@ -328,7 +329,7 @@ test('the opening gives both ghosts space and time even under continuous suction
 });
 
 test('a ghost runs from a walk-up, then can be tracked away from the mansion',()=>{
-  const s=scannedHunt();
+  const s=scannedRound();
   run(s,5.25);
   const g=s.ghosts[0];
   for(const h of s.ghosts) if(h!==g) h.live=false;
@@ -350,7 +351,7 @@ test('a ghost runs from a walk-up, then can be tracked away from the mansion',()
 
 test('scanned walls get two knocks, a look back and a departure, and stale walls cancel',()=>{
   for(const stale of [false,true]){
-    const s=scannedHunt(), {world,plane,entities}=wallFixture();
+    const s=scannedRound(), {world,plane,entities}=wallFixture();
     const f=s.field, events=[];
     plane.semanticLabel='window';
     walls(f,world,new Matrix4());
@@ -374,7 +375,7 @@ test('scanned walls get two knocks, a look back and a departure, and stale walls
 
 test('moving through the scan spreads ghosts to both sides and behind, with no passive catches',()=>{
   for(const hz of [72,90]){
-    const s=scannedHunt(),f=s.field;
+    const s=scannedRound(),f=s.field;
     let left=false,right=false,rear=false;
     for(let i=0;i<hz*42;i++) {
       const t=i/hz;
@@ -426,7 +427,7 @@ function simulate(seed,fast=false,hz=72) {
     if(name==='escape') escapes++;
     if(name==='pop') catches++;
   }
-  for(let i=0;i<hz*120;i++){
+  for(let i=0;i<hz*122;i++){
     if(!target?.live || target.exit || target.reel || target.holding){
       target=null;
       let closest=.8;
@@ -449,16 +450,23 @@ function simulate(seed,fast=false,hz=72) {
     ray.x=e.x+.27*ray.dx;ray.z=e.z+.27*ray.dz;ray.y=idle.y+.27*ray.dy;
     step(s,1/hz,ray,record);
   }
+  assert.equal(s.phase,'finale');
   return {catches,escapes,score:s.score};
 }
 
-test('a slow player sees at most .8 escapes per catch across ten scans',()=>{
+test('scanned slow and fast players meet escape and no-loss bottle targets',()=>{
   let catches=0,escapes=0;
+  const slow=[],fast=[];
   for(let seed=1;seed<=10;seed++){
     const result=simulate(seed);
+    slow.push(result.score);
+    fast.push(simulate(seed,true).score);
     catches+=result.catches;escapes+=result.escapes;
   }
-  console.log({catches,escapes});
+  console.log(JSON.stringify({catches,escapes,slow,fast}));
+  const mean=values=>values.reduce((a,b)=>a+b,0)/values.length;
+  assert.ok(mean(slow)>=4 && mean(slow)<=7);
+  assert.ok(mean(fast)>=9 && mean(fast)<=11);
   assert.ok(catches>0 && escapes/catches<=.8);
 });
 
@@ -473,7 +481,7 @@ test('a parked gun catches at most three visitors in two minutes',()=>{
 
 test('juice values, separate colour bands and overflow survive a pour',()=>{
   const tank=load(),bottle=load();
-  for(const role of castList.filter(c=>c.flight!=='royal')) {
+  for(const role of castList) {
     const expected={Pudding:3,Skipper:3,Button:3,Bling:4,Rascal:2,Dusk:2};
     assert.equal(role.juice,expected[role.name]??1);
   }
@@ -511,7 +519,7 @@ test('transfer scores on landing, keeps catching, switches room and wraps to gol
   assert.equal(nextPlace(s).index,1);
 });
 
-test('shelf margins and every bead on the arc clear the player',()=>{
+test('shelf margins and the entire arc clear the player',()=>{
   const arc=arcPath(),p=new Vector3();
   for(const w of [.6,1.5,2.8]) for(const h of [.4,.9,1.8]) {
     for(const b of shelf(w,h)){
@@ -643,4 +651,23 @@ test('counting includes each gold refill exactly once and zero still celebrates'
     assert.deepEqual(notes,Array.from({length:score},(_,i)=>i+1));
     assert.ok(s.celebrated && s.ghosts.some(g=>g.live && g.state==='again'));
   }
+});
+
+test('five exits restore the portal, release the tool and stop updates',()=>{
+  const head=new Group(),calls=[];
+  head.position.set(0,.18,1.24);
+  const room={glassZ:0,setPortal:v=>calls.push(v)};
+  const hand={...idle,id:'right',dir:new Vector3(0,0,-1),hand:true,shape:{curl:.89}};
+  for(let i=0;i<5;i++){
+    const group=new Group(),inst=game.create({group,head,room,PW:.6,PH:.4});
+    inst.update(.04,0,[],[hand]);
+    assert.equal(inst.state.ray.on,true);
+    const time=inst.state.round.time;
+    inst.dispose();inst.dispose();disposeGame(group);
+    inst.update(.04,0,[],[hand]);
+    assert.equal(inst.state.hand,null);
+    assert.equal(inst.state.ray,null);
+    assert.equal(inst.state.round.time,time);
+  }
+  assert.deepEqual(calls,Array(5).fill([false,true]).flat());
 });

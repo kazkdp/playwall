@@ -37,12 +37,13 @@ export function sneakFlight(s,g) {
 
 export function tug(s,g,dt,spawn,events) {
   const b=g.thief;
-  if(g.reel || g.strain || g.age<APPROACH) return;
+  if(g.reel) return;
   if(s.score<2 || s.remaining<=12 || !b.full) {
     g.thief=s.thief=null;
     depart(g);
     return;
   }
+  if(g.strain || g.age<APPROACH) return;
   const previous=g.tug;
   g.tug+=dt;
   if(Math.floor(g.tug/.92)>Math.floor(previous/.92)) events?.('creak',b);

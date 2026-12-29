@@ -2,7 +2,7 @@ import { Box3, Group, Matrix4 } from '@iwsdk/core';
 import { foundry, vec } from './craft.js';
 import { estate } from './estate.js';
 import { troupe } from './spirits.js';
-import { owner, prizes, vacuum } from './vacuum.js';
+import { owner, vacuum } from './vacuum.js';
 import { airflow } from './effects.js';
 import { orchestra } from './audio.js';
 import { clamp } from './math.js';
@@ -19,7 +19,7 @@ import { newRound, step } from './round.js';
 export function scan(field,boxes,inverse) {
   field.perches.length=0;
   const eye=field.eye;
-  const box=new Box3();
+  const box=field.box??=new Box3();
   for(const b of boxes??[]) {
     if(!/table|desk|couch|sofa|bed|shelf|cabinet|counter/i.test(b.label) || !b.min || !b.max) continue;
     box.min.fromArray(b.min);box.max.fromArray(b.max);
@@ -29,7 +29,11 @@ export function scan(field,boxes,inverse) {
       || x<field.left+.15 || x>field.right-.15 || z<.085 || (!field.scanned && z>eye.z-.14)
       || z>field.back-.2 || (!field.scanned && Math.abs(x-eye.x)>1.37)
       || Math.hypot(x-eye.x,y+.2-eye.y,z-eye.z)<.67) continue;
-    field.perches.push({x,y,z,left:box.min.x,right:box.max.x,back:box.max.z,edge:Math.max(.01,box.min.z),span:Math.min(.24,(box.max.x-box.min.x)*.4)});
+    const p=field.perchPool[field.perches.length]??={};
+    p.x=x;p.y=y;p.z=z;
+    p.left=box.min.x;p.right=box.max.x;p.back=box.max.z;
+    p.edge=Math.max(.01,box.min.z);p.span=Math.min(.24,(box.max.x-box.min.x)*.4);
+    field.perches.push(p);
   }
 }
 
@@ -58,13 +62,12 @@ export default {
     const house=estate(glass,cast,base,PW,PH,eye);
     const ghosts=troupe(glass,cast,base);
     const tool=vacuum(glass,cast,base,room.glassZ);
-    const award=prizes(glass,cast,base,ghosts,world,room.glassZ);
     const fx=airflow(glass,cast,base);
     const bottles=shelf(PW,PH);
     const rack=display(glass,cast,base,bottles);
     const deck=season();
-    const night=practice=>newRound(playfield(eye,space?.()),house.doors,deck,practice,bottles);
-    const state={round:night(true),hand:null,ray:null,prize:null};
+    const round=newRound(playfield(eye,space?.()),house.doors,deck,true,bottles);
+    const state={round,hand:null,ray:null};
     let disposed=false,audio,time=0,hand=null,scanIn=0;
     const origin=vec();
     function event(name,g) {
@@ -90,18 +93,8 @@ export default {
         fx.burst(origin.set(0,0,.01),s.room.kinds[0]);
         hand?.buzz?.(.17,49);
       }
-      if(name==='slip' || name==='crown') {
-        hand?.buzz?.(.33,91);
-        fx.burst(g,name==='crown'?4:g.kind);
-      }
       if(name==='boost') fx.burst(state.ray,4);
       if(name==='tornado') hand?.buzz?.(.36,108);
-      if(name==='award') {
-        state.prize=s.prize;
-        award.present(tool.frame,eye,state.prize,s.best);
-        fx.burst(origin.set(0,0,.03),state.prize,true);
-        hand?.buzz?.(.42,115);
-      }
     }
     return {
       state,hidesControllers:true,
@@ -113,39 +106,28 @@ export default {
         if(!audio && listener) audio=orchestra(glass,listener());
         hand=owner(hands,state.hand);
         state.hand=hand?.id??null;
-        let s=state.round;
-        if(s.phase==='award') {
-          award.handle(s,hands,dt);
-          if(!s.held && hand && (award.ring(hands,touches) || s.time>11)) {
-            audio?.event('bell');fx.reset();award.reset();
-            s=state.round=night(false);
-            state.prize=null;
-            scanIn=0;
-          }
-        }
+        const s=state.round;
         if((scanIn-=dt)<=0) {
           scanIn=1.5;
-          const f=playfield(eye,space?.());
-          f.size=s.field.size;
+          const f=playfield(eye,space?.(),s.field);
           scan(f,room.furniture?.(),base.glass.value);
           walls(f,world,base.glass.value);
-          s.field=f;
         }
         const ray=state.ray=tool.track(hand,dt,time,s);
         step(s,dt,ray,event);
         if(ray && s.phase==='finale') ray.on=false;
         house.update(s,time,dt);
         ghosts.update(s,eye,ray);
-        tool.tank.move(s,dt,time);
+        tool.tank.move(s,dt);
         rack.update(s,tool.frame);
-        award.display(s,time,state.prize,eye,event);
         fx.update(dt,time,ray,s,tool.frame);
         audio?.update(time,ray,tool.spin,s);
       },
       dispose() {
         if(disposed) return;
         disposed=true;
-        rack.dispose();tool.tank.dispose();award.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
+        rack.dispose();tool.tank.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
+        hand=state.hand=state.ray=null;
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.
       },

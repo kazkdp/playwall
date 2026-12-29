@@ -26,13 +26,13 @@ const combos=[0,3,7,10,12,15,19,22,24,22,19,15];
 const bases={box:440,bell:880,glass:1100,pluck:110,organ:220,ah:330};
 export const ratio=semitones=>2**(semitones/12);
 export const pitch=(sound,n)=>220*ratio(n)/bases[sound];
-export function signature(s) {
+function signature(s) {
   return arrangements[s.room.name];
 }
 export function comboNote(s) {
   return signature(s)[0]+12+combos[Math.max(0,s.combo-1)%combos.length];
 }
-export function tempo(s) {
+function tempo(s) {
   return s.phase==='attract'?56:signature(s)[3];
 }
 

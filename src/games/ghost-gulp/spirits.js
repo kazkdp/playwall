@@ -1,11 +1,11 @@
 import { Mesh, Quaternion, Vector4 } from '@iwsdk/core';
 import { TAU, turn, vec, lacquer } from './craft.js';
-import { castList, colors, GOLD, LIMIT, royal } from './cast.js';
+import { castList, colors, GOLD, LIMIT } from './cast.js';
 import { smooth } from './math.js';
 const ink=0x201333, milk=0xfff6e3, gold=0xffb738;
 
-function sculpture(cast,k,small=false,masked=false) {
-  const b=cast(), color=colors[k], boss=royal(k);
+function sculpture(cast,k,masked=false) {
+  const b=cast(), color=colors[k];
   const {width:fat,height:tall,mouth:mw,costume}=castList[k];
   const profile=[[.018,-1.42],[.32,-1.3],[.63,-1.12],[.84,-.97],[.95,-.85],
     [.94,-.65],[.95,-.38],[.995,-.12],[1,.13],[.95,.415],[.82,.675],[.58,.885],[.32,1.003],[.008,1.05]];
@@ -15,7 +15,7 @@ function sculpture(cast,k,small=false,masked=false) {
   for(let j=0;j<profile.length;j++){
     const p=profile[j], next=profile[j+1];
     rings.push(p);
-    if(next && !small) rings.push([(p[0]+next[0])/2,(p[1]+next[1])/2]);
+    if(next) rings.push([(p[0]+next[0])/2,(p[1]+next[1])/2]);
   }
   // Scalloped, light-tipped folds run along the pull, following the
   // actual vertices instead of sliding a pattern across the stretched tail.
@@ -27,8 +27,8 @@ function sculpture(cast,k,small=false,masked=false) {
     c.r+=.22*edge;c.g+=.49*edge;c.b+=.62*edge;
   };
   const lobes=costume==='fin'?3:costume==='bear'?4:costume==='flame'?7:5;
-  b.add(turn(rings,small?12:32,(p,a,j)=>{
-    const u=Math.max(0,1-j/(small?7:14));
+  b.add(turn(rings,28,(p,a,j)=>{
+    const u=Math.max(0,1-j/14);
     const flare=1+.16*Math.cos(lobes*a+1)*u;
     p.y=p.y*tall+.235*u*Math.cos(lobes*a+1);
     p.x=p.x*fat*flare+(k===3?.96:.47)*u*u;
@@ -38,8 +38,7 @@ function sculpture(cast,k,small=false,masked=false) {
   for(const s of [-1,1]) {
     // Paddling sleeves and the individual silhouettes.
     b.tag=2;
-    if(small) b.oval(color,s*fat*1.02,-.26,.07,.255,.445,.238,6,.24,0,s*(k===3?1.35:.79));
-    if(!boss && !small) {
+    {
       // A short, skinned sleeve fills the space when a hand reaches
       // away from the chest. Its upper ring follows the palm centre.
       b.tag=14;b.light=fat;
@@ -69,8 +68,7 @@ function sculpture(cast,k,small=false,masked=false) {
       for(let j=0;j<2;j++) b.line(ink,s*.65,-.1,.728,s*1.23,-.096-j*.17,.52,.021,.009);
     }
     if(costume==='horn') {
-      b.line(boss?0x502250:color,s*.61,.58,0,s*1.03,1.25,-.19,.32,.018,10);
-      if(boss) b.line(gold,s*.84,.94,-.1,s*.89,1.025,-.12,.187,.15,10);
+      b.line(color,s*.61,.58,0,s*1.03,1.25,-.19,.32,.018,10);
     }
     if(costume==='fin') for(let i=0;i<2;i++)
       b.line(i?0x2c73e2:0x7af6ff,s*.62,.31-i*.33,.02,s*1.22,.88-i*.55,-.75,.185,.012);
@@ -80,18 +78,18 @@ function sculpture(cast,k,small=false,masked=false) {
       b.line(ink,0,.18,.87,s*.23,.18,.843,.086,.072);
     }
     const eyeX=s*.36*fat;
-    const tilt=k===2||boss?s*.22:k===0?-s*.16:0;
+    const tilt=k===2?s*.22:k===0?-s*.16:0;
     b.tag=4;
     // Eye and mouth pigments carry the local centre, tilt and width.
     // The shader paints in that coordinate system, even during a blink.
     b.light=Math.abs(eyeX);
     b.gloss=tilt;
-    b.oval(boss?gold:color,eyeX,.14,.793,.207,.272,.119,small?8:20,0,0,tilt);
+    b.oval(color,eyeX,.14,.793,.207,.272,.119,16,0,0,tilt);
     b.light=0;
     b.gloss=.04;
     b.tag=3;
-    b.oval(k===1?0xed4278:0xff849c,s*.625*fat,-.117,.68,.152,.068,.053,small?6:10,0,s*.55,0);
-    if(!small) {
+    b.oval(k===1?0xed4278:0xff849c,s*.625*fat,-.117,.68,.152,.068,.053,10,0,s*.55,0);
+    {
       b.tag=9;
       const y=.492+tilt*s*.51;
       b.line(ink,s*.19*fat,.477,.793,s*.34*fat,y+.035,.763,.032,.038);
@@ -108,10 +106,10 @@ function sculpture(cast,k,small=false,masked=false) {
   b.tag=5;
 
   b.light=mw;
-  b.gloss=k===2||boss?1:0;
-  b.oval(ink,0,-.254,.834,mw,.195,.087,small?8:16);
+  b.gloss=k===2?1:0;
+  b.oval(ink,0,-.254,.834,mw,.195,.087,16);
   b.light=0; b.gloss=.12;
-  if(!small && !boss && castList[k].flight==='bounce') {
+  if(castList[k].flight==='bounce') {
     // A growing sleep bubble with two specular glints.
     b.tag=15;b.light=.82;
     b.ring(0x9ffaff,0,0,0,.41,.033);
@@ -119,7 +117,7 @@ function sculpture(cast,k,small=false,masked=false) {
     b.oval(milk,-.26,.045,0,.038,.038,.036,6);
     b.light=0;
   }
-  if(!small && castList[k].flight==='tease'){
+  if(castList[k].flight==='tease'){
     // Fold the white flag into the palm when the bluff is over.
     b.tag=16;
     b.line(gold,0,-.21,0,0,1.04,0,.035);
@@ -132,7 +130,7 @@ function sculpture(cast,k,small=false,masked=false) {
     b.line(0xb12755,0,-.31,.971,0,-.464,.977,.009,.003);
   }
   b.tag=3;
-  if(!small && (costume==='bear'||costume==='rabbit')) {
+  if((costume==='bear'||costume==='rabbit')) {
     // Stitched bow with a little button at the knot.
     const x=costume==='bear'?-.68:.56, y=costume==='bear'?.63:.77;
     for(const s of [-1,1]){
@@ -146,7 +144,7 @@ function sculpture(cast,k,small=false,masked=false) {
     b.oval(milk,0,1.094,0,.61,.197,.61,14);
     b.oval(0xfd4a3c,0,1.294,0,.114,.063,.114,8);
     b.nugget(gold,0,.974,.535,.099,.12,.071);
-    if(!small) {
+    {
       b.ring(gold,0,1.006,0,.52,.026,Math.PI/2);
       for(const s of [-1,1]) b.line(0xee3153,0,-.711,.824,s*.61,-.49,.623,.064,.042);
       b.nugget(milk,0,-.697,.822,.104,.129,.093);
@@ -170,13 +168,13 @@ function sculpture(cast,k,small=false,masked=false) {
     for(const side of [-1,1])
       b.oval(side<0?0x1cc781:0x89f332,.276*side,1.37,0,.362,.134,.103,10,0,0,side*.45);
   }
-  if(k===GOLD || boss) {
-    b.tag=boss?6:3;
+  if(k===GOLD) {
+    b.tag=3;
     b.gloss=.75;
     b.tube(0x8d264b,0,1.086,0,.435,.213,.44,16);
     b.ring(gold,0,1.01,0,.463,.063,Math.PI/2);
     b.ring(0xffeb99,0,1.119,0,.458,.026,Math.PI/2);
-    if(!small) for(let j=0;j<14;j++){
+    for(let j=0;j<14;j++){
       const a=j*TAU/14;
       b.oval(j%2?milk:0xff7571,.486*Math.sin(a),1.066,.486*Math.cos(a),.034,.035,.034,6);
     }
@@ -186,106 +184,9 @@ function sculpture(cast,k,small=false,masked=false) {
       b.nugget(0xfff292,.53*x,1.39,.53*z,.063,.079,.063);
     }
     b.nugget(milk,0,1.147,.53,.129,.182,.071);
-    b.nugget(k===13?0x46cfef:k===14?0xa430ef:boss?0xe71856:0x00cba7,0,1.147,.565,.101,.151,.077);
+    b.nugget(0x00cba7,0,1.147,.565,.101,.151,.077);
   } else if(k===0 || k===3) {
     for(let i=0;i<3;i++) b.oval(color,.2*i-.18,.95,-.13,.158,.28+i*.033,.14,8,-.53,0,-.5);
-  }
-  if(boss) {
-    b.tag=3;
-    for(const s of [-1,1]) {
-      const velvet=k===13?0x27316b:k===14?0xb12456:0x612165;
-      b.oval(velvet,s*.39,-.655,.68,.423,.259,.19,10,0,0,s*.25);
-      b.oval(gold,s*.46,-.571,.837,.218,.026,.036,8,0,0,s*.3);
-      b.oval(0x351536,s*.33,-.711,.852,.137,.034,.027,8,0,0,-s*.26);
-      if(!small) for(let j=0;j<5;j++) {
-        const a=j*.246;
-        b.oval(milk,s*.91*Math.sin(a),-.882+.24*a,.76*Math.cos(a),.107,.108,.101,8);
-      }
-    }
-    b.nugget(0xffc84a,0,-.63,.91,.214,.197,.123);
-    b.nugget(0x29dbcc,0,-.623,.986,.125,.137,.073);
-  }
-  if(boss && !small) {
-    b.gloss=.48;
-    if(costume==='horn'){
-      b.tag=11;
-      // The Baron's monocle and drooping watch chain.
-      b.ring(gold,-.41,.14,.941,.309,.028);
-      b.ring(milk,-.41,.14,.946,.278,.008);
-      b.line(gold,-.705,.057,.898,-.763,-.26,.771,.017);
-      b.line(gold,-.763,-.26,.771,-.574,-.52,.796,.017);
-      b.nugget(milk,-.748,-.253,.782,.05,.077,.055);
-    } else if(costume==='cat') {
-      for(const s of [-1,1]){
-        b.ring(gold,s*1.018,.212,.413,.12,.022);
-        b.nugget(0x803ceb,s*1.033,.052,.425,.101,.154,.085);
-        b.oval(milk,s*1.021,.078,.49,.028,.032,.024,6);
-      }
-      b.tag=12;
-      // The Duchess opens her fan on the upstroke.
-      for(let i=-5;i<=5;i++){
-        const a=i*.19;
-        const x=.78+.97*Math.sin(a),y=-.78+.97*Math.cos(a);
-        b.line(i%2?0xb32e61:0xf64d92,.78,-.78,1.04,x,y,1.04,.026,.126,4);
-        b.line(gold,.78,-.78,1.113,x,y,1.116,.009);
-      }
-      b.oval(gold,.78,-.78,1.094,.089,.095,.084,8);
-    } else if(costume==='feast'){
-      for(const s of [-1,1]){
-        b.oval(0xf38633,s*.69,-.26,.671,.381,.29,.193,10);
-        b.oval(0xffb363,s*.78,-.18,.84,.142,.087,.036,8);
-        b.line(milk,s*.74,.826,0,s*1.01,1.365,0,.133,.088,8);
-        b.oval(milk,s*.994,1.374,.02,.213,.18,.127,8);
-      }
-    } else if(costume==='twin'){
-      for(let j=0;j<2;j++){
-        const s=j?1:-1;
-        b.oval(0x29699f,s*.67,.77,0,.255,.211,.245,10);
-        b.ring(milk,s*.659,.791,.204,.135,.026);
-        b.nugget(0xfe8967,s*.664,.783,.227,.085,.101,.077);
-      }
-    } else if(costume==='clock'){
-      b.ring(gold,0,.526,.758,.238,.037);
-      b.tube(ink,0,.526,.75,.217,.035,.217,16,Math.PI/2);
-      for(let i=0;i<12;i++){
-        const a=i*TAU/12;
-        b.oval(milk,.177*Math.sin(a),.526+.177*Math.cos(a),.78,.013,.024,.012,6,0,0,-a);
-      }
-      b.tag=13;
-      b.line(gold,0,.526,.789,0,.689,.789,.021);
-      b.line(milk,0,.526,.792,.105,.503,.792,.023);
-      b.tag=3;
-      for(const s of [-1,1]) b.oval(milk,s*.3,-.372,.901,.357,.112,.116,10,0,0,s*.25);
-    } else if(costume==='phantom'){
-      for(const s of [-1,1]) {
-        b.line(0x402175,s*.85,-.64,-.01,s*1.54,.79,-.39,.343,.029,7);
-        b.line(gold,s*.89,-.531,.22,s*1.54,.79,-.39,.036,.013);
-        b.shard(0x5affe8,s*1.54,.813,-.39,.087,.18,.087);
-      }
-    } else {
-      // Treble pair sewn into the Maestro's velvet bow.
-      for(const s of [-1,1]){
-        b.oval(milk,s*.55,-.69,.875,.065,.042,.023,8);
-        b.line(milk,s*.496,-.69,.876,s*.496,-.535,.877,.013);
-      }
-    }
-    b.gloss=.2;
-    for(const s of [-1,1]) {
-      // Cross-sections from shoulder to wrist. The hand has its own
-      // rigid transform so it cannot shear into the braced sleeve.
-      b.tag=7;
-      const sleeve=turn(Array.from({length:13},(_,i)=>[.188-.05*Math.sin(i*Math.PI/12),i/12]),10);
-      b.add(sleeve,color,s,0,0);
-      b.tag=8;
-      b.ring(gold,s*.848,0,0,.196,.033,0,Math.PI/2);
-      if(costume==='bat' && s>0) {
-        b.line(ink,s,-.223,.2,s+.039,.18,.2,.069,.051);
-        b.line(milk,s+.039,.18,.2,s+.128,1.14,.2,.037,.013);
-        b.shard(gold,s+.128,1.14,.2,.072,.119,.071);
-      }
-      b.oval(color,s,0,0,.236,.244,.202,12);
-      for(let i=0;i<3;i++) b.oval(color,s*1.13,-.137+i*.137,.09,.176,.096,.128,8);
-    }
   }
   return b.geometry();
 }
@@ -311,20 +212,6 @@ const motion=`
     p.z+=.024*tug;
     p.x*=face.z;
   }
-  if(part==11.) {
-    float slip=smoothstep(.22,.34,act.x);
-    p.xy=spin(slip*.86)*(p.xy-vec2(-.732,-.236))+vec2(-.732,-.236);
-    p.y-=slip*.34;
-  }
-  if(part==12.){
-    float fan=.23+.77*smoothstep(-.63,.72,sin(a*1.74))*(1.-tug);
-    p.xy=vec2(.78,-.78)+(p.xy-vec2(.78,-.78))*fan;
-  }
-  if(part==13.) p.xy=spin(-floor(clock*3.)*.5236)*(p.xy-vec2(0.,.526))+vec2(0.,.526);
-  if(part==6.){
-    p.y+=.039+.041*sin(1.49*a);
-    p.xy=spin(.059*cos(a*1.49))*p.xy;
-  }
   if(part==10.) {
     p.y+=.036*sin(a*3.);
     p.z-=.34*(1.-gesture.w);
@@ -349,7 +236,6 @@ const motion=`
 
     p=mix(p,mitten*.79+vec3(hand*.34,.12,1.01),gesture.x);
     if(hand<0.) p.y-=.63*gesture.y*smoothstep(.08,.78,sin(a*2.));
-    p=mix(p,vec3(hand*.36,-.51,.92)+mitten*.81,gesture.z);
     if(hand>0.) p=mix(p,flagHand+mitten,act.y);
     if(part==14.) {
       vec3 socket=vec3(hand*.68*finish.z,-.124,.09);
@@ -366,22 +252,6 @@ const motion=`
   p.xz*=1.-pulse;
   p.y*=1.+pulse+tail*.084*sin(a+position.x*4.);
   p.x+=tail*.17*sin(a*1.48+position.y*2.);
-  if(part==7. || part==8.) {
-    float side=sign(position.x);
-    vec4 hold=side<0.?leftPost:rightPost;
-    vec3 root=vec3(side*.82,-.21,-.05);
-    vec3 tip=mix(vec3(side*1.43,-.11+.32*sin(a*1.5+side),.24),hold.xyz,hold.w);
-    if(part==8.) p=tip+position-vec3(side,0.,0.);
-    else {
-      float k=position.y;
-      vec3 elbow=vec3(side*.23,-.29,0.)*hold.w;
-      vec3 axis=normalize(tip-root+elbow*(1.-2.*k)*3.14);
-      vec3 across=normalize(cross(axis,abs(axis.y)<.95?vec3(0.,1.,0.):vec3(0.,0.,1.)));
-      vec3 vertical=cross(across,axis);
-      p=mix(root,tip,k)+elbow*sin(k*3.14159)+across*(position.x-side)+vertical*position.z;
-      n=across*normal.x+vertical*normal.z+axis*normal.y;
-    }
-  }
   if(part==1.) {
     paint*=mix(vec3(.29,.21,.64),vec3(1.26,1.13,1.13),smoothstep(-1.14,.53,position.y));
     paint+=vec3(.009,.013,.064);
@@ -390,9 +260,9 @@ const motion=`
   // Each transverse loop follows a different point on the same centreline.
   // Draw out the skirt first. Hold the face together until the cheeks meet
   // the brass lip. The final wave travels up through the forehead and ears.
-  if(tug>0. || reel>0. || bend.z>0.) {
+  if(tug>0. || reel>0.) {
     vec3 unpulled=p;
-    bool arm=part==7. || part==8. || part==14. || part==2.;
+    bool arm=part==14. || part==2.;
     float height=arm?-.11:position.y;
     float strand=smoothstep(.18,1.34,-height);
     float neck=smoothstep(.02,.57,reel);
@@ -413,23 +283,16 @@ const motion=`
     p=p*(1.-swallow)*mix(1.,.23,strand*tug)+lip*pull+arc*wave;
     // A plugged cheek rests on the physical brass lip. Compress along
     // the intake axis, leaving ears and hands kicking outside the bell.
-    if(reel>.28 && part!=6.){
+    if(reel>.28){
       vec3 axis=intake.xyz;
       vec3 cheek=p-lip;
       float width=min(1.,intake.w);
       vec3 rest=unpulled*width;
-      if(part==7. || part==8.) rest.y+=.29*sin(a*4.)*width;
       rest-=axis*dot(axis,rest)*.56;
       rest+=axis*(.44*width);
       rest.x+=width*.046*sin(15.*a);
       float jam=smoothstep(.28,.55,reel)*(1.-smoothstep(.68,.9,reel));
       p=lip+mix(cheek,rest*(1.-swallow),jam*(1.-strand));
-    }
-    if(part==6. && bend.z>0.){
-      float k=bend.z;
-      p=position;
-      p.xy=spin(k*7.)*(p.xy-vec2(0.,1.1))+vec2(0.,1.1);
-      p=mix(p,lip,k)+sin(k*3.141593)*vec3(.7,1.,0.);
     }
   }
   // Both mittens meet at one point in wall space. Do this after the gulp
@@ -468,7 +331,7 @@ const motion=`
   }
 `;
 // Painted glass eyes with an inset iris, reflected window and a second
-// pin light. Soft boundaries stay legible on the much smaller jar puppets.
+// pin light.
 const surface=`
   // Perspective interpolation can return 3.9999998 for an entire
   // triangle painted with tag 4. Round before selecting the paint.
@@ -491,7 +354,7 @@ const surface=`
       float fang=abs(abs(d.x)-.49)-.24*(d.y+.07);
       c=mix(c,vec3(1.,.95,.83),1.-smoothstep(-.016,.035,fang));
     }
-  } else if(part<3. || part==7. || part==8. || part==14.) {
+  } else if(part<3. || part==14.) {
     float light=clamp(.5+.5*dot(n,vec3(-.39,.78,.49)),0.,1.);
     c+=vec3(.021,.031,.064)+.18*paint*(1.-light);
     c+=rim*(vec3(.25,.56,.82)+.29*paint);
@@ -507,11 +370,10 @@ const surface=`
   }`;
 
 export function troupe(parent,cast,base) {
-  const masked=sculpture(cast,2,false,true);
+  const masked=sculpture(cast,2,true);
   const bodies=colors.map((_,k)=>sculpture(cast,k));
-  const minis=colors.map((_,k)=>sculpture(cast,k,true));
   const inverse=new Quaternion(), local=vec();
-  function puppet(group,small=false) {
+  function puppet(group) {
     const pose=new Vector4(),face=new Vector4(1,1,1,0),lip=vec();
     const act=new Vector4();
     const expression=new Vector4(),intake=new Vector4(),gesture=new Vector4();
@@ -524,9 +386,9 @@ export function troupe(parent,cast,base) {
     mesh.frustumCulled=false;
     mesh.visible=false;
     group.add(mesh);
-    function animate(k,t,id,tug=0,reel=0,g=null,captive=-1) {
+    function animate(k,t,id,tug=0,reel=0,g=null) {
       mesh.visible=true;
-      mesh.geometry=g?.thief?masked:(small?minis:bodies)[k];
+      mesh.geometry=g?.thief?masked:bodies[k];
       const a=t*4.2+id;
       const beat=g?.beat||0, gag=g?.act;
       const weight=smooth(beat/.16)*(1-smooth((beat-.84)/.16));
@@ -542,15 +404,14 @@ export function troupe(parent,cast,base) {
       const coy=g?.state==='tease'||g?.state==='inspect';
       const startled=Math.min(1,tug+(g?.flee??0)*2+panic+surprise+(g?.escape||0)*2);
       const glance=Math.tanh(3*Math.sin(.61*a))*.107;
-      const folded=captive<0?0:smooth((captive-.24)/.37)*(1-smooth((captive-2.1)*1.8));
       const laugh=g?.reaction==='laugh',song=(g?.singing||0)>0;
       const alarm=g?.reaction==='gasp' || g?.strain>0;
       const down=smooth((g?.strain||0)*6)*(1-smooth(((g?.strain||0)-.48)*5));
       expression.set(glance*(1-tug)+.164*(g?.looking||0),.046*Math.cos(a)-.19*down+.118*(g?.lookY||0),
         alarm?.92:coy?.5*(1+Math.sin(a)):0,coy?smooth((Math.sin(a)-.83)*6)*(1-tug):0);
       const flap=Math.abs(Math.sin(a*(song?4.8:2.62)));
-      face.set((1-.94*blink+.33*startled)*(laugh?.31:1-.38*folded),
-        (song||laugh?.44+.89*flap:.74+.26*Math.sin(a*2.02)+.59*startled)*(1-.73*folded),
+      face.set((1-.94*blink+.33*startled)*(laugh?.31:1),
+        (song||laugh?.44+.89*flap:.74+.26*Math.sin(a*2.02)+.59*startled),
         1+.14*Math.cos(a)-.24*tug,k===1?.32:0);
       if(g?.wall && g.knock>1.22) {
         expression.z=1;
@@ -561,7 +422,7 @@ export function troupe(parent,cast,base) {
       face.w+=windup*.28;
       const cover=k===0 && !g?.helper?smooth((tug-.38)*2)*(1-smooth(reel*2)):0;
       const tongue=feint?surprise:k===2 && (coy||laugh||tug>.1)?1-smooth(reel*3):0;
-      gesture.set(Math.max(cover,peek),peek,folded,tongue);
+      gesture.set(Math.max(cover,peek),peek,0,tongue);
       if(peek) expression.w=peek;
     }
     return {mesh,animate,lip,bend,left,right,intake};
@@ -611,15 +472,10 @@ export function troupe(parent,cast,base) {
         }
       }
       if(g.holding) m.rotation.z+=g.looking*g.reach*(.29+.078*Math.sin(t*26));
-      const twin=g.page && state.king===16;
-      a.animate(twin?16:g.kind,t,g.serial,g.tension,g.reel,g);
-      a.bend.set(g.whip,g.orbit,g.crown,angle);
+      a.animate(g.kind,t,g.serial,g.tension,g.reel,g);
+      a.bend.set(g.whip,g.orbit,0,angle);
       inverse.copy(m.quaternion).invert();
-      if(royal(g.kind)||twin){
-        const weight=g.kind===5?smooth((t-.54)/.84):0;
-        pin(a.left,g,state.doors[1],weight*(1-smooth((g.strain-.25)/.06)));
-        pin(a.right,g,state.doors[2],weight*(1-smooth((g.strain-.56)/.06)));
-      } else {
+      {
         a.left.w=a.right.w=0;
         if((state.phase==='attract' || g.state==='again') && !g.tension && !g.reel) {
           a.bend.z=-1;
@@ -640,16 +496,15 @@ export function troupe(parent,cast,base) {
         if(g.holding) clasp(a,g,g.holding,g);
         if(g.helper) clasp(a,g,g.helper,g.helper);
       }
-      if(ray && (g.tension || g.reel || g.crown)){
+      if(ray && (g.tension || g.reel)){
         a.lip.copy(ray).sub(m.position).applyQuaternion(inverse).divideScalar(g.r);
         local.set(ray.dx,ray.dy,ray.dz).applyQuaternion(inverse);
         a.intake.set(local.x,local.y,local.z,.079/g.r);
       }
     }
   }
-  return {update,puppet,dispose(){
+  return {update,dispose(){
     masked.dispose();
     for(const geo of bodies) geo.dispose();
-    for(const geo of minis) geo.dispose();
   }};
 }

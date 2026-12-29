@@ -1,8 +1,6 @@
-import { Grabbed, GrabSystem, Group, Matrix4, Mesh, MeshBasicMaterial,
-  OneHandGrabbable, Quaternion, SphereGeometry, Vector4 } from '@iwsdk/core';
+import { Group, Matrix4, Quaternion, Vector4 } from '@iwsdk/core';
 import { lacquer, TAU, turn, vec } from './craft.js';
 import { CAPACITY, liquid } from './juice.js';
-import { colors, sovereigns } from './cast.js';
 import { clamp, smooth } from './math.js';
 
 const teal=0x07908a, jade=0x40e0bd, deep=0x06555d, gold=0xfbb451, patina=0xac5627;
@@ -10,7 +8,7 @@ const dark=0x19223a, rubber=0x362138, ivory=0xffecaf, red=0xe93448;
 const half=Math.PI/2;
 
 // Two broad softboxes and the warm horizon reflected in the spinning
-// metal. Analytic studio lights are shared by the tool, bell and jar.
+// metal.
 const polish=`
   if(details.z<.8 && details.y>.45) {
     vec3 r=reflect(-v,n);
@@ -89,8 +87,7 @@ function hardware(cast,frame,metal) {
   b.ring(gold,0,0,.065,.057,.006);
   b.ring(ivory,0,0,.067,.051,.0016);
   b.ring(deep,0,0,.07,.046,.002);
-  // A second set of progress lights surrounds the impeller. The
-  // mansion dial can be eclipsed by the king during the finale.
+  // The impeller lights measure the current load.
   b.light=1; b.gloss=.08;
   for(let i=0;i<40;i++) {
     const a=i*TAU/40;
@@ -297,7 +294,7 @@ export function vacuum(parent,cast,base,glassZ) {
     pos.y+=.073;
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
     aim.pressed=!!squeezed(h);
-    const on=aim.pressed && (s.phase==='attract' || s.phase==='play' || s.phase==='boss');
+    const on=aim.pressed && (s.phase==='attract' || s.phase==='play');
     spin+=((on?1+.37*s.pressure:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
@@ -315,240 +312,4 @@ export function vacuum(parent,cast,base,glassZ) {
   }
   const vecZero=vec();
   return {frame,track,tank,get spin(){return spin;}};
-}
-
-// Little music-box scenes occupy only the bottom centimetres of the
-// jar, leaving the collectible visible through a full turn.
-function souvenir(cast,jar,metal,k) {
-  const b=cast();
-  b.gloss=.51;
-  const dye=colors[k];
-  b.ring(dye,0,.093,0,.063,.003,half);
-  b.tube(deep,0,-.062,0,.065,.009,.063,24);
-  b.ring(dye,0,-.058,0,.061,.0026,half);
-  for(let j=0;j<10;j++){
-    const a=j*TAU/10,x=.048*Math.sin(a),z=.048*Math.cos(a);
-    switch(k) {
-      case 5: // Rose garden
-        b.line(deep,x,-.061,z,x,-.047,z,.002);
-        b.oval(red,x,-.045,z,.008,.006,.008,8);
-        b.oval(gold,x,-.041,z,.003,.003,.003,6);
-        break;
-      case 13: // Organ pipes
-        b.tube(j%2?gold:patina,x,-.055,z,.005,.014+.009*Math.sin(a),.005,8);
-        b.tube(dark,x,-.047+.0045*Math.sin(a),z,.003,.002,.003,6);
-        break;
-      case 14: // Velvet cushion and pearls
-        b.oval(0xa81d56,x,-.055,z,.016,.007,.017,8);
-        b.oval(ivory,x,-.047,z,.004,.004,.004,8);
-        break;
-      case 15: // Toadstools
-        b.tube(ivory,x,-.055,z,.003,.012,.003,6);
-        b.oval(j%2?red:gold,x,-.049,z,.01,.006,.01,8);
-        b.oval(ivory,x,-.044,z,.002,.002,.002,6);
-        break;
-      case 16: // Floating islands
-        b.nugget(j%2?jade:deep,x,-.053,z,.018,.009,.018);
-        if(j%2) b.shard(0x70adff,x,-.04,z,.004,.012,.004);
-        break;
-      case 17:
-        b.ring(gold,x,-.05,z,.009,.0016,half);
-        b.box(patina,x,-.052,z,.013,.007,.008,0,a,0);
-        break;
-      case 18: // The King's crystal cavern
-        b.nugget(j%2?jade:dye,x,-.052,z,.01,.015+.006*Math.cos(a),.008,0,a,.26);
-        break;
-    }
-    b.nugget(j%2?dye:gold,x,.099,z,.004,.007,.004);
-  }
-  const scene=b.mount(jar,metal);
-  scene.visible=false;
-  return scene;
-}
-
-export function prizes(parent,cast,base,troupe,world,glassZ) {
-  const jar=new Group(),bell=new Group(),metal=lacquer(base,{cross:true,surface:polish});
-  parent.add(jar,bell);
-  jar.visible=bell.visible=false;
-  const b=cast();
-  b.gloss=.68;
-  bottle(jar,cast,metal,-.068,0,.074,.146,gold);
-  b.tube(teal,0,-.071,0,.073,.016,.071,32);
-  b.tube(gold,0,-.082,0,.076,.007,.076,32);
-  b.tube(gold,0,.083,0,.069,.015,.068,32);
-  b.tube(red,0,.094,0,.063,.009,.061,32);
-  for(let i=0;i<20;i++) b.oval(ivory,Math.sin(i*TAU/20)*.068,.083,Math.cos(i*TAU/20)*.068,.002,.005,.002,6);
-  b.ring(gold,0,.115,0,.022,.005);
-  b.ring(patina,0,.115,0,.017,.0018);
-  b.ring(ivory,0,-.076,0,.074,.0016,half);
-  b.tube(patina,0,.1,0,.025,.006,.021,24);
-  for(let j=0;j<14;j++) {
-    const a=j*TAU/14;
-    b.nugget(j%2?jade:gold,.054*Math.sin(a),.099,.054*Math.cos(a),.005,.005,.009,0,a);
-    b.box(deep,.073*Math.sin(a),-.07,.073*Math.cos(a),.006,.008,.002,0,a);
-  }
-  b.mount(jar,metal);
-  const scenes=sovereigns.map(k=>souvenir(cast,jar,metal,k));
-  const prize=troupe.puppet(jar);
-  let tilted=false,lastChime=0;
-  const stars=[];
-  for(let i=-1;i<=1;i++){
-    const badge=cast();
-    badge.gloss=.74;
-    badge.nugget(gold,0,0,0,.012,.016,.006);
-    badge.nugget(jade,0,0,.004,.007,.009,.005);
-    const jewel=badge.mount(jar,metal);
-    jewel.position.set(i*.027,-.07,.075-Math.abs(i)*.005);
-    stars.push(jewel);
-  }
-  const stand=cast();
-  stand.gloss=.78;
-  stand.tube(dark,0,-.049,0,.091,.014,.087,32);
-  stand.tube(red,0,-.032,0,.088,.021,.076,32);
-  stand.ring(ivory,0,-.025,0,.078,.003,half);
-  stand.oval(gold,0,-.018,0,.076,.067,.076,26);
-  stand.ring(patina,0,-.014,0,.076,.004,half);
-  stand.ring(ivory,0,-.006,0,.075,.0016,half);
-  stand.ring(patina,0,.041,0,.036,.002,half);
-  for(let i=0;i<16;i++){
-    const a=i*TAU/16;
-    stand.nugget(i%2?teal:red,.074*Math.sin(a),.001,.074*Math.cos(a),.005,.008,.003,0,a);
-  }
-  stand.tube(deep,0,.049,0,.019,.024,.018,14);
-  stand.mount(bell,metal);
-  const button=cast();
-  button.gloss=.68;
-  button.tube(gold,0,0,0,.011,.028,.011);
-  button.oval(red,0,.021,0,.043,.017,.043,20);
-  button.ring(ivory,0,.023,0,.039,.002,half);
-  const key=button.mount(bell,metal);
-  const from=vec(),to=vec(),axis=vec(),offset=vec();
-  // A separate SDK handle owns six-axis manipulation. Keep it outside the
-  // animated glass hierarchy and convert its pose back to game space.
-  const proxy=new Mesh(new SphereGeometry(.078,10,7),new MeshBasicMaterial({visible:false}));
-  const grab=world?.getSystem?.(GrabSystem);
-  const entity=world?.createTransformEntity(proxy);
-  const q=new Quaternion(), up=vec(0,1,0), zero=vec(), look=new Matrix4();
-  const heldPos=vec(),heldRotation=new Quaternion();
-  let armed=false, enabled=false, latch=null, inspect=0, lastHeld=false;
-  function enable(value) {
-    if(!entity || enabled===value) return;
-    enabled=value;
-    if(value) entity.addComponent(OneHandGrabbable,{rotate:true,translate:true});
-    else {
-      if(entity.hasComponent(Grabbed)) grab?.forceRelease(entity);
-      entity.removeComponent(OneHandGrabbable);
-    }
-  }
-  function reset() {
-    enable(false);
-    latch=null;inspect=0;armed=false;lastHeld=false;
-    jar.visible=bell.visible=false;
-  }
-  function align() {
-    proxy.position.copy(jar.position).applyMatrix4(parent.matrixWorld);
-    parent.getWorldQuaternion(proxy.quaternion).multiply(jar.quaternion);
-    proxy.updateMatrixWorld(true);
-  }
-  function handle(s,hands,dt) {
-    s.held=false;
-    if(s.time<1.11) return;
-    if(!enabled) {align();enable(true);}
-    const grabbed=entity?.hasComponent(Grabbed);
-    const id=grabbed?grab?.getHolderHand(entity):latch;
-    let h=null;
-    for(const hand of hands) {
-      const p=hand.shape?.palm??hand;
-      if(!finite(p)||!finite(hand.dir)) continue;
-      if(id) {if(hand.id===id) h=hand;continue;}
-      // Trigger select also works on controllers without a squeeze button.
-      if(squeezed(hand) && Math.hypot(p.x-jar.position.x,p.y-jar.position.y,p.z-glassZ-jar.position.z)<.137) {
-        h=hand;latch=hand.id;break;
-      }
-    }
-    if(grabbed && h) {
-      parent.worldToLocal(heldPos.copy(proxy.position));
-      parent.getWorldQuaternion(q).invert();
-      heldRotation.copy(q).multiply(proxy.quaternion);
-      s.held=true;
-    } else if(h && squeezed(h)) {
-      heldPos.copy(h.shape?.palm??h);heldPos.z-=glassZ;
-      look.lookAt(zero,axis.copy(h.dir),up);
-      heldRotation.setFromRotationMatrix(look);
-      s.held=true;
-    } else {
-      if(grabbed) grab?.forceRelease(entity);
-      latch=null;
-      if(lastHeld) s.time=1.25;
-    }
-    if(s.held) armed=false;
-    if(s.held && !lastHeld) h.buzz?.(.16,45);
-    lastHeld=s.held;
-    inspect=clamp(inspect+dt*(s.held?9:-4));
-  }
-  function present(frame,eye,kind,best) {
-    reset();
-    from.set(0,.114,-.014).applyQuaternion(frame.quaternion).add(frame.position);
-    to.set(eye.x-.091,eye.y-.124,Math.max(.082,eye.z-.43));
-    bell.position.set(eye.x+.154,eye.y-.206,Math.max(.09,eye.z-.46));
-    tilted=false;lastChime=0;
-    for(let i=0;i<scenes.length;i++) scenes[i].visible=sovereigns[i]===kind;
-    prize.animate(kind,0,0);
-    stars[0].visible=best>=3;
-    stars[2].visible=best>=6;
-  }
-  function display(s,t,kind,eye,events) {
-    const a=s.phase==='award'?s.time:0;
-    jar.visible=a>.2;
-    bell.visible=a>.86;
-    if(!jar.visible) return;
-    const u=smooth((a-.2)/.79);
-    jar.scale.setScalar(.12+.88*u);
-    jar.position.lerpVectors(from,to,u);
-    jar.position.y+=.132*Math.sin(u*Math.PI)+.012*Math.sin(t*3);
-    jar.rotation.set(0,(1-u)*TAU+.22*Math.sin(t*1.91),0);
-    if(inspect>0) {
-      jar.position.lerp(heldPos,smooth(inspect));
-      jar.quaternion.slerp(heldRotation,smooth(inspect));
-    }
-    if(enabled && !s.held) align();
-    const upright=axis.copy(up).applyQuaternion(jar.quaternion).y;
-    if(!s.held || upright>.96) tilted=false;
-    if(s.held && !tilted && upright<.82 && t-lastChime>1.04) {
-      tilted=true;lastChime=t;events?.('tilt',jar.position);
-    }
-    for(const scene of scenes) if(scene.visible) scene.rotation.y=t*.38;
-    prize.animate(kind,t,1);
-    prize.mesh.scale.setScalar(.037);
-    prize.mesh.position.y=.006+.005*Math.sin(t*4);
-    prize.mesh.rotation.z=.17*Math.sin(5*t)*(1-upright);
-    offset.copy(eye).sub(jar.position).applyQuaternion(q.copy(jar.quaternion).invert());
-    prize.mesh.rotation.y=Math.atan2(offset.x,offset.z)+.16*Math.sin(t*2.47);
-    prize.mesh.position.x=Math.sin(prize.mesh.rotation.y)*.012;
-    prize.mesh.position.z=Math.cos(prize.mesh.rotation.y)*.012;
-    bell.scale.setScalar(smooth((a-.86)/.22));
-    key.position.y=.068+.006*Math.sin(t*7);
-  }
-  function ring(hands,touches) {
-    if(!bell.visible) return false;
-    let over=false;
-    for(const h of hands) {
-      const p=h.shape?.palm??h;
-      if(!finite(p) || !finite(h.dir)) continue;
-      offset.copy(bell.position).sub(p); offset.z+=glassZ;
-      if(offset.lengthSq()<.014) over=true;
-      axis.copy(h.dir).normalize();
-      const dist=offset.dot(axis);
-      if(armed && squeezed(h) && dist>0 && offset.addScaledVector(axis,-dist).length()<.139) return true;
-    }
-    for(const p of touches) if(Math.hypot(p.x-bell.position.x,p.y-bell.position.y,p.d-glassZ-bell.position.z)<.113) over=true;
-    if(armed && over) return true;
-    if(!over && !hands.some(squeezed)) armed=true;
-    return false;
-  }
-  return {present,display,handle,ring,reset,jar,bell,dispose(){
-    reset();
-    entity?.dispose();
-    proxy.geometry.dispose();proxy.material.dispose();
-  }};
 }

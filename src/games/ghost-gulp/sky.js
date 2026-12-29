@@ -114,8 +114,5 @@ export function heavens(parent,cast,night) {
     p+=vec3(1.82*sin(a),.73+.11*sin(4.*a+part*6.7)+.15*cos(a),-2.73-.18*part);
   `}));
   flock.frustumCulled=false;
-  return blackout=>{
-    sky.material.color.setRGB(1-.89*blackout,1-.93*blackout,1-.77*blackout);
-    flock.visible=blackout<.8;
-  };
+
 }

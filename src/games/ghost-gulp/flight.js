@@ -1,16 +1,17 @@
 import { rescue } from './antics.js';
-import { GOLD, royal } from './cast.js';
+import { GOLD } from './cast.js';
 import { clamp, mix, smooth } from './math.js';
 
-export function playfield(eye,space={}) {
+export function playfield(eye,space={},field=null) {
   const floor=space.floorY??-1.35, scanned=!!space.scanned;
-  return {
-    eye, scanned, perches:[], walls:[],
-    left:Math.max(scanned?-5:-1.65,space.x0??-1.36), right:Math.min(scanned?5:1.65,space.x1??1.36),
-    back:Math.min(scanned?6:2.5,space.z1??2.5), floor:floor+.26,
-    ceil:(space.ceilY??floor+2.6)-.18,
-    size:clamp(eye.z/.95,.66,1.16),
-  };
+  const f=field??{eye,perches:[],walls:[],perchPool:[],wallPool:[],size:clamp(eye.z/.95,.66,1.16)};
+  f.scanned=scanned;
+  f.left=Math.max(scanned?-5:-1.65,space.x0??-1.36);
+  f.right=Math.min(scanned?5:1.65,space.x1??1.36);
+  f.back=Math.min(scanned?6:2.5,space.z1??2.5);
+  f.floor=floor+.26;
+  f.ceil=(space.ceilY??floor+2.6)-.18;
+  return f;
 }
 
 export function slot() {
@@ -32,7 +33,7 @@ export function clearance(f,g,p) {
   p.x=clamp(p.x,f.left+r,f.right-r);
   p.y=clamp(p.y,f.floor+r,f.ceil-r);
   const distance=.515+1.25*r;
-  if(f.scanned && !royal(g.kind) && !g.page) {
+  if(f.scanned) {
     // Let a visitor circle the live headset. A player crossing its path
     // pushes it out to the side rather than dragging it back to the wall.
     p.z=clamp(p.z,.15+r,f.back-r);
@@ -96,7 +97,7 @@ export function destination(s,g) {
   const f=s.field,e=f.eye,rand=s.deck.random;
   const type=g.role.flight, n=g.steps++;
   const pattern=s.room.pattern;
-  const side=((royal(g.kind)?g.grips:n)%2?-1:1)*g.side;
+  const side=(n%2?-1:1)*g.side;
   const edge=side>0?f.right:f.left;
   const wide=f.scanned && n>0;
   const span=wide?Math.min(3.25,Math.abs(edge-e.x)):clamp(e.z*.54+.55,.78,1.46);
@@ -105,13 +106,7 @@ export function destination(s,g) {
   let z=wide?.27+(f.back-.5)*(.13+.8*rand()):e.z*(.22+.36*rand());
   g.state='roam';
   g.dwell=2.75+rand()*1.16;
-  if(royal(g.kind)) {
-    g.state='guard';
-    x=side*(.367+.034*g.grips)*f.size;
-    y=e.y-.18+side*.106;
-    z=Math.min(.44,e.z*.3);
-    g.dwell=Infinity;
-  } else if(s.phase==='attract' && f.perches.length && n%3===2) {
+  if(s.phase==='attract' && f.perches.length && n%3===2) {
     const p=f.perches[0];
     g.state='peek';
     x=p.x+g.side*p.span;y=p.y+.072;z=p.edge;
@@ -191,7 +186,6 @@ export function bolt(s,g,ray,events) {
 
 function steer(s,g,dt,ray) {
   const f=s.field,e=f.eye, a=g.age*3.4+g.phase;
-  const boss=royal(g.kind);
   g.dwell-=dt*(1-g.strain*.78);
   if(g.dwell<=0 && !g.reel) destination(s,g);
   let x=g.tx,y=g.ty,z=g.tz;
@@ -211,17 +205,6 @@ function steer(s,g,dt,ray) {
         z=mix(z,ray.z-.19,.78);
       }
       break;
-    case 'page':return;
-    case 'guard': {
-      const fight=g.strain*Math.sin(a*4);
-      x+=.038*fight;
-      y+=.027*fight;
-      if(g.role.costume==='bat') y+=.112*Math.sin(a*1.17);
-      if(g.role.costume==='cat') z+=.094*Math.cos(a*1.57);
-      if(g.role.costume==='horn') x+=.061*Math.sin(a*1.3);
-      z-=.057*g.strain;
-      break;
-    }
     case 'loop': x+=.178*Math.cos(a*.74);y+=.183*Math.sin(a*.74);break;
     case 'perch': y+=.034*Math.abs(Math.cos(a));break;
     case 'peek': y+=.063*Math.sin(a*1.37);x+=.044*Math.cos(a*.95);break;
@@ -232,7 +215,7 @@ function steer(s,g,dt,ray) {
     g.notice=Math.max(0,g.notice-dt);
     if(g.reaction==='laugh') y+=.084*Math.abs(Math.sin(g.notice*16));
     if(!g.notice) g.reaction='';
-  } else if(ray && !boss) {
+  } else if(ray) {
     const interested=g.state==='inspect' || g.strain>0;
     g.looking+=(clamp((ray.x-g.x)*3,-1,1)*(interested?1:.19)-g.looking)*dt*11;
     g.lookY+=(clamp((ray.y-g.y)*3,-1,1)*(interested?1:.16)-g.lookY)*dt*11;
@@ -249,7 +232,7 @@ function steer(s,g,dt,ray) {
   // sustained speed. A fleeing ghost is available again after one dodge.
   let ax=0,ay=0,az=0;
   for(const other of s.ghosts) {
-    if(!other.live || other===g || other.exit || other.reel || (boss && other.page)) continue;
+    if(!other.live || other===g || other.exit || other.reel) continue;
     const dx=g.x-other.x,dy=g.y-other.y,dz=g.z-other.z;
     const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
     const k=clamp(1-d/(g.r+other.r+.106))*24/Math.max(.01,d);
@@ -257,7 +240,7 @@ function steer(s,g,dt,ray) {
   }
   // Untethered visitors learn to duck around an unmoving airflow.
   // A small sweep or a fresh squeeze is enough to surprise them again.
-  if(!boss && !g.wall && s.phase==='play' && s.steady>.55 && ray?.on && !g.strain) {
+  if(!g.wall && s.phase==='play' && s.steady>.55 && ray?.on && !g.strain) {
     const dx=g.x-ray.x,dy=g.y-ray.y,dz=g.z-ray.z;
     const along=dx*ray.dx+dy*ray.dy+dz*ray.dz;
     const across=dx-ray.dx*along,up=dy-ray.dy*along;
@@ -272,21 +255,21 @@ function steer(s,g,dt,ray) {
     g.flee=Math.max(0,g.flee-dt*1.8);
   }
   const sprint=g.state==='dash' || g.state==='bolt' || g.wall;
-  const speed=boss?.71:sprint?1.84:g.kind===GOLD?1.32:1.06;
+  const speed=sprint?1.84:g.kind===GOLD?1.32:1.06;
   const spring=sprint?42:17;
   const drag=Math.exp(-dt*(sprint?11:6));
   g.vx=(g.vx+dt*((x-g.x)*spring+ax))*drag;
   g.vy=(g.vy+dt*((y-g.y)*spring+ay))*drag;
   g.vz=(g.vz+dt*((z-g.z)*spring+az))*drag;
   const v=Math.hypot(g.vx,g.vy,g.vz);
-  const factor=dt*Math.min(1,speed/Math.max(.001,v))*(1-(boss?.46:.91)*g.tension);
+  const factor=dt*Math.min(1,speed/Math.max(.001,v))*(1-.91*g.tension);
   g.x+=g.vx*factor;g.y+=g.vy*factor;g.z+=g.vz*factor;
   clearance(f,g,g);
 }
 
 export function fly(s,g,dt,ray) {
   const d=s.doors[g.door],f=s.field;
-  const t=g.age, boss=royal(g.kind);
+  const t=g.age;
   const size=g.role.radius*f.size;
   if(g.exit) {
     g.exit+=dt*1.13;
@@ -305,7 +288,7 @@ export function fly(s,g,dt,ray) {
     g.r=mix(size,d.r,u)*(1-smooth((u-.83)/.17));
     return;
   }
-  const travel=smooth((t-.44)/(boss?1.23:s.phase==='play'?1.24:.91));
+  const travel=smooth((t-.44)/(s.phase==='play'?1.24:.91));
   if(travel<1) {
     // First emerge straight out of the recess. Only fan out once clear of
     // the glass, so the wingmen never cut through the outer wall.
@@ -319,7 +302,7 @@ export function fly(s,g,dt,ray) {
     if(g.z>=.045) clearance(f,g,g);
     return;
   }
-  g.r=size*(1+.068*g.meals);
+  g.r=size;
   if(g.wall && g.knock) {
     g.x=g.tx;g.y=g.ty;g.z=g.tz;
   }

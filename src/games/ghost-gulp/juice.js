@@ -49,7 +49,7 @@ export function liquid(parent,cast,base,count) {
       p=(instanceMatrix*vec4(p,1.)).xyz;
     `,
     surface:`
-      float row=juice.w;
+      float row=round(juice.w);
       float level=min(.9999,juice.y);
       vec4 top=texelFetch(stripes,ivec2(0,int(row)),0);
       float units=round(top.a*255.);

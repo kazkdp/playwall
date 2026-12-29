@@ -1,4 +1,3 @@
-import { royal } from './cast.js';
 
 // Idle gags are interruptible. A single spotlight keeps the whole cast
 // from doing the same routine at once, without consuming the room RNG.
@@ -37,13 +36,13 @@ export function perform(s,g,dt,events) {
 // a middle ghost has a free hand for the next volunteer.
 export function rescue(s,lead,events) {
   if(s.phase!=='play' || s.elapsed<s.rescueAt || s.steady>1.7 ||
-     lead.thief || lead.holding || lead.helper || lead.page || royal(lead.kind)) return;
+     lead.thief || lead.holding || lead.helper) return;
   let friend=lead, direction=0;
   for(let i=1;i<=2;i++) {
     let best=null, range=.53*s.field.size+.07;
     for(const g of s.ghosts) {
       if(!g.live || g.thief || g===friend || g.exit || g.strain || g.reel || g.wall || g.escape || g.age<g.readyAt ||
-         g.holding || g.helper || g.page || royal(g.kind)) continue;
+         g.holding || g.helper) continue;
       const dx=g.x-friend.x, dy=g.y-friend.y, dz=g.z-friend.z;
       if(direction*dx<0 || Math.abs(dx)<.55*(friend.r+g.r)) continue;
       const d=Math.hypot(dx,dy,dz*1.35);

@@ -1,6 +1,4 @@
-import { royal } from './cast.js';
-import { releaseGrip, resistance } from './encounters.js';
-import { bolt, destination } from './flight.js';
+import { bolt } from './flight.js';
 import { clamp, smooth } from './math.js';
 
 // Contact follows the axis of the actual flared lip. Once a skirt has
@@ -17,24 +15,19 @@ export function contact(g,ray,power=0,pad=0) {
 }
 
 function dodge(g,events) {
-  g.dodged=true; g.flee=1; g.cooldown=1.64;
+  g.dodged=true; g.flee=1;
   events?.('dodge',g);
 }
 
 export function drawIn(s,g,ray,dt,events) {
-  const boss=royal(g.kind);
-  g.cooldown=Math.max(0,g.cooldown-dt);
-  const boost=boss?0:s.pressure*(s.accent>=9?1.46:s.accent>=7?1.23:1);
+  const boost=s.pressure*(s.accent>=9?1.46:s.accent>=7?1.23:1);
   const pad=s.quiet>8?.028:0;
-  // The king braces at each new post before the next pull. A hose parked
-  // at the centre can't win as he crosses it.
-  const braced=!boss || Math.abs(g.tx-g.x)<.12;
-  let hit=braced && ray?.on?contact(g,ray,boost,pad):0;
+  let hit=ray?.on?contact(g,ray,boost,pad):0;
   if(s.phase==='play' && !g.strain && !g.reel) {
     // Brief crossings of a parked beam do not start a pull.
     const eye=s.field.eye;
     const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.70;
-    const skittish=['dash','tease','dive'].includes(g.role.flight);
+    const skittish=g.role.flight==='dash' || g.role.flight==='tease' || g.role.flight==='dive';
     const threatened=ray?.on && contact(g,ray,0,.10)>0;
     if(!g.thief && !g.bolted && !g.tired && !g.wall && !g.escape && s.quiet<9 &&
        (approached || (threatened && skittish && g.serial%3===0))) bolt(s,g,ray,events);
@@ -49,18 +42,7 @@ export function drawIn(s,g,ray,dt,events) {
         events?.('squeak',g);g.chirp=g.age+.78;
       }
       g.grace=.112;
-      g.strain=clamp(g.strain+dt*(.42+.58*hit)*(1+.61*boost)*(boss?resistance(s,g):1)/g.role.effort);
-      if(boss && g.grips<2 && g.strain>=(g.grips+1)*.31) {
-        g.grips++;
-        g.grace=0;
-        destination(s,g);
-        releaseGrip(s,g);
-        events?.('slip',g);
-      }
-      if(boss && !g.crown && g.strain>=.81) {
-        g.crown=.001;
-        events?.('crown',g);
-      }
+      g.strain=clamp(g.strain+dt*(.42+.58*hit)*(1+.61*boost)/g.role.effort);
       if(g.strain>=1) {
         g.reel=.001;
         if(g.helper) g.brace=.27;
@@ -69,12 +51,11 @@ export function drawIn(s,g,ray,dt,events) {
     } else {
       g.grace=ray?.on?g.grace-dt:0;
       if(g.grace<=0) {
-        const held=boss?g.grips*.31:0;
-        if(!g.thief && !boss && !g.dodged && !g.escape && !g.tired && !g.wall && !g.cooldown && !g.exit && s.phase==='play' && s.quiet<5) {
+        if(!g.thief && !g.dodged && !g.escape && !g.tired && !g.wall && !g.exit && s.phase==='play' && s.quiet<5) {
           const near=ray?.on && contact(g,ray,0,.09) && g.role.flight==='tease';
           if(g.strain>.16 || near) dodge(g,events);
         }
-        g.strain=Math.max(held,g.strain-dt*(boss?.29:2.32));
+        g.strain=Math.max(0,g.strain-dt*2.32);
       }
     }
   }
@@ -83,13 +64,11 @@ export function drawIn(s,g,ray,dt,events) {
     // Slow at the cheeks. The last few centimetres snap into the inlet.
     const stuck=smooth((g.reel-.52)/.1)*(1-smooth((g.reel-.71)/.09));
     const previous=g.reel;
-    g.reel+=dt*(1-(g.kind===1?.79:.66)*stuck)/(boss?.76:g.kind===1?.51:.367);
+    g.reel+=dt*(1-(g.kind===1?.79:.66)*stuck)/(g.kind===1?.51:.367);
     if(previous<.54 && g.reel>=.54) events?.('jam',g);
     s.jam=Math.max(s.jam,stuck);
   }
-  if(g.crown) g.crown=clamp(g.crown+dt*2.42);
   // Damped extension and lateral lag are separate from capture credit.
-  // A release actually recoils even if boss progress was banked.
   const load=(hit || g.grace>0 || g.reel)?smooth(g.strain*1.73):0;
   g.spring+=dt*((load-g.tension)*225-20*g.spring);
   g.tension=clamp(g.tension+g.spring*dt);

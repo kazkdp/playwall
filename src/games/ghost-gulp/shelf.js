@@ -1,13 +1,13 @@
 import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, Vector4 } from '@iwsdk/core';
-import { lacquer, turn, vec } from './craft.js';
+import { lacquer, TAU, turn, vec } from './craft.js';
 import { colors } from './cast.js';
-import { liquid } from './juice.js';
+import { CAPACITY, liquid } from './juice.js';
 import { clamp, smooth } from './math.js';
 import { nextPlace, PLACES } from './bottles.js';
 
-// Interpolate around the eye when a throw crosses the player's shoulder.
-// The bisector splits even an opposite pair into two short angular sweeps.
-// Each bead is at most 24 mm across the radius of the centreline.
+// A quadratic direction curve bows over the room. Interpolate distance
+// separately so the full stream (radius <= 21 mm) clears the live headset.
+
 export function arcPath() {
   const a=vec(),b=vec(),middle=vec();
   let start,end;
@@ -24,8 +24,7 @@ export function arcPath() {
     middle.normalize();
   }
   function sample(out,t,eye) {
-    if(t<.5) out.lerpVectors(a,middle,2*t);
-    else out.lerpVectors(middle,b,2*t-1);
+    out.copy(a).multiplyScalar((1-t)**2).addScaledVector(middle,2*t*(1-t)).addScaledVector(b,t*t);
     const r=Math.max(.385,start+(end-start)*t);
     return out.setLength(r).add(eye);
   }
@@ -33,37 +32,54 @@ export function arcPath() {
 }
 
 function stream(parent,cast,base) {
-  const shape=cast();
-  shape.light=.9;shape.gloss=.78;
-  shape.oval(0xffffff,0,0,0,1,1,1,7);
-  const mat=lacquer(base,{cross:true,motion:`
-    p=(instanceMatrix*vec4(p,1.)).xyz;
-    paint*=instanceColor;
-  `,surface:'c+=paint*.39+rim*.49+.12;'});
-  const count=104,beads=new InstancedMesh(shape.geometry(),mat,count);
-  beads.frustumCulled=false;
-  beads.instanceMatrix.setUsage(DynamicDrawUsage);
-  parent.add(beads);
-  const arc=arcPath(),start=vec(),p=vec(),m=new Matrix4(),color=new Color();
-  beads.setColorAt(0,color);
-  beads.instanceColor.setUsage(DynamicDrawUsage);
+  // Split adjacent bands at a shared ring to avoid interpolation across
+  // colours. Transport the section frame along the path, including turns
+  // through vertical when the player is facing away.
+  const sides=8,steps=4,shape=cast(),dyes=[];
+  const profile=Array.from({length:steps+1},(_,i)=>[1,i]);
+  const piece=turn(profile,sides);
+  for(let i=0;i<CAPACITY;i++){
+    shape.tag=i;
+    shape.add(piece,0xffffff,0,0,0);
+    dyes.push(new Color());
+  }
+  const mat=lacquer({...base,dyes:{value:dyes}},{cross:true,
+    varyings:`uniform vec3 dyes[${CAPACITY}];`,
+    motion:'paint=dyes[int(part)];',
+    surface:'c=paint*(1.13+.22*n.y)+.46*rim+.47*pow(high,24.)+.055;'});
+  const tube=shape.mount(parent,mat);
+  tube.frustumCulled=false;
+  const {position,normal}=tube.geometry.attributes;
+  position.setUsage(DynamicDrawUsage);normal.setUsage(DynamicDrawUsage);
+  const arc=arcPath(),start=vec(),p=vec(),axis=vec(),side=vec(),up=vec(),n=vec();
+  const circle=Array.from({length:sides},(_,i)=>[Math.sin(i*TAU/sides),Math.cos(i*TAU/sides)]);
   return {update(s,frame){
-    beads.visible=!!s.target;
+    tube.visible=!!s.target;
     if(!s.target) return;
-    start.set(0,.169,-.014).applyQuaternion(frame.quaternion).add(frame.position);
-    arc.begin(start,s.target,s.field.eye);
-    beads.count=0;
-    for(let i=0;i<count;i++){
-      const u=i/count,t=s.travel*1.68-.68*u;
-      if(t<0 || t>1) continue;
-      arc.sample(p,t,s.field.eye);
-      const r=(.017+.004*Math.cos(u*31))*(.58+.42*smooth((1-u)*9));
-      m.makeScale(r,r,r).setPosition(p);
-      beads.setMatrixAt(beads.count,m);
-      beads.setColorAt(beads.count++,color.set(colors[s.transfer.kinds[Math.floor(u*s.transfer.units)]]));
+    start.set(0,.157,-.014).applyQuaternion(frame.quaternion).add(frame.position);
+    const eye=s.field.eye,head=1.68*s.travel;
+    arc.begin(start,s.target,eye);
+    side.set(1,0,0);
+    let index=0;
+    for(let i=0;i<CAPACITY;i++){
+      dyes[i].set(colors[s.transfer.kinds[Math.floor(i*s.transfer.units/CAPACITY)]]);
+      for(let j=0;j<=steps;j++){
+        const u=(i+j/steps)/CAPACITY,t=clamp(head-.68*u);
+        arc.sample(p,t,eye);
+        arc.sample(axis,t+.0001,eye).sub(p).normalize();
+        if(Math.abs(side.dot(axis))>.99) side.set(0,1,0);
+        up.crossVectors(axis,side).normalize();
+        side.crossVectors(up,axis);
+        const r=(.018+.0025*Math.cos(u*31))*smooth((1-u)*12)*smooth(24*u);
+        for(const pair of circle){
+          n.copy(side).multiplyScalar(pair[0]).addScaledVector(up,pair[1]);
+          normal.setXYZ(index,n.x,n.y,n.z);
+          position.setXYZ(index++,p.x+r*n.x,p.y+r*n.y,p.z+r*n.z);
+        }
+      }
     }
-    beads.instanceMatrix.needsUpdate=beads.instanceColor.needsUpdate=true;
-  },dispose(){beads.dispose();}};
+    position.needsUpdate=normal.needsUpdate=true;
+  }};
 }
 
 export function display(parent,cast,base,places) {
@@ -88,6 +104,10 @@ export function display(parent,cast,base,places) {
       motion:`
         bottle=status[gl_InstanceID];
         if(bottle.x<.5) p=vec3(0.);
+        if(part==2.) {
+          if(bottle.x<2.5) p=vec3(0.);
+          else paint=vec3(1.,.71,.23);
+        }
         if(part==1.) {
           if(bottle.w<0.) {
             float u=1.+bottle.w;
@@ -117,6 +137,9 @@ export function display(parent,cast,base,places) {
   const pane=cast(),trim=cast();
   pane.gloss=.82;
   pane.add(turn([[.37,0],[.48,.12],[.5,.89],[.46,1.07],[.25,1.25],[.25,1.45]],16),0x75f6fd,0,0,0);
+  // A larger golden outline names the next target on a full shelf.
+  pane.tag=2;
+  pane.add(turn([[.45,0],[.567,.13],[.567,1.06],[.336,1.34],[.336,1.5]],16),0xffdb78,0,0,0);
   batch(pane,true);
   trim.gloss=.64;
   trim.tube(0x49c6bb,0,.072,0,.47,.079,.48,12);
@@ -136,12 +159,12 @@ export function display(parent,cast,base,places) {
       const fill=active?clamp((s.travel-.59)/.41):0;
       const glow=b.glow+(b===next?.15+.14*Math.cos(s.elapsed*5):0);
       const tug=s.thief?.thief===b?s.thief.tug/8:0;
-      status[i].set(b.full?2:outline||b.pop?1:0,b.gold || (b===next && s.score>=PLACES)?1:0,glow,b.pop?-b.pop:tug);
+      status[i].set(b.full?(b===next?3:2):outline||b.pop?1:0,b.gold || (b===next && s.score>=PLACES)?1:0,glow,b.pop?-b.pop:tug);
       juice.set(i,active&&fill?s.transfer:b,b.x,bottom+.091*r,z,.446*r,.97*r,active&&fill?fill:1);
     }
     arc.update(s,frame);
   },dispose(){
     for(const mesh of batches) mesh.dispose();
-    arc.dispose();juice.dispose();
+    juice.dispose();
   }};
 }

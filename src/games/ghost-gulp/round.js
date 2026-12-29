@@ -1,6 +1,6 @@
 import { addJuice, load } from './juice.js';
 import { deliver, launch, record, save, shelf } from './bottles.js';
-import { castList, GOLD, LIMIT, points, royal, season } from './cast.js';
+import { castList, GOLD, LIMIT, season } from './cast.js';
 import { depart, destination, formation, fly, slot, react } from './flight.js';
 import { perform, follow } from './antics.js';
 import { visit } from './haunts.js';
@@ -36,7 +36,7 @@ function reset(s,practice=false) {
   if(practice) spawn(s,0,0);
 }
 
-export function deal(s) {
+function deal(s) {
   s.room=s.deck.deal();
   s.wave=0;
   s.entry=Math.floor(s.deck.random()*4);
@@ -49,7 +49,6 @@ function spawn(s,kind,door,leader=null) {
   if(!g) return null;
   const d=s.doors[door];
   g.thief=null;
-  g.page=g.meals=g.warp=0;
   g.wall=null;g.visited=false;g.knock=g.escape=g.tired=0;
   g.act='';g.beat=g.encore=0;g.entrance=false;
   g.readyAt=s.phase==='play'?2.48:1.13;
@@ -59,8 +58,8 @@ function spawn(s,kind,door,leader=null) {
   g.role=castList[kind]; g.leader=leader?.serial??-1;
   g.side=(g.serial%2?1:-1)*s.direction;
   g.bolted=g.dodged=false;
-  g.beam=g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.cooldown=g.grace=0;
-  g.tension=g.spring=g.orbit=g.whip=g.crown=g.grips=g.steps=g.dwell=0;
+  g.beam=g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.grace=0;
+  g.tension=g.spring=g.orbit=g.whip=g.steps=g.dwell=0;
   g.vx=g.vy=g.vz=0;
   g.x=d.x; g.y=d.y; g.z=d.z; g.r=0;
   g.tx=g.x; g.ty=g.y; g.tz=g.z;
@@ -81,8 +80,7 @@ function release(s,dt) {
   const opening=2;
   if(!s.born) {
     for(let i=0;i<opening;i++) {
-      const kind=i;
-      const g=spawn(s,kind,i===0?1:i===opening-1?2:0);
+      const g=spawn(s,i,i+1);
       formation(s,g,i,opening);
     }
     s.born=opening;
@@ -90,10 +88,6 @@ function release(s,dt) {
     return;
   }
   const group=pattern==='train'?3:pattern==='pairs'?2:1;
-  const cap=LIMIT;
-  let active=0;
-  for(const g of s.ghosts) if(g.live && !g.exit) active++;
-  if(active>=cap) {s.spawnIn=.26;return;}
   const rank=(s.born-opening)%group;
   const lane=pattern==='peek'?(s.wave%2)*3:s.wave;
   const door=1+((s.entry+lane*s.direction)%4+4)%4;
@@ -114,16 +108,15 @@ function caught(s,g,events) {
     phase(s,'opening',events);
     return;
   }
-  if(s.phase==='play') react(s,g,'caught',events);
+  react(s,g,'caught',events);
   addJuice(s.tank,g);
   if(g.thief) s.thief=null;
   launch(s,events);
   s.count++;
   s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
-
   s.last=s.elapsed;
   s.quiet=0;
-  if(s.phase==='play' && [3,5,7,9].includes(s.combo)) {
+  if(s.combo>=3 && s.combo<=9 && s.combo%2) {
     s.accent=s.combo;
     if(s.combo>=7 && s.sweep>.12) {
       s.tornado=s.combo>=9?5.4:3.7;
@@ -131,18 +124,17 @@ function caught(s,g,events) {
     }
     events?.('boost',g);
   }
-  if(s.phase==='play' && s.combo>=3 && s.sweep>.12 && !s.tornado) {
+  if(s.combo>=3 && s.sweep>.12 && !s.tornado) {
     s.sweep=0;
     events?.('tornado',g);
     s.tornado=4.2;
   }
   events?.('pop',g);
-
 }
 
 // Count each seal once, including earlier turns of a gold slot. The five
 // pooled actors can cover overlapping journeys back to the central door.
-function finale(s,dt,ray,events) {
+function finale(s,ray,events) {
   const pressed=ray?.pressed??ray?.on;
   if(ray && !pressed) s.opened=true;
   const squeeze=pressed && s.opened;
@@ -170,6 +162,7 @@ function finale(s,dt,ray,events) {
     if(g) {
       g.state='home';g.ex=b.x;g.ey=b.y;g.ez=b.z;
       g.reaction='laugh';
+      g.x=b.x;g.y=b.y;g.z=b.z;
       events?.('laugh',g);
     }
     if(!b.full && b!==s.partial) b.units=0;
@@ -218,7 +211,7 @@ function advance(s,dt,ray,events) {
     } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
   }
   if(deliver(s,dt,events)) deal(s);
-  if(s.phase==='finale') finale(s,dt,ray,events);
+  if(s.phase==='finale') finale(s,ray,events);
   if(s.phase==='play'){
     sneak(s,spawn,events);
     release(s,dt);
@@ -297,7 +290,7 @@ export function step(s,delta,ray,events) {
       }
       if(g.thief) tug(s,g,dt,spawn,events);
       if(rank>best) {best=rank;s.focus=g;}
-      s.load=Math.max(s.load,rank>0?(royal(g.kind)?1:.65):0);
+      s.load=Math.max(s.load,rank>0?.65:0);
     }
     s.pressure+=(smooth(s.tornado)-s.pressure)*(1-Math.exp(-dt*6));
   }

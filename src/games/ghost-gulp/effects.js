@@ -4,7 +4,7 @@ import {
 } from '@iwsdk/core';
 import { crossClip, lacquer, vec } from './craft.js';
 import { clamp } from './math.js';
-import { colors, GOLD, LIMIT, royal } from './cast.js';
+import { colors, GOLD, LIMIT } from './cast.js';
 
 // Continuous twisted strips, all in one indexed draw. A longitudinal
 // parameter, a cross-section coordinate and a strand number replace XYZ.
@@ -152,8 +152,8 @@ export function airflow(parent,cast,base) {
   const ribbon=stream(parent,base,start,end,u,v),rings=ripples(parent,base);
   let next=0;
   function burst(p,kind,party=false) {
-    const n=party?98:royal(kind)?36:23;
-    rings.wave(p,kind,party?.35:royal(kind)?.238:.118);
+    const n=party?98:23;
+    rings.wave(p,kind,party?.35:.118);
     for(let i=0;i<n;i++){
       const a=particles[next++%particles.length], angle=i*2.4;
       a.p.copy(p);
@@ -174,7 +174,7 @@ export function airflow(parent,cast,base) {
   let lastKick=0;
   function update(dt,t,ray,s,frame) {
     batch.count=0;
-    const on=!!ray?.on && (s.phase==='play'||s.phase==='boss'||s.phase==='attract');
+    const on=!!ray?.on && (s.phase==='play'||s.phase==='attract');
     ribbon.obj.visible=on;
     if(s.kick>lastKick && frame?.visible) {
       // Twin exhaust ports on the pump, independent of nozzle direction.
