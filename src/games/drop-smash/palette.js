@@ -15,7 +15,7 @@ export const matter={
   egg:prop(.031,.038,.07,.12,0xffd23c,'shell',{limit:2.9,fate:[1,7]}),
   // The tray only exists in the hand and on the rack. On the ledge it leaves
   // six loose eggs behind.
-  eggs:prop(.1,.04,.5,.1,0xb9a68c,'card'),
+  eggs:prop(.1,.031,.5,.1,0xb9a68c,'card'),
   balloon:prop(.1,.1,1.1,.5,0x057cff,'balloon',{limit:3.6,fate:[2,10]}),
   melon:prop(.121,.121,3.8,.14,0x53b839,'rind',{limit:4.2,fate:[3,11]}),
   fruit:prop(.064,.064,3.8/7,.08,0xeb2d31,'rind'),

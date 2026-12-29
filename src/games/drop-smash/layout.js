@@ -44,7 +44,7 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
   // One button, on the post between rack and stairs: above the hands that
   // push the load, and in sight of both halves.
   L.pad=clamp(unit*.045,.024,.036);
-  L.handles={wash:new Vector3(-.008,y+.27*h,glassZ+.052)};
+  L.handles={wash:new Vector3(-.008,y+.27*h,glassZ+.076)};
   return L;
 }
 function tilt(L){

@@ -44,7 +44,7 @@ function proxies(world,root,targets){
 export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
   const rack=stock.map((type,i)=>{
-    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='mug'?m.half:m.r)*L.size;
+    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='mug'||type==='eggs'?m.half:m.r)*L.size;
     return {type,m,p,color:type==='paint-bottle'?colors[1]:type==='jug'?0x35c9d6:type==='balloon'?colors[3]:type==='mug'?colors[4]:m.color,
       scale:1,fill:.78,q:new T.Quaternion(),cool:0};
   });

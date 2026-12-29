@@ -2,9 +2,9 @@ import { Vector3 } from 'three';
 import { clamp, far, surface, tread } from './layout.js';
 
 export const capacities={shards:700,drops:360,membranes:10};
-const tau=2*Math.PI, yolk=0xffa800;
+const tau=2*Math.PI, yolk=0xffb400;
 // What each vessel holds, in millilitres, and how thin it is (0 is paint).
-export const contents={jug:[1900,0],'paint-bottle':[700,0],balloon:[560,1],egg:[34,.5],melon:[90,1]};
+export const contents={jug:[1900,0],'paint-bottle':[700,0],balloon:[560,1],egg:[20,.5],melon:[90,1]};
 
 function particles(n,L) {
   const pos=new Float32Array(n*3),vel=new Float32Array(n*3),rad=new Float32Array(n);

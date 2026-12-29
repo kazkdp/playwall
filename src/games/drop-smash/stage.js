@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { copingHeight, count, far, landingY, near, rise, tread } from './layout.js';
+import { garden } from './garden.js';
+import { near, tread, shelf } from './layout.js';
 
 export const pane = { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80,
   stencilFunc: T.EqualStencilFunc };
@@ -50,7 +51,6 @@ export function batch() {
     pin(c,x,y,z,r,h,k=3,rx=0,rz=0) {
       add(new T.CylinderGeometry(r,r,h,16),c,x,y,z,k,rx,0,rz);
     },
-    ball(c,x,y,z,r,k=1) { add(new T.SphereGeometry(r,14,10),c,x,y,z,k); },
     finish(parent, material) {
       const g = mergeGeometries(parts);
       for (const part of parts) part.dispose();
@@ -91,35 +91,66 @@ export function finish(inside = true, half = 1) {
         float spec=.035, power=16., k=paint.w;
         vec2 uv=p.xz+p.y*vec2(.542,1.);
         if(k<.5){
-          c*=.94+.07*grain(uv*11.)+.104*grain(uv*296.);
-          // Darker where a tread meets its riser and the side walls. That
-          // soft corner shade is what sells depth without real shadows.
-          if(abs(p.x)<side-.001){
-            c*=mix(vec3(.66,.71,.82),vec3(1.),smoothstep(.0,.16,side-abs(p.x)));
-            if(p.z<0. && p.z>-${near.toFixed(3)})
-              c*=face.y>.45 ? .74+.3*smoothstep(.0,.13,fract(-p.z/${tread.toFixed(3)})*${tread.toFixed(3)}) : .86;
-            else if(face.y>.45)c*=1.-.3*smoothstep(.488,.499,abs(fract((-p.z-${near.toFixed(3)})/.9)-.5));
+          // Pale, warm aggregate with cool contact shade at the joints.
+          float d=-p.z, margin=side-abs(p.x);
+          float pores=grain(uv*235.);
+          float wear=grain(uv*14.);
+          c*=.9+.14*wear+.09*pores-.19*smoothstep(.83,.96,pores);
+          if(margin>.0001 && face.y>.6){
+            c*=mix(vec3(.56,.62,.69),vec3(1.),smoothstep(0.,.116,margin));
+            if(d<${near.toFixed(3)}){
+              float t=fract(d/${tread.toFixed(3)});
+              c*=.53+.47*smoothstep(.0,.39,t);
+              c*=1.+.13*smoothstep(.867,.944,t)-.4*smoothstep(.93,.974,t+.033*wear);
+              // Soft sunlight along the right side. Keep the centre pale.
+              float sunEdge=p.x+side*.53+.037*sin(4.*d)+.041*wear;
+              c*=mix(vec3(.72,.78,.86),vec3(1.),smoothstep(-.02,.018,sunEdge));
+            }else{
+              float seam=abs(fract((d-${near.toFixed(3)})/.875)-.5);
+              c*=1.-.29*smoothstep(.49,.5,seam);
+            }
+          }else{
+            float joint=abs(fract(d/.81)-.5);
+            c*=1.-.27*smoothstep(.493,.5,joint);
+            c*=.83+.19*grain(vec2(d*47.,p.y*2.));
           }
         }else if(k<1.5){
           spec=.49; power=52.;
           c*=.9+.16*grain(uv*30.);
-        }else if(k<2.5){
-          float u=p.y*164.+p.x*71.+p.z*5.;
-          float rings=sin(u+grain(uv*16.)*4.+grain(uv*3.)*8.);
-          c*=.83+.11*rings+.15*grain(uv*72.)+.14*grain(uv*7.);
-          spec=.17; power=36.;
+        }else if(k<2.5 || k>5.5){
+          // Quarter-sawn boards. Carry grain lengthwise around the edges.
+          float along=k>5.5 && k<7.5?p.y:p.x;
+          float across=k>5.5 && k<7.5?p.x+p.z:p.y+p.z;
+          vec2 cut=vec2(along*3.,across*48.);
+          float bend=grain(cut*vec2(.78,.15))+.47*grain(cut);
+          float rings=sin(3.7*cut.y+7.*bend);
+          float fibre=grain(vec2(cut.x*2.,cut.y*4.+bend));
+          c*=.8+.16*bend+.18*fibre-.19*smoothstep(.49,1.,rings);
+          if(k>6.5 && k<7.5){
+            float h=fract(p.y/${shelf.toFixed(3)});
+            c*=.51+.52*smoothstep(.0,.36,min(h,1.-h));
+          }
+          if(k>7.5 || (k>5.5 && k<6.5 && abs(face.x)>.5))
+            c*=.52+.48*smoothstep(-.42,.2,p.z);
+          if(k>7.5 && face.y>.5){
+            // Contact shade centred under each of the two pickup inlays.
+            vec2 base=vec2(abs(p.x)-side*.5,p.z-.15);
+            c*=.53+.47*smoothstep(.031,.137,length(base*vec2(.87,1.)));
+          }
+          spec=.053; power=30.;
         }else if(k<3.5){
-          spec=1.55; power=76.;
-          c*=.62+.58*smoothstep(-.4,.7,reflect(-V,N).y);
-        }
-        if(k>4.5){
-          c*=.78+.27*grain(uv*105.)+.15*grain(uv*16.);
+          spec=.74; power=60.;
+          float stripe=reflect(-V,N).y;
+          c*=.47+.48*smoothstep(-.35,.3,stripe)+.54*smoothstep(.85,.99,abs(stripe));
+        }else if(k>4.5){
+          c*=.68+.27*grain(uv*101.)+.28*grain(uv*7.)+.11*grain(uv*25.);
+          spec=.0;
         }
         float a=max(0.,dot(N,sun));
-        float rim=pow(1.-abs(dot(N,V)),3.);
-        vec3 light=vec3(.53,.59,.72)+a*vec3(.69,.61,.43);
+        float rim=pow(max(0.,1.-abs(dot(N,V))),3.);
+        vec3 light=vec3(.57,.56,.58)+a*vec3(.62,.56,.45);
         vec3 col=c*light+spec*(pow(max(0.,dot(normalize(V+sun),N)),power)+.32*rim);
-        col=mix(col,vec3(.66,.83,1.),smoothstep(5.,16.,length(eye))*.5);
+        col=mix(col,vec3(.66,.83,1.),smoothstep(5.,16.,length(eye))*.27);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -129,61 +160,21 @@ export function finish(inside = true, half = 1) {
 // One sunny flight between two solid walls, then a paved landing and a lawn.
 // Everything here is scenery: the solver has its own boxes in physics.js.
 export function stage(root,court,s){
-  const {L}=s, b=batch(), w=2*L.max, thick=.17;
+  const {L}=s, b=batch();
   opening(root,L);
-  const sky=mesh(root,new T.PlaneGeometry(48,32),new T.ShaderMaterial({...pane,
+  const sky=mesh(root,new T.PlaneGeometry(48*L.size,38*L.size),new T.ShaderMaterial({...pane,
     vertexShader:`varying vec3 ray;
       void main(){ray=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 ray;
       void main(){
         vec3 u=normalize(ray);
-        vec3 c=mix(vec3(.68,.88,1.),vec3(.045,.47,1.),smoothstep(-.45,.4,u.y));
+        vec3 c=mix(vec3(.71,.92,1.),vec3(.085,.48,.98),smoothstep(-.24,.48,u.y));
         c+=.16*pow(max(0.,dot(u,normalize(vec3(-.48,.35,-1.)))),12.);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
-      }`}),0,0,-14);
+      }`}),L.origin.x,L.origin.y,L.glassZ-15*L.size);
   sky.name='Summer sky';
-  for(const g of L.steps){
-    b.box(0xd3cfc6,0,g.y-.25,-g.near-tread/2,w,.5,tread);
-    b.box(0xf1ebdd,0,g.y-.012,-g.far+.02,w,.026,.044,0,.004);
-  }
-  b.box(0xd8d4ca,0,L.landing.y-.2,-(near+far)/2,w,.4,far-near);
-  // Side walls follow the flight, level off beside the landing and turn in
-  // behind it.
-  const pitch=Math.atan2(rise,tread), top=d=>.02+copingHeight-rise-rise/tread*Math.min(d,near);
-  const base=landingY-.6;
-  for(const side of [-1,1]){
-    const x=side*(L.max+thick/2);
-    for(const [lo,hi] of [[-.1,near],[near,far+thick]]){
-      const depth=hi-lo, mid=(lo+hi)/2, g=new T.BoxGeometry(thick,1,depth), a=g.attributes.position;
-      for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)>0?top(mid-a.getZ(i)):base);
-      g.computeVertexNormals();
-      b.add(g,0xc3bfb6,x,0,-mid);
-      const fall=top(lo)-top(hi);
-      b.box(0xe9e3d6,x+side*.016,top(mid)+.016,-mid,thick+.03,.034,Math.hypot(depth,fall)+.012,0,.004,-Math.atan2(fall,depth));
-    }
-    // Handrail on the inner face, clear of the lane by design.
-    const run=near-.5, rail=d=>top(d)-.1, r=side*(L.max-.022);
-    b.pin(0xb9c6cc,r,rail(near/2),-near/2,.014,run/Math.cos(pitch),3,Math.PI/2-pitch);
-    for(let i=0;i<4;i++){
-      const d=.45+i*(near-.9)/3;
-      b.box(0x87959b,side*(L.max-.008),rail(d)-.012,-d,.03,.012,.012,3);
-    }
-    // The lawn climbs beside the stairs at the height of the wall.
-    const bank=new T.PlaneGeometry(9,near+.1,1,1).rotateX(-Math.PI/2), v=bank.attributes.position;
-    for(let i=0;i<v.count;i++)v.setY(i,top(near/2-v.getZ(i))-.03);
-    bank.computeVertexNormals();
-    b.add(bank,0x7fb04b,side*(L.max+thick+4.5),0,-near/2,5);
-    b.box(0x7fb04b,side*(L.max+thick+4.5),top(near)-.08,-(near+far)/2-.1,9,.1,far-near+.4,5);
-  }
-  b.box(0xc3bfb6,0,(top(near)+base)/2,-far-thick/2,w,top(near)-base,thick);
-  b.box(0xe9e3d6,0,top(near)+.016,-far-thick/2,w+.03,.034,thick+.03,0,.004);
-  b.box(0x86b851,0,top(near)-.09,-far-thick-3.5,30,.1,7,5);
-  for(let i=-18;i<=18;i++)for(let j=0;j<2;j++){
-    const h=.42+.13*Math.sin(i*7+j*3);
-    b.add(new T.IcosahedronGeometry(h,1),[0x5c8f3d,0x78a947][(i+j)&1],
-      i*.72+j*.33,top(near)+.12+.09*Math.sin(i*2.1),-far-5.2-j*.5,5);
-  }
+  garden(b,L);
   b.finish(court,finish(true,L.max)).name='Garden staircase';
 }
