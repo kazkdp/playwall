@@ -9,7 +9,15 @@ export const across=48, onTread=16, onRiser=10, onLanding=104;
 const perStep=onTread+onRiser, size=across;
 export const rows=count*perStep+onLanding;
 export const filmTick=1/40, deepest=14;
-const landingLength=far-near;
+const skin=1.2, stride=5;
+const landingLength=far-near, firstLanding=count*perStep;
+// The landing is worn into a shallow dish. Paint that gets this far runs into
+// it, fills it like a pool and turns slowly with all its colours. In cells of
+// the strip: middle and radii. Depth in millimetres.
+export const pool={x:(across-1)/2,i:firstLanding+onLanding*.5,rx:across*.42,ri:onLanding*.4,deep:9};
+// Three eddies, one inside the other two: middle, size and turn. The same
+// numbers drive the picture and the paint itself.
+export const eddies=[[0,0,1,1],[-.4,.2,.5,-1.5],[.42,-.22,.46,-1.3]];
 
 export function paintFilm(s){
   const {L,random}=s, n=rows*across, width=L.max-L.min;
@@ -18,7 +26,9 @@ export function paintFilm(s){
   const tint=new Color(), at={x:0,z:0,y:0};
   // Millilitres that make one cell a millimetre deep.
   const cell=width/across*(tread/onTread)*1000;
-  const state={depth,thin,hue,live,touched,width,dirty:true,front:-1,flow:0,where:0};
+  const state={depth,thin,hue,live,touched,turn:0,width,dirty:true,front:-1,flow:0,where:0};
+  const bed=new Float32Array(n), stirred=hue.map(()=>new Float32Array(n)), spot=[0,0];
+  let spin=0;
   const channels=[thin,...hue], [red,green,blue]=hue;
   let debt=0,front=-1,dripping=0;
   // Uneven stone: fingers form where the coat is thin.
@@ -30,6 +40,10 @@ export function paintFilm(s){
   }
   for(let x=0;x<across;x++){
     lip[x]=.12+.8*rough(x*.29,7.3);
+    for(let i=firstLanding;i<rows;i++){
+      const e=((x-pool.x)/pool.rx)**2+((i-pool.i)/pool.ri)**2;
+      bed[i*across+x]=-pool.deep*Math.max(0,1-e)+.5*rough(x*.37,i*.21);
+    }
     for(let i=0;i<rows;i++)coat[i*across+x]=.16+.26*rough(x*.31,i*.13)+.13*rough(x*.83+40,i*.71);
   }
   const riser=i=>i<count*perStep&&i%perStep>=onTread;
@@ -67,6 +81,7 @@ export function paintFilm(s){
       const edge=R<2?1.1:.62+.7*rough(seed+2.2+1.6*dx/(q+.1),seed+2.2+1.6*di/(q+.1));
       return q<edge?1-.55*q/edge:0;
     };
+    if(i1>=firstLanding)settle(.05);
     let sum=0;
     for(let i=i0;i<=i1;i++)for(let x=x0;x<=x1;x++)sum+=weight(x,i);
     if(!sum)return;
@@ -93,7 +108,121 @@ export function paintFilm(s){
     v=blue[a]*share;blue[a]-=v;blue[b]+=v;
     return room;
   }
+  // Where the paint now at a place in the pool came from. `a` is how far the
+  // pool has turned since the colours were last put down.
+  function whirl(x,i,a){
+    let u=(x-pool.x)/pool.rx, v=(i-pool.i)/pool.ri;
+    for(const [cx,cy,size,way] of eddies){
+      const dx=(u-cx)/size, dy=(v-cy)/size, k=Math.max(0,1-dx*dx-dy*dy), t=a*way*k*k;
+      if(!k)continue;
+      const c=Math.cos(t), s=Math.sin(t);
+      u=cx+size*(c*dx-s*dy);v=cy+size*(s*dx+c*dy);
+    }
+    spot[0]=pool.x+u*pool.rx;spot[1]=pool.i+v*pool.ri;
+    return spot;
+  }
+  // The picture turns smoothly on its own. Now and then the colours themselves
+  // are moved to match, which keeps the streaks sharp for a long time.
+  const cubic=t=>t<1?1-2.5*t*t+1.5*t*t*t:t<2?2-4*t+2.5*t*t-.5*t*t*t:0;
+  function settle(least=0){
+    const a=state.turn;
+    if(a<=least)return;
+    state.turn=0;
+    const i0=Math.ceil(pool.i-pool.ri),i1=Math.min(rows-1,Math.floor(pool.i+pool.ri));
+    for(let i=i0;i<=i1;i++)for(let x=0;x<across;x++){
+      const k=i*across+x, h=depth[k];
+      for(let c=0;c<3;c++)stirred[c][k]=hue[c][k];
+      if(h<.05)continue;
+      const [X,I]=whirl(x,i,a), X0=Math.floor(X), I0=Math.floor(I);
+      let sum=0,r=0,g=0,b=0;
+      for(let q=I0-1;q<=I0+2;q++)for(let p=X0-1;p<=X0+2;p++){
+        if(p<0||p>=across||q<firstLanding||q>=rows)continue;
+        const l=q*across+p, d=depth[l];
+        if(d<.05)continue;
+        const w=cubic(Math.abs(X-p))*cubic(Math.abs(I-q));
+        sum+=w;r+=w*red[l]/d;g+=w*green[l]/d;b+=w*blue[l]/d;
+      }
+      if(sum<.4)continue;
+      stirred[0][k]=clamp(r/sum,-4.5,0)*h;stirred[1][k]=clamp(g/sum,-4.5,0)*h;stirred[2][k]=clamp(b/sum,-4.5,0)*h;
+    }
+    for(let k=i0*across,end=(i1+1)*across;k<end;k++)for(let c=0;c<3;c++)hue[c][k]=stirred[c][k];
+    touched.fill(1,i0,i1+1);state.dirty=true;
+  }
+  // Paint arriving sets the pool turning, and it takes a while to come to rest.
+  function stir(dt){
+    if(!spin)return;
+    if(sample(0,-near-(pool.i-firstLanding)/onLanding*landingLength)<.8){spin=0;return;}
+    state.turn+=spin*dt;spin*=Math.exp(-dt/11);
+    if(state.turn>1)settle();
+    if(spin<.012){spin=0;settle();}
+  }
+  // Paint finding its level in the pool leaves the colours on top alone.
+  // Only a thin place takes the colour of what runs into it.
+  function slide(a,b,mm){
+    const before=depth[b];
+    if(before<skin)return carry(a,b,mm);
+    const room=Math.min(mm,deepest-before);
+    if(room<=1e-5)return 0;
+    const lose=1-room/depth[a], gain=1+room/before;
+    touch(a);touch(b);
+    depth[a]-=room;depth[b]+=room;
+    for(const c of channels){c[a]*=lose;c[b]*=gain;}
+    return room;
+  }
+  // What comes off the last step glides over the pool in streams, each in its
+  // own colour. The eddies then draw them out into marbling.
+  const streams=[];
+  let owed=0;
+  function feed(k,mm){
+    owed+=mm;
+    if(owed<6||streams.length>=20||depth[k]<.05)return;
+    owed=0;
+    streams.push({x:k%across+random()-.5,i:firstLanding,way:(random()-.5)*.9,left:20+random()*62,r:1.1+random()*1.6,
+      c:[red[k]/depth[k],green[k]/depth[k],blue[k]/depth[k]]});
+  }
+  function glide(){
+    let n=0;
+    for(const a of streams){
+      // Forward, with a drift that bends round the middle of the pool.
+      const u=(a.x-pool.x)/pool.rx, v=(a.i-pool.i)/pool.ri, pace=.35+.5*Math.min(1,a.left/20);
+      a.x=clamp(a.x+pace*(.45*a.way-.55*v*(1-Math.min(1,u*u))),0,across-1);
+      a.i+=pace*(.75+.5*u);a.left-=pace;
+      const R=a.r*Math.min(1,.4+a.left/12), x0=Math.max(0,Math.ceil(a.x-R)),x1=Math.min(across-1,Math.floor(a.x+R));
+      const i0=Math.max(firstLanding,Math.ceil(a.i-R)),i1=Math.min(rows-1,Math.floor(a.i+R));
+      let wet=0;
+      for(let i=i0;i<=i1;i++)for(let x=x0;x<=x1;x++){
+        const k=i*across+x, h=depth[k], q=Math.hypot(x-a.x,i-a.i)/R;
+        if(h<.3||q>=1)continue;
+        const w=.75*Math.min(1,2.2*(1-q));
+        for(let c=0;c<3;c++)hue[c][k]+=(a.c[c]*h-hue[c][k])*w;
+        touch(k);wet++;
+      }
+      if(wet)state.dirty=true;
+      if(a.left>0&&wet&&a.i<rows)streams[n++]=a;
+    }
+    streams.length=n;
+  }
+  // On the landing the paint finds its own level over the dish.
+  function spread(i,x,k){
+    const h=depth[k], m=h-.6*coat[k];
+    if(m<=.02)return 0;
+    const level=h+bed[k], most=m*.12, rate=.2+.05*thin[k]/h;
+    let moved=0;
+    const to=(l,least)=>{const over=level-depth[l]-bed[l];if(over>least)moved+=slide(k,l,Math.min(most,over*rate));};
+    if(i<rows-1)to(k+size,.06);
+    if(i>firstLanding)to(k-size,.06);
+    if(x)to(k-1,.06);
+    if(x<across-1)to(k+1,.06);
+    // Deep paint also moves in bigger strides, but only over wet ground.
+    const leap=(l,ok)=>{if(ok&&depth[l]>.5)to(l,.12);};
+    if(h>1){
+      leap(k+stride*size,i+stride<rows);leap(k-stride*size,i-stride>=firstLanding);
+      leap(k-stride,x>=stride);leap(k+stride,x+stride<across);
+    }
+    return moved;
+  }
   function tick(){
+    if(streams.length)glide();
     let flow=0,pick=0;
     for(let i=rows-1;i>=0;i--){
       if(live[i]<=0)continue;
@@ -105,9 +234,10 @@ export function paintFilm(s){
         if(washed&&depth[k])drain(k,.045);
         const h=depth[k];
         if(h<.004){if(h)drain(k,1);continue;}
+        if(land&&!washed){moved+=spread(i,x,k);continue;}
         const keep=washed?0:coat[k], m=h-keep, quick=washed?4:1+1.9*thin[k]/h;
         // Paint has a little body: a thin remainder does not creep for ever.
-        if(m<=(washed||wall||edge?0:land?.3:.12))continue;
+        if(m<=(washed||wall||edge?0:.12))continue;
         if(i<rows-1){
           let f=0;
           if(wall)f=(.1+.26*m)*quick;
@@ -116,6 +246,7 @@ export function paintFilm(s){
           if(f>0){
             const go=carry(k,k+size,m*Math.min(.82,f));
             moved+=go;
+            if(i===firstLanding-1){spin=Math.min(.75,spin+.003*go);feed(k,go);}
             if(edge&&go>.004){flow+=go;if(random()*flow<go)pick=k;}
           }
         }else if(washed)drain(k,.4);
@@ -144,6 +275,7 @@ export function paintFilm(s){
     state.dirty=true;
   }
   function update(dt){
+    stir(dt);
     debt+=dt;
     while(debt>=filmTick){
       debt-=filmTick;tick();
@@ -198,7 +330,7 @@ export function paintFilm(s){
     state.front=front=d===null?-1:rowAt(d)+1;
     if(d!==null)for(let i=0;i<front;i++)if(live[i]<.2)live[i]=.2;
   }
-  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.flow=dripping=0;state.dirty=true;}
+  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.turn=spin=owed=streams.length=0;state.flow=dripping=0;state.dirty=true;}
   function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
   return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,wash,clear,covered,rowAt,place});
 }

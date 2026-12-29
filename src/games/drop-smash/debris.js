@@ -103,6 +103,7 @@ export function debrisField(s) {
       if(b.m.rainbow)for(const c of layers)s.spray?.burst(p,c,mist>>2,s.clock,.7+.3*E);
       else s.spray?.burst(p,color,mist,s.clock,.7+.3*E);
     }
+    if(b.material==='glass')s.spray?.burst(p,0xf2fbff,Math.round(28*detail),s.clock,.6);
     // Glass grit skips on down with the pieces and stays until it is washed.
     const thick=type==='mug'||type==='egg', grit=Math.round((type==='egg'?13:thick?16:jug?42:28)*detail);
     for(let i=0;i<grit;i++){

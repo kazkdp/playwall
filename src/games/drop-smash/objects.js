@@ -21,13 +21,32 @@ function trayGeometry(){
   const g=mergeGeometries(parts);for(const a of parts)a.dispose();
   return g;
 }
+// Cracks spread from `data.xyz` out to `data.w`: crooked arms that fork, tied
+// together by short rings, white where they catch the light.
 const fissure=`
   if(data.w>0.){
-    vec3 delta=p-data.xyz;
-    float d=length(delta);
-    float theta=atan(delta.y,delta.x+.73*delta.z);
-    float line=abs(sin(4.*theta+sin(theta*3.)+sin(d*34.)*.19));
-    if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
+    vec3 o=p-data.xyz;
+    float d=length(o);
+    if(d<data.w){
+      float a=atan(o.y,dot(o,normalize(vec3(-data.z,.0001,data.x+.0001))));
+      float px=length(fwidth(p))*.8+.009, arm=0.;
+      for(int i=0;i<2;i++){
+        // The second set starts further out, as forks of the first.
+        float n=i==0?7.:13., k=a*n/6.2832+(i==0?.0:.37)+.34*(abs(fract(d*1.7+float(i)*.4)-.5)-.25)+.2*(abs(fract(d*4.3+.2)-.5)-.25);
+        float off=abs(fract(k)-.5)*6.2832/n*max(d,.05);
+        off=.5*6.2832/n*max(d,.05)-off;
+        arm=max(arm,(1.-smoothstep(px*.6,px*2.2,off))*(i==0?1.:smoothstep(.3,.42,d)));
+      }
+      float s=floor(a*7./6.2832+.16*sin(d*8.)), r=d*4.2+.35*sin(s*5.1)+.2*sin(a*9.);
+      float ring=(1.-smoothstep(px*2.,px*6.,(.5-abs(fract(r)-.5))))*step(.45,fract(sin(s*12.9+floor(r+.5)*78.2)*437.5))*step(.35,r);
+      // Crushed white where it struck.
+      float bruise=1.-smoothstep(.04,.13,d+.03*sin(a*11.));
+      float tip=smoothstep(data.w-.35,data.w,d);
+      float line=max(max(arm,.8*ring),bruise);
+      // A dark edge beside each white line keeps it readable on pale paint.
+      float seam=smoothstep(.02,.4,line)*(1.-smoothstep(.45,.8,line));
+      c=mix(c,vec3(.93,.99,1.)*(1.+.5*tip),line);c*=1.-.55*seam;alpha=max(alpha,max(line*.97,.5*seam));
+    }
   }`;
 
 // Five bits a channel fit in one float without rounding on the way across a
@@ -37,6 +56,15 @@ function packed15(hex){
   packing.set(hex);
   const five=v=>Math.round(31*Math.sqrt(clamp(v)));
   return five(packing.r)*1024+five(packing.g)*32+five(packing.b);
+}
+// What shines through the thick glass at the rim: the paint, or a mix of what
+// is packed inside.
+const glows=new Map();
+function glowOf({m,color}){
+  const key=m.rainbow?0xd8ecf4:m.ml?color:m.load==='marble'?0xc58ad0:0xffa08a;
+  let v=glows.get(key);
+  if(v===undefined)glows.set(key,v=packed15(key));
+  return v;
 }
 function models(parent,L,{coatColor}) {
   const sides=20, inside=!!L, bounds=L?containmentGLSL(L):'';
@@ -129,12 +157,13 @@ function models(parent,L,{coatColor}) {
     scale*=b.fade??1;
     const r=m.r*scale, h=m.half*scale;
     q=b.q;center.copy(b.p);
-    const damage=clamp((b.damage||0)*.53,0,.95), {shape}=m, spec=loads[m.load];
+    // Old cracks stay short. The last ones run round to the far side.
+    const damage=clamp((b.damage||0)*.53,0,.95)+2.9*(b.raced||0), {shape}=m, spec=loads[m.load];
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     const smear=b.coat?clamp(b.coat[0]/22):0, dye=smear>.01?packed15(coatColor(b.coat)):0;
     if(glass[shape]){
       const paint=type==='paint-bottle';
-      glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,paint?1:0,smear,dye);
+      glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,paint?1:0,smear,dye,glowOf(b));
       if(m.ml && r>0){
         const fill=liquid[shape];
         // Transform the plane into the nonuniformly scaled bottle frame.

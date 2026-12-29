@@ -152,7 +152,9 @@ export function surfaceFragment(path){
       float film=extra.y;
       if(gap>.002+film*(.72+.28*sin(23.*p.x+15.*p.z)))discard;
       float line=smoothstep(-.043,.0,gap);
-      c=dye*(.65+.44*max(light,0.)+.13*line)+.24*gloss+line*(.17+.22*abs(extra.x)*7.);
+      // Sunlight that went in at the top and comes out towards the eye.
+      float ndv=abs(dot(N,V)), through=.34*pow(1.-ndv,1.5)+.2*max(0.,-dot(key,V))*ndv;
+      c=dye*(.65+.44*max(light,0.)+.13*line)+sqrt(dye)*dye*through+.24*gloss+line*(.17+.22*abs(extra.x)*7.);
       if(gap>.002)c=mix(dye,vec3(.88,.95,1.),.32+.44*fres)+.4*gloss;
     }`;
 }
