@@ -1,6 +1,6 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { disposeGame } from '../kit.js';
-import { fitTown, roomBounds, scanRoom, stillFits, toRoom } from './room.js';
+import { cableSpan, fitTown, roomBounds, scanRoom, stillFits, toRoom } from './room.js';
 import { steering } from './steering.js';
 import { makeTown } from './town.js';
 import { advance } from './simulation.js';
@@ -33,6 +33,8 @@ export default {
       floor,
       disposed = false,
       clock = 0,
+      activeHand,
+      nextBuzz = 0,
       untilScan = 0;
     function sync() {
       group.updateWorldMatrix(true, false);
@@ -54,11 +56,16 @@ export default {
       }
       if (!town) {
         town = makeTown(f, next, player, state.round);
+        state.district = town.district;
+        state.spills = 0;
+        state.delivered = false;
         view.bind(town);
       } else if (!keep) {
         town.frame = f;
         town.pit.aiming = false;
       }
+      if (town.tunnel.phase === 'live') town.tunnel.cable = cableSpan(f, next, town.tunnel, player);
+      state.cable = !!town.tunnel.cable && town.tunnel.phase === 'live';
       toRoom(f, town.pit.x, town.pit.z, position);
       if (!next.clear(position.x, position.z, 0.055 * f.scale)) {
         // A newly detected surface can cover a pointer outside the layout.
@@ -82,6 +89,13 @@ export default {
     }
     function event(type, a) {
       if (type === 'burp') view.burst(a);
+      if (type === 'delivery') state.delivered = true;
+      if (type === 'spill' || type === 'splash') state.spills++;
+      if (activeHand?.buzz && clock >= nextBuzz && ['gulp', 'clunk', 'crash', 'burp'].includes(type)) {
+        const big = type !== 'gulp' || a.major;
+        activeHand.buzz(big ? 0.34 : 0.105, big ? 41 : 16);
+        nextBuzz = clock + (big ? 0.13 : 0.08);
+      }
       audio.play(type, a, town);
     }
     sync();
@@ -105,7 +119,10 @@ export default {
       const p = town.pit,
         f = town.frame;
       const hand = town.phase === 'play' ? move(dt, hands, floor, p) : null;
+      activeHand = hand;
       advance(town, dt, event);
+      activeHand = null;
+      state.closedGates = town.signals.reduce((n, h) => n + Number(h.closed && h.gate.phase === 'live'), 0);
       view.draw(town, dt, hand, player, floor);
       state.phase = town.phase;
       state.swallowed = town.count;

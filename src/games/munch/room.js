@@ -8,6 +8,7 @@ const finite = Number.isFinite;
 
 export function scanRoom(world, inverse, space) {
   const blocks = [],
+    tops = [],
     walls = [];
   let floor,
     floorY = finite(space?.floorY) ? space.floorY : -1.35;
@@ -28,7 +29,16 @@ export function scanRoom(world, inverse, space) {
       /table|desk|storage|chair|couch|sofa|bed|shelf/.test(label) ||
       (!p.vertical && !/ceiling|floor/.test(label) && box.max.y > floorY + 0.16 && box.min.y < floorY + 1.2)
     ) {
-      blocks.push(footprint(box, label));
+      const b = footprint(box, label);
+      blocks.push(b);
+      if (
+        /table|desk/.test(label) &&
+        !p.vertical &&
+        p.n.y > 0.98 &&
+        pts.length >= 3 &&
+        box.max.y - box.min.y < 0.025
+      )
+        tops.push({ pts, b, y: box.max.y });
     }
   }
   const su = world?.getSystem?.(SceneUnderstandingSystem);
@@ -47,7 +57,7 @@ export function scanRoom(world, inverse, space) {
       /* entity retired during the scan */
     }
   }
-  return { ...space, floorY, floor, walls, blocks };
+  return { ...space, floorY, floor, walls, blocks, tops };
 }
 
 function footprint({ min, max }, label) {
@@ -92,7 +102,7 @@ export function roomBounds(s = {}) {
     return true;
   }
   const key = JSON.stringify([blocks, walls, s.floor], (_, v) => (finite(v) ? Math.round(v * 40) : v));
-  return { x0, x1, z0, z1, clear, blocks, key };
+  return { x0, x1, z0, z1, clear, blocks, key, tops: s.tops ?? [], floorY: s.floorY };
 }
 
 // Largest empty rectangle on a conservative clearance grid, in O(rows*cols).
@@ -175,4 +185,59 @@ export function stillFits(f, room) {
     for (let j = 0; j <= m; j++)
       if (!room.clear(f.x + w * (i / n - 0.5), f.z + d * (j / m - 0.5), 0.003)) return false;
   return true;
+}
+
+// A labelled box alone cannot locate a tabletop. Check the actual polygon,
+// reserve a pad on its edge, and reject spans crossing any other footprint.
+export function cableSpan(f, room, arch, head) {
+  if (f.scale < 0.58 || !room.tops?.length) return null;
+  const start = toRoom(f, arch.x, arch.z, {});
+  for (const { b, pts, y } of room.tops) {
+    const h = y - room.floorY;
+    if (!(h >= 0.32 && h <= 0.9)) continue;
+    const pad = 0.095 * f.scale;
+    if (b.x1 - b.x0 < 2 * pad || b.z1 - b.z0 < 2 * pad) continue;
+    const x = clamp(start.x, b.x0 + pad, b.x1 - pad),
+      z = clamp(start.z, b.z0 + pad, b.z1 - pad);
+    const d = Math.hypot(x - start.x, z - start.z);
+    if (d < 0.24 || d > 1.04 || !inFloor(pts, x, z, pad - 0.001)) continue;
+    let clear = true;
+    for (let i = 0; i <= 24; i++) {
+      const u = start.x + ((x - start.x) * i) / 24,
+        v = start.z + ((z - start.z) * i) / 24;
+      if (Math.hypot(u - head.x, v - head.z) < 0.38 || u < room.x0 || u > room.x1 || v < room.z0 || v > room.z1) {
+        clear = false;
+        break;
+      }
+      const atEdge = Math.hypot(u - clamp(u, b.x0, b.x1), v - clamp(v, b.z0, b.z1)) < 0.038;
+      // The wire must already clear the top when it passes the near edge.
+      if (atEdge && 0.44 * f.scale + ((h - 0.28 * f.scale) * i) / 24 < h + 0.018) {
+        clear = false;
+        break;
+      }
+      if (!atEdge && !room.clear(u, v, 0.028)) {
+        clear = false;
+        break;
+      }
+      if (
+        atEdge &&
+        room.blocks.some(
+          (o) =>
+            o !== b &&
+            !/table|desk/i.test(o.label) &&
+            u > o.x0 - 0.04 &&
+            u < o.x1 + 0.04 &&
+            v > o.z0 - 0.04 &&
+            v < o.z1 + 0.04,
+        )
+      ) {
+        clear = false;
+        break;
+      }
+    }
+    if (!clear) continue;
+    const q = toLocal(f, x, z, {});
+    return { length: d / f.scale, height: h / f.scale, yaw: Math.atan2(q.x - arch.x, q.z - arch.z) - arch.yaw };
+  }
+  return null;
 }

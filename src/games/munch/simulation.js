@@ -1,5 +1,5 @@
 import { clamp } from './room.js';
-import { gapAhead } from './routes.js';
+import { gapAhead, ahead } from './routes.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const canEat = (a, p) => a.fit <= p.r + 0.006;
@@ -27,11 +27,61 @@ function toss(g, a, dx, dz, lift = 0.075, duration = 0.46) {
   a.lift = lift;
   a.duration = duration;
 }
+// The host is the sole owner until release. Each child then follows
+// its own arc, bounces, and can be eaten independently.
+function spill(g, a, emit, delivery = false) {
+  if (!a.hold || a.empty) return;
+  a.empty = true;
+  for (let i = 0; i < a.hold.length; i++) {
+    const b = a.hold[i],
+      angle = i * 2.4 + a.yaw,
+      d = 0.134 + 0.06 * (i % 3);
+    b.x = a.x;
+    b.z = a.z;
+    b.y = a.y + (a.kind === 'tower' ? 0.275 : a.kind === 'tunnel' ? 0.34 : 0.09);
+    b.yaw = angle;
+    const dx = delivery ? a.shop.x - a.x + 0.09 * (i - 1) : Math.sin(angle) * d;
+    const dz = delivery ? a.shop.z - a.z + 0.157 : Math.cos(angle) * d;
+    toss(g, b, dx, dz, 0.08 + 0.035 * (i % 4), 0.39 + 0.057 * i);
+    b.bounce = true;
+  }
+  emit(delivery ? 'delivery' : a.kind === 'tower' ? 'splash' : 'spill', a);
+}
+
+function crossingSignals(g, dt, emit) {
+  const train = g.rail.traffic;
+  for (const h of g.signals) {
+    let closed = false;
+    for (const a of train) {
+      if (a.phase !== 'live') continue;
+      if (ahead(g.rail, a.s, h.railS) < 0.91 || ahead(g.rail, h.railS, a.s) < 0.22) closed = true;
+    }
+    if (closed && !h.closed && h.gate.phase === 'live') emit('bell', h.gate);
+    h.closed = closed;
+    h.arm = clamp(h.arm + (closed ? 1 : -1) * dt * 2.25, 0, 1);
+    if (!closed || h.gate.phase === 'live') continue;
+    // Once the barrier is eaten a driver can get through. A real near
+    // miss kicks the car off the road and jolts the train, once per car.
+    for (const car of g.road.traffic) {
+      if (car.phase !== 'live' || ahead(g.road, h.roadS - 0.19, car.s) > 0.38) continue;
+      for (const wagon of train) {
+        if (wagon.phase !== 'live' || distance(wagon, car) > 0.148) continue;
+        toss(g, car, 0.134, 0.18, 0.146, 0.51);
+        spill(g, car, emit);
+        spill(g, wagon, emit);
+        emit('crash', car);
+        g.rail.shock = 0.32;
+        break;
+      }
+    }
+  }
+}
 function stopTrain(g, emit) {
   g.chain = null;
   for (const a of g.rail.traffic)
     if (a.phase === 'live') {
       const side = (a.i % 2 ? 1 : -1) * 0.086;
+      spill(g, a, emit);
       toss(g, a, Math.cos(a.yaw) * side, -Math.sin(a.yaw) * side, 0.05, 0.34 + a.i * 0.024);
       a.yaw += side * 3;
     }
@@ -59,7 +109,41 @@ function capture(g, a, emit) {
     emit('ignite', a);
     return;
   }
+  if (a.kind === 'tower' && !a.empty) {
+    change(a, 'timber');
+    a.side = p.x < a.x ? -1 : 1;
+    emit('strain', a);
+    return;
+  }
+  if (a.kind === 'fire' && !a.rescued) {
+    change(a, 'rescue');
+    a.rescued = true;
+    emit('siren', a);
+    return;
+  }
+  if (a.kind === 'tunnel' && a.cable && !a.recalled) {
+    a.recalled = true;
+    change(a, 'reel');
+    emit('winch', a);
+    return;
+  }
+  if (a.kind === 'gate' && a.phase === 'live') {
+    // Give the queue time to surge onto the crossing before a quick bite
+    // also tears up the pavement. Staying on it still removes the road.
+    a.signal.rush = g.time + 1.35;
+    emit('beep', a);
+  }
+  spill(g, a, emit);
+  if (a.kind === 'fence')
+    for (const b of g.items)
+      if (b !== a && b.kind === 'fence' && b.phase === 'live' && distance(a, b) < 0.15)
+        toss(g, b, 0.06, 0.08, 0.042, 0.23 + b.variant * 0.072);
   change(a, 'fall');
+  if (a.kind === 'engine' || a.kind === 'bus' || a.kind === 'wagon') {
+    p.long = 1;
+    p.yaw = a.yaw;
+  }
+  if (a.kind === 'engine') emit('brake', a);
   a.ox = a.x;
   a.oz = a.z;
   a.oy = a.y;
@@ -78,7 +162,11 @@ function capture(g, a, emit) {
       g.chain = { s: a.s, x: a.x, z: a.z, index: a.i, time: 0 };
       emit('whistle', a);
       // Cars ahead of the torn coupling coast off the rails.
-      for (const b of g.rail.traffic) if (b.i < a.i && b.phase === 'live') toss(g, b, 0.06, 0.09);
+      for (const b of g.rail.traffic)
+        if (b.i < a.i && b.phase === 'live') {
+          const coast = g.rail.at(b.s + 0.168);
+          toss(g, b, coast.x - b.x + 0.042 * Math.cos(coast.yaw), coast.z - b.z - 0.042 * Math.sin(coast.yaw));
+        }
     } else emit('couple', a);
   }
   if (a.kind === 'bus' || a.kind === 'ice') emit('beep', a);
@@ -102,17 +190,24 @@ function swallow(g, a, dt, emit) {
     toss(g, a, 0.03, -0.025, 0.035, 0.23);
     return;
   }
-  const k = ease(Math.min(1, t * 1.65));
+  const train = a.kind === 'engine' || a.kind === 'wagon';
+  const k = ease(Math.min(1, t * (train ? 1.38 : 1.65)));
   a.x = a.ox + (a.tx - a.ox) * k;
   a.z = a.oz + (a.tz - a.oz) * k;
-  a.pitch = a.op + a.bite * ease(t);
+  a.pitch = a.op + a.bite * ease(train ? Math.min(1, t * 1.7) : t);
   a.roll = a.or + Math.sin(t * 3.14) * (a.id % 2 ? 0.19 : -0.19);
-  a.y = a.oy * (1 - k) + Math.sin(t * Math.PI) * a.fit * 0.4 - t * t * (0.53 + 2 * a.fit);
+  const sink = train ? t * t * t : t * t;
+  a.y = a.oy * (1 - k) + Math.sin(t * Math.PI) * a.fit * 0.37 - sink * (0.68 + 2 * a.fit);
   if (t < 1) return;
   change(a, 'gone');
   g.count++;
   g.combo = g.time - g.last < 0.32 ? g.combo + 1 : 1;
   g.last = g.time;
+  if (g.combo % 9 === 0) {
+    p.hiccup = 1;
+    emit('hiccup', a);
+  }
+  if (a.fit > 0.105) p.heavy = 1;
   g.mass += isStrip(a) ? 0.34 : 0.72 + a.fit * 5;
   p.target = p.min + (p.max - p.min) * Math.min(1, Math.sqrt(g.mass / 42));
   p.pulse = Math.max(p.pulse, 0.24 + Math.min(0.76, a.fit * 3));
@@ -137,13 +232,16 @@ function trains(g, dt, emit) {
       if (c.time > 0.27) stopTrain(g, emit);
       return;
     }
+    const lastCar = next.i === route.traffic.length - 1;
+    const pull = lastCar ? (c.time < 0.14 ? 0.38 : c.time < 0.31 ? 0.04 : 1.4) : 0.99;
     for (const a of route.traffic)
       if (a.phase === 'live') {
         if (c.s - a.s > 0.26 && gapAhead(route, a.s, 0.06)) {
           stopTrain(g, emit);
           return;
         }
-        a.s = Math.min(c.s, a.s + dt * 0.92);
+        a.s = Math.min(c.s, a.s + dt * pull);
+        a.speed = pull;
         route.at(a.s, a);
         if (a === next) {
           const k = clamp(1 - (c.s - a.s) / 0.22, 0, 1);
@@ -167,10 +265,12 @@ function trains(g, dt, emit) {
       else stopTrain(g, emit);
       return;
     }
+    a.speed = 0.425 * (1 - (0.85 * (route.shock || 0)) / 0.32);
     a.s += dt * a.speed;
     route.at(a.s, a);
     a.y = 0.023;
   }
+  route.shock = Math.max(0, (route.shock || 0) - dt);
   if ((g.whistle -= dt) <= 0) {
     emit('whistle', lead);
     g.whistle = 11;
@@ -193,19 +293,37 @@ function traffic(g, dt, emit) {
       }
     // Remember the break even after the bus backs away from it.
     const stop = (a.stranded ||= gapAhead(route, a.s, 0.1) || gapAhead(route, a.s, 0.035));
-    const brake = stop || gap < 0.19 || (a.near > 0.16 && a.i % 3 && a.brake < 0.43);
+    let wait = false,
+      rush = false;
+    for (const h of g.signals) {
+      const d = ahead(route, a.s, h.stopS);
+      if (g.time < h.rush && ahead(route, a.s, h.roadS) < 0.68) rush = true;
+      if (h.gate.phase === 'live' && h.closed && (d < 0.15 || d > route.length - 0.025)) wait = true;
+    }
+    if (a.shop && !a.empty && a.shop.phase === 'live' && (a.delivery > 0 || ahead(route, a.s, a.stopS) < 0.05)) {
+      a.delivery += dt;
+      wait = true;
+      if (a.delivery > 0.83) spill(g, a, emit, true);
+    }
+    const brake = wait || stop || gap < 0.205 || (!rush && a.near > 0.16 && a.i % 3 && a.brake < 0.43);
     if (brake && a.brake === 0) emit('brake', a);
     a.brake = brake || a.near > 0.05 ? a.brake + dt : 0;
     if (stop && a.brake > 0.55) {
       toss(g, a, 0.063, 0, 0.04, 0.35);
       continue;
     }
-    const reverse = a.kind === 'bus' && a.brake < 0.38 && !gapAhead(route, a.s, -0.13);
-    a.speed += (brake ? (reverse ? -0.093 : 0) - a.speed : a.cruise - a.speed) * Math.min(1, dt * 14);
-    if (gap < 0.151 && a.speed > 0) a.speed = 0;
+    const reverse = !wait && a.kind === 'bus' && a.brake < 0.38 && !gapAhead(route, a.s, -0.13);
+    a.speed +=
+      (brake ? (reverse ? -0.093 : 0) - a.speed : (rush ? 0.46 : a.cruise) - a.speed) * Math.min(1, dt * 14);
+    if (gap < 0.181 && a.speed > 0) a.speed = 0;
     a.s += a.speed * dt;
     route.at(a.s, a);
-    a.y = 0.01 + 0.0016 * Math.sin(g.time * 14 + a.id);
+    let bump = 0;
+    for (const h of g.signals) {
+      const ds = ahead(route, a.s, h.roadS);
+      bump = Math.max(bump, 0.015 * clamp(1 - Math.min(ds, route.length - ds) / 0.156, 0, 1));
+    }
+    a.y = bump + 0.01 + 0.0016 * Math.sin(g.time * 14 + a.id);
     a.pitch = brake ? 0.098 * Math.sin(a.brake * 19) : 0;
     a.yaw += 0.024 * Math.sin(g.time * 2 + a.id);
   }
@@ -215,14 +333,31 @@ function animateSite(g, s, dt, emit) {
   const a = s.parts,
     t = (s.time += dt),
     broken = s.phase !== 'live';
-  if (s.kind === 'crane') {
+  if (s.kind === 'house' && !broken) {
+    // A close pass can permanently dislodge the chimney before the
+    // foundation fits. Rotate the roof about the same hinge as the walls.
+    if (a[0].near > 0.87 && !canEat(a[0], g.pit) && !s.chipped) {
+      s.chipped = true;
+      s.side = g.pit.x > s.x ? -1 : 1;
+      toss(g, a[3], -0.144 * s.side, 0.095, 0.045, 0.32);
+      emit('couple', a[0]);
+    }
+    const lean = s.side * ((s.chipped ? 0.102 : 0) + 0.096 * a[0].near);
+    a[1].roll = a[2].roll = lean;
+    a[2].x = s.x - Math.sin(lean) * (a[2].y - 0.032);
+    if (a[3].phase === 'live') a[3].x = a[2].x - 0.07;
+  } else if (s.kind === 'crane') {
     const [, mast, jib, load] = a;
     if (!broken) {
-      jib.yaw = s.side * 1.57 + Math.sin(t * 0.85) * 0.65;
+      // Pick up from the yard, lift, slew and set down over the frame.
+      const cycle = (t % 6) / 6;
+      const sweep = 0.5 - 0.5 * Math.cos(cycle * 2 * Math.PI);
+      jib.yaw = s.side * (0.71 + 0.86 * sweep);
+      const lift = clamp(Math.abs(Math.sin(cycle * 2 * Math.PI)) * 2.4, 0, 1);
       if (load.phase === 'live') {
         load.x = s.x + 0.242 * Math.sin(jib.yaw);
         load.z = s.z + 0.242 * Math.cos(jib.yaw);
-        load.y = 0.299 + 0.105 * Math.sin(t * 1.73);
+        load.y = 0.044 + 0.218 * sweep + (0.401 - 0.044 - 0.218 * sweep) * ease(lift);
       }
     } else {
       const k = ease(clamp((t - 0.12) / 0.63, 0, 1));
@@ -258,11 +393,15 @@ function animateSite(g, s, dt, emit) {
       }
     }
   } else if (s.kind === 'house' && broken) {
-    const side = s.variant % 2 ? 1 : -1;
-    if (a[1].phase === 'live') a[1].roll = side * t * 1.45;
-    if (a[2].phase === 'live') a[2].x = s.x - side * t * 0.39;
+    const side = s.chipped ? s.side : s.variant % 2 ? 1 : -1;
+    if (t > 0.15) spill(g, a[1], emit);
+    if (a[1].phase === 'live') a[1].roll = side * (t * 1.61 + 0.09);
+    if (a[2].phase === 'live') {
+      a[2].x = s.x - side * t * 0.57;
+      a[2].roll = side * t * 2.2;
+    }
     for (let i = 0; i < a.length; i++)
-      if (a[i].phase === 'live' && t > [0.11, 0.28, 0.19, 0.09][i])
+      if (a[i].phase === 'live' && t > [0.11, 0.37, 0.26, 0.09][i])
         toss(g, a[i], side * (1 - i) * 0.084, 0.024 * i, 0.04 + i * 0.018);
   } else if (s.kind === 'pad' && broken && a[1].phase === 'live') {
     a[1].y = Math.max(0, 0.04 - t * 0.16);
@@ -278,12 +417,23 @@ function roll(g, a, dt, emit) {
   for (const b of g.items)
     if (
       b.phase === 'live' &&
-      (b.kind === 'tent' || b.kind === 'tree' || b.kind === 'cone') &&
+      (b.kind === 'tent' ||
+        b.kind === 'tree' ||
+        b.kind === 'cone' ||
+        b.kind === 'carousel' ||
+        b.kind === 'tower' ||
+        b.kind === 'mill' ||
+        b.kind === 'fence') &&
       distance(a, b) < 0.33
     ) {
+      spill(g, b, emit);
       toss(g, b, 0.13 * a.side, 0.092);
       emit('couple', b);
     }
+  for (const s of g.sites) {
+    if (s.phase !== 'live' || distance(a, s) > 0.29) continue;
+    if (s.kind === 'crane' || s.kind === 'stack' || s.kind === 'house' || s.kind === 'pad') breakSite(g, s, emit);
+  }
   if (t === 1) {
     change(a, 'loose');
     a.roll = 0;
@@ -294,7 +444,32 @@ function roll(g, a, dt, emit) {
 function stepItem(g, a, dt, emit) {
   const p = g.pit;
   a.time += dt;
-  if (g.time < a.flight) return;
+  if (g.time < a.flight || a.phase === 'packed') return;
+  if (a.phase === 'reel') {
+    if (a.time < 0.39) return;
+    a.cable = null;
+    spill(g, a, emit);
+    change(a, 'loose');
+    if (distance(a, p) < p.r + 0.055 && p.aiming) capture(g, a, emit);
+    return;
+  }
+  if (a.phase === 'timber' || a.phase === 'rescue') {
+    const tower = a.phase === 'timber',
+      t = clamp(a.time / (tower ? 0.51 : 0.44), 0, 1);
+    if (tower) {
+      a.roll = -a.side * ease(t) * 1.36;
+      if (t > 0.52) spill(g, a, emit);
+    } else {
+      a.ladder = Math.sin(t * Math.PI);
+      a.pitch = -0.23 * a.ladder;
+    }
+    if (t === 1) {
+      change(a, 'loose');
+      if (distance(a, p) < p.r + 0.055 && p.aiming) capture(g, a, emit);
+      else toss(g, a, 0.04, 0, 0.05);
+    }
+    return;
+  }
   if (a.route && !isStrip(a) && (a.phase === 'live' || a.phase === 'fall')) a.spin += (dt * a.speed) / 0.031;
   if (a.phase === 'fall') return swallow(g, a, dt, emit);
   if (a.phase === 'ignite') {
@@ -314,6 +489,10 @@ function stepItem(g, a, dt, emit) {
     a.x = a.ox + (a.tx - a.ox) * k;
     a.z = a.oz + (a.tz - a.oz) * k;
     a.y = a.oy * (1 - k) + a.lift * 4 * k * (1 - k);
+    if (a.bounce) {
+      a.y = a.oy * (1 - k) ** 3 + a.lift * Math.abs(Math.sin(k * k * 10.2)) * (1 - k);
+      a.yaw += dt * 7;
+    }
     a.pitch = a.op * (1 - k) + Math.sin(k * Math.PI) * 0.71;
     a.roll = a.or * (1 - k) + (a.id % 2 ? -1 : 1) * Math.sin(k * 5) * 0.45 * (1 - k);
     if (a.kind === 'mast' || a.kind === 'gantry' || a.kind === 'leg' || a.kind === 'tree') {
@@ -323,6 +502,10 @@ function stepItem(g, a, dt, emit) {
     }
     if (k < 1) return;
     change(a, 'loose');
+    if (a.kind === 'house') {
+      a.roll = a.site.side * 1.57;
+      a.y = 0.11;
+    }
     a.speed = 0;
   }
   const dist = distance(a, p);
@@ -349,6 +532,12 @@ function stepItem(g, a, dt, emit) {
     if (a.route === g.rail && !isStrip(a) && g.chain) return;
     if (a.kind === 'frame' && a.site.phase === 'break' && !a.site.hit) return;
     if (isStrip(a)) {
+      for (const h of g.signals)
+        if (
+          (g.time < h.rush || (h.gate.phase === 'live' && distance(h.gate, p) < p.r + 0.02)) &&
+          Math.hypot(a.x - h.postX, a.z - h.postZ) < 0.31
+        )
+          return;
       // Peel after the passing wheels, not through them.
       if (a.route === g.rail && g.chain && distance(a, g.chain) < 0.36) {
         // Pull the exposed rail out from under the tipping engine. Keep
@@ -374,6 +563,9 @@ export function advance(g, dt, emit = noop) {
   const p = g.pit;
   g.time += dt;
   p.pulse *= Math.exp(-6 * dt);
+  p.long = (p.long || 0) * Math.exp(-6 * dt);
+  p.heavy = (p.heavy || 0) * Math.exp(-4 * dt);
+  p.hiccup = (p.hiccup || 0) * Math.exp(-5 * dt);
   if (g.phase === 'burp') {
     g.ending += dt;
     if (g.ending > 0.38) p.r += (p.min - p.r) * (1 - Math.exp(-5 * dt));
@@ -382,6 +574,7 @@ export function advance(g, dt, emit = noop) {
   if (p.aiming && Math.hypot(p.x - g.initialX, p.z - g.initialZ) > 0.012) g.started = true;
   p.r += (p.target - p.r) * (1 - Math.exp(-9 * dt));
   trains(g, dt, emit);
+  crossingSignals(g, dt, emit);
   traffic(g, dt, emit);
   if (Math.floor(g.time * 1.42) !== Math.floor((g.time - dt) * 1.42)) {
     for (const s of g.sites)
@@ -395,7 +588,7 @@ export function advance(g, dt, emit = noop) {
     left = 0,
     falling = 0;
   for (const a of g.items) {
-    if (a.phase === 'gone') continue;
+    if (a.phase === 'gone' || a.phase === 'packed') continue;
     stepItem(g, a, dt, emit);
     if (a.phase === 'gone') continue;
     if (a.major) major++;

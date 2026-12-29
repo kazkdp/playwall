@@ -238,7 +238,7 @@ test('sweeping each town resolves all major parts and debris with no threshold f
     const g = start(s, 3);
     let peak = 0;
     for (let i = 0; i < 340 && g.phase === 'play'; i++) {
-      const target = g.items.find((a) => a.phase !== 'gone' && a.phase !== 'fall' && a.fit <= g.pit.r);
+      const target = g.items.find((a) => (a.phase === 'live' || a.phase === 'loose') && a.fit <= g.pit.r);
       if (target) aim(g, target);
       run(g, 0.23);
       peak = Math.max(g.falling, peak);
@@ -424,6 +424,7 @@ test('long and wide track variants remain within instancing capacity', async () 
     for (let n = 1; n <= 12; n++) {
       const f = { W, D, x: 0, z: 1.7, turn: false, scale: 1.1 };
       const g = makeTown(f, roomBounds(large), head, n);
+      assert.equal(g.signals.length, 2);
       view.bind(g);
       run(g, 1.41);
       view.draw(g, dt, null, { x: 0, y: 0, z: 1.8 }, -1.4);
@@ -490,4 +491,148 @@ test('spatial voice pool is lazy, bounded and disconnects sounding and scheduled
   assert.ok(sources.every((n) => n.stopped && n.disconnected));
   audio.play('whistle', g.rail.traffic[0], g);
   assert.equal(parent.children.length, 0);
+});
+
+test('short same-hand dropouts freeze then resume, a changed aim must settle', () => {
+  const g = start(),
+    p = g.pit,
+    move = steering(roomBounds(large), g.frame);
+  const h = hand('right', 0.3, 0.71);
+  for (let i = 0; i < 9; i++) move(dt, [h], -1.35, p);
+  const x = p.x;
+  assert.equal(move(dt, [], -1.35, p), null);
+  assert.equal(p.aiming, false);
+  assert.equal(p.x, x);
+  assert.equal(move(dt, [h], -1.35, p), h);
+  move(dt, [], -1.35, p);
+  assert.equal(move(dt, [hand('right', 1.04, 1.81)], -1.35, p), null);
+  assert.equal(p.aiming, false);
+});
+
+test('gates queue traffic and let it go, while removing the first barrier can cause a crash', () => {
+  for (const broken of [false, true]) {
+    const g = start(),
+      h = g.signals[0],
+      events = [];
+    assert.equal(g.signals.length, 2);
+    run(g, 5);
+    assert.ok(h.closed && h.arm === 1);
+    const queue = g.road.traffic.filter((a) => a.s < h.roadS && h.roadS - a.s < 0.7 && Math.abs(a.speed) < 0.01);
+    assert.ok(queue.length >= 2);
+    if (broken) aim(g, h.gate);
+    const record = (type, a) => events.push([type, a]);
+    run(g, 0.24, record);
+    g.pit.aiming = false;
+    assert.ok(!g.road.gap.some(Boolean));
+    run(g, 7.1, record);
+    if (broken) {
+      assert.equal(h.gate.phase, 'gone');
+      assert.ok(events.some(([t, a]) => t === 'crash' && queue.includes(a)));
+      assert.ok(g.rail.traffic.some((a) => a.empty));
+    } else {
+      assert.ok(!h.closed && queue.every((a) => a.s > h.roadS));
+      assert.ok(!events.some(([t]) => t === 'crash'));
+    }
+  }
+});
+
+test('one bakery delivery releases the same parcels that would spill from a bitten van', () => {
+  const g = start(),
+    van = g.road.traffic.find((a) => a.shop),
+    parcels = van.hold.slice();
+  const events = [];
+  run(g, 6.5, (t) => events.push(t));
+  assert.equal(events.filter((t) => t === 'delivery').length, 1);
+  assert.ok(parcels.every((a) => a.phase === 'loose' && Math.hypot(a.x - van.shop.x, a.z - van.shop.z) < 0.25));
+  aim(g, van, 0.21);
+  run(g, 0.72);
+  assert.equal(van.phase, 'gone');
+  assert.deepEqual(
+    g.items.filter((a) => a.kind === 'parcel' && parcels.includes(a)),
+    parcels,
+  );
+  assert.ok(parcels.every((a) => a.phase === 'loose'));
+});
+
+test('fire engine stretches the ladder, tower tips and releases a single load, missed bites can be retried', () => {
+  for (const kind of ['fire', 'tower', 'mixer']) {
+    const g = start(),
+      a = find(g, kind),
+      events = [];
+    const record = (t, b) => {
+      if (b === a) events.push(t);
+    };
+    aim(g, a, 0.15);
+    run(g, kind === 'mixer' ? 0.04 : 0.22, record);
+    if (kind === 'fire') assert.ok(a.ladder > 0.8);
+    if (kind === 'tower') assert.ok(Math.abs(a.roll) > 0.3);
+    aim(g, { x: 0, z: 0.77 });
+    run(g, 1.22, record);
+    assert.equal(a.phase, 'loose');
+    if (a.hold) assert.ok(a.hold.every((b) => b.phase !== 'packed'));
+    aim(g, a, 0.25);
+    run(g, 1.2, record);
+    assert.equal(a.phase, 'gone');
+    const signal = { fire: 'siren', tower: 'splash', mixer: 'spill' }[kind];
+    assert.equal(events.filter((t) => t === signal).length, 1);
+  }
+});
+
+test('a small bite tears off a chimney and leaves the house standing until its slab fits', () => {
+  const g = start(),
+    s = g.sites.find((s) => s.kind === 'house');
+  aim(g, s, 0.111);
+  run(g, 0.12);
+  assert.ok(s.chipped);
+  assert.equal(s.parts[3].phase, 'air');
+  assert.equal(s.phase, 'live');
+  g.pit.aiming = false;
+  run(g, 0.45);
+  assert.equal(s.parts[3].phase, 'loose');
+  aim(g, s, 0.23);
+  run(g, 1.4);
+  assert.equal(s.parts[0].phase, 'gone');
+  assert.equal(s.phase, 'break');
+});
+
+test('a verified table supports the cable, and recalling it leaves only reachable floor cargo', () => {
+  const plane = new Group();
+  plane.position.set(-2.18, 0.61, 1.92);
+  const polygon = [
+    { x: -0.4, z: -1.44 },
+    { x: 0.4, z: -1.44 },
+    { x: 0.4, z: 1.44 },
+    { x: -0.4, z: 1.44 },
+  ];
+  const entity = {
+    object3D: plane,
+    getValue: () => ({ polygon, semanticLabel: 'table', orientation: 'horizontal' }),
+  };
+  const world = { getSystem: () => ({ queries: { planeEntities: { entities: [entity] } } }) };
+  const scan = () => scanRoom(world, new Group().matrixWorld, { ...large, floorY: 0 });
+  const g = start(scan()),
+    a = g.tunnel;
+  assert.ok(a.cable);
+  assert.ok(Math.abs(a.cable.height * g.frame.scale - 0.61) < 0.001);
+  assert.equal(start({ ...scan(), tops: [] }).tunnel.cable, null);
+  plane.rotation.x = 0.28;
+  assert.equal(start(scan()).tunnel.cable, null);
+  plane.rotation.x = 0;
+  plane.position.y = 1.31;
+  assert.equal(start(scan()).tunnel.cable, null);
+  plane.position.y = 0.61;
+  aim(g, a, 0.2);
+  run(g, 0.15);
+  assert.equal(a.phase, 'reel');
+  g.pit.aiming = false;
+  run(g, 1.36);
+  const r = roomBounds(scan());
+  for (const b of a.hold) {
+    const q = toRoom(g.frame, b.x, b.z, {});
+    assert.ok(b.phase === 'loose' && r.clear(q.x, q.z, b.fit * g.frame.scale));
+  }
+  assert.equal(a.cable, null);
+  aim(g, a, 0.22);
+  run(g, 0.71);
+  assert.equal(a.phase, 'gone');
 });

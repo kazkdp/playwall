@@ -20,11 +20,12 @@ import { model } from './toys.js';
 import { createPit } from './pit.js';
 import { clamp, toLocal } from './room.js';
 
-function paint(mouth, eye) {
+function paint(mouth, eye, ellipse) {
   const mat = new MeshBasicMaterial({ toneMapped: false });
   mat.onBeforeCompile = (s) => {
     s.uniforms.mouth = { value: mouth };
     s.uniforms.eyeLocal = { value: eye };
+    s.uniforms.lipAxis = { value: ellipse };
     s.vertexShader =
       'varying vec3 townPos;\n' +
       s.vertexShader.replace(
@@ -36,18 +37,22 @@ function paint(mouth, eye) {
       vec3 n=normalize(basis*(normal/max(vec3(.00000001),vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])))));
       float sun=max(0.,dot(n,normalize(vec3(-.49,.84,.38))));
       vColor.rgb*= (.68+.22*n.y+.39*sun)*(.78+.22*smoothstep(.0,.044,townPos.y));
-      vColor.rgb+=.064*pow(sun,12.);
+      // A soft lacquer highlight and darker lower faces on turned pieces.
+      vColor.rgb+=.077*pow(sun,12.);
+      vColor.rgb*=.98+.042*clamp(position.y+.5,0.,1.);
     `,
       );
     s.fragmentShader =
-      'varying vec3 townPos;uniform vec3 mouth,eyeLocal;\n' +
+      'varying vec3 townPos;uniform vec3 mouth,eyeLocal,lipAxis;\n' +
       s.fragmentShader.replace(
         '#include <color_fragment>',
         `
       #include <color_fragment>
       if(townPos.y < 0.) {
         vec2 hit=mix(townPos.xz,eyeLocal.xz,-townPos.y/max(.001,eyeLocal.y-townPos.y));
-        if(distance(hit,mouth.xy)>mouth.z) discard;
+        vec2 d=hit-mouth.xy;
+        vec2 q=vec2(dot(d,lipAxis.xy),dot(d,vec2(-lipAxis.y,lipAxis.x))*lipAxis.z);
+        if(dot(q,q)>mouth.z*mouth.z) discard;
         diffuseColor.rgb*=1.-smoothstep(.03,.54,-townPos.y);
       }
     `,
@@ -62,7 +67,8 @@ export function createView(parent) {
   const pit = createPit(group),
     mouth = new Vector3(),
     eye = new Vector3();
-  const mat = paint(mouth, eye),
+  const ellipse = new Vector3(1, 0, 1),
+    mat = paint(mouth, eye, ellipse),
     color = new Color(),
     tmp = new Object3D();
   const shade = new MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0x241d32, opacity: 0.29 });
@@ -104,13 +110,14 @@ export function createView(parent) {
   profile.lineTo(0.5, -0.5);
   profile.lineTo(0, 0.5);
   batch('gable', new ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5), 8);
-  batch('box', new BoxGeometry(), 1600);
-  batch('soft', new RoundedBoxGeometry(1, 1, 1, 1, 0.14), 330);
-  batch('cyl', new CylinderGeometry(0.5, 0.5, 1, 12), 390);
-  batch('ball', new SphereGeometry(0.5, 10, 6), 170);
-  batch('cone', new CylinderGeometry(0.045, 0.5, 1, 10), 40);
+  batch('box', new BoxGeometry(), 1850);
+  batch('pastry', new TorusGeometry(0.5, 0.228, 6, 12), 18);
+  batch('soft', new RoundedBoxGeometry(1, 1, 1, 1, 0.14), 450);
+  batch('cyl', new CylinderGeometry(0.5, 0.5, 1, 12), 490);
+  batch('ball', new SphereGeometry(0.5, 9, 5), 400);
+  batch('cone', new CylinderGeometry(0.045, 0.5, 1, 10), 74);
   batch('ring', new TorusGeometry(0.5, 0.024, 6, 36), 8);
-  batch('shadow', new PlaneGeometry().rotateX(-Math.PI / 2), 215, shade);
+  batch('shadow', new PlaneGeometry().rotateX(-Math.PI / 2), 320, shade);
   const fxMat = new MeshBasicMaterial({ toneMapped: false });
   batch('puff', new SphereGeometry(0.5, 7, 5), 44, fxMat);
   const gone = new Matrix4().makeScale(0, 0, 0);
@@ -126,7 +133,7 @@ export function createView(parent) {
     for (const p of puffs) p.life = 0;
     actors = g.items.map((a) => {
       const pieces = [];
-      const { root, joints } = model(a, (name, c, o) => {
+      const { root, joints, rig } = model(a, (name, c, o) => {
         const m = pools[name],
           i = m.count++;
         if (i >= m.instanceMatrix.count) throw new Error('Munch capacity ' + name);
@@ -135,7 +142,7 @@ export function createView(parent) {
         m.slots.push(slot);
         pieces.push(slot);
       });
-      return { a, pieces, root, joints, shadow: pools.shadow.count++, dirty: true };
+      return { a, pieces, root, joints, rig, shadow: pools.shadow.count++, dirty: true };
     });
     for (const m of batches) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
@@ -191,6 +198,7 @@ export function createView(parent) {
     }
   }
   function dot(x, y, z, d, c, flat = 1) {
+    if (pools.puff.count >= pools.puff.instanceMatrix.count) return;
     const m = pools.puff,
       i = m.count++;
     tmp.position.set(x, y, z);
@@ -211,14 +219,17 @@ export function createView(parent) {
     group.position.set(f.x, floor, f.z);
     group.rotation.y = f.turn ? Math.PI / 2 : 0;
     group.scale.setScalar(f.scale);
-    pit(p, t);
-    mouth.set(p.x, p.z, p.r * 1.025);
+    const pitRoot = pit(p, t);
+    const lip = pitRoot.scale,
+      angle = pitRoot.rotation.y;
+    mouth.set(p.x, p.z, lip.x);
+    ellipse.set(Math.cos(angle), -Math.sin(angle), lip.x / lip.z);
     toLocal(f, head.x, head.z, eye);
     eye.y = (head.y - floor) / f.scale;
     pools.puff.count = 0;
     let wobble = 0;
     for (const actor of actors) {
-      const { a, root, joints, pieces, shadow } = actor;
+      const { a, root, joints, rig, pieces, shadow } = actor;
       if (a.phase === 'gone') {
         if (!actor.retired) {
           retire(actor);
@@ -234,6 +245,10 @@ export function createView(parent) {
         a.phase === 'fall' ||
         a.phase === 'rolling' ||
         a.phase === 'ignite' ||
+        a.phase === 'reel' ||
+        a.phase === 'timber' ||
+        a.phase === 'rescue' ||
+        (a.phase === 'live' && (rig.lift || rig.boom || rig.sails || rig.ride || a.site?.kind === 'house')) ||
         (a.phase === 'live' &&
           (a.speed !== undefined ||
             a.site?.phase === 'break' ||
@@ -243,10 +258,10 @@ export function createView(parent) {
       const arrival = clamp((t - a.delay) / 0.24, 0, 1);
       if (!moving && !actor.dirty && arrival === 1) continue;
       actor.dirty = moving || arrival !== 1;
-      const hidden = arrival === 0;
+      const hidden = arrival === 0 || a.phase === 'packed';
       if (!hidden) {
         const k = 1 - (1 - arrival) ** 3;
-        const sway = a.near * Math.sin(t * 20 + a.id) * 0.079;
+        const sway = a.near * Math.sin(t * 20 + a.id) * (a.phase === 'live' ? 0.046 : 0.012);
         if (a.near && a.fit > p.r) wobble = Math.max(wobble, a.near);
         root.position.set(a.x, a.y + 0.036 * Math.sin(arrival * Math.PI), a.z);
         if (flying) {
@@ -260,6 +275,43 @@ export function createView(parent) {
         }
         root.scale.setScalar(0.01 * k);
         root.rotation.set(a.pitch, a.yaw, a.roll + sway + (a.speed ? 0.023 * Math.sin(t * 15 + a.id) : 0), 'YXZ');
+        if (rig.pistons)
+          for (const rod of rig.pistons) {
+            rod.position.y = -0.91 * Math.sin(a.spin);
+            rod.position.z = 0.91 * Math.cos(a.spin);
+          }
+        if (rig.cargo) rig.cargo.scale.setScalar(a.empty ? 0.00001 : 1);
+        if (rig.lift) {
+          const span = a.cable;
+          const k = span ? (a.phase === 'reel' ? clamp(1 - a.time / 0.39, 0, 1) : 1) : 0;
+          const rise = span ? span.height * 100 + 16 - 44 : 0,
+            run = span ? span.length * 100 : 0;
+          rig.lift.rotation.y = span?.yaw || 0;
+          rig.depot.position.set(0, rise + 28, run);
+          rig.depot.scale.setScalar(Math.max(0.00001, k));
+          rig.trestle.scale.setScalar(Math.max(0.00001, k));
+          rig.line.rotation.x = -Math.atan2(rise, run);
+          rig.line.scale.set(k, k, k * Math.hypot(run, rise));
+          // Keep the hanging basket off the tabletop even at the upper stop.
+          const u = k * (0.5 + 0.39 * Math.cos(t * 1.49)) * Math.max(0, 1 - 13 / Math.max(1, run));
+          rig.basket.position.set(0, 34 + rise * u, run * u);
+          rig.basket.rotation.x = k * 0.108 * Math.sin(t * 4.5);
+        }
+        if (rig.ride) rig.ride.rotation.y = 1.65 * t;
+        if (rig.sails) rig.sails.rotation.z = -t * 1.44;
+        if (rig.drum) rig.drum.rotation.z = a.spin * 0.33;
+        if (rig.ladder) {
+          rig.ladder.rotation.x = -0.09 - (a.ladder || 0) * 1.37;
+          rig.ladder.scale.z = 1 + (a.ladder || 0) * 0.84;
+        }
+        if (rig.boom) {
+          rig.boom.rotation.z = -a.side * (1 - a.signal.arm) * 1.42;
+          for (let i = 0; i < 2; i++) {
+            const bulb = rig.lamps[i];
+            bulb.scale.z = a.signal.closed && Math.floor(t * 6) % 2 === i ? 3.93 : 0.12;
+            bulb.updateMatrix();
+          }
+        }
         if (a.kind === 'wheel') {
           joints[0].rotation.z = a.spin;
           for (let i = 1; i < joints.length; i++)

@@ -73,13 +73,27 @@ export function createPit(parent) {
   well.renderOrder = 4;
   lip.renderOrder = 5;
   lip.position.y = 0.002;
-  root.add(cut, well, lip);
+  const wave = new Mesh(
+    new RingGeometry(0.982, 1, 56).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: 0x80dfef, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  wave.position.y = 0.001;
+  root.add(cut, well, lip, wave);
   return (p, t) => {
     root.position.set(p.x, 0.003, p.z);
-    const r = p.r * (1 + 0.06 * p.pulse),
+    const leap = p.hiccup || 0;
+    const r = p.r * (1 + 0.087 * p.pulse + 0.086 * leap * Math.sin(leap * 12)),
       k = 0.038 * p.pulse * Math.sin(t * 26);
-    root.scale.set(r * (1 + k), 1, r * (1 - k));
+    const stretch = p.long || 0;
+    root.rotation.y = p.yaw || 0;
+    root.scale.set(r * (1 + k - 0.069 * stretch), 1, r * (1 - k + 0.28 * stretch));
+    wave.visible = p.heavy > 0.04;
+    if (wave.visible) {
+      wave.scale.setScalar(1.04 + 0.59 * (1 - p.heavy));
+      wave.material.opacity = p.heavy * 0.64;
+    }
     uniforms.clock.value = t;
     uniforms.pulse.value = p.pulse;
+    return root;
   };
 }

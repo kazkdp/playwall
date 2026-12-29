@@ -79,6 +79,26 @@ export function sound(parent, listener) {
       n.stop(v.end);
     }
     switch (type) {
+      case 'bell':
+        note(858, 841, 0.26, 0.046, 'sine');
+        note(1260, 1240, 0.2, 0.025, 'sine', 0.035);
+        note(858, 841, 0.26, 0.04, 'sine', 0.29);
+        break;
+      case 'siren':
+        note(414, 720, 0.18, 0.049, 'triangle', 0, 2);
+        note(720, 245, 0.25, 0.046, 'triangle', 0.16, 2);
+        break;
+      case 'spill':
+        for (let i = 0; i < 4; i++) note(740 - 69 * i, 240, 0.092, 0.06, 'triangle', i * 0.066);
+        break;
+      case 'delivery':
+        note(630, 570, 0.091, 0.046, 'triangle');
+        note(870, 816, 0.162, 0.052, 'sine', 0.128);
+        break;
+      case 'splash':
+        note(1630, 210, 0.44, 0.105, 'noise');
+        note(184, 580, 0.17, 0.053, 'sine', 0.093);
+        break;
       case 'chug':
         note(850, 310, 0.16, 0.045, 'noise', 0, 0);
         note(186, 123, 0.056, 0.027, 'triangle', 0.113, 0);
@@ -123,8 +143,10 @@ export function sound(parent, listener) {
         break;
       case 'gulp': {
         const pitch =
-          ((a.kind === 'marble' ? 680 : a.kind === 'track' ? 415 : 329) * (1 + 0.08 * (g.combo % 7))) /
+          ((a.kind === 'marble' || a.kind === 'gumball' ? 680 : a.kind === 'track' ? 415 : 329) *
+            (1 + 0.08 * (g.combo % 7))) /
           (1 + 2 * a.fit + g.pit.r);
+        if (g.pit.r > 0.28) note(132 - 95 * g.pit.r, 55, 0.16, 0.056, 'sine', 0, 0);
         note(pitch * 0.64, pitch * 1.62, 0.139, 0.102);
         if (a.fit > 0.1) note(121, 43, 0.225, 0.112, 'triangle');
         break;

@@ -90,7 +90,7 @@ export function steering(room, f) {
     pit.aiming = false;
     if (!best || (owner && best.id !== owner && missing < 0.19)) {
       missing += dt;
-      stable = 0;
+      if (missing > 0.065) stable = 0;
       return null;
     }
     const d = best.dir,
@@ -98,13 +98,20 @@ export function steering(room, f) {
     const x = best.x + t * d.x,
       z = best.z + t * d.z;
     if (!Number.isFinite(x + z)) return null;
-    if (best.id !== owner || missing > 0 || Math.hypot(x - lastX, z - lastZ) > 1.25) stable = 0;
+    // A short occlusion still freezes the hole. Only a returning ray
+    // from the same hand, close to the last hit, can resume immediately.
+    const shift = Math.hypot(x - lastX, z - lastZ);
+    if (best.id !== owner || shift > (missing ? 0.12 : 1.25)) stable = 0;
     owner = best.id;
     missing = 0;
     lastX = x;
     lastZ = z;
     stable += dt;
     if (stable < 0.085) return null;
+    if (stable - dt < 0.085) {
+      pit.pulse = Math.max(pit.pulse, 0.86);
+      pit.heavy = 1;
+    }
     pit.aiming = true;
     toRoom(f, pit.x, pit.z, p);
     goal.x = clamp(x, room.x0, room.x1);
