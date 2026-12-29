@@ -40,14 +40,14 @@ export default {
       car.scale.setScalar(8.2*r);
       car.position.z = depth*.5;
       kart(car,RED);
-      const tire = bumper(car), p = paint();
+      bumper(car);
+      const p = paint();
       p.drum(0xffbf2c,.044,.094,.03,.003,.085);
       p.ball(0xfff099,.044,.14,.03,.011);
       p.mesh(car);
-      return { update(dt,t) {
+      return { update(_dt,t) {
         car.position.y = r*(-.55+.055*Math.sin(4*t));
         car.rotation.set(.25,Math.PI+.54*Math.sin(2*t),.065*Math.cos(4*t));
-        tire.rotation.y += 4*dt;
       } };
     },
   },

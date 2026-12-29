@@ -45,7 +45,22 @@ export function engine() {
       case 'pickup': play(tone,790,1580,.27,.1); break;
       case 'zap': play(brass,1650,85,.33,.09); play(click,3500,240,.28,.55); break;
       case 'turbo': play(air,260,7400,1.14,.62,0,.1); play(tone,185,1230,.58,.14); break;
-      case 'bonk':
+      case 'guard': play(tone,420,1240,.42,.14); play(air,4500,7200,.26,.13); break;
+      case 'block': play(rubber,750,1480,.29,.16); play(click,4200,230,.19,.29); break;
+      case 'pulse': play(air,3300,210,.58,.48); play(rubber,164,45,.5,.28); break;
+      case 'gum': play(rubber,195,469,.14,.18); play(tone,283,74,.32,.11,.14); break;
+      case 'glove': play(click,290,105,.18,.65); play(rubber,73,560,.4,.27); break;
+      case 'cones':
+        for (let j=0;j<3;j++) play(click,920-j*200,170,.13,.37,j*.07);
+        break;
+      case 'checkpoint': play(tone,810,1530,.31,.10); play(air,830,3800,.46,.27); break;
+      case 'jump': play(air,290,6100,.59,.4,0,.16); play(rubber,260,820,.41,.11); break;
+      case 'land':
+        play(click,480,125,.19,.43);
+        play(rubber,146,48,.22,.26);
+        play(rubber,85,130,.13,.10,.17);
+        break;
+      case 'barrel':
         play(click,760,114,.25,.75);
         play(rubber,225,62,.42,.37);
         play(tone,1480,335,.67,.1,.09);
@@ -78,7 +93,8 @@ export function engine() {
     cue,
     update(s, wheel) {
       const racing=s.phase==='racing' && wheel.tracked;
-      motor.pitch.value=66+(racing?s.cars[0].speed*112:0);
+      const car=s.cars[0];
+      motor.pitch.value=66+(racing ? car.speed*112+car.lift*190+Math.min(1,car.boost*5)*22 : 0);
       motor.volume.value=racing?.042:.009;
       const next=Math.floor(Math.max(0,Math.abs(wheel.drive)-.68)*26);
       if (wheel.held && next!==detent) play(click,1800,540,.063,.12);

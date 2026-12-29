@@ -49,37 +49,114 @@ export function paint() {
   return { add, box, ball, drum, ring, mesh };
 }
 
-// Forward is -Z. A helmeted driver with a wraparound visor, inset tail lights,
-// candy paint, brass exhausts and a thick ribbed rubber skirt.
-export function kart(parent, color) {
-  const p = paint();
-  p.ball(color,0,.046,0,.062,.036,.068,16);
-  p.drum(INK,0,.072,0,.038,.012,0,.035);
-  p.ball(IVORY,0,.092,0,.034,.033,.035,14);
-  p.ball(color,0,.094,0,.0348,.032,.022,14);
-  p.ball(INK,0,.094,-.02,.033,.019,.019);
-  p.ball(INK,0,.09,.032,.024,.012,.006);
-  for (const i of [-1,1]) {
-    p.ball(IVORY,.011*i,.095,-.036,.004,.007,.003,8);
-    p.ball(IVORY,.009*i,.091,.037,.003,.005,.002,8);
-    p.ball(GOLD,.032*i,.09,0,.005,.009,.009,8);
-    p.ball(INK,i*.029,.052,.057,.015,.011,.008,8);
-    p.ball(0xff6c37,i*.029,.053,.062,.011,.006,.005,8,false);
-    p.ball(IVORY,i*.029,.052,-.06,.012,.01,.008,8,false);
-    p.drum(GOLD,i*.019,.033,.065,.007,.017,PI/2,.008,8);
-    p.drum(INK,i*.019,.033,.074,.005,.002,PI/2,.005,8);
+// A pressed-metal shell described in millimetres, with rolled edges. Each
+// section gives height, half-width, half-length and longitudinal offset.
+// The exponent rounds the corners without losing the flat rear light panel.
+function coachwork(sections, exponent=.62) {
+  const xyz=[], faces=[], n=32;
+  const curve=v=>Math.sign(v)*Math.pow(Math.abs(v),exponent);
+  for (const [y,w,d,z=0] of sections) {
+    const start=xyz.length/3;
+    for (let j=0;j<n;j++) {
+      const a=2*PI*j/n;
+      xyz.push(w*curve(Math.sin(a))*.001,y*.001,(z+d*curve(Math.cos(a)))*.001);
+      if (start) {
+        const i=start+j, k=start+(j+1)%n;
+        faces.push(i-n,k-n,i, k-n,k,i);
+      }
+    }
   }
-  p.box(IVORY,0,.053,.066,.015,.018,.004);
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  g.setIndex(faces);
+  g.computeVertexNormals();
+  return g;
+}
+
+const CHROME=0xbcdce4, JET=0x12152b;
+export function bumper(parent) {
+  const p=paint();
+  p.add(coachwork([[3,0,0],[3,66,76],[7,77,85],[16,80,88],[24,78,86],
+    [28,73,82],[28,0,0]]),0x202237,0,0,0);
+  p.add(coachwork([[11,79,87],[13,81,89],[16,81,89],[17,80,88]]),0x0c1022,0,0,0);
+  p.add(coachwork([[25,77,85],[29,76,84],[31,71,78]]),CHROME,0,0,0);
+  for (const sign of [-1,1]) for (let j=-3;j<=3;j++) {
+    p.box(0x393d54,sign*.079,.016,j*.014,.003,.016,.005,.08*sign);
+  }
   return p.mesh(parent);
 }
 
-export function bumper(parent) {
-  const p = paint();
-  p.ring(0x14142d,0,.024,0,.058,.019,PI/2,24);
-  p.ring(0x98aec7,0,.038,0,.059,.004,PI/2,24);
-  for (let i=0;i<8;i++) {
-    const a = PI*i/4;
-    p.ball(0x515470,.074*Math.sin(a),.025,.074*Math.cos(a),.005,.008,.005,6);
+// Race numbers stay legible from behind without six text textures.
+function plate(p,i) {
+  p.box(IVORY,0,.048,.076,.027,.022,.004);
+  if (!i) {
+    p.box(JET,0,.048,.0785,.004,.017,.001);
+    p.box(JET,-.003,.054,.0785,.008,.003,.001,.54);
+    p.box(JET,0,.041,.0785,.011,.003,.001);
+    return;
   }
-  return p.mesh(parent);
+  const segments=['bc','abdeg','abcdg','bcfg','acdfg','acdefg'][i];
+  for (const [j,[x,y]] of [[0,7],[5,3.5],[5,-3.5],[0,-7],[-5,-3.5],[-5,3.5],[0,0]].entries()) {
+    if (!segments.includes('abcdefg'[j])) continue;
+    p.box(JET,x*.001,.048+y*.001,.0785,x?.003:.011,x?.008:.003,.001);
+  }
+}
+
+export function kart(parent,color,animated=false) {
+  const i=PALETTE.indexOf(color), p=paint();
+  const trim=i===0 ? GOLD : IVORY;
+  const fin=[0,.005,.001,.009,.004,-.003][i];
+  p.add(coachwork([[24,67,74],[33,72,79],[46,71,77],[57,65,72],
+    [64,54,59,-3],[66,42,44,-5],[65,0,0]]),color,0,0,0);
+  p.add(coachwork([[35,72,79],[38,73,80],[40,72,79]]),trim,0,0,0);
+  // Deep bucket seat, coaming and a raked miniature windscreen.
+  p.add(coachwork([[60,43,47,-6],[68,44,43,-6],[70,40,40,-6],[70,0,0]],.85),JET,0,0,0);
+  p.ball(0x3b4462,0,.071,.025,.039,.017,.012,12);
+  p.ball(0x25496e,0,.069,-.043,.042,.018,.012,12);
+  p.ball(0x8df6ff,-.012,.078,-.052,.019,.002,.003,8,false);
+  p.box(JET,0,.047,.073,.101,.021,.009);
+  plate(p,i);
+  for (const k of [-1,1]) {
+    // Bullet fenders rising into tail fins, twin lamps and hot exhausts.
+    const x=k*.054;
+    p.ball(color,x,.056,-.001,.016,.019,.069,12);
+    p.ball(color,x,.065,.046,.013,.022+fin,.032,12);
+    p.ball(trim,x,.078+fin,.05,.005,.009,.031,10);
+    p.ball(CHROME,x,.053,.072,.015,.016,.009,10);
+    p.ball(JET,x,.053,.077,.012,.013,.007,10);
+    p.ball(0xf41431,x,.053,.08,.010,.011,.007,10,false);
+    p.ball(0xffbf6b,x,.055,.085,.007,.005,.003,8,false);
+    p.ball(0xffffff,x-.003,.058,.087,.0025,.002,.001,6,false);
+    p.drum(CHROME,k*.029,.047,.078,.010,.011,PI/2,.011,10);
+    p.drum(JET,k*.029,.047,.084,.0075,.003,PI/2,.0075,10);
+    p.ring(0x57eaff,k*.029,.047,.086,.005,.0014,0,10);
+    p.ball(CHROME,k*.047,.051,-.069,.014,.014,.009);
+    p.ball(0xfff6ac,k*.047,.051,-.074,.011,.011,.009,10,false);
+    p.ball(IVORY,k*.011,.061,-.061,.005,.004,.015);
+    p.ball(0xfff2cd,k*.022,.062,.058,.006,.002,.013);
+    if (!animated) p.ball(trim,k*.033,.079,-.027,.009,.01,.012,8);
+  }
+  p.mesh(parent);
+
+  // Separate neck pivot so the driver's head lags the chassis on contact.
+  const h=paint(), shell=i===0 ? IVORY : color;
+  const stripe=i===0 ? RED : i===2 ? JET : IVORY;
+  h.ball(JET,0,.005,0,.024,.013,.021,12);
+  h.ball(shell,0,.029,0,.035,.034,.034,20);
+  // A coloured longitudinal stripe follows the curved helmet surface.
+  for (const k of i%2 ? [-1,1] : [0]) {
+    const a=k*.23;
+    h.add(new SphereGeometry(.0346,20,3,0,PI*2,PI/2+a-.13,.26)
+      .rotateZ(PI/2).scale(1,.99,.99),stripe,0,.029,0);
+  }
+  h.ball(JET,0,.028,-.019,.035,.018,.021,14);
+  h.ball(0x477ab0,-.008,.036,-.036,.017,.003,.002,10,false);
+  h.ball(0xfff7ed,-.018,.051,.017,.007,.003,.004,8,false);
+  for (const k of [-1,1]) {
+    h.ball(JET,k*.033,.026,0,.006,.012,.012,10);
+    h.ball(trim,k*.037,.026,0,.004,.008,.008,8);
+  }
+  const driver=h.mesh(parent);
+  driver.position.set(0,.071,-.005);
+  return driver;
 }

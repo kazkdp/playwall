@@ -1,5 +1,7 @@
+import { readout } from './signals.js';
 import { CanvasTexture, Group, Shape, ShapeGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from 'three';
 import { GOLD, INK, IVORY, PALETTE, PI, RED, paint } from './paint.js';
+import { GATES } from './course.js';
 import { buttons } from './buttons.js';
 import { TILT } from './steering.js';
 
@@ -142,11 +144,12 @@ function ranks(parent) {
 export function booth(parent,fit,world) {
   cabinet(parent);
   const wheel = helm(parent,fit,world), badge = ranks(parent), p = paint();
+  const message=readout(parent);
   const lights = lamps.map((col,i) => {
     const x = -.418+i*.069;
-    p.drum(GOLD,x,.256,.144,.033,.012,PI/2);
-    p.drum(0x080b19,x,.256,.151,.03,.009,PI/2);
     const lamp = paint();
+    lamp.drum(GOLD,x,.256,.144,.033,.012,PI/2);
+    lamp.drum(0x080b19,x,.256,.151,.03,.009,PI/2);
     lamp.ball(col,x,.256,.158,.025,.025,.016,14,false);
     lamp.ball(IVORY,x-.007,.266,.171,.008,.005,.004,8,false);
     return lamp.mesh(parent);
@@ -159,6 +162,11 @@ export function booth(parent,fit,world) {
     dot.ball(col,0,y,.153,.0065,.0065,.006,10,false);
     return dot.mesh(parent);
   });
+  for (const d of GATES.slice(0,-1)) {
+    const x=-.208+.35*d/GATES.at(-1);
+    for (let row=0;row<6;row++)
+      p.box(0x83d9d4,x,.215+row*.016,.146,.003,.009,.003,0,false);
+  }
   p.box(IVORY,.15,.25,.148,.004,.077,.005);
   for (let i=0;i<4;i++) for (let j=0;j<4;j++)
     p.box((i+j)%2?IVORY:0x080812,.156+i*.01,.262+j*.01,.15,.01,.01,.006,0,false);
@@ -177,9 +185,11 @@ export function booth(parent,fit,world) {
   p.mesh(parent);
   function draw(s, control, time) {
     wheel.draw(s,control,time);
+    const showing=message(s);
     for (let i=0;i<3;i++) {
-      const active = i === s.light;
-      lights[i].material.color.setScalar(active ? 1.4 : .16);
+      const active = s.checkpoint>0 ? i<=s.sector : i===s.light;
+      lights[i].visible=!showing;
+      lights[i].material.color.setScalar(active ? 1.4 : .26);
       const earned = i < s.trophies;
       cups[i].material.color.setScalar(earned ? 1.55 : i === s.heat ? .57+.22*Math.sin(6*time) : .13);
       cups[i].rotation.y = earned ? .36*Math.sin(4*time) : 0;
