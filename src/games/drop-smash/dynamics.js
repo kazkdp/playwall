@@ -70,8 +70,8 @@ export function simulation(L,play=mute,random=Math.random) {
     const fate=b.m.fate;
     b.fate=!fate?Infinity:type!=='cola'&&random()<.06?Infinity:Math.round(between(...fate));
     // Every vessel keeps its own note from the first knock to the last.
-    b.voice=between(.88,1.14);b.gait=between(.8,1.5);b.rumble=0;
-    b.entered=b.supported=b.broken=b.unsealed=false;b.placed=true;
+    b.voice=between(.88,1.14);b.gait=between(.8,1.5);
+    b.entered=b.broken=b.unsealed=false;b.placed=true;
     b.lastImpactTime=-Infinity;b.impactSpeed=b.energy=b.damage=b.impulse=b.breakAt=b.fizz=0;
     b.squash=b.recoil=b.sloshAt=b.still=b.wait=b.rest=0;
     b.fade=1;b.expires=Infinity;
@@ -157,7 +157,6 @@ export function simulation(L,play=mute,random=Math.random) {
     }
   }
   function contact(b,other,p,impulse,normal) {
-    if(impulse&&!b.piece&&!other.m&&normal.y<-.7)b.supported=true;
     if(!impulse||b.broken||other.piece||other.material==='ledge')return;
     if(s.clock-b.lastImpactTime<impactInterval&&(b.piece||b.incoming.y>=-3))return;
     // Merge one manifold. Use velocity along its strongest normal, ignoring
@@ -305,9 +304,6 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     if(b.p.y<landingY-1||b.p.z>L.front&&b.p.y<-.7){retire(b);return;}
     if(b.piece){if(b.impulse)damage(b);return;}
-    // Surface speed while touching, silent in the air.
-    const speed=b.supported&&b.type!=='balloon'?Math.min(b.w.length()*b.m.r,b.v.length()*1.2):0;
-    b.rumble+=(speed-b.rumble)*(speed>b.rumble?.3:.14);
     if(b.type==='balloon'){
       // Damped spring, in the direction of the last contact.
       b.recoil-=(1150*b.squash+18*b.recoil)*tick;
@@ -354,7 +350,7 @@ export function simulation(L,play=mute,random=Math.random) {
       }
       if(!b.live)continue;
       b.from.copy(b.p);b.fromQ.copy(b.q);b.placed=false;
-      b.supported=false;b.peak=b.impulse=b.normalSpeed=0;
+      b.peak=b.impulse=b.normalSpeed=0;
       b.incoming.copy(b.v);b.spin.copy(b.w);
       b.com.copy(b.localCOM).applyQuaternion(b.q).add(b.p);
     }
