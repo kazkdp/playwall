@@ -225,8 +225,9 @@ test('jar can be lifted, held past auto-advance, released and rung through to a 
   s.ghosts[0].live=false;
   s.phase='hush'; s.chapter=2;
   for(let i=0;i<72*24 && s.phase!=='award';i++) {
-    const king=s.ghosts.at(-1);
-    if(king.live) hand.dir.set(king.x,king.y-.067,king.z-.63).normalize();
+    // Some nights a page guards the king, who cannot be caught before it.
+    const ghost=s.ghosts.find(g=>g.live && g.state!=='guard')??s.ghosts.at(-1);
+    if(ghost.live) hand.dir.set(ghost.x,ghost.y-.067,ghost.z-.63).normalize();
     frame();
   }
   assert.equal(s.phase,'award');
