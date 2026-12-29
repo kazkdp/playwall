@@ -7,6 +7,7 @@ import { castList, GOLD, LIMIT, rooms, season, royal, sovereigns } from '../src/
 import { playfield, destination, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
 import { contact, drawIn } from '../src/games/ghost-gulp/suction.js';
+import { addJuice, CAPACITY, load, pour } from '../src/games/ghost-gulp/juice.js';
 import { owner } from '../src/games/ghost-gulp/vacuum.js';
 
 function seeded(seed=811) {
@@ -91,20 +92,20 @@ test('extension lags the pull, recoils on release, then commits the head before 
   assert.equal(s.phase,'opening');
 });
 
-test('gold grants five, a rapid sweep powers the vortex, and the boost runs out',()=>{
+test('gold grants four juice, a rapid sweep powers the vortex, and the boost runs out',()=>{
   const s=fresh(false);
   run(s,5.8);
   const live=s.ghosts.filter(g=>g.live && g.age>1.5);
   assert.ok(live.length>=3);
-  live[0].kind=GOLD;
-  for(let i=1;i<3;i++) live[i].kind=0;
+  live[0].kind=GOLD;live[0].role=castList[GOLD];
+  for(let i=1;i<3;i++) {live[i].kind=0;live[i].role=castList[0];}
   const events=[];
   step(s,1/90,{...idle,on:true});
   for(let i=0;i<3;i++) {
     live[i].reel=.999;
     step(s,1/90,aim(live[i]),e=>events.push(e));
   }
-  assert.equal(s.score,7);
+  assert.equal(s.tank.units,6);
   assert.equal(s.combo,3);
   assert.equal(events.filter(e=>e==='tornado').length,1);
   run(s,.5);
@@ -259,7 +260,7 @@ test('a trio braces, freezes on tracking loss, and gulps in order after release'
     assert.equal(s.score,0);
     run(s,2.5,()=>idle,record,hz);
     assert.deepEqual(events,[['jam',0],['pop',0],['jam',1],['pop',1],['jam',2],['pop',2]]);
-    assert.equal(s.score,7);
+    assert.equal(s.tank.units,8);
     assert.equal(s.combo,3);
     assert.equal(s.count,3);
     assert.ok(s.ghosts.every(g=>!g.holding && !g.helper));
@@ -290,7 +291,7 @@ test('a sleeping ghost wakes immediately on suction and stays catchable',()=>{
   run(s,.05,()=>aim(pudding),record);
   assert.equal(pudding.act,'');
   assert.ok(pudding.strain>0 && !pudding.bolted);
-  run(s,.65,()=>aim(pudding),record);
+  run(s,1,()=>aim(pudding),record);
   assert.ok(pudding.reel>0);
   assert.deepEqual(cues.filter(e=>e==='snore'||e==='wake'),['snore','wake']);
 });
@@ -464,4 +465,20 @@ test('a parked gun catches at most three visitors in two minutes',()=>{
     run(s,120,()=>({...idle,z:.94,on:true}));
     assert.ok(s.count<=3,`seed ${seed}: ${s.count}`);
   }
+});
+
+test('juice values, separate colour bands and overflow survive a pour',()=>{
+  const tank=load(),bottle=load();
+  for(const role of castList.filter(c=>c.flight!=='royal')) {
+    const expected={Pudding:3,Skipper:3,Button:3,Bling:4,Rascal:2,Dusk:2};
+    assert.equal(role.juice,expected[role.name]??1);
+  }
+  for(let i=0;i<CAPACITY-1;i++) addJuice(tank,{kind:0,role:castList[0]});
+  addJuice(tank,{kind:GOLD,role:castList[GOLD]});
+  pour(tank,bottle);
+  assert.equal(bottle.units,CAPACITY);
+  assert.equal(bottle.kinds[CAPACITY-2],0);
+  assert.equal(bottle.kinds[CAPACITY-1],GOLD);
+  assert.equal(tank.units,3);
+  assert.deepEqual([...tank.kinds.slice(0,3)],[GOLD,GOLD,GOLD]);
 });

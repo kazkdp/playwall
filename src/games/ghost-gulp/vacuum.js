@@ -1,6 +1,7 @@
 import { Grabbed, GrabSystem, Group, Matrix4, Mesh, MeshBasicMaterial,
   OneHandGrabbable, Quaternion, SphereGeometry, Vector4 } from '@iwsdk/core';
 import { lacquer, TAU, turn, vec } from './craft.js';
+import { CAPACITY, liquid } from './juice.js';
 import { colors, sovereigns } from './cast.js';
 import { clamp, smooth } from './math.js';
 
@@ -202,7 +203,7 @@ function bottle(parent,cast,metal,y,z,r,h,c) {
   glints.mount(parent,metal);
 }
 
-function collector(frame,cast,metal,troupe) {
+function collector(frame,cast,metal) {
   bottle(frame,cast,metal,.069,-.014,.048,.083,gold);
   const cap=cast();
   cap.gloss=.76;
@@ -219,69 +220,25 @@ function collector(frame,cast,metal,troupe) {
   cap.box(gold,0,-.004,.095,.012,.015,.005);
   const lid=cap.mount(frame,metal);
   lid.position.set(0,.153,-.055);
-  const balls=Array.from({length:6},()=>({...troupe.puppet(frame,true),v:vec(),kind:0,age:0}));
-  const delta=vec(),lastPos=vec(),drift=vec(),speed=vec(),inv=new Quaternion();
-  let moving=false;
-  let count=0;
-  function insert(kind) {
-    const a=balls[count++%balls.length];
-    a.kind=kind;
-    a.age=0;
-    a.mesh.position.set(0,.087,-.014);
-    a.v.set(.1*Math.cos(count*4),.46,.112*Math.sin(count*4));
-    for(const b of balls) if(a!==b && b.mesh.visible) b.v.y+=.16;
-  }
-  function move(s,dt,t) {
-    const open=s.phase==='award'?smooth(s.time/.36):0;
-    lid.rotation.x=-open*2.14;
-    const n=Math.min(count,balls.length);
+  const juice=liquid(frame,cast,metal.uniforms,1);
+  const last=vec(),speed=vec(),drift=vec(),impulse=vec(),inv=new Quaternion();
+  let moving=false,vx=0,vz=0;
+  function move(s,dt) {
+    const tilt=juice.pose;
     if(frame.visible && moving && dt>0){
-      drift.subVectors(frame.position,lastPos).divideScalar(dt).clampLength(0,1.25);
-      delta.subVectors(speed,drift).multiplyScalar(.18).applyQuaternion(inv.copy(frame.quaternion).invert());
-      speed.copy(drift);drift.copy(delta);
-    } else {drift.set(0,0,0);speed.set(0,0,0);}
-    moving=frame.visible;lastPos.copy(frame.position);
-    for(let i=0;i<balls.length;i++) {
-      const a=balls[i], m=a.mesh;
-      if(i>=n || open>=1) {m.visible=false;continue;}
-      a.age+=dt;
-      a.animate(a.kind,t,i,0,0,null,a.age);
-      const p=m.position,v=a.v;
-      v.add(drift);
-      const press=smooth((Math.hypot(p.x,p.z+.014)-.022)*104);
-      const bounce=.18*Math.sin(a.age*34)*Math.exp(-a.age*4);
-      const size=.012*(1-open);
-      m.scale.set(size*(1+.19*press-bounce),size*(1+bounce),size*(1-.31*press));
-      m.rotation.y=Math.atan2(p.x,.016+p.z+.014)*press+.26*Math.sin(t*2+i);
-      m.rotation.z=clamp(-v.x*1.46,-.74,.74);
-      v.z+=dt*.17;
-      v.y+=dt*(.38*Math.sin(t*4+i*2.1)-.11);
-      v.x+=dt*.33*Math.cos(i+t*3); v.z+=dt*.3*Math.sin(i+t*3);
-      v.multiplyScalar(Math.exp(-dt*1.46));
-      p.addScaledVector(v,dt);
-      for(let j=0;j<i;j++) {
-        const b=balls[j];
-        delta.subVectors(p,b.mesh.position);
-        const d=delta.length();
-        if(d>=.025 || d<.00001) continue;
-        delta.multiplyScalar(1/d);
-        p.addScaledVector(delta,.025-d);
-        const speed=b.v.dot(delta)-v.dot(delta);
-        if(speed>0) {v.addScaledVector(delta,speed*.88); b.v.addScaledVector(delta,-speed*.88);}
-      }
-      const r=Math.hypot(p.x,p.z+.014);
-      if(r>.032) {
-        delta.set(p.x,0,p.z+.014).divideScalar(r);
-        p.addScaledVector(delta,.032-r);
-        v.addScaledVector(delta,-1.87*Math.max(0,v.dot(delta)));
-      }
-      if(p.y<.086 || p.y>.135) {
-        v.y=p.y<.086?Math.max(.095,.76*Math.abs(v.y)):-.84*Math.abs(v.y);
-        p.y=clamp(p.y,.086,.135);
-      }
-    }
+      drift.subVectors(frame.position,last).divideScalar(dt).clampLength(0,1.5);
+      impulse.subVectors(speed,drift).applyQuaternion(inv.copy(frame.quaternion).invert());
+      speed.copy(drift);
+      const drag=Math.exp(-dt*7);
+      vx=(vx+impulse.x*3.4-tilt.x*dt*114)*drag;
+      vz=(vz+impulse.z*3.4-tilt.y*dt*114)*drag;
+      tilt.x=clamp(tilt.x+vx*dt,-.15,.15);
+      tilt.y=clamp(tilt.y+vz*dt,-.15,.15);
+    } else {speed.set(0,0,0);vx=vz=tilt.x=tilt.y=0;}
+    moving=frame.visible;last.copy(frame.position);
+    juice.set(0,s.tank,0,.074,-.014,.043,.064);
   }
-  return {insert,move,reset(){count=0;moving=false;}};
+  return {move,dispose:juice.dispose};
 }
 
 const finite=p=>p && Number.isFinite(p.x+p.y+p.z);
@@ -296,7 +253,7 @@ export function owner(hands,last) {
   return best;
 }
 
-export function vacuum(parent,cast,base,troupe,glassZ) {
+export function vacuum(parent,cast,base,glassZ) {
   const dial=new Vector4(40,0,0,0);
   const frame=new Group(), metal=lacquer({...base,pose:{value:dial}},{cross:true,surface:polish,motion:`
     if(part<0.) {
@@ -307,7 +264,6 @@ export function vacuum(parent,cast,base,troupe,glassZ) {
     }
     if(part>0.) {
       if(part>pose.x) paint*=.035;
-      else if(pose.x<=10.) paint=vec3(1.,.17,.045);
       paint+=vec3(.35,.5,.22)*pose.y;
     } else if(finish.z>.85) {
       paint+=vec3(.36,.5,.76)*(pose.z+pose.y);
@@ -320,12 +276,12 @@ export function vacuum(parent,cast,base,troupe,glassZ) {
   parent.add(frame);
   frame.visible=false;
   const fan=hardware(cast,frame,metal);
-  const tank=collector(frame,cast,metal,troupe);
+  const tank=collector(frame,cast,metal);
   const pos=vec(),dir=vec(),up=vec(0,1,0),mat=new Matrix4(),rotation=new Quaternion();
   const aim={x:0,y:0,z:0,dx:0,dy:0,dz:0,on:false};
   let side=null,spin=0,nextPulse=0;
   function track(h,dt,t,s) {
-    dial.x=Math.ceil(40*s.progress);
+    dial.x=Math.min(40,Math.ceil(40*s.tank.units/CAPACITY));
     dial.y=clamp(1-(s.elapsed-s.last)*4)+s.pressure*.72;
     frame.visible=!!h;
     if(!h) {side=null;spin=0;aim.on=false;return null;}
@@ -341,12 +297,6 @@ export function vacuum(parent,cast,base,troupe,glassZ) {
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
     const on=!!squeezed(h) && (s.phase==='attract' || s.phase==='play' || s.phase==='boss');
     spin+=((on?1+.37*s.pressure:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
-    if(s.phase==='award') {
-      // Leave the hand free to lift the souvenir after it clears the cap.
-      const k=1-smooth((s.time-.64)/.44);
-      frame.visible=k>.001;
-      frame.scale.setScalar(Math.max(k,.001));
-    } else frame.scale.setScalar(1);
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
     dial.w=s.jam>.02?s.jam:-recoil;

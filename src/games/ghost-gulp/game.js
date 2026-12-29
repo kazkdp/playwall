@@ -55,7 +55,7 @@ export default {
     view();
     const house=estate(glass,cast,base,PW,PH,eye);
     const ghosts=troupe(glass,cast,base);
-    const tool=vacuum(glass,cast,base,ghosts,room.glassZ);
+    const tool=vacuum(glass,cast,base,room.glassZ);
     const award=prizes(glass,cast,base,ghosts,world,room.glassZ);
     const fx=airflow(glass,cast,base);
     const deck=season();
@@ -69,7 +69,6 @@ export default {
       if(name==='pop' || name==='practice') {
         fx.burst(state.ray,g.kind);
         hand?.buzz?.(.44,63);
-        tool.tank.insert(g.kind);
       }
       if(name==='knock') fx.tap(g.wall,g.kind);
       if(name==='jam') hand?.buzz?.(.19,79);
@@ -104,7 +103,7 @@ export default {
         if(s.phase==='award') {
           award.handle(s,hands,dt);
           if(!s.held && hand && (award.ring(hands,touches) || s.time>11)) {
-            audio?.event('bell');tool.tank.reset();fx.reset();award.reset();
+            audio?.event('bell');fx.reset();award.reset();
             s=state.round=night(false);
             state.prize=null;
             scanIn=0;
@@ -130,7 +129,7 @@ export default {
       dispose() {
         if(disposed) return;
         disposed=true;
-        award.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
+        tool.tank.dispose();award.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.
       },

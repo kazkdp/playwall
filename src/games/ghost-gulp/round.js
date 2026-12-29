@@ -1,3 +1,4 @@
+import { addJuice, CAPACITY, load, pour } from './juice.js';
 import { castList, GOLD, LIMIT, points, royal, season } from './cast.js';
 import { depart, destination, formation, fly, slot, react } from './flight.js';
 import { perform, follow } from './antics.js';
@@ -9,6 +10,7 @@ export const DURATION=120;
 
 export function newRound(field,doors,deck=season(),practice=true) {
   const s={
+    tank:load(), transfer:load(),
     deck, field, doors, ghosts:Array.from({length:LIMIT},slot),
     phase:practice?'attract':'opening', time:0, elapsed:0, remaining:DURATION, beat:3,
     score:0, count:0, combo:0, best:0, jam:0, kick:0, accent:0, last:-10, tornado:0, load:0, focus:null,
@@ -98,7 +100,11 @@ function caught(s,g,events) {
     return;
   }
   if(s.phase==='play') react(s,g,'caught',events);
-  s.score+=points(g.kind);
+  addJuice(s.tank,g);
+  if(s.tank.units>=CAPACITY) {
+    pour(s.tank,s.transfer);
+    events?.('launch',g);
+  }
   s.count++;
   s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
   s.best=Math.max(s.best,s.combo);
