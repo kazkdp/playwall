@@ -42,6 +42,7 @@ function spawn(s,kind,door,leader=null) {
   g.live=true; g.kind=kind; g.door=door; g.serial=s.serial++;
   g.role=castList[kind]; g.leader=leader?.serial??-1;
   g.side=(g.serial%2?1:-1)*s.direction;
+  g.bolted=g.dodged=false;
   g.beam=g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.cooldown=g.grace=0;
   g.tension=g.spring=g.orbit=g.whip=g.crown=g.grips=g.steps=g.dwell=0;
   g.vx=g.vy=g.vz=0;

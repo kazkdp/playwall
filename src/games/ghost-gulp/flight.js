@@ -182,6 +182,7 @@ export function bolt(s,g,ray,events) {
     if(Math.abs(ray?.dx)>.72) x=g.x+side*.39;
   }
   setGoal(f,g,x,g.y+up,z);
+  g.bolted=true;
   g.state='bolt';g.dwell=1.95;g.leader=-1;
   g.act='';g.notice=0;g.reaction='';g.flee=0;g.wall=null;
   g.escape=.64;g.tired=4.4;
@@ -262,8 +263,8 @@ function steer(s,g,dt,ray) {
     const across=dx-ray.dx*along,up=dy-ray.dy*along;
     const radius=.29+.2*Math.max(0,along);
     if(along>-.12 && across*across+up*up<radius*radius) {
-      ax+=Math.sign(across||g.side)*13;
-      ay+=Math.sign(up||1)*4;
+      ax+=Math.sign(across||g.side)*31;
+      ay+=Math.sign(up||1)*13;
     }
   }
   if(g.flee>0) {

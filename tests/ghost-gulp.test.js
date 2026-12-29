@@ -418,7 +418,7 @@ test('a sleeping ghost wakes immediately on suction and stays catchable',()=>{
   run(s,1.30,()=>idle,record);
   run(s,.05,()=>aim(pudding),record);
   assert.equal(pudding.act,'');
-  assert.ok(pudding.strain>0);
+  assert.ok(pudding.strain>0 && !pudding.bolted);
   run(s,.65,()=>aim(pudding),record);
   assert.ok(pudding.reel>0);
   assert.deepEqual(cues.filter(e=>e==='snore'||e==='wake'),['snore','wake']);
@@ -461,7 +461,7 @@ test('a ghost runs from a walk-up, then can be tracked away from the mansion',()
   s.spawnIn=4;
   const e=s.field.eye;
   Object.assign(g,{x:.25,y:e.y,z:2.24,tx:.25,ty:e.y,tz:2.24,dwell:2});
-  e.z=1.42;
+  e.z=1.61;
   const events=[];
   run(s,.1,()=>idle,name=>events.push(name));
   assert.ok(events.includes('escape'));
@@ -545,4 +545,62 @@ test('steady acquisition needs uninterrupted contact for 350 ms',()=>{
   assert.equal(g.strain,0);
   drawIn(s,g,beam,.01);
   assert.ok(g.strain>0);
+});
+
+// Continuous squeeze, bounded angular velocity, a reaction delay on each
+// new target and a fixed aiming error for that target. Pan to look for more.
+function simulate(seed,fast=false,hz=72) {
+  const s=fresh(false,1.24,seeded(seed)),e=s.field.eye;
+  s.field=playfield(e,scanned);
+  let target,delay=0,yaw=0,pitch=0,error=0,escapes=0,catches=0;
+  const speed=(fast?360:80)*Math.PI/180/hz;
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  const ray={...idle,on:true};
+  const desired=g=>Math.atan2(g.x-e.x,e.z-g.z);
+  function record(name) {
+    if(name==='escape') escapes++;
+    if(name==='pop') catches++;
+  }
+  for(let i=0;i<hz*120 && s.phase!=='hush';i++){
+    if(!target?.live || target.exit || target.reel || target.holding){
+      target=null;
+      let closest=.8;
+      for(const g of s.ghosts) {
+        if(!g.live || g.exit || g.reel || g.holding || g.age<1.45) continue;
+        const angle=Math.abs(wrap(desired(g)-yaw));
+        if(angle<closest) {target=g;closest=angle;}
+      }
+      delay=fast?.12:.8;
+      error=fast?0:.11*Math.sin(seed*13+i);
+    }
+    if(!target) yaw+=speed*.6;
+    else if((delay-=1/hz)<=0) {
+      const dx=wrap(desired(target)+error-yaw);
+      const dy=Math.atan2(target.y-idle.y,Math.hypot(target.x-e.x,target.z-e.z))-pitch;
+      const k=Math.min(1,speed/Math.max(.0001,Math.hypot(dx,dy)));
+      yaw+=k*dx;pitch+=k*dy;
+    }
+    ray.dx=Math.sin(yaw)*Math.cos(pitch);ray.dy=Math.sin(pitch);ray.dz=-Math.cos(yaw)*Math.cos(pitch);
+    ray.x=e.x+.27*ray.dx;ray.z=e.z+.27*ray.dz;ray.y=idle.y+.27*ray.dy;
+    step(s,1/hz,ray,record);
+  }
+  return {catches,escapes,score:s.score};
+}
+
+test('a slow player sees at most .8 escapes per catch across ten scans',()=>{
+  let catches=0,escapes=0;
+  for(let seed=1;seed<=10;seed++){
+    const result=simulate(seed);
+    catches+=result.catches;escapes+=result.escapes;
+  }
+  console.log({catches,escapes});
+  assert.ok(catches>0 && escapes/catches<=.8);
+});
+
+test('a parked gun catches at most three visitors in two minutes',()=>{
+  for(let seed=1;seed<=10;seed++) {
+    const s=fresh(false,1.24,seeded(seed));
+    run(s,120,()=>({...idle,z:.94,on:true}));
+    assert.ok(s.count<=3,`seed ${seed}: ${s.count}`);
+  }
 });

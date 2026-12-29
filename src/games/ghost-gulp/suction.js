@@ -17,7 +17,7 @@ export function contact(g,ray,power=0,pad=0) {
 }
 
 function dodge(g,events) {
-  g.flee=1; g.cooldown=1.64;
+  g.dodged=true; g.flee=1; g.cooldown=1.64;
   events?.('dodge',g);
 }
 
@@ -33,11 +33,11 @@ export function drawIn(s,g,ray,dt,events) {
   if(s.phase==='play' && !g.strain && !g.reel) {
     // Brief crossings of a parked beam do not start a pull.
     const eye=s.field.eye;
-    const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.88;
+    const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.70;
     const skittish=['dash','tease','dive'].includes(g.role.flight);
     const threatened=ray?.on && contact(g,ray,0,.10)>0;
-    if(!g.tired && !g.wall && !g.escape && s.quiet<9 &&
-       (approached || (threatened && (skittish || s.steady>.62)))) bolt(s,g,ray,events);
+    if(!g.bolted && !g.tired && !g.wall && !g.escape && s.quiet<9 &&
+       (approached || (threatened && skittish && g.serial%3===0))) bolt(s,g,ray,events);
     if(g.escape || (g.wall && g.knock<1.35) || hit<.28) hit=0;
     g.beam=hit?g.beam+dt:0;
     if(s.steady>.62 && g.beam<.35) hit=0;
@@ -70,7 +70,7 @@ export function drawIn(s,g,ray,dt,events) {
       g.grace=ray?.on?g.grace-dt:0;
       if(g.grace<=0) {
         const held=boss?g.grips*.31:0;
-        if(!boss && !g.escape && !g.tired && !g.wall && !g.cooldown && !g.exit && s.phase==='play' && s.quiet<5) {
+        if(!boss && !g.dodged && !g.escape && !g.tired && !g.wall && !g.cooldown && !g.exit && s.phase==='play' && s.quiet<5) {
           const near=ray?.on && contact(g,ray,0,.09) && g.role.flight==='tease';
           if(g.strain>.16 || near) dodge(g,events);
         }
