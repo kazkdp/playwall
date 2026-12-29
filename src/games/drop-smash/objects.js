@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fillLevel, volumeTable, surfaceVertex, surfaceFragment } from './slosh.js';
-import { colors, clamp, containmentGLSL } from './layout.js';
+import { glassFinish, capFinish, glazeFinish, melonFinish } from './finishes.js';
+import { clamp, containmentGLSL } from './layout.js';
 import { wedges, wedgeGeometry, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
 import { profiles, mugProfile, closures, partGeometry } from './remains.js';
 import { marbleColors, marbleRadius, packed, perJar } from './marbles-sim.js';
-import { brittle, matter, pieces } from './palette.js';
+import { matter, pieces } from './palette.js';
 
 // The glass profile turns inward at the lip. Only the outer run forms
 // the volume lookup and free-surface clipping boundary.
@@ -23,24 +24,29 @@ const fissure=`
     if(d<data.w && line<.038/max(.15,d)) {c=vec3(.98,1.,1.);alpha=1.;}
   }`;
 
-function models(parent,L) {
+function models(parent,L,reserve=false) {
+  const sides=reserve?12:20;
   const inside=!!L, bounds=L?containmentGLSL(L):'';
   const center=new T.Vector3();
   const wet=(vertex,fragment,alpha,clip,double,functions)=>
-    material(vertex,fragment,alpha,clip,double,functions,bounds);
+    material(vertex,reserve?fragment+'\nc*=.64;':fragment,alpha,clip,double,functions,bounds);
   const batches=[], glass={},liquid={};
-  const solid=wet('','',1,inside);
-  function batch(g,label,material=solid,n=100,order=0){
-    const a=instances(parent,g,material,n,label,order);batches.push(a);return a;
+
+  function batch(g,label,material,n=100,order=0,stockLimit=48){
+    const limit=reserve?stockLimit:n;
+    const a=instances(parent,g,material,limit,reserve?'Stock '+label:label,order);
+    batches.push(a);
+    return a;
   }
-  const crystal=wet('','alpha=.14+.62*fres+.44*gloss;'+fissure,.36,inside,true);
-  const pet=wet('','alpha=.12+.5*fres+.34*gloss;',.3,inside,true);
+  const crystal=wet('',glassFinish+fissure,.36,inside,true);
+  const pet=reserve?null:wet('','alpha=.12+.5*fres+.34*gloss;',.3,inside,true);
   for(const [key,path] of Object.entries(profiles)){
-    glass[key]=batch(lathe(path,20),key,key==='cola'?pet:crystal,40,7);
-    if(key!=='marble-jar'){
+    if(reserve && key!=='paint-bottle' && key!=='jug' && key!=='marble-jar')continue;
+    glass[key]=batch(lathe(path,sides),key,key==='cola'?pet:crystal,40,7);
+    if(key!=='marble-jar' && !(reserve&&key==='jug')){
       const fill=interiors[key];
-      const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],20);
-      const sheet=new T.PlaneGeometry(2,2.9,12,1);
+      const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],sides);
+      const sheet=new T.PlaneGeometry(2,2.9,reserve?6:12,1);
       const uv=sheet.attributes.uv;
       for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+2);
       liquid[key]=batch(mergeGeometries([shell,sheet]),'Fill',
@@ -49,27 +55,26 @@ function models(parent,L) {
       shell.dispose();sheet.dispose();
     }
   }
-  const cap=batch(new T.CylinderGeometry(1,1,2,16),'Closures');
-  const handle=batch(new T.TorusGeometry(1,.216,8,20),'Handles');
-  const globe=batch(new T.SphereGeometry(1,20,14),'Latex',
+  const cap=batch(new T.CylinderGeometry(1,1,2,reserve?12:16),'Closures',wet('',capFinish,1,inside));
+  const handle=batch(new T.TorusGeometry(1,.216,reserve?5:8,reserve?12:20),'Handles',wet('','',1,inside));
+  const globe=batch(new T.SphereGeometry(1,sides,reserve?9:14),'Latex',
     wet(`p.xz*=1.-.155*p.y;
       vec3 axis=params.yzw;
       float h=1.-params.x, w=inversesqrt(h);
       p=w*p+(h-w)*dot(p,axis)*axis;
       localNormal=normal/w+(1./h-1./w)*dot(normal,axis)*axis;`,
       'c+=vec3(.17*gloss);alpha=.72+.26*fres;',.89,inside,true),60,6);
-  const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
-    wet('',`float a=atan(p.x,p.z);float u=sin(11.*a+sin(21.*p.y)*.22+.14*cos(a*53.));
-      c=mix(vec3(.021,.138,.026),vec3(.5,.81,.073),smoothstep(-.41,.66,u))*(.61+.54*max(0.,light))+.28*gloss;
+  const melon=batch(new T.SphereGeometry(1,reserve?14:24,reserve?10:16),'Watermelon',
+    wet('',melonFinish+`
       if(data.w>0.){
         float d=length(p-data.xyz);
         c*=1.-.62*(1.-smoothstep(.03,.08+data.w,d));
         if(d<data.w && abs(sin(17.*(p.y-data.y)+.21*sin(24.*a)))<.085)c=vec3(.66,.06,.03);
       }`,1,inside));
-  const bead=batch(new T.IcosahedronGeometry(1,1),'Packed beads',
-    wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400);
-  const mug=batch(lathe(mugProfile,20),'Porcelain',
-    wet('',fissure,1,inside,true));
+  const bead=batch(new T.IcosahedronGeometry(1,reserve?0:1),'Packed beads',
+    wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2400,0,3*perJar);
+  const mug=batch(lathe(mugProfile,sides),'Porcelain',
+    wet('',glazeFinish+fissure,1,inside,true));
   const broken={};
   if(inside){
     const facet='attribute float facet;';
@@ -103,7 +108,8 @@ function models(parent,L) {
     const damage=clamp((b.damage||0)*.53,0,.95);
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     if(glass[type]){
-      glass[type].put(center,q,r,h,r,0xb5f1ff,local.x,local.y,local.z,damage);
+      const paint=type==='paint-bottle';
+      glass[type].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,paint?1:0);
       const fill=liquid[type];
       if(fill && r>0){
         // Transform the plane into the nonuniformly scaled bottle frame.
@@ -116,7 +122,8 @@ function models(parent,L) {
       }
       const cola=type==='cola',jar=type==='marble-jar';
       const [neck,stopper]=closures[type];
-      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper);
+      const finish=type==='jug'?1:paint?2:jar?3:0;
+      if(!b.unsealed)cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper,finish);
       if(cola){
         cap.put(offset(0,h*.046,0),q,r*1.014,h*.223,r*1.014,0xf0241f);
         cap.put(offset(0,h*.121,0),q,r*1.018,h*.021,r*1.018,0xfff5c9);
@@ -154,6 +161,19 @@ function models(parent,L) {
   }
   return {draw,begin(){for(const a of batches)a.m.count=0;},end(){for(const a of batches)a.finish();}};
 }
+// Draw the darker shelf stock just once. No bodies, controls or updates.
+export function shelfStock(parent){
+  const copies=models(parent,null,true);
+  return {
+    add(type,x,y,z,color,yaw=0){
+      const m=matter[type], p=new T.Vector3(x,y+m.half,z);
+      const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw);
+      copies.draw({type,m,p,q,color:color??m.color,fill:.78});
+    },
+    finish:copies.end,
+  };
+}
+
 export function objectView(root,court,s) {
   const room=models(root), world=models(court,s.L),{L}=s;
   const pose={p:new T.Vector3(),q:new T.Quaternion()}, tilt=new T.Quaternion(),axis=new T.Vector3(1,0,0);

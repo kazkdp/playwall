@@ -1,18 +1,28 @@
 # Drop & Smash
 
-One narrow outdoor staircase beside a rack. Take something, put it on the ledge, push it, watch it clatter down 16 steps and smash. Main wall pod, order 193, room mode, no tool.
+One narrow outdoor staircase beside a rack. Take something, put it on the ledge, push it, watch it clatter downstairs and smash. Main wall pod, order 193, room mode, no tool.
 
 ## Who does what (Kas, 2026-12-28)
 - Claude owns movement, breaking, sound and layout: `layout.js`, `physics.js`, `dynamics.js`, `marbles-sim.js`, `debris.js`, `slosh.js`, `controls.js`, `audio.js`, `palette.js`, `remains.js`, `game.js`.
-- ChatGPT owns the artwork: `stage.js` (stairs, walls, garden, sky), `machinery.js` (frame, rack, ledge, buttons) and the shaders and meshes in `objects.js`, `liquids.js`, `optics.js`.
+- ChatGPT owns artwork. This pass touched only `stage.js`, `garden.js`, `machinery.js`, `objects.js`, `finishes.js`, the preview in `index.js` and this handoff.
 - If something does not behave on the stairs, take it out. Already gone: pit, nails, balloon pad, tower, bowling, cola rocket, egg carton, handrail collisions, rinse, liquid sheets and crowns.
 
 ## Layout contract (`layout.js`)
 - The unit is centred on the wall and split 50/50: rack from x = -unit to 0, opening from 0 to +unit. `L.size` is the ONE scale for the rack, the hand, the ledge and the flight. Never add a second scale or a flare: that made the melon look bigger at the back.
-- Staircase space: x across the lane, +Y up, -Z down the flight, metres. 16 steps, rise .175, tread .27, then a 1.75 m landing. The lane runs from `L.min` to `L.max`, at most .82 m wide.
+- Staircase space: x across the lane, +Y up, -Z down the flight, metres. Read `L.steps` and `L.landing` for the run, height of every nose and bottom paving. The lane runs from `L.min` to `L.max`, at most .82 m wide.
 - `L.angle` tips the flight toward the player just enough to see the landing. More tilt makes falls look wrong. Cap .52.
-- `L.slots` are the eight grab spots (two per shelf), `L.handles` the five buttons, colours in `colors`.
+- `stock` and `L.slots` pair each prop with its grab position. The ledge follows `L.front`, `L.half` and `slope` under the dock transform.
 - Mask: stencil 0x80, order -90, mesh name `Staircase opening`. Everything in the flight uses `pane`.
+
+## Artwork
+- `machinery.js` uses four shelves of two bays. Brass arcs mark the dressed pickups. Keep the slatted crates and dividers behind the front row.
+- `objects.js` builds the darker shelf stock once as separate low-poly instances. They use the live profiles at the same scale and never enter the grab or simulation pools. `finishes.js` shades the existing shells, caps, labels, glaze and rind.
+- `garden.js` builds the chipped treads, pale landing, coping, leaves, lawn, railings and hedge into the staircase batch. Its seed is independent of gameplay. Keep decoration outside the lane and the landing clear.
+- `stage.js` owns the mask, sky and finishes. Contact shading is procedural. The stencilled flight and sky use `pane`. The frame, rack, ledge and buttons stay in room space.
+
+## Pending layout integration
+- Claude owns the deeper ledge dimensions, lower first tread, 15-step layout, flowing paint and wash control. The existing board and live cola remain as on main until Claude replaces them.
+- Planned stock in row order is paint bottle, jug, marble jar, sweets jar, balloon, egg tray, mug and melon. Only the six existing types get still copies. Claude owns sweets and eggs.
 
 ## How a prop moves
 - `drop()` decides what a release means: laid on the ledge (`perch`), dropped into the flight, thrown from the room (bent gently through the opening) or returned to the rack.
@@ -34,10 +44,12 @@ One narrow outdoor staircase beside a rack. Take something, put it on the ledge,
 - No shadow maps, transmission, bloom or post-processing. All instanced batches exist before `ready`. Detail drops after repeated late frames (`s.budget`).
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (21 tests), then `npm run build`.
-- 2026-12-28: all tests and the build pass, the game opens in the emulator without page errors. The emulated hand does not reach the buttons there. No Quest check of this version yet.
+- All 21 unchanged tests passed with `node --test tests/drop-smash.test.js`. `npm run build` succeeded. No Quest verification.
+- An in-memory layout with the planned stock, 15 lower steps and two deeper ledges cleared 512 seated and standing sight lines. Repeat with Claude’s actual dimensions.
+- Earlier emulator run opened without page errors. The emulated hand did not reach the buttons.
+- Compared with main `6f746f3`, fixtures and stock add 11 draws and 32,545 triangles per view with all batches visible. Hardware timing is unknown.
 
 ## Next
 1. Kas on Quest: ledge height, pushing, pace, how often things break, sound levels, clean-up times.
-2. ChatGPT artwork pass (rack dressing, labels, stone, garden).
-3. Add a new prop only if it rolls or tumbles well on stairs.
+2. Check rack reach, landing visibility and frame pacing with several jars open at standing and seated heights on hardware.
+3. Recheck both eye heights and the pickup positions after the new layout lands.
