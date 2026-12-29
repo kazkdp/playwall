@@ -35,7 +35,7 @@ function stream(parent,cast,base) {
   // Split adjacent bands at a shared ring to avoid interpolation across
   // colours. Transport the section frame along the path, including turns
   // through vertical when the player is facing away.
-  const sides=8,steps=4,shape=cast(),dyes=[];
+  const sides=8,steps=6,shape=cast(),dyes=[];
   const profile=Array.from({length:steps+1},(_,i)=>[1,i]);
   const piece=turn(profile,sides);
   for(let i=0;i<CAPACITY;i++){

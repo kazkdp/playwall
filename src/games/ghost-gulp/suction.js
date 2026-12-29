@@ -1,62 +1,49 @@
-import { bolt } from './flight.js';
+import { fight, grip, REACH, snap } from './chase.js';
 import { clamp, smooth } from './math.js';
 
-// Contact follows the axis of the actual flared lip. Once a skirt has
-// caught, hand jitter has a little slack. Radial assistance never reaches
-// around the player or across the room to an unrelated target.
-export function contact(g,ray,power=0,pad=0) {
+// The thief can be reached from a little further, since it guards the wall.
+const THIEF=1.5;
+
+// Contact follows the axis of the actual flared lip, and ends where the
+// visible swirl does. Never reaches around the player to another target.
+export function contact(g,ray,power=0,reach=REACH) {
   const x=g.x-ray.x,y=g.y-ray.y,z=g.z-ray.z;
   const along=x*ray.dx+y*ray.dy+z*ray.dz;
-  if(along<-.065 || along>5.4) return 0;
+  if(along<-.065 || along-g.r>reach+.5*power) return 0;
   const dist=Math.sqrt(Math.max(0,x*x+y*y+z*z-along*along));
-  const width=.032+g.r*.74+Math.max(0,along)*(.083+.066*g.strain)
-    +power*.075+pad;
+  const width=.05+g.r*.8+Math.max(0,along)*.11+power*.075;
   return clamp((width-dist)/(.46*width));
 }
 
-function dodge(g,events) {
-  g.dodged=true; g.flee=1;
-  events?.('dodge',g);
-}
-
+// Hook, fight, gulp. One fight at a time, unless a vortex is running.
 export function drawIn(s,g,ray,dt,events) {
   const boost=s.pressure*(s.accent>=9?1.46:s.accent>=7?1.23:1);
-  const pad=s.quiet>8?.028:0;
-  let hit=ray?.on?contact(g,ray,boost,pad):0;
-  if(s.phase==='play' && !g.strain && !g.reel) {
-    // Brief crossings of a parked beam do not start a pull.
-    const eye=s.field.eye;
-    const approached=s.field.scanned && Math.hypot(g.x-eye.x,g.y-eye.y,g.z-eye.z)<.70;
-    const skittish=g.role.flight==='dash' || g.role.flight==='tease' || g.role.flight==='dive';
-    const threatened=ray?.on && contact(g,ray,0,.10)>0;
-    if(!g.thief && !g.bolted && !g.tired && !g.wall && !g.escape && s.quiet<9 &&
-       (approached || (threatened && skittish && g.serial%3===0))) bolt(s,g,ray,events);
-    if(g.escape || (g.wall && g.knock<1.35) || hit<.28) hit=0;
-    g.beam=hit?g.beam+dt:0;
-    if(s.steady>.62 && g.beam<.35) hit=0;
-  }
-  if(!hit && !g.reel && g.strain) g.beam=0;
+  let pull=0;
   if(!g.reel) {
-    if(hit) {
-      if(!g.strain && g.age>g.chirp) {
-        events?.('squeak',g);g.chirp=g.age+.78;
-      }
-      g.grace=.112;
-      g.strain=clamp(g.strain+dt*(.42+.58*hit)*(1+.61*boost)/g.role.effort);
-      if(g.strain>=1) {
-        g.reel=.001;
-        if(g.helper) g.brace=.27;
-        events?.('gulp',g);
+    if(!g.hooked) {
+      const busy=boost<.5 && s.ghosts.some(h=>h.live && h.hooked && !h.reel);
+      pull=ray?.on && !busy && !(g.wall && g.knock<1.35)?contact(g,ray,boost,g.thief?THIEF:REACH):0;
+      if(pull<.22) pull=0;
+      if(pull && !g.hold && g.age>g.chirp) {events?.('squeak',g);g.chirp=g.age+.78;}
+      g.hold=pull?g.hold+dt:0;
+      if(g.hold>=.14) {
+        g.hooked=true;g.wall=null;g.fright=0;g.act='';
+        g.state=g.thief?g.state:'fight';
+        g.strain=Math.max(.02,g.worn);
+        g.surge=.12;g.slack=0;
+        events?.('hook',g);
       }
     } else {
-      g.grace=ray?.on?g.grace-dt:0;
-      if(g.grace<=0) {
-        if(!g.thief && !g.dodged && !g.escape && !g.tired && !g.wall && !g.exit && s.phase==='play' && s.quiet<5) {
-          const near=ray?.on && contact(g,ray,0,.09) && g.role.flight==='tease';
-          if(g.strain>.16 || near) dodge(g,events);
+      pull=grip(g,ray);
+      if(pull) {
+        g.slack=0;
+        g.strain=clamp(g.strain+dt*pull*(1+.8*boost)/fight(g));
+        if(g.strain>=1) {
+          g.reel=.001;
+          if(g.helper) g.brace=.27;
+          events?.('gulp',g);
         }
-        g.strain=Math.max(0,g.strain-dt*2.32);
-      }
+      } else if((g.slack+=dt)>.5) snap(s,g,events);
     }
   }
   if(g.brace>0) g.brace=Math.max(0,g.brace-dt);
@@ -69,7 +56,7 @@ export function drawIn(s,g,ray,dt,events) {
     s.jam=Math.max(s.jam,stuck);
   }
   // Damped extension and lateral lag are separate from capture credit.
-  const load=(hit || g.grace>0 || g.reel)?smooth(g.strain*1.73):0;
+  const load=g.reel?1:g.hooked?.42+.4*smooth(g.strain)+.18*g.heave:0;
   g.spring+=dt*((load-g.tension)*225-20*g.spring);
   g.tension=clamp(g.tension+g.spring*dt);
   const winding=boost*g.tension*(1-smooth(g.reel*1.4));
@@ -81,5 +68,5 @@ export function drawIn(s,g,ray,dt,events) {
     const desired=clamp((side+.6*lift)*3,-.45,.45);
     g.whip+=(desired-g.whip)*(1-Math.exp(-dt*9));
   }
-  return hit?hit+.35*g.strain:0;
+  return g.hooked||g.reel?1+g.strain:pull;
 }

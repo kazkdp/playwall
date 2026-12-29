@@ -1,24 +1,24 @@
 // The cast shares one articulated pattern. A row specifies the dye, width,
-// height, mouth, radius in metres, resistance in seconds, flight and costume.
+// height, mouth, radius in metres, flight and costume.
 export const GOLD=4, LIMIT=5;
-function role(name,color,width,height,mouth,radius,effort,flight,costume) {
+function role(name,color,width,height,mouth,radius,flight,costume) {
   const juice=name==='Bling'?4:['Pudding','Skipper','Button'].includes(name)?3:
     name==='Rascal'||name==='Dusk'?2:1;
-  return {juice,name,color,width,height,mouth,radius,effort,flight,costume};
+  return {juice,name,color,width,height,mouth,radius,flight,costume};
 }
 export const castList=[
-  role('Pip',      0x61fbd5,.86,1.04,.123,.061,.29,'shy','tuft'),
-  role('Pudding',  0xff83af,1.18,.88,.269,.108,.54*1.7,'bounce','bear'),
-  role('Rascal',   0xb47aff,.99,1,.31,.073,.46,'tease','horn'),
-  role('Zippy',    0x46baff,.85,1.13,.192,.065,.32,'dash','fin'),
-  role('Bling',    0xffbe26,1,1,.253,.072,.65,'loop','crown'),
-  role('Thimble',  0xf5edbd,.86,.89,.17,.061,.32,'bounce','rabbit'),
-  role('Dusk',     0x896aff,.91,1.09,.28,.074,.51,'dive','bat'),
-  role('Skipper',  0x22dabb,1.09,.9,.27,.100,.42*1.7,'loop','sailor'),
-  role('Pipette',  0xff6bb9,.85,1.05,.18,.065,.34,'shy','flower'),
-  role('Wick',     0xff8541,.82,1.13,.3,.067,.36,'dash','flame'),
-  role('Button',   0x86ccff,1.13,.89,.22,.100,.52*1.7,'tease','cat'),
-  role('Dewdrop',  0xb2ee53,.95,1.02,.24,.067,.35,'dive','sprout'),
+  role('Pip',      0x61fbd5,.86,1.04,.123,.061,'shy','tuft'),
+  role('Pudding',  0xff83af,1.18,.88,.269,.108,'bounce','bear'),
+  role('Rascal',   0xb47aff,.99,1,.31,.073,'tease','horn'),
+  role('Zippy',    0x46baff,.85,1.13,.192,.065,'dash','fin'),
+  role('Bling',    0xffbe26,1,1,.253,.072,'loop','crown'),
+  role('Thimble',  0xf5edbd,.86,.89,.17,.061,'bounce','rabbit'),
+  role('Dusk',     0x896aff,.91,1.09,.28,.074,'dive','bat'),
+  role('Skipper',  0x22dabb,1.09,.9,.27,.100,'loop','sailor'),
+  role('Pipette',  0xff6bb9,.85,1.05,.18,.065,'shy','flower'),
+  role('Wick',     0xff8541,.82,1.13,.3,.067,'dash','flame'),
+  role('Button',   0x86ccff,1.13,.89,.22,.100,'tease','cat'),
+  role('Dewdrop',  0xb2ee53,.95,1.02,.24,.067,'dive','sprout'),
 ];
 export const colors=castList.map(c=>c.color);
 

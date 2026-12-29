@@ -1,7 +1,8 @@
 import { addJuice, load } from './juice.js';
 import { deliver, launch, record, save, shelf } from './bottles.js';
 import { castList, GOLD, LIMIT, season } from './cast.js';
-import { depart, destination, formation, fly, slot, react } from './flight.js';
+import { calm, run, think, wander } from './chase.js';
+import { depart, destination, fly, slot, react } from './flight.js';
 import { perform, follow } from './antics.js';
 import { visit } from './haunts.js';
 import { sneak, sneakFlight, tug } from './thief.js';
@@ -9,10 +10,12 @@ import { drawIn } from './suction.js';
 import { clamp, mix, smooth } from './math.js';
 
 export const DURATION=120;
+// Catches this close together count as a streak. Chasing takes a while.
+const STREAK=9;
 
 export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1.1,.66)) {
   const s={deck,field,doors,bottles,best:record(),ghosts:Array.from({length:LIMIT},slot),
-    tank:load(),transfer:load(),aimOrigin:{},previousRay:{}};
+    tank:load(),transfer:load(),previousRay:{}};
   reset(s,practice);
   return s;
 }
@@ -23,7 +26,7 @@ function reset(s,practice=false) {
   s.tank.units=s.transfer.units=s.travel=0;
   s.time=s.elapsed=s.score=s.count=s.combo=s.jam=s.kick=s.accent=s.tornado=s.load=0;
   s.visits=s.nextVisit=s.spotlight=s.socialAt=s.rescueAt=s.spawnIn=s.serial=s.born=0;
-  s.sweep=s.steady=s.quiet=s.pressure=s.counted=s.cursor=0;
+  s.sweep=s.pressure=s.counted=s.cursor=0;
   s.nextTheft=30;s.last=-10;
   s.previous=s.target=s.partial=s.focus=s.thief=null;
   s.opened=s.saved=s.personalBest=s.celebrated=false;
@@ -41,24 +44,24 @@ function deal(s) {
   s.wave=0;
   s.entry=Math.floor(s.deck.random()*4);
   s.direction=s.deck.random()<.5?1:-1;
-  s.leader=null;
 }
 
-function spawn(s,kind,door,leader=null) {
+function spawn(s,kind,door) {
   const g=s.ghosts.find(h=>!h.live);
   if(!g) return null;
   const d=s.doors[door];
   g.thief=null;
-  g.wall=null;g.visited=false;g.knock=g.escape=g.tired=0;
-  g.act='';g.beat=g.encore=0;g.entrance=false;
+  g.wall=null;g.visited=false;g.knock=g.escape=0;
+  g.act='';g.beat=g.encore=0;
   g.readyAt=s.phase==='play'?2.48:1.13;
   g.holding=g.helper=null;g.link=g.reach=g.brace=0;
   g.reaction='';g.notice=g.singing=g.looking=g.lookY=0;g.friend=-1;
   g.live=true; g.kind=kind; g.door=door; g.serial=s.serial++;
-  g.role=castList[kind]; g.leader=leader?.serial??-1;
+  g.role=castList[kind];
   g.side=(g.serial%2?1:-1)*s.direction;
-  g.bolted=g.dodged=false;
-  g.beam=g.age=g.strain=g.reel=g.flee=g.exit=g.chirp=g.grace=0;
+  g.hooked=false;g.breath=1;g.lift=0;
+  g.hold=g.slack=g.worn=g.fright=g.heave=g.surge=g.snore=0;
+  g.age=g.strain=g.reel=g.exit=g.chirp=0;
   g.tension=g.spring=g.orbit=g.whip=g.steps=g.dwell=0;
   g.vx=g.vy=g.vz=0;
   g.x=d.x; g.y=d.y; g.z=d.z; g.r=0;
@@ -80,8 +83,7 @@ function release(s,dt) {
   const opening=2;
   if(!s.born) {
     for(let i=0;i<opening;i++) {
-      const g=spawn(s,i,i+1);
-      formation(s,g,i,opening);
+      spawn(s,i,i+1);
     }
     s.born=opening;
     s.spawnIn=2.2;
@@ -92,9 +94,8 @@ function release(s,dt) {
   const lane=pattern==='peek'?(s.wave%2)*3:s.wave;
   const door=1+((s.entry+lane*s.direction)%4+4)%4;
   const kind=s.born%9===7?GOLD:kinds[(s.entry+s.born)%kinds.length];
-  const g=spawn(s,kind,door,rank?s.leader:null);
+  const g=spawn(s,kind,door);
   if(!g) {s.spawnIn=.2;return;}
-  if(!rank) s.leader=g;
   s.born++;
   if(rank+1===group) s.wave++;
   s.spawnIn=rank+1<group?.54:interval*1.58*(.81+s.deck.random()*.32);
@@ -113,9 +114,8 @@ function caught(s,g,events) {
   if(g.thief) s.thief=null;
   launch(s,events);
   s.count++;
-  s.combo=s.elapsed-s.last<3.35?s.combo+1:1;
+  s.combo=s.elapsed-s.last<STREAK?s.combo+1:1;
   s.last=s.elapsed;
-  s.quiet=0;
   if(s.combo>=3 && s.combo<=9 && s.combo%2) {
     s.accent=s.combo;
     if(s.combo>=7 && s.sweep>.12) {
@@ -193,9 +193,8 @@ function advance(s,dt,ray,events) {
   s.kick=Math.max(0,s.kick-5.7*dt);
   s.time+=dt;
   s.elapsed+=dt;
-  s.quiet+=dt;
   s.tornado=Math.max(0,s.tornado-dt);
-  if(s.elapsed-s.last>3.35 && s.tornado===0) s.accent=0;
+  if(s.elapsed-s.last>STREAK && s.tornado===0) s.accent=0;
   if(s.phase==='opening') {
     const beat=Math.max(0,3-Math.floor(s.time/.51));
     if(beat!==s.beat) { s.beat=beat;events?.('tick'); }
@@ -228,22 +227,12 @@ export function step(s,delta,ray,events) {
       const p=s.previous;
       const motion=Math.hypot(ray.dx-p.dx,ray.dy-p.dy,ray.dz-p.dz,ray.x-p.x,ray.y-p.y,ray.z-p.z);
       s.sweep=clamp(s.sweep*Math.exp(-delta*1.5)+motion);
-      // Compare against a fixed aim, not frame-to-frame hand tremor.
-      const a=s.aimOrigin;
-      if(Math.hypot(ray.dx-a.dx,ray.dy-a.dy,ray.dz-a.dz)>.095 ||
-         Math.hypot(ray.x-a.x,ray.y-a.y,ray.z-a.z)>.105) {
-        Object.assign(a,ray);
-        s.steady=0;
-      } else s.steady+=delta;
       p.x=ray.x;p.y=ray.y;p.z=ray.z;p.dx=ray.dx;p.dy=ray.dy;p.dz=ray.dz;
     } else {
       s.previous=Object.assign(s.previousRay,ray);
-      Object.assign(s.aimOrigin,ray);
-      s.steady=0;
     }
   } else {
     s.previous=null;
-    s.steady=0;
     s.sweep=Math.max(0,s.sweep-delta);
   }
   for(let remaining=clamp(delta,0,.2);remaining>1e-8;) {
@@ -266,13 +255,13 @@ export function step(s,delta,ray,events) {
       g.singing=Math.max(0,g.singing-dt);
       if(g.thief && !g.exit) sneakFlight(s,g);
       else if(s.phase==='play') {
-        g.escape=Math.max(0,g.escape-dt);
-        g.tired=Math.max(0,g.tired-dt);
-        if(g.age>18 && !g.exit && !g.strain && !g.reel && !g.holding) depart(g);
+        if(g.age>45 && calm(g) && g.state!=='run') depart(g);
+        if(g.state==='show' && g.age>1.7) {wander(s,g);run(s,g);}
+        if(calm(g) && g.age>1.7) think(s,g,dt,ray,events);
         visit(s,g,dt,events);
         perform(s,g,dt,events);
       }
-      if(!g.thief || g.exit) fly(s,g,dt,ray);
+      if(!g.thief || g.exit) fly(s,g,dt,ray,events);
       if(s.phase==='finale') continue;
       if(!g.live || (!g.reel && g.age<g.readyAt) || g.z<.012 || g.exit) continue;
       if(g.holding) {
@@ -281,10 +270,6 @@ export function step(s,delta,ray,events) {
       }
       const before=g.strain;
       const rank=drawIn(s,g,ray,dt,events);
-      if(g.strain && g.act) {
-        if(g.act==='nap') events?.('wake',g);
-        g.act='';
-      }
       if(s.phase==='play' && before<.21 && g.strain>=.21) react(s,g,'pull',events);
       if(g.reel>=1) {
         caught(s,g,events);

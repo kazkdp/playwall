@@ -129,8 +129,25 @@ export function orchestra(parent,listener) {
         chat=s.elapsed+1.25;
         break;
       }
-      case 'squeak':case 'laugh':case 'help':case 'dodge':
+      case 'squeak':case 'laugh':case 'help':
         speak(g,name,s);break;
+      case 'hook':
+        tool('latch',.74,.13);tool('jam',1.35,.1);
+        speak(g,'squeak',s);break;
+      case 'heave':
+        tool('jam',.8+.5*g.strain,.085);break;
+      case 'puff':case 'snap':{
+        const spot=choir[seat++%choir.length],f=voices[g.kind][0];
+        spot.emitter.position.copy(g);
+        if(name==='puff') for(let i=0;i<3;i++) play(spot.bus,'steam',1.5*f,.06,.34*i);
+        else {
+          tool('pop',.7,.14);
+          play(spot.bus,'raspberry',f,.12,.06);
+          play(spot.bus,'ha',1.1*f,.1,.42);
+        }
+        chat=s.elapsed+1.2;
+        break;
+      }
       case 'jam':
         if(now-lastJam>.08) tool('jam',g.kind===1?.72:1,.14);
         lastJam=now;break;

@@ -1,12 +1,14 @@
+import { run } from './chase.js';
 
 // Idle gags are interruptible. A single spotlight keeps the whole cast
 // from doing the same routine at once, without consuming the room RNG.
 const routines={
-  shy:'peekaboo', bounce:'nap', tease:'surrender',
+  shy:'peekaboo', bounce:'bow', tease:'surrender',
   dash:'sneeze', loop:'bow', dive:'bat',
 };
 export function perform(s,g,dt,events) {
-  if(g.wall || g.escape || g.exit || g.reel || g.strain || g.notice || g.flee || g.holding || g.helper) {
+  if(g.state==='sleep') return;
+  if((s.phase==='play' && g.state!=='roam' && g.state!=='perch') || g.wall || g.escape || g.exit || g.reel || g.hooked || g.fright>0 || g.notice || g.holding || g.helper) {
     g.act='';
     return;
   }
@@ -23,25 +25,24 @@ export function perform(s,g,dt,events) {
       }
     }
     if(g.beat>=1) g.act='';
-  } else if(g.age>1.69 && g.age>=g.encore && (s.elapsed>=s.spotlight || (g.entrance && !g.encore))) {
+  } else if(g.age>1.69 && g.age>=g.encore && s.elapsed>=s.spotlight) {
     g.act=routines[g.role.flight];
     g.beat=0;
     g.encore=g.age+5;
     s.spotlight=s.elapsed+1.85;
-    if(g.act==='nap') events?.('snore',g);
   }
 }
 
 // Link at most two nearby rescuers. Keep the order along the chain so
 // a middle ghost has a free hand for the next volunteer.
 export function rescue(s,lead,events) {
-  if(s.phase!=='play' || s.elapsed<s.rescueAt || s.steady>1.7 ||
+  if(s.phase!=='play' || s.elapsed<s.rescueAt ||
      lead.thief || lead.holding || lead.helper) return;
   let friend=lead, direction=0;
   for(let i=1;i<=2;i++) {
     let best=null, range=.53*s.field.size+.07;
     for(const g of s.ghosts) {
-      if(!g.live || g.thief || g===friend || g.exit || g.strain || g.reel || g.wall || g.escape || g.age<g.readyAt ||
+      if(!g.live || g.thief || g===friend || g.exit || g.hooked || g.reel || g.wall || g.age<g.readyAt ||
          g.holding || g.helper) continue;
       const dx=g.x-friend.x, dy=g.y-friend.y, dz=g.z-friend.z;
       if(direction*dx<0 || Math.abs(dx)<.55*(friend.r+g.r)) continue;
@@ -56,7 +57,7 @@ export function rescue(s,lead,events) {
     best.friend=friend.serial;
     best.reaction='help';
     best.looking=-direction;
-    best.flee=best.notice=best.reach=0;
+    best.notice=best.reach=best.fright=0;best.state='fight';
     best.link=i;
     friend=best;
   }
@@ -78,18 +79,19 @@ function unlink(g) {
 export function follow(s,g,dt,events) {
   const friend=g.holding;
   if(!friend.live || friend.exit || friend.serial!==g.friend ||
-     (!friend.holding && !friend.reel && !friend.strain)) {
+     (!friend.holding && !friend.reel && !friend.hooked)) {
     const next=g.helper;
     unlink(g);
     g.link=0;
-    g.reaction='gasp';g.notice=.56;g.flee=.54;
+    g.breath=.8;run(s,g);
+    g.reaction='gasp';g.notice=.56;
     if(next) follow(s,next,dt,events);
     return;
   }
   g.reach=Math.min(1,g.reach+dt*6);
   if(friend.reel<.77) return;
   unlink(g);
-  g.strain=1;
+  g.hooked=true;g.strain=1;
   g.reel=.001;
   events?.('gulp',g);
 }

@@ -61,8 +61,8 @@ export function visit(s,g,dt,events) {
   const f=s.field,e=f.eye;
   if(!g.wall) {
     if(!f.walls.length || s.elapsed<s.nextVisit || g.age<2.25 || g.age>9 ||
-       g.strain || g.reel || g.holding || g.helper || g.exit || g.flee ||
-       g.state==='bolt' || g.act || g.notice || g.visited) return;
+       g.hooked || g.reel || g.holding || g.helper || g.exit || g.fright>0 ||
+       (g.state!=='roam' && g.state!=='perch') || g.act || g.notice || g.visited) return;
     const wall=f.walls[s.visits%f.walls.length];
     // Snapshot the contact while the next SDK refresh reuses its buffers.
     const w=g.contactWall??={point:new Vector3()};
@@ -70,7 +70,6 @@ export function visit(s,g,dt,events) {
     w.dx=wall.dx;w.dy=0;w.dz=wall.dz;w.point.copy(wall.point);
     g.wall=w;g.arriveBy=g.age+4.8;
     g.visited=true;
-    g.leader=-1;
     g.state='wall';g.dwell=Infinity;
     g.tx=wall.x;g.ty=wall.y;g.tz=wall.z;
     g.knock=0;
@@ -78,7 +77,7 @@ export function visit(s,g,dt,events) {
     events?.('escape',g);
   }
   const w=g.wall;
-  if(g.exit || g.reel || g.strain || g.holding || g.helper || g.state!=='wall' ||
+  if(g.exit || g.reel || g.hooked || g.fright>0 || g.holding || g.helper || g.state!=='wall' ||
      !f.walls.some(h=>h.entity===w.entity && h.point.distanceTo(w.point)<.24) ||
      Math.hypot(e.x-w.x,e.z-w.z)<.81 || (!g.knock && g.age>g.arriveBy)) {
     g.wall=null;
@@ -92,7 +91,6 @@ export function visit(s,g,dt,events) {
   if(before<1.46 && g.knock>=1.46) events?.('puzzled',g);
   if(g.knock>=2.35) {
     g.wall=null;
-    g.tired=1.45;
     g.dwell=0;
   }
 }

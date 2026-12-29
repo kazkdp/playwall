@@ -3,6 +3,7 @@ import {
   InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, ShaderMaterial,
 } from '@iwsdk/core';
 import { crossClip, lacquer, vec } from './craft.js';
+import { REACH } from './chase.js';
 import { clamp } from './math.js';
 import { colors, GOLD, LIMIT } from './cast.js';
 
@@ -190,7 +191,8 @@ export function airflow(parent,cast,base) {
     if(on) {
       start.copy(ray);
       along.set(ray.dx,ray.dy,ray.dz);
-      const length=ray.dz<-.1?clamp((start.z+.17)/(-ray.dz),.23,2.35):2.35;
+      const reach=REACH+.5*s.pressure;
+      const length=ray.dz<-.1?clamp((start.z+.17)/(-ray.dz),.23,reach):reach;
       end.copy(start).addScaledVector(along,length);
       if(s.focus) end.lerp(s.focus,.83);
       along.subVectors(end,start);
