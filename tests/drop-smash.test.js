@@ -13,7 +13,7 @@ import { linger, simulation, top } from '../src/games/drop-smash/dynamics.js';
 import { slosh, fillLevel, volumeTable } from '../src/games/drop-smash/slosh.js';
 import { stage } from '../src/games/drop-smash/stage.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
-import { voiceCount, rollVoices, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
+import { voiceCount, delayBetween, courtyardSound } from '../src/games/drop-smash/audio.js';
 import { marbleLimit, marbleRadius, packed, perJar } from '../src/games/drop-smash/marbles-sim.js';
 
 const H=await loadHavok();
@@ -392,13 +392,6 @@ test('a steady body moves evenly on 72 and 90 Hz displays and solver poses stay 
     }
   }
 });
-test('rolling rumble follows contact and stops in the air',t=>{
-  const s=rig(t),b=send(s,'paint-bottle',0,Infinity);
-  let loud=0,quiet=0;
-  run(s,3,()=>{if(b.live){if(b.rumble>.3)loud++;if(b.rumble<.15)quiet++;}});
-  assert.ok(loud>10&&quiet>20,loud+' '+quiet);
-});
-
 test('the sound graph starts, staggers smashes, falls back without files and cleans up',async()=>{
   const nodes=[],starts=[];
   function node(kind) {
@@ -412,7 +405,8 @@ test('the sound graph starts, staggers smashes, falls back without files and cle
     createDelay:()=>node('delay'),createWaveShaper:()=>node('limit'),createBufferSource:()=>node('source')};
   const root=new Group(),L=layout(),listener={context,getInput:()=>({})};
   const sound=courtyardSound(root,()=>listener,L);await sound.ready;
-  assert.equal(root.children.length,voiceCount+rollVoices);
+  assert.equal(root.children.length,voiceCount);
+  assert.equal(starts.length,0,'silent until something is hit');
   assert.ok(delayBetween.fracture<=.025);
   for(let i=0;i<5;i++)sound.play('fracture',new Vector3(),.9);
   assert.equal(starts.length,5);

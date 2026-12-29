@@ -28,13 +28,13 @@ One narrow outdoor staircase beside a rack. Take something, put it on the ledge,
 - A jar holds 96 marbles of 15 mm radius, the same inside and out. They bounce at .42 to .58 and are held to 1.7 m/s.
 
 ## Sound (`audio.js`)
-- 28 voices and 4 rolling loops. Louder and brighter with the blow, each vessel has its own note (`b.voice`), rolling follows `b.rumble`. Sources in `sfx/SOURCES.md`. Nobody but Kas has heard the mix.
+- 28 voices, all of them short hits. No loops and no rolling noise (Kas 2026-12-29: "take that off"). Louder and brighter with the blow, each vessel has its own note (`b.voice`). Sources in `sfx/SOURCES.md`. Nobody but Kas has heard the mix.
 
 ## Quest rules
 - No shadow maps, transmission, bloom or post-processing. All instanced batches exist before `ready`. Detail drops after repeated late frames (`s.budget`).
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (22 tests), then `npm run build`.
+- `node --test tests/drop-smash.test.js` (21 tests), then `npm run build`.
 - 2026-12-28: all tests and the build pass, the game opens in the emulator without page errors. The emulated hand does not reach the buttons there. No Quest check of this version yet.
 
 ## Next

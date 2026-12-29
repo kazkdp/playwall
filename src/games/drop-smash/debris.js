@@ -3,7 +3,7 @@ import { clamp, count as steps, far, surface, tread } from './layout.js';
 
 export const capacities={shards:420,drops:300,foam:260,membranes:8,marks:140,flows:40};
 export const liquidKind={paint:0,water:1,cola:2};
-const waterTint=0x94dcf6, foamTint=0xffedcf, tau=2*Math.PI;
+const foamTint=0xffedcf, tau=2*Math.PI;
 // Seconds a puddle stays wet, and how long it takes to dry away.
 export const dry={paint:26,water:9,fade:3};
 export const lift=slot=>.003+(slot%40)*.00018;
@@ -97,9 +97,9 @@ export function debrisField(s) {
     if(type==='balloon'){
       const m=membranes[tear++%membranes.length];
       paint(m,p.x,p.z,g,color,b.m.r,0);m.p.copy(b.p);m.v.copy(b.v).multiplyScalar(.25);
-      splash(b,E,liquidKind.water,waterTint,Math.round(46*detail),.21);
+      splash(b,E,liquidKind.paint,color,Math.round(60*detail),.22);
       s.play('splash',p,.55,1.15);
-      s.spray?.burst(p,waterTint,50,s.clock,.75);
+      s.spray?.burst(p,color,70,s.clock,.8);
       return;
     }
     const wet=type==='paint-bottle'||type==='jug';
