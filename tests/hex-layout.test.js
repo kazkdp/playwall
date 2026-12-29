@@ -5,7 +5,7 @@ import { LIMITS } from '../src/wall/placement-math.js';
 
 const H = Math.sqrt(3) / 2;
 const sizes = [[1.1, .66], [LIMITS.minWidth, LIMITS.minHeight], [LIMITS.maxWidth, LIMITS.maxHeight], [1.6, .9], [.7, 1.5], [LIMITS.minWidth, LIMITS.maxHeight]];
-const counts = [1, 7, 10, 12, SLOTS.length];
+const counts = [1, 7, 10, 12, 20, 21, 23, SLOTS.length];
 const hexes = l => [l.reactor, ...l.games, ...l.empties];
 
 for (const [w, h] of sizes) test(`glass hub on a ${w} x ${h} wall stays inside the wall`, () => {
@@ -20,7 +20,11 @@ for (const [w, h] of sizes) test(`glass hub on a ${w} x ${h} wall stays inside t
   }
 });
 
-test('the wall has 20 game slots', () => assert.equal(SLOTS.length, 20));
+test('the wall has 25 game slots', () => assert.equal(SLOTS.length, 25));
+
+test('slots 21-25 do not shrink or move the first 20', () => {
+  for (const [w, h] of sizes) assert.deepEqual(glassLayout(w, h, SLOTS.length).games.slice(0, 20), glassLayout(w, h, 20).games);
+});
 
 test('more games than slots show as many as fit', () => {
   assert.equal(glassLayout(1.1, .66, SLOTS.length + 3).games.length, SLOTS.length);

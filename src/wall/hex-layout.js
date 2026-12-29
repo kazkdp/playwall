@@ -32,6 +32,14 @@ export const SLOTS = [
   { x: 3.3, y: 3.15, size: .5 },
   { x: -3.45, y: -3.2, size: .45 },
   { x: 3.45, y: -3.2, size: .45 },
+  // Slots 21-25 (Kas, 2026-12-29): temporary, for trying out test games. They
+  // sit in the gaps round the reactor, inside the old outline, and only show
+  // once a game fills them. To go back to 20, delete these five lines.
+  { x: -1.25, y: 1.75, size: .45 },
+  { x: 1.25, y: 1.75, size: .45 },
+  { x: -1.1, y: -1.9, size: .45 },
+  { x: 1.1, y: -1.9, size: .45 },
+  { x: 1.95, y: -.14, size: .4 },
 ];
 export const MIN_SHOWN = 12; // slots shown (games plus empties) while there are fewer games
 export const MAX_U = .16;    // on a very big wall the hub stops growing (portals ~32 cm across)

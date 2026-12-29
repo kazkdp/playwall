@@ -13,7 +13,7 @@ The wall is plug and play. `src/games/index.js` finds every folder in
   `../kit.js` and `../preview-kit.js`. Never from another game's folder.
 - Optional: `board: 'carnival'` gives the game a stall in Carnival Games instead of a portal on
   the main wall. The stall is made from the game's own `title`, `color` and `preview`. Nothing else in the folder changes, except that it cannot use `tool`. The main
-  wall holds 20 games; `order` only has to be unique on its own wall.
+  wall holds 25 games for now (normally 20) and Carnival 20 rides; `order` only has to be unique on its own wall.
 - Optional, to open smoothly: the wall builds a game (calls `create`) hidden
   right after its portal is pressed, then sends its shaders and textures to the
   GPU a little at a time (`src/play/prewarm.js`) during the launch animation; the

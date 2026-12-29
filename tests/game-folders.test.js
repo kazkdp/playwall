@@ -46,6 +46,10 @@ test('every game has a place: the main wall is not over-full, and rides name a r
   assert.ok(main.length <= SLOTS.length, `${main.length} games for ${SLOTS.length} portals: the last would not show`);
   const boards = folders.filter(f => field(f, 'kind') === 'board');
   for (const f of boards) { assert.equal(boardOf(f), 'main', `${f}: a board opens from the main wall`); assert.match(meta(f), /\broom: true/); }
+  for (const b of boards) {
+    const rides = folders.filter(f => boardOf(f) === field(b, 'id')).length, places = Number(field(b, 'places'));
+    assert.ok(rides <= places, `${rides} rides for ${places} places on ${b}: the last would not show`);
+  }
   for (const f of folders.filter(f => boardOf(f) !== 'main')) {
     assert.ok(boards.some(b => field(b, 'id') === boardOf(f)), `${f}: no board '${boardOf(f)}'`);
     assert.doesNotMatch(meta(f), /\btool: '/, `${f}: a ride cannot take a tool from the reactor`);

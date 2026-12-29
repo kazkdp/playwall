@@ -21,6 +21,7 @@ function bigTop(g, w, h) {
 
 export default {
   id: 'carnival', kind: 'board', title: 'Carnival Games', color: 0xff4d5e, accent: 0xffb83d, order: 184,
+  places: 20, // most rides this board shows (Kas, 2026-12-29)
   room: true, hideWallOutline: true,
   icon(g, w, h) { bigTop(g, w, h); },
   preview: {
