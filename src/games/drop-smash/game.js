@@ -53,12 +53,12 @@ export default {
     stage(root,court,s);
     const wood=joinery(), fixtures=machinery(root,dock,s,wood);
     const input=controls(s,root,world,eye), hands=handsInFront(world);
-    const bodies=objectView(root,court,s), liquids=fluidsView(court,s), shade=shades(root,s);
+    const bodies=objectView(root,court,s), liquids=fluidsView(court,s,world?.renderer), shade=shades(root,s);
     s.spray=gpuSpray(court,s);
     const timing=frameWindow();
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
-      fixtures();shade(input.rack);bodies(input.rack);liquids();s.spray.update();
+      fixtures();shade(input.rack);bodies(input.rack);liquids.draw();s.spray.update();
     }
     draw();
     // Prewarm traverses synchronously. No geometry or shaders are created
@@ -101,7 +101,7 @@ export default {
       dispose(){
         if(disposed)return;
         disposed=true;
-        input.dispose();hands.dispose();sound.dispose();s.dispose();wood.dispose();
+        input.dispose();hands.dispose();sound.dispose();s.dispose();wood.dispose();liquids.dispose();
         root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
         // Host disposeTree owns all attached geometries and materials.
       },

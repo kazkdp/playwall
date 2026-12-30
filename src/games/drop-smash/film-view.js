@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { pane } from './stage.js';
 import { count, far, near } from './layout.js';
-import { across, eddies, onRiser, onTread, pool, rows } from './film.js';
+import { swirl } from './swirl.js';
+import { across, firstLanding, onLanding, onRiser, onTread, rows } from './film.js';
 
 // Half floats for the texture. Depths stay between nothing and 14 mm, so none
 // of the special cases of a general converter are needed.
@@ -14,7 +15,7 @@ function half(v){
 
 // One mesh over the whole flight, two flat quads a step, textured with the
 // simulated film. Thickness gives the edge, the bulge and the shine.
-export function filmView(court,s){
+export function filmView(court,s,renderer){
   const {L,film}=s, perStep=onTread+onRiser, lift=.0022;
   const position=[],strip=[],down=[],index=[];
   function quad(a,b,i0,i1,along){
@@ -40,7 +41,7 @@ export function filmView(court,s){
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
   const mat=new T.ShaderMaterial({...pane,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
-    uniforms:{film:{value:map},cells:{value:new T.Vector2(across,rows)},wave:{value:-1},time:{value:0},turn:{value:0}},
+    uniforms:{film:{value:map},cells:{value:new T.Vector2(across,rows)},wave:{value:-1},time:{value:0},dye:{value:null},dyed:{value:0}},
     vertexShader:`
       attribute vec2 strip;attribute vec3 down;
       varying vec2 at;varying vec3 V,A,D,N;varying float shade,tall;
@@ -53,7 +54,7 @@ export function filmView(court,s){
       }`,
     fragmentShader:`
       precision highp float;
-      uniform sampler2D film;uniform vec2 cells;uniform float wave,time,turn;
+      uniform sampler2D film,dye;uniform vec2 cells;uniform float wave,time,dyed;
       varying vec2 at;varying vec3 V,A,D,N;varying float tall;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){
@@ -67,11 +68,6 @@ export function filmView(court,s){
         vec2 g0=w0+w1,g1=w2+w3,h0=(i-.5+w1/g0)/cells,h1=(i+1.5+w3/g1)/cells;
         return g0.y*(g0.x*texture2D(film,h0)+g1.x*texture2D(film,vec2(h1.x,h0.y)))
           +g1.y*(g0.x*texture2D(film,vec2(h0.x,h1.y))+g1.x*texture2D(film,h1));
-      }
-      // The same eddies as whirl() in film.js.
-      vec2 eddy(vec2 e,vec2 c,float size,float way){
-        vec2 d=(e-c)/size;float k=max(0.,1.-dot(d,d)),t=turn*way*k*k;
-        return c+size*vec2(cos(t)*d.x-sin(t)*d.y,sin(t)*d.x+cos(t)*d.y);
       }
       void main(){
         // Fray the outline below the size of a cell.
@@ -95,18 +91,11 @@ export function filmView(court,s){
           #include <colorspace_fragment>
           return;}
         vec3 tint=f.rgb/max(mm,.001);
-        // In the pool the colours are looked up where the eddies brought them from.
-        const vec2 middle=vec2(${(pool.x+.5).toFixed(2)},${(pool.i+.5).toFixed(2)}),radii=vec2(${pool.rx.toFixed(2)},${pool.ri.toFixed(2)});
-        vec2 e0=(uv*cells-middle)/radii;
+        // The pool has its own flowing colours on top.
         float still=0.;
-        if(q.y>${(count*perStep).toFixed(1)}){
-          still=smoothstep(.5,1.8,mm)*smoothstep(0.,4.,q.y-${(count*perStep).toFixed(1)});
-          if(turn>0.&&dot(e0,e0)<1.){
-            vec2 w=e0;
-            ${eddies.map(([x,y,size,way])=>`w=eddy(w,vec2(${x.toFixed(3)},${y.toFixed(3)}),${size.toFixed(3)},${way.toFixed(3)});`).join('')}
-            vec4 from=smoothFilm((middle+w*radii)/cells);
-            tint=mix(tint,from.rgb/max(from.a,.001),smoothstep(.1,.4,from.a));
-          }
+        if(q.y>${firstLanding.toFixed(1)}){
+          still=smoothstep(.5,1.8,mm)*smoothstep(0.,4.,q.y-${firstLanding.toFixed(1)});
+          tint=mix(tint,texture2D(dye,vec2(at.x,(q.y-${firstLanding.toFixed(1)})/${onLanding.toFixed(1)})).rgb,dyed*smoothstep(.55,1.2,mm)*smoothstep(1.,6.,q.y-${firstLanding.toFixed(1)}));
           // Deep paint is richer than a coat of it.
           float grey=dot(tint,vec3(.3,.55,.15));
           tint=max(vec3(.004),mix(vec3(grey),tint,1.+.4*still));
@@ -145,9 +134,9 @@ export function filmView(court,s){
   mesh.name='Flowing paint';mesh.renderOrder=2;mesh.frustumCulled=false;court.add(mesh);
   const {depth,touched,hue:[red,green,blue]}=film;
   const pigment=new Float32Array(3*depth.length).fill(NaN), light=new Float32Array(3*depth.length);
-  return ()=>{
-    mat.uniforms.wave.value=film.front;mat.uniforms.time.value=s.clock;mat.uniforms.turn.value=film.turn;
-    if(!film.dirty)return;
+  const dye=swirl(renderer,film,map);
+  let last=s.clock;
+  function refresh(){
     film.dirty=false;
     for(let i=0;i<rows;i++)if(touched[i]){
       touched[i]=0;
@@ -167,5 +156,13 @@ export function filmView(court,s){
       }
     }
     map.needsUpdate=true;
-  };
+  }
+  function draw(){
+    mat.uniforms.wave.value=film.front;mat.uniforms.time.value=s.clock;
+    const changed=film.dirty;
+    if(changed)refresh();
+    dye?.update(Math.min(.05,Math.max(0,s.clock-last)),changed);last=s.clock;
+    mat.uniforms.dye.value=dye?.texture??null;mat.uniforms.dyed.value=dye?.texture?1:0;
+  }
+  return {draw,dispose(){dye?.dispose();}};
 }

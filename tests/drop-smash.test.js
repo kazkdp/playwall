@@ -379,7 +379,7 @@ test('paint runs down over the edges, keeps its volume, mixes and slows down',t=
 });
 
 test('the wash rinses the whole flight, spares the ledge and what is still falling',t=>{
-  const s=rig(t),court=new Group(),draw=filmView(court,s);
+  const s=rig(t),court=new Group(),{draw}=filmView(court,s);
   const mesh=court.getObjectByName('Flowing paint');
   assert.equal(mesh.material.stencilRef,128);assert.equal(mesh.material.depthWrite,false);
   for(const type of ['jug','balloon','marble-jar','sweets-jar','egg','melon'])send(s,type,0,3);
@@ -499,21 +499,22 @@ test('glass cracks from the spot that struck, holds for a moment and then bursts
   assert.ok(mean(parts.slice(0,third))>mean(parts.slice(-third)));
 });
 
-test('paint collects in the dish at the bottom, turns there without losing any and comes to rest',t=>{
+test('paint collects in the dish at the bottom, stirs the pool without losing any and comes to rest',t=>{
   const {film}=rig(t), total=()=>film.depth.reduce((a,v)=>a+v,0), at=count*26*across;
   const seconds=n=>{for(let i=0;i<72*n;i++)film.update(1/72);};
   const middle=()=>film.sample(0,-(near+far)/2), pooled=()=>film.depth.slice(at).reduce((a,v)=>a+v,0);
   for(const [i,c] of [0xff2e88,0xffc80a,0x1c9bee,0x7a3cf0].entries())film.pour((i-1.5)*.18,-(count-1.5)*tread,900,c,.16);
   const before=total();
-  let turned=0;for(let i=0;i<72*25;i++){film.update(1/72);turned=Math.max(turned,film.turn);}
+  let pushed=0,jump=0;
+  for(let i=0,last=0;i<72*25;i++){film.update(1/72);pushed=Math.max(pushed,film.push);jump=Math.max(jump,Math.abs(film.push-last));last=film.push;}
   assert.ok(pooled()>.4*before,'most of it runs down');assert.ok(middle()>1.5,'deepest in the middle');
-  assert.ok(turned>.2,'it turns while paint arrives');
+  assert.ok(pushed>.2,'it moves while paint arrives');assert.ok(jump<.03,'and never with a jerk: '+jump);
   assert.ok(Math.abs(total()-before)<before*.01);
   const seen=new Set();
   for(let k=at;k<film.depth.length;k++)if(film.depth[k]>1){const h={};new Color(film.colorOf(k)).getHSL(h);if(h.s>.35)seen.add(Math.floor(h.h*8));}
   assert.ok(seen.size>=3,'the colours stay apart: '+seen.size);
   seconds(90);
-  assert.equal(film.turn,0,'at rest');
+  assert.equal(film.push,0,'at rest');
   assert.ok(film.hue.every(c=>c.every(Number.isFinite)));
   film.wash(far);seconds(5);film.wash(null);
   assert.ok(middle()<.05,'the wash empties it');

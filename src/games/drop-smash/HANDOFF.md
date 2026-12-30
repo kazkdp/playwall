@@ -38,7 +38,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 
 ## Paint (`film.js`, `film-view.js`)
 - A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
-- The landing is a shallow dish (`pool`, `bed`). Paint levels in it without mixing the colours on top, `streams` lay fresh colours over it, and `eddies` turn it. The shader turns the picture by `film.turn`, and `settle()` now and then moves the pigment to match, so both must use the same `eddies`.
+- The landing is a shallow dish (`pool`, `bed`) the film fills. `swirl.js` moves the colours on top of it in a small texture on the graphics chip, one pass a frame before the picture, carried by a flow that never repeats. `film.push` is how hard it moves (paint arriving drives it, 0 at rest skips the pass), `film.splats` are direct hits. Without a renderer the pool shows the plain film colours.
 
 ## Sound (`audio.js`)
 - 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Drips follow the flow over the edges and stop with it. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
@@ -50,5 +50,6 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - `node --test tests/drop-smash.test.js` (32 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
 
 ## Next
-1. Kas on Quest: crack timing, glass, paint pool, then shelves, two hands, new sounds and frame rate with a full ledge.
-2. Offered, not chosen: a bell for survivors, more repackaged items, slow motion on the big jug.
+1. Kas on Quest: the new smooth swirl, crack timing, then frame rate with a full ledge.
+2. Kas 2026-12-30: everything inside the bottles looks the same. Ideas pitched (fillings that differ in look, movement and sound), nothing picked yet.
+3. Offered, not chosen: a bell for survivors, more repackaged items, slow motion on the big jug.
