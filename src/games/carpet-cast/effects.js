@@ -81,16 +81,28 @@ export function effects(root,shared){
       pulse.set((p.x-h.x)*k,(h.z-p.z)*k,0,breach?.84:.53);
       if(breach)origin.y=h.y;
     },
-    update(h,dt,t,fish,phase){
+    update(h,dt,t,fish,{phase,elapsed}){
       count=0; age+=dt;
       disc.position.set(h.x,h.y-.012,h.z);
       disc.scale.setScalar(shared.hole.value.w*.947);
       pulse.z=age*1.14;
-      for(let i=0;i<48;i++){
+      disc.visible=shared.hole.value.w>.001;
+      if(disc.visible)for(let i=0;i<48;i++){
         const a=i*2.4,d=(i*.93-t*.128%2+2)%2;
         const r=h.r*(.66+.24*Math.sin(i*47));
         const size=i<22?.011+.022*Math.sin(i)**2:.007;
         add(h.x+r*Math.cos(a)+h.sx*d+.034*Math.sin(t+a),h.y-d,h.z+r*Math.sin(a)+h.sz*d,size,i<22?1:2);
+      }
+      if(phase==='spill'&&elapsed>.84){
+        // Droplets fan outward from the impact point at the foot of the wall.
+        for(let i=0;i<36;i++){
+          const u=(elapsed-.84)-i*.036;
+          if(u<0||u>.48)continue;
+          const a=i*2.4,r=u*(.33+.58*Math.sin(i)**2);
+          const y=h.y+.014+u*(1.05+.78*Math.cos(i)**2-u*3.9);
+          if(y>=h.y)add(.15*Math.sin(i)+r*Math.cos(a),y,.19+r*Math.abs(Math.sin(a)),
+            .028+.042*Math.sin(i*5)**2,1,1.42);
+        }
       }
       for(let i=0;i<42;i++){
         const y=(i*.61+.062*t)%1.7-.87;

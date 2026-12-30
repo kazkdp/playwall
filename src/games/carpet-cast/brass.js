@@ -4,7 +4,7 @@ import { lightField } from './water.js';
 
 // Machined rails, recessed teal enamel, compass cuts and a dark wet sleeve.
 // All details live in one indexed mesh. The sleeve is clipped by the same
-// eye ray as the handline so its underside can't show through the carpet.
+// eye ray as the creatures so its underside can't show through the carpet.
 export function porthole(shared){
   const g=sculpt();
   const rings=[

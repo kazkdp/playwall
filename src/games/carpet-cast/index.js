@@ -17,9 +17,9 @@ function sea(g,w,h) {
     g.beginPath(); g.moveTo(x,1);g.lineTo(x,.73+Math.sin(i)*.07);
     g.moveTo(x,.84);g.lineTo(x+.05,.8);g.lineTo(x+.05,.76);g.stroke();
   }
-  g.strokeStyle='#ffe69a';g.lineWidth=.009;g.beginPath();g.moveTo(.7,0);g.lineTo(.7,.36);g.stroke();
-  for(const [c,a] of [['#ff302d',Math.PI],['#fff4dc',0]]){
-    g.fillStyle=c;g.beginPath();g.arc(.7,.36,.073,a,a+Math.PI);g.fill();
+  for(const [x,y,r] of [[.76,.33,.12],[.67,.14,.043],[.87,.18,.028]]){
+    g.strokeStyle="#aafffa";g.lineWidth=.012;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.stroke();
+    g.strokeStyle="#fffdea";g.beginPath();g.arc(x,y,r*.75,3.6,4.5);g.stroke();
   }
   g.restore();
 }

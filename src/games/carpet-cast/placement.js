@@ -117,3 +117,26 @@ export function plan(s, eye, hole, size, side) {
   }
   return null;
 }
+
+// Keep the full brass opening clear. Fan the pools across the floor,
+// within steering distance from one spot. Each needs a route to the wall.
+export function coves(s,eye,hole){
+  const {x,y,z}=hole,pools=[];
+  const r=clamp(hole.r*.49,.154,.279);
+  for(const angle of [-.16,Math.PI+.16,.72,2.42,-1.57,.53,2.61,-.89,3.98,1.45,1.95]){
+    for(const scale of [1,.81,.64]){
+      const radius=r*scale, gap=hole.r*1.075+radius+.04;
+      const p={x:x+gap*Math.cos(angle),y,z:z+gap*Math.sin(angle),r:radius};
+      if(p.z>eye.z-.085||Math.hypot(p.x-eye.x,p.z-eye.z)<radius+.15)continue;
+      if(!clear(s,p.x,y+.48,p.z,radius+.025,true))continue;
+      if(pools.some(b=>Math.hypot(b.x-p.x,b.z-p.z)<b.r+p.r+.04))continue;
+      if(!plan(s,eye,p,.21,Math.sign(x-p.x)))continue;
+      pools.push(p);break;
+    }
+    if(pools.length===3)break;
+  }
+  // A tiny room can have just one clear patch. Share a cove safely
+  // inside that footprint, temporarily contracting the deep aperture.
+  if(!pools.length)pools.push({x:x+hole.r*.68,y,z,r:hole.r*.31,compact:true});
+  return pools;
+}
