@@ -1,6 +1,9 @@
+import { CREEPER } from './cast.js';
 import { clearance, setGoal } from './flight.js';
 import { clamp, mix, smooth } from './math.js';
+import { quicken } from './nights.js';
 import { contain, leaves } from './outline.js';
+import { creep } from './tricks.js';
 
 // The gun is short on purpose: the player has to go to the ghosts. They keep
 // their distance, run when noticed and tire. Once hooked they fight on a
@@ -121,6 +124,10 @@ export function think(s,g,dt,ray,events) {
     if((g.fright-=dt)<=0) run(s,g,events);
     return;
   }
+  if(g.kind===CREEPER) {
+    if(g.state==='creep' || (g.dwell-=dt)<=0) creep(s,g,dt,events);
+    return;
+  }
   if(d<(asleep?.82:near) || (aimed && d<near+.5)) {
     // The start is the player's chance: a gasp, then it is off.
     g.fright=asleep?.55:.24;
@@ -136,7 +143,7 @@ export function think(s,g,dt,ray,events) {
   if(!g.wall && (g.dwell-=dt)<=0) wander(s,g);
 }
 
-export const stride=g=>g.state==='run'?speed(g):g.state==='puff'?.3:g.wall?1.7:g.fright>0?.2:.85;
+export const stride=(s,g)=>g.state==='run'?speed(g)*quicken(s):g.state==='creep'?(g.seen?0:.95*quicken(s)):g.state==='puff'?.3:g.wall?1.7:g.fright>0?.2:.85;
 
 // 0 when the ghost is out of the wide cone or too far. Best close and centred.
 export function grip(g,ray) {

@@ -6,6 +6,7 @@ import { contain } from './outline.js';
 export function playfield(eye,space={},field=null) {
   const floor=space.floorY??-1.35, scanned=!!space.scanned;
   const f=field??{eye,perches:[],walls:[],perchPool:[],wallPool:[],size:clamp(eye.z/.95,.66,1.16)};
+  f.look??={x:0,z:-1};
   f.scanned=scanned;
   f.left=Math.max(scanned?-5:-1.65,space.x0??-1.36);
   f.right=Math.min(scanned?5:1.65,space.x1??1.36);
@@ -106,6 +107,11 @@ export function react(s,target,action,events) {
 }
 
 function steer(s,g,dt,ray) {
+  if(g.state==='creep' && g.seen) {
+    g.vx=g.vy=g.vz=0;
+    clearance(s.field,g,g);
+    return;
+  }
   const f=s.field, a=g.age*3.4+g.phase;
   if(s.phase==='attract' && (g.dwell-=dt)<=0) destination(s,g);
   let x=g.tx,y=g.ty,z=g.tz;
@@ -138,7 +144,7 @@ function steer(s,g,dt,ray) {
     ax+=dx*k;ay+=dy*k;az+=dz*k;
   }
   const quick=g.state==='run' || g.wall;
-  const speed=s.phase==='play'?stride(g):1.06;
+  const speed=s.phase==='play'?stride(s,g):1.06;
   const spring=quick?42:17;
   const drag=Math.exp(-dt*(quick?11:6));
   g.vx=(g.vx+dt*((x-g.x)*spring+ax))*drag;

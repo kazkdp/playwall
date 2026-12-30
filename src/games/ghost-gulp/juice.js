@@ -58,7 +58,7 @@ export function liquid(parent,cast,base,count) {
       c=c*dye.rgb+rim*vec3(.22,.38,.45)+.22*pow(high,35.);
       c+=.105*smoothstep(.88,1.,fract(band))*step(.5,dye.a);
       if(juice.z>.21 && juice.y<.99) {
-        float pairs=min(${count===1?'3.':'2.'},ceil(units/5.));
+        float pairs=min(3.,ceil(units/5.));
         float id=min(pairs-1.,floor(juice.y*pairs));
         float a=clock+id*8.2+row*1.79;
         float blink=1.-.93*smoothstep(.984,1.,cos(a*2.26));

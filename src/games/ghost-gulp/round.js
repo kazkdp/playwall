@@ -1,4 +1,4 @@
-import { addJuice, load } from './juice.js';
+import { addJuice, CAPACITY, load } from './juice.js';
 import { deliver, launch, record, save, shelf } from './bottles.js';
 import { castList, GOLD, LIMIT, season } from './cast.js';
 import { calm, run, think, wander } from './chase.js';
@@ -8,8 +8,9 @@ import { visit } from './haunts.js';
 import { sneak, sneakFlight, tug } from './thief.js';
 import { drawIn } from './suction.js';
 import { clamp, mix, smooth } from './math.js';
+import { begin, FULL, newcomers, reward, room, SEALS, START } from './nights.js';
+import { split } from './tricks.js';
 
-export const DURATION=120;
 // Catches this close together count as a streak. Chasing takes a while.
 const STREAK=9;
 
@@ -22,19 +23,21 @@ export function newRound(field,doors,deck=season(),practice=true,bottles=shelf(1
 
 function reset(s,practice=false) {
   s.phase=practice?'attract':'opening';
-  s.remaining=DURATION;s.beat=3;s.progress=1;
+  s.remaining=START;s.beat=3;s.progress=START/FULL;
   s.tank.units=s.transfer.units=s.travel=0;
   s.time=s.elapsed=s.score=s.count=s.combo=s.jam=s.kick=s.accent=s.tornado=s.load=0;
   s.visits=s.nextVisit=s.spotlight=s.socialAt=s.rescueAt=s.spawnIn=s.serial=s.born=0;
-  s.sweep=s.pressure=s.counted=s.cursor=0;
+  s.sweep=s.pressure=s.counted=s.turn=0;
   s.nextTheft=30;s.last=-10;
   s.previous=s.target=s.partial=s.focus=s.thief=null;
+  s.dusk=-9;
   s.opened=s.saved=s.personalBest=s.celebrated=false;
   for(const g of s.ghosts) g.live=false;
   for(const b of s.bottles){
-    b.full=b.gold=false;
-    b.glow=b.units=b.pop=b.credits=0;
+    b.full=false;
+    b.glow=b.units=b.pop=0;
   }
+  begin(s,1);
   deal(s);
   if(practice) spawn(s,0,0);
 }
@@ -56,6 +59,7 @@ function spawn(s,kind,door) {
   g.readyAt=s.phase==='play'?2.48:1.13;
   g.holding=g.helper=null;g.link=g.reach=g.brace=0;
   g.reaction='';g.notice=g.singing=g.looking=g.lookY=0;g.friend=-1;
+  g.seen=g.burst=false;g.tip=0;
   g.live=true; g.kind=kind; g.door=door; g.serial=s.serial++;
   g.role=castList[kind];
   g.side=(g.serial%2?1:-1)*s.direction;
@@ -94,7 +98,7 @@ function release(s,dt) {
   const lane=pattern==='peek'?(s.wave%2)*3:s.wave;
   const door=1+((s.entry+lane*s.direction)%4+4)%4;
   const kind=s.born%9===7?GOLD:kinds[(s.entry+s.born)%kinds.length];
-  const g=spawn(s,kind,door);
+  const g=room(s)?spawn(s,kind,door):null;
   if(!g) {s.spawnIn=.2;return;}
   s.born++;
   if(rank+1===group) s.wave++;
@@ -132,8 +136,8 @@ function caught(s,g,events) {
   events?.('pop',g);
 }
 
-// Count each seal once, including earlier turns of a gold slot. The five
-// pooled actors can cover overlapping journeys back to the central door.
+// The bottles still on the shelf open one by one and their ghosts go home.
+// Then the moons ring, one for every night, and a squeeze starts again.
 function finale(s,ray,events) {
   const pressed=ray?.pressed??ray?.on;
   if(ray && !pressed) s.opened=true;
@@ -147,16 +151,9 @@ function finale(s,ray,events) {
     s.nextPop=Math.max(1,s.time+.27);
   }
   if(s.time<s.nextPop) return;
-  if(s.counted<s.score) {
-    let b;
-    for(let i=0;i<s.bottles.length;i++) {
-      const candidate=s.bottles[s.cursor++%s.bottles.length];
-      if(candidate.credits) {b=candidate;break;}
-    }
-    if(!b) return;
-    b.credits--;b.pop=1;b.glow=1;
-    b.full=b.credits>0;
-    s.counted++;
+  const b=s.bottles.find(b=>b.full);
+  if(b) {
+    b.full=false;b.pop=1;b.glow=1;
     events?.('uncork',b);
     const g=spawn(s,b.kinds[0],0);
     if(g) {
@@ -165,8 +162,12 @@ function finale(s,ray,events) {
       g.x=b.x;g.y=b.y;g.z=b.z;
       events?.('laugh',g);
     }
-    if(!b.full && b!==s.partial) b.units=0;
-    s.nextPop=s.time+.335;
+    b.units=0;
+    s.nextPop=s.time+.42;
+  } else if(s.counted<s.score/SEALS) {
+    s.counted++;
+    events?.('toll');
+    s.nextPop=s.time+.36;
   } else if(!s.celebrated) {
     s.celebrated=true;
     events?.('cheer');
@@ -201,20 +202,31 @@ function advance(s,dt,ray,events) {
     if(!beat) phase(s,'play',events);
   } else if(s.phase==='play') {
     const before=Math.ceil(s.remaining);
-    s.remaining=Math.max(0,DURATION-s.time);
-    s.progress=s.remaining/DURATION;
-    if(s.remaining<1e-8) {
-      s.remaining=s.progress=s.tornado=s.pressure=0;
-      // A gulp that has begun still counts, like a load already in the air.
-      for(const g of s.ghosts) if(g.live && g.reel) caught(s,g,events);
+    // The clock rests while a finished night is cleared away.
+    if(!s.turn) s.remaining=Math.max(0,s.remaining-dt);
+    s.progress+=(s.remaining/FULL-s.progress)*(1-Math.exp(-dt*6));
+    // A gulp that has begun still counts, and a full load in the air can
+    // still save the round when it lands.
+    if(!s.remaining && !s.target) for(const g of s.ghosts) if(g.live && g.reel) caught(s,g,events);
+    if(!s.remaining && !(s.target && s.transfer.units===CAPACITY)) {
+      s.progress=s.tornado=s.pressure=0;
       for(const g of s.ghosts) if(g.live) {g.holding=g.helper=null;depart(g);}
       phase(s,'finale',events);
     } else if(before<=11 && Math.ceil(s.remaining)<before) events?.('softTick');
   }
-  if(deliver(s,dt,events)) deal(s);
+  if(deliver(s,dt,events) && s.phase==='play') reward(s,events);
+  if(s.turn && !(s.turn=Math.max(0,s.turn-dt))) {
+    for(const b of s.bottles) {b.full=false;b.units=0;}
+    begin(s,s.night+1);
+    deal(s);
+    s.dusk=s.elapsed;
+    events?.('dusk');
+    launch(s,events);
+  }
   if(s.phase==='finale') finale(s,ray,events);
   if(s.phase==='play'){
     sneak(s,spawn,events);
+    newcomers(s,dt,spawn,events);
     release(s,dt);
   }
 }
@@ -271,6 +283,7 @@ export function step(s,delta,ray,events) {
       const before=g.strain;
       const rank=drawIn(s,g,ray,dt,events);
       if(s.phase==='play' && before<.21 && g.strain>=.21) react(s,g,'pull',events);
+      if(g.burst) {split(s,g,spawn,events);continue;}
       if(g.reel>=1) {
         caught(s,g,events);
         continue;

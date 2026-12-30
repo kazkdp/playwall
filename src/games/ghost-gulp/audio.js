@@ -8,7 +8,7 @@ const voices=[
   [1.22,'oo',5],[.76,'ha',-3],[1.08,'ha',4],[1.41,'eep',-5],
   [1.12,'ah',7],[1.31,'oo',-3],[.86,'oo',3],
   [.94,'ha',7],[1.29,'ah',4],[1.07,'eep',-7],[.91,'mrr',7],
-  [1.17,'ha',-2],
+  [1.17,'ha',-2],[1.02,'oo',3],[.64,'ha',-4],[1.52,'eep',5],
 ];
 
 // All spatialisation goes through IWSDK's shared listener. Own only our
@@ -169,7 +169,7 @@ export function orchestra(parent,listener) {
         break;
       }
       case 'uncork':{
-        const note=ratio(-9+2*(s.counted-1));
+        const note=ratio(-9+4*g.index);
         cork.emitter.position.copy(g);
         play(cork.bus,'pop',.72*note,.15);
         play(cork.bus,'box',note,.19,.042);
@@ -200,6 +200,41 @@ export function orchestra(parent,listener) {
         play(spot.bus,'box',1,.135,.044);
         play(spot.bus,'box',1.5,.12,.135);
         play(spot.bus,'bell',1,.083,.22);
+        break;
+      }
+      // The clock winds back up.
+      case 'time':
+        for(let i=0;i<4;i++) stage('latch',.9+.14*i,.07,.3+.07*i);
+        stage('bell',1.2,.09,.6);
+        break;
+      case 'night':
+        for(let i=0;i<6;i++) stage('bell',ratio([0,4,7,12,7,16][i]-5),.11,.14*i);
+        for(let i=0;i<3;i++) stage('box',ratio([0,7,12][i]),.12,.55+.3*i);
+        break;
+      case 'dusk':
+        stage('organ',pitch('organ',-5),.09);stage('organ',pitch('organ',2),.07,.12);
+        for(let i=0;i<3;i++) stage('glass',ratio(-8+3*i),.09,.12*i);
+        break;
+      case 'toll':
+        stage('bell',ratio([-5,-3,-1,0,2,4,6,7][(s.counted-1)%8]),.15);break;
+      case 'newcomer':
+        stage('thump',.8,.12);
+        for(let i=0;i<3;i++) stage('ha',voices[g.kind][0]*(1+.12*i),.11,.2+.16*i);
+        break;
+      case 'tiptoe':{
+        const spot=choir[seat++%choir.length];
+        spot.emitter.position.copy(g);
+        play(spot.bus,'box',.42+.05*(seat%2),.16);
+        play(spot.bus,'latch',1.3,.05,.03);
+        break;
+      }
+      case 'tickle':case 'split':{
+        const spot=choir[seat++%choir.length],f=voices[g.kind][0];
+        spot.emitter.position.copy(g);
+        if(name==='split') {play(spot.bus,'pop',.6,.26);play(spot.bus,'belch',1.5,.1,.05);}
+        else tool('gulp',1.5,.1);
+        for(let i=0;i<4;i++) play(spot.bus,'ha',f*(1+.1*i),.1,.09*i+.05);
+        chat=s.elapsed+1.2;
         break;
       }
       case 'softTick':stage('latch',.77,.045);break;

@@ -1,8 +1,9 @@
 import { CAPACITY, load, pour } from './juice.js';
 import { clamp } from './math.js';
+import { SEALS } from './nights.js';
 
-const KEY='playwall_ghost_gulp_best';
-export const PLACES=10;
+// Bottles filled in the best run. Older rounds counted differently.
+const KEY='playwall_ghost_gulp_run';
 export const FLIGHT=.9;
 
 export function record() {
@@ -19,25 +20,21 @@ export function save(s) {
   try {localStorage.setItem(KEY,String(s.score));} catch { /* Keep the session best. */ }
 }
 
+// Three big flasks along the sill. y is the top of the neck.
 export function shelf(width,height) {
-  const pitch=Math.min((width-.094)/PLACES,.21);
-  const size=Math.min(.78*pitch,.096*height);
-  return Array.from({length:PLACES},(_,i)=>({
-    ...load(),index:i,x:(i-4.5)*pitch,y:-.47*height+1.44*size,z:.012+.55*size,
-    size,pitch,full:false,credits:0,gold:false,glow:0,pop:0,
+  const size=Math.min(.19*height,.17*width);
+  return Array.from({length:SEALS},(_,i)=>({
+    ...load(),index:i,x:(i-1)*.345*width,y:-.475*height+1.3*size,z:.02+.56*size,
+    size,full:false,glow:0,pop:0,
   }));
 }
 
-export function nextPlace(s) {
-  for(const b of s.bottles) if(!b.full) return b;
-  const i=s.score%PLACES;
-  return s.bottles[i]===s.thief?.thief?s.bottles[(i+1)%PLACES]:s.bottles[i];
-}
+export const nextPlace=s=>s.bottles.find(b=>!b.full);
 
 // A transfer owns a snapshot. Reeling and filling the next load continue
 // independently, including when several members of a chain land together.
 export function launch(s,events,partial=false) {
-  if(s.target || !s.tank.units || (!partial && s.tank.units<CAPACITY)) return;
+  if(s.target || s.turn || !s.tank.units || (!partial && s.tank.units<CAPACITY)) return;
   s.target=nextPlace(s);
   pour(s.tank,s.transfer);
   s.travel=0;
@@ -58,14 +55,10 @@ export function deliver(s,dt,events) {
   pour(s.transfer,b);
   if(!full) {
     s.partial=b;
-    b.full=false;
     return false;
   }
-  b.credits++;
-  b.gold=s.score>=PLACES;
   b.full=true;b.glow=1;
   s.score++;
   events?.('bottle',b);
-  launch(s,events);
   return true;
 }

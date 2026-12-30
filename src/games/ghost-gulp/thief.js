@@ -1,11 +1,13 @@
 import { depart } from './flight.js';
 import { mix, smooth } from './math.js';
+import { sealed } from './nights.js';
 
 const APPROACH=1.38;
 
 // Reserve a normal cast slot. Never evict a ghost being pulled or a chain.
 export function sneak(s,spawn,events) {
-  if(s.thief || s.score<2 || s.time<s.nextTheft || s.remaining<=12+APPROACH+8) return;
+  // One bottle a night is plenty to lose.
+  if(s.thief || s.robbed || s.turn>0 || sealed(s)<(s.night>1?1:2) || s.time<s.nextTheft || s.remaining<=12+APPROACH+8) return;
   if(!s.ghosts.some(g=>!g.live)) {
     if(!s.ghosts.some(g=>g.exit)){
       const idle=s.ghosts.find(g=>!g.reel && !g.hooked && !g.helper && !g.holding);
@@ -38,7 +40,7 @@ export function sneakFlight(s,g) {
 export function tug(s,g,dt,spawn,events) {
   const b=g.thief;
   if(g.reel) return;
-  if(s.score<2 || s.remaining<=12 || !b.full) {
+  if(s.turn>0 || s.remaining<=12 || !b.full) {
     g.thief=s.thief=null;
     depart(g);
     return;
@@ -48,11 +50,10 @@ export function tug(s,g,dt,spawn,events) {
   g.tug+=dt;
   if(Math.floor(g.tug/.92)>Math.floor(previous/.92)) events?.('creak',b);
   if(g.tug<8) return;
-  s.score--;b.credits--;
+  s.score--;s.robbed=true;
   g.live=false;
   g.thief=s.thief=null;
-  // A twice-filled gold place loses one load and keeps the other.
-  b.full=b.credits>0;b.gold=false;b.pop=1;b.glow=.67;
+  b.full=false;b.pop=1;b.glow=.67;
   events?.('stolen',b);
   // Reuse the thief's own slot first. Other visitors never disappear to
   // make space for the escapees, even during a simultaneous vortex.
@@ -69,5 +70,5 @@ export function tug(s,g,dt,spawn,events) {
     events?.('laugh',visitor);
     n++;
   }
-  if(!b.full) b.units=0;
+  b.units=0;
 }
