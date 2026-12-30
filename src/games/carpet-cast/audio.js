@@ -41,9 +41,10 @@ export function sound(root,listener){
     }
     switch(event){
       case 'open':sweep(180,375,1,.036,0,true);sweep(105,332,.7,.047);sweep(527,980,1,.022,.16);break;
-      case 'line':sweep(430,870,.17,.021,0,true);break;
+      case 'spill':sweep(330,2300,1.88,.102,0,true);sweep(1630,296,1.31,.084,1.25,true);break;
+      case 'miss':sweep(430,870,.17,.021,0,true);break;
       case 'plop':sweep(622,157,.19,.07);sweep(350,910,.127,.035,.09);break;
-      case 'bite':sweep(214,781,.155,.087);sweep(520,296,.23,.061,.1);break;
+      case 'ready':sweep(214,781,.155,.087);sweep(520,296,.23,.061,.1);break;
       case 'lift':sweep(270,1120,.74,.031);break;
       case 'breach':
         sweep(1700,260,.48,.118,0,true);

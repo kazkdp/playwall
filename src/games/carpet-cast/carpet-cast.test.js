@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Group, Vector3 } from 'three';
-import { opening, survey, pathPoint, safe, plan, finite, clear } from './placement.js';
-import { handline } from './hand.js';
+import { opening, survey, pathPoint, safe, plan, finite, clear, coves } from './placement.js';
+import { scoopHand } from './hand.js';
 import { anatomy, lengths } from './creatures.js';
 import game from './game.js';
 
@@ -13,32 +13,33 @@ const area={width:1.1,height:.66,floorY:-1.35,ceilY:1.12,x0:-2,x1:2,z0:.15,z1:3}
 
 test('stable positional mapping for either hand, controller, seated and standing',()=>{
   for(const id of ['left','right'])for(const hand of [true,false])for(const floor of [-.68,-1.55]){
-    const anchor={id,hand,x:.05,y:-.11,z:.84}, h=handline(), p=V();
+    const anchor={id,hand,x:.05,y:-.11,z:.84}, h=scoopHand(), p=V();
     const hole=opening(survey(new Group(),room,{...area,floorY:floor}),eye);
     h.read([anchor],eye,floor,.05);
-    h.steer(p,hole);const start=p.clone();
+    h.steer(p,hole,hole.r);const start=p.clone();
     for(let i=0;i<45;i++){
       anchor.dir={x:Math.sin(i),y:Math.cos(i),z:0};anchor.shape={normal:anchor.dir};
-      h.read([anchor],eye,floor,.03);h.steer(p,hole);
+      h.read([anchor],eye,floor,.03);h.steer(p,hole,hole.r);
       assert.ok(start.distanceTo(p)<1e-7);
     }
-    anchor.y-=.031;
+    anchor.y+=.05;
     for(let i=0;i<14;i++)h.read([anchor],eye,floor,.02);
-    h.steer(p,hole);
-    assert.ok(p.y<hole.y);
+    h.steer(p,hole,hole.r);
+    assert.ok(h.lift>h.threshold);
+    h.spend();assert.ok(!h.armed);
     anchor.x=4;anchor.z=6;anchor.y=floor+.1;
-    h.read([anchor],eye,floor,.05);h.steer(p,hole);
-    assert.ok(p.y>floor-1.3 && Math.abs(p.x-hole.x)<hole.r);
+    h.read([anchor],eye,floor,.05);h.steer(p,hole,hole.r);
+    assert.ok(h.armed&&Math.hypot(p.x-hole.x,p.z-hole.z)<=hole.r+.00001);
     anchor.x=NaN;h.read([anchor],eye,floor,.05);
     assert.ok(!h.tracked && finite(h.anchor));
   }
 });
 
 test('hand loss, alternating hands and reacquisition cannot create lift',()=>{
-  const h=handline(),a={id:'left',hand:true,x:.1,y:-.2,z:.7},b={...a,id:'right',y:.21};
+  const h=scoopHand(),a={id:'left',hand:true,x:.1,y:-.2,z:.7},b={...a,id:'right',y:.21};
   h.read([a],eye,-1,.05);
   for(let i=0;i<10;i++)h.read([b,a],eye,-1,.05);
-  h.bite();
+  h.resetStroke();
   for(let i=0;i<7;i++)h.read([b],eye,-1,.05);
   assert.equal(h.owner,'left');
   h.read([{...a,y:.4}],eye,-1,.05);assert.equal(h.lift,0);
@@ -92,49 +93,106 @@ test('indexed surfaces contain finite data and valid attributes',()=>{
   }
 });
 
-function fixture(z=1.62){
+function fixture(z=1.62,context=room){
   const group=new Group(),head=new Group();
   head.position.copy(eye);head.position.z=z;
-  const sim=game.create({group,head,PW:1.1,PH:.66,room,space:()=>area});
+  const sim=game.create({group,head,PW:1.1,PH:.66,room:context,space:()=>area});
   const h={x:.2,y:-.24,z:z-.3,id:'right',hand:true};
   const state=sim.state, tick=(n=1,hands=[h])=>{for(let i=0;i<n;i++)sim.update(1/40,0,[],hands);};
   const until=(fn,limit=500)=>{
     for(let i=0;i<limit;i++){if(fn())return;tick();}
     assert.fail(JSON.stringify(state));
   };
-  const hook=()=>state.fish[state.hook]?.state;
-  tick(42);
-  return {group,sim,state,tick,h,hook,until};
+  const steer=p=>{
+    h.x=.2+(p.x-state.opening.x)*.21/state.reach;
+    h.z=z-.3+(p.z-state.opening.z)*.21/state.reach;
+  };
+  const animals=[];
+  group.traverse(o=>{if(o.material?.uniforms?.motion)animals.push(o);});
+  const play=()=>{
+    const s=state;
+    h.y=-.24;
+    if(s.phase==='spill'){h.x=.2;h.z=z-.3;}
+    if(s.phase==='shallows'||s.phase==='reef'||s.phase==='whale'){
+      const i=s.fish.findIndex(f=>f.state==='pool'||f.state==='reef');
+      if(i>=0&&animals[i].visible){
+        const p=animals[i].position;
+        const t=(head.position.y-s.opening.y)/(head.position.y-p.y);
+        steer(s.phase==='shallows'?p:V().lerpVectors(head.position,p,t));
+      }
+      if(s.ready!==null||s.carrying!==null)h.y=-.14;
+    }
+    tick();
+  };
+  tick();
+  return {group,sim,state,tick,h,until,steer,play,animals};
 }
 
-test('no automatic rescue during idle, tracking loss or recovery, relative slow lift',()=>{
-  const {h,hook,tick,state,until}=fixture();
-  tick(90);assert.equal(state.hook,null);
-  h.y-=.043;until(()=>hook()==='bite');
-  tick(60,[]);h.y+=.29;tick(60);assert.equal(hook(),'bite');
-  for(let i=0;i<100;i++){h.y+=.001;tick();}
-  until(()=>state.rescued===1);
-  assert.equal(state.fish[0].state,'free');
+test('three separate rock pools leave the brass rim and scanned furniture clear',()=>{
+  for(const z of [1.45,1.62,2.3]){
+    const e=V(0,.24,z),s=survey(new Group(),room,area),h=opening(s,e);
+    const pools=coves(s,e,h);
+    assert.equal(pools.length,3);
+    for(const p of pools){
+      assert.ok(Math.hypot(h.x-p.x,h.z-p.z)>h.r*1.074+p.r);
+      assert.ok(clear(s,p.x,p.y+.48,p.z,p.r,true));
+      assert.ok(plan(s,e,p,.21,1));
+      for(const b of pools)if(b!==p)assert.ok(Math.hypot(b.x-p.x,b.z-p.z)>b.r+p.r);
+    }
+    s.boxes.push(new Box3(V(.63,-1.35,0),V(2,0,2)));
+    for(const p of coves(s,e,h))assert.ok(clear(s,p.x,p.y+.48,p.z,p.r,true));
+  }
 });
 
-test('moving interception, rapid lifts, overlapping visits, whale, procession and reuse',()=>{
-  const {group,hook,tick,state,h}=fixture(.79);
+test('spill, idle, missed scoop, tracking recovery and gentle lift in a chosen pool',()=>{
+  const {h,steer,tick,state:s,until}=fixture();
+  assert.equal(s.phase,'spill');assert.ok(s.pools.every(p=>!p.fill));
+  tick(165);assert.equal(s.phase,'shallows');assert.ok(s.pools.every(p=>p.fill===1));
+  h.y+=.09;tick(25);assert.ok(!s.armed);assert.equal(s.carrying,null);
+  steer(s.pools[1]);tick(60);
+  assert.equal(s.rescued,0);assert.equal(s.ready,null);
+  h.y-=.09;until(()=>s.ready===1);
+  tick(320);assert.equal(s.carrying,null);
+  tick(60,[]);h.y+=.29;tick(60);assert.equal(s.carrying,null);
+  until(()=>s.ready===1);
+  for(let i=0;i<56;i++){h.y+=.001;tick();}
+  assert.equal(s.carrying,1);assert.equal(s.rescued,0);
+  tick(160,[]);
+  assert.equal(s.rescued,1);assert.equal(s.fish[1].state,'free');
+  assert.equal(s.phase,'shallows');assert.equal(s.pools[1].fill,0);
+  assert.equal(s.pools[0].fill,1);
+});
+
+test('later obstacles relocate pools without losing a secured rescue',()=>{
+  let boxes=[];
+  const {state:s,tick,play}=fixture(1.62,{...room,furniture:()=>boxes});
+  for(let i=0;i<200&&s.carrying===null;i++)play();
+  assert.equal(s.carrying,0);
+  const p=s.pools[0];
+  boxes=[{min:[p.x-.1,p.y,p.z-.1],max:[p.x+.1,.1,p.z+.1]}];
+  tick(210);
+  assert.equal(s.rescued,1);
+  assert.ok(s.pools.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>q.r));
+});
+
+test('pool arrivals unlock the original reef, overlapping visits, whale, procession and reuse',()=>{
+  const {group,state,play,animals}=fixture(.79);
   const resources=()=>{const objects=new Set();group.traverse(o=>objects.add(o));return objects;};
   const start=resources(),phases=new Set();
   let max=0,expanded=false,normal=false;
   const puffer=group.getObjectByName('puff');
-  for(let i=0;i<12000 && state.cycle<3;i++){
-    h.y=hook()==='bite'||hook()==='rise'?-.19:-.34;
-    h.x=.19+.25*Math.sin(i*.71);
-    tick(); phases.add(state.phase);
+  for(let i=0;i<12000&&state.cycle<3;i++){
+    play();phases.add(state.phase);
     max=Math.max(max,state.visitorCount);
-    assert.ok(state.fish.filter(f=>f.state==='bite').length<=1);
+    assert.ok(state.fish.filter(f=>['held','rise'].includes(f.state)).length<=1);
     assert.equal(state.rescued,state.fish.filter(f=>['free','parade'].includes(f.state)).length);
+    if(state.rescued<3)assert.ok(!state.fish.some(f=>f.state==='reef'));
+    if(state.phase==='reunion')assert.equal(state.rescued,3);
     if(state.phase==='call')assert.equal(state.rescued,state.total);
     const puff=puffer.material.uniforms.motion.value.z;
     if(puff>.95)expanded=true;
     if(expanded&&puff===0)normal=true;
-    for(const m of puffer.parent.children)if(m.material?.uniforms?.motion){
+    for(const m of animals){
       assert.ok(finite(m.position)&&finite(m.quaternion)&&finite(m.scale));
       assert.ok(Math.abs(m.quaternion.length()-1)<.001);
       assert.ok(m.material.uniforms.motion.value.toArray().every(Number.isFinite));
@@ -142,16 +200,16 @@ test('moving interception, rapid lifts, overlapping visits, whale, procession an
   }
   assert.equal(state.cycle,3,JSON.stringify(state));
   assert.ok(expanded&&normal);
-  assert.equal(max,2);assert.equal(phases.size,4);
+  assert.equal(max,2);assert.equal(phases.size,7);
   assert.deepEqual(resources(),start);
 });
 
-test('shutdown is idempotent during fishing, bite, room visit, whale and parade',()=>{
-  for(const stage of ['reef','bite','visit','whale','parade']){
-    const {group,sim,state,tick,h,hook}=fixture();
+test('shutdown is idempotent during the spill, scoop, room visit, reef, whale and parade',()=>{
+  for(const stage of ['spill','held','visit','reef','whale','parade']){
+    const {group,sim,state,tick,play}=fixture();
     for(let i=0;i<5000;i++){
-      if(state.phase===stage || state.fish[0].state===stage)break;
-      h.y=['bite','rise'].includes(hook())?-.18:-.38;tick();
+      if(state.phase===stage||state.fish[0].state===stage)break;
+      play();
     }
     assert.ok(state.phase===stage||state.fish[0].state===stage,JSON.stringify(state));
     group.traverse(o=>{

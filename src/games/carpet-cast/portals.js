@@ -27,7 +27,7 @@ export function windows(root,s,shared) {
   return disk;
 }
 
-// A crossing animal or line has BOTH room and submerged fragments.
+// A crossing animal has BOTH room and submerged fragments.
 // Project the ray from the current eye onto the relevant aperture in stage
 // coordinates. No centre-eye approximation or second copy of the animal.
 export const vertexSpace = `

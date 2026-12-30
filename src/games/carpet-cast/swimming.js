@@ -20,10 +20,15 @@ export const vertexShader=vertexSpace+`
     float bend=amp*sin(phase);
     float slope=amp*(1.86*sin(phase)-5.65*cos(phase));
     if(part==3.){
+      if(species==0. && motion.z<0.)p.y-=motion.z*.017*uv.x;
       float blink=pow(max(0.,cos(t*.094)),610.);
       p.y=weight+(p.y-weight)*(1.-.92*blink+.14*motion.z);
     }
     if(part==4.){
+      if(species==0. && motion.z<0.){
+        p.y+=motion.z*(.045*(1.-weight)-.011);
+        p.z-=motion.z*.009;
+      }
       p.y+=(uv.x-.5)*weight*(.006*sin(t)+motion.w*.021);
     }
     if(species==3.){
@@ -85,6 +90,7 @@ export const fragmentShader=fragmentSpace+lightField+`
 
   vec3 eyeColor(){
     vec2 q=st-vec2(.108*motion.w+.034*sin(motion.x*.28),.049*cos(motion.x*.32));
+    if(species==0.)q.y-=min(0.,motion.z)*.17;
     float d=length(q);
     vec3 iris=species==4.||species==6.?vec3(.018,.40,.43):vec3(.76,.27,.034);
     iris*=.45+.68*max(0.,-q.y);
