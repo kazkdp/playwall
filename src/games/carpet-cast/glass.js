@@ -30,46 +30,68 @@ const glassFragment=fragmentSpace+`
 // Dynamic centreline with a fixed cross-section. The rope texture follows
 // its length as line is paid out. No per-frame geometry allocations.
 function rope(root,shared){
-  const rows=24,cols=8;
+  const rows=36,cols=8;
+  const invite={value:new T.Vector4()};
   const geo=new T.PlaneGeometry(1,1,cols,rows);
   const mesh=new T.Mesh(geo,new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms:shared,
+    side:T.DoubleSide,uniforms:{...shared,invite},
     vertexShader:vertexSpace+`
       varying vec2 st;
       void main(){st=uv;projectPoint(position);}`,
     fragmentShader:fragmentSpace+`
       varying vec2 st;
+      uniform vec4 invite;
+      uniform float time;
       void main(){
         aperture(1.);
         float braid=.5+.5*cos(18.85*st.x+st.y*157.);
         float light=.74+.23*sin(st.x*6.283);
         vec3 c=mix(vec3(.54,.27,.105),vec3(1.,.88,.59),smoothstep(.02,.52,braid));
-        gl_FragColor=vec4(c*light,1.);
+        // Turquoise whipping marks the line moving through the hands.
+        float wrap=abs(fract(st.y/.15)-.5);
+        c=mix(c,vec3(.08,.76,.72),1.-smoothstep(.038,.068,wrap));
+        float d=distance(localP,invite.xyz);
+        float band=invite.w*(1.-smoothstep(.036,.048,d));
+        vec3 cue=mix(vec3(.1,1.,1.),vec3(1.,.76,.19),smoothstep(.023,.03,d));
+        gl_FragColor=vec4(mix(c*light,cue*(.9+.24*sin(time*6.)),band),1.);
       }`,
   }));
   mesh.frustumCulled=false;root.add(mesh);
   const axis=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
   const forward=new T.Vector3(0,0,1),up=new T.Vector3(0,1,0);
-  const prevFrom=new T.Vector3(),prevTo=new T.Vector3();
-  return (from,to,sign)=>{
-    if(prevFrom.equals(from)&&prevTo.equals(to))return;
-    prevFrom.copy(from);prevTo.copy(to);
-    const length=axis.subVectors(to,from).length();
-    axis.normalize();
-    a.crossVectors(axis,Math.abs(axis.z)<.92?forward:up).normalize();
-    b.crossVectors(axis,a);
-    const slack=.029/(1+length*4);
+  const previous=Array.from({length:4},()=>new T.Vector3());
+  let count=0,tension=false;
+  const radial=Array.from({length:cols+1},(_,i)=>[Math.cos(2*Math.PI*i/cols),Math.sin(2*Math.PI*i/cols)]);
+  return c=>{
+    const points=c.path;
+    invite.value.set(c.offer.x,c.offer.y,c.offer.z,c.showOffer?1:0);
+    if(count===c.count&&tension===c.held&&points.every((v,i)=>previous[i].equals(v)))return;
+    count=c.count;tension=c.held;
+    for(let i=0;i<count;i++)previous[i].copy(points[i]);
     const {position,uv}=geo.attributes;
-    for(let i=0,k=0;i<=rows;i++){
-      const t=i/rows,bow=slack*Math.sin(Math.PI*t);
-      p.lerpVectors(from,to,t);
-      p.x+=sign*bow;p.y-=bow;
-      for(let j=0;j<=cols;j++,k++){
-        const angle=2*Math.PI*j/cols;
-        const u=.0065*Math.cos(angle),v=.0065*Math.sin(angle);
-        position.setXYZ(k,p.x+u*a.x+v*b.x,p.y+u*a.y+v*b.y,p.z+u*a.z+v*b.z);
-        uv.setY(k,t*length);
+    // Spend a fixed number of rings per span, including the exact grip
+    // positions. Parallel transport avoids a twist when wrists cross.
+    const rings=rows/(count-1);
+    let distance=0,k=0;
+    for(let span=1;span<count;span++){
+      const from=points[span-1],to=points[span];
+      const length=axis.subVectors(to,from).length();
+      if(length<.0001)axis.copy(up);else axis.normalize();
+      if(span===1)a.crossVectors(axis,Math.abs(axis.z)<.92?forward:up);
+      else a.addScaledVector(axis,-axis.dot(a));
+      if(a.lengthSq()<.0001)a.crossVectors(axis,Math.abs(axis.z)<.92?forward:up);
+      a.normalize();b.crossVectors(axis,a);
+      const slack=Math.min(length*.16,(c.held?.009:.043)/(1+length*3));
+      for(let i=span===1?0:1;i<=rings;i++){
+        const t=i/rings,bow=slack*Math.sin(Math.PI*t);
+        p.lerpVectors(from,to,t);p.x+=c.sign*bow;p.y-=bow;
+        for(const [u,v] of radial){
+          const r=.008;
+          position.setXYZ(k,p.x+r*(u*a.x+v*b.x),p.y+r*(u*a.y+v*b.y),p.z+r*(u*a.z+v*b.z));
+          uv.setY(k++,distance+t*length);
+        }
       }
+      distance+=length;
     }
     position.needsUpdate=uv.needsUpdate=true;
   };
@@ -77,8 +99,25 @@ function rope(root,shared){
 
 function grip(root,shared){
   const knot=new T.Group();
-  const brass=new T.MeshBasicMaterial({color:0xf6b446});
-  const band=new T.MeshBasicMaterial({color:0x38e9e7});
+  // Catch a thin strip of sky on the polished handle as it swings.
+  const finish=(tint,shine)=>new T.ShaderMaterial({
+    uniforms:{...shared,tint:{value:tint},shine:{value:shine}},
+    vertexShader:glassVertex,
+    fragmentShader:fragmentSpace+`
+      varying vec3 n;
+      uniform vec3 tint;
+      uniform float shine;
+      void main(){
+        vec3 N=normalize(n),V=normalize(eyeP-localP);
+        vec3 L=normalize(vec3(-.38,.87,.45));
+        float sun=pow(max(0.,dot(reflect(-V,N),L)),24.);
+        float sky=pow(max(0.,1.-abs(dot(N,V))),3.);
+        vec3 c=tint*(.59+.38*dot(N,L))+.24*sky+shine*sun;
+        gl_FragColor=vec4(c,1.);
+      }`,
+  });
+  const metal=new T.Color(1.,.72,.24),rubber=new T.Color();
+  const brass=finish(metal,.96),band=finish(rubber,.36);
   const body=new T.Mesh(new T.CapsuleGeometry(.022,.064,5,14),band);
   body.rotation.z=Math.PI/2;knot.add(body);
   for(const side of [-1,1]){
@@ -89,17 +128,18 @@ function grip(root,shared){
   const loop=new T.Mesh(new T.TorusGeometry(.046,.006,7,26),brass);
   loop.scale.y=.86;loop.position.y=-.028;knot.add(loop);
   root.add(knot);
-  const cord=rope(root,shared),anchor=new T.Vector3();
+  const cord=rope(root,shared);
   return (b,h)=>{
     knot.position.copy(h.p);
     // Draw attention back to the handles after a mid-dip release.
     const resume=!b.grips&&b.depth>.08&&!b.carrier;
     const pulse=resume?.5+.5*Math.sin(shared.time.value*5):0;
     knot.scale.setScalar(1+.12*pulse);
-    band.color.setHex(h.held?0xffc052:h.near?0xf2ffdd:0x31e9ed);
-    if(resume)band.color.lerp(brass.color,pulse);
-    anchor.copy(b.p);anchor.x+=h.sign*b.r*.84;anchor.y+=.65*b.r;
-    cord(anchor,h.p,h.sign);
+    rubber.setHex(h.held?0xffc052:h.near?0xf2ffdd:0x31e9ed,T.LinearSRGBColorSpace);
+    if(resume)rubber.lerp(metal,pulse);
+    const below=h.path[h.count-2];
+    knot.rotation.z=.35*Math.atan2(h.p.x-below.x,Math.max(.08,h.p.y-below.y));
+    cord(h);
   };
 }
 
@@ -201,6 +241,8 @@ export function glassBowl(root,shared){
     shared.touch.value.set(b.p.x,b.p.z,b.r,b.visible&&b.depth>.76?1:0);
     if(!rig.visible)return;
     cup.position.copy(b.p);cup.scale.setScalar(b.r);
+    cup.rotation.z=b.tilt;
+    water.rotation.set(-Math.PI/2,0,b.slosh-b.tilt,'ZXY');
     gold.value=b.cargo===null?0:1;
     water.visible=b.fill>.02&&b.depth<.98;
     water.position.y=-.65+b.fill*1.05;

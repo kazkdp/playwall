@@ -383,7 +383,7 @@ export function rescue(root,shared,cue,useBowl){
       phase('parade');cue('parade',whale.p);
       for(const f of fish)if(home(f))move(f,'parade');
     }else if(state.phase==='parade'&&state.elapsed>8.6)begin();
-    state.owner=bowl?bowl.state.carrier||bowl.state.handles.find(h=>h.held)?.id||null:hand.owner;
+    state.owner=bowl?bowl.state.carrier||bowl.state.holds.find(h=>h.cord&&!h.lost)?.id||null:hand.owner;
     state.tracked=bowl?bowl.state.tracked:hand.tracked;
   }
   function pose(f,dt){

@@ -3,6 +3,7 @@ import { ease, finite, survey, opening, clear } from './placement.js';
 import { uniforms, windows } from './portals.js';
 import { ocean } from './reef.js';
 import { rescue } from './rescue.js';
+import { handMask } from './hand-mask.js';
 import { glassBowl } from './glass.js';
 import { spill } from './spill.js';
 import { scoop } from './bubble.js';
@@ -19,6 +20,7 @@ export default {
     root.visible=false;
     const shared=uniforms(base),disk=windows(root,base,shared),place=ocean(root,shared,base);
     const audio=sound(root,listener),fx=effects(play,shared);
+    const masks=useBowl&&world?handMask(world):null;
     const tool=useBowl?glassBowl(play,shared):scoop(play,shared);
     const pools=useBowl?spill(play,shared):tide(play,shared);
     const sim=rescue(play,shared,(event,p,kind)=>{
@@ -33,7 +35,7 @@ export default {
       dt=Math.min(dt,.065);
       group.worldToLocal(head.getWorldPosition(eye));
       if(!finite(eye)){
-        state.tracked=hand.tracked=false;state.ready=null;sim.bowl?.pause();
+        state.tracked=hand.tracked=false;state.ready=null;sim.bowl?.pause();masks?.update();
         return;
       }
       if(!started){room.setPortal?.(false);started=true;}
@@ -55,7 +57,7 @@ export default {
       shared.stage.value.copy(root.matrixWorld).invert();
       shared.time.value=time;
       if(!hole){
-        state.tracked=hand.tracked=false;state.ready=null;sim.bowl?.pause();
+        state.tracked=hand.tracked=false;state.ready=null;sim.bowl?.pause();masks?.update();
         disk.visible=play.visible=false;state.opening=null;return;
       }
       play.visible=true;
@@ -70,13 +72,14 @@ export default {
       shared.hole.value.set(hole.x,hole.y,hole.z,size);
       pools(scan,state,sim.fish);
       tool(sim,dt);
+      masks?.update(state.bowl?.visible?hands:null);
       fx.update(hole,dt,time,sim,scan);
     }
     return {update,state,dispose(){
       if(disposed)return;
-      disposed=true;root.visible=false;audio.dispose();
+      disposed=true;root.visible=false;masks?.dispose();audio.dispose();
       // Leave the tree attached for PlaySystem.disposeGame (also frees shader
-      // textures and instance buffers). Nothing is parented to the SDK scene.
+      // textures and instance buffers). The borrowed hand masks are detached.
     }};
   },
 };
