@@ -1,6 +1,6 @@
 # Sporeway
 
-Main wall order 250, room game. Craft pass based on origin/main 231b99e. All assets are procedural.
+Main wall order 250, room game. Craft pass rebased on eeb47b8. All assets are procedural.
 The normal pull ring, passthrough and return belong to PlaySystem.
 
 ## Ownership
@@ -40,3 +40,12 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - Full-wall emulator launches timed out loading modules. No end-to-end emulator verification of this revision.
 - Two isolated mono WebGL samples during the pass measured 14 calls / 151,783 triangles at Scout height and 16 / 138,829 looking at the village. Disposal returned renderer counts to zero textures and geometries. Samples preceded the last edits to straps, cap variation and bank edges.
 - Production build passed. Vite warned about Zod annotations, IWSDK source maps and large chunks.
+
+## Next chat · The Fallen Log
+Continue Sporeway from current origin/main. Read AGENTS.md and this handoff. Work only in src/games/sporeway/ on a fresh branch. Implement and test a focused first-level polish pass. Preserve wall order 250, the locked wall, passthrough, quiet pacing and every existing route. Leave publication for explicit approval.
+
+1. Prioritise hand contact. Try a low one-hand lift, add and release the other hand, then interrupt tracking briefly. Check for a jump in yaw or grip offset and for unintended snaps. Let a Scout board a tilted palm, turn the wrist slowly and approach the far sill. Keep the supporting foot and its shadow on the palm through the last step. Add regression tests for reproduced failures.
+2. Polish the Scout's performance. From above and beside the bridge, check both eyes stay readable under the brim, straps sit against the body, planted feet hold and the lead toe tap visibly meets the bark. Align the creak and a small local flex with contact. Keep the followers' reactions staggered and the last wave legible.
+3. Finish the room illusion. Check both portals from a child's height, at grazing angles and on the way back. Look for daylight below the stream, clipping foliage, detached supports and competing highlights. Use warm lanterns and the final arrival to guide attention. Keep distant detail within the headset budget.
+
+Use available Quest feedback first. If hardware is unavailable, implement the strongest reproducible fixes, state what remains unverified and give a short headset checklist. Follow repository test tiers and report measured results. Avoid new levels, menus and unrelated refactors.
