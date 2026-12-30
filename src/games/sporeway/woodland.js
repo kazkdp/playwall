@@ -1,6 +1,6 @@
 import { Mesh,MeshBasicMaterial,Shape,ShapeGeometry,EqualStencilFunc,ReplaceStencilOp } from 'three';
 import { Clay,TAU,group,paint,random } from './craft.js';
-import { meadow } from './meadow.js';
+import { clearing,meadow } from './meadow.js';
 import { rootBank } from './roots.js';
 import { habitat } from './habitats.js';
 import { horizon,horizons } from './horizons.js';
@@ -416,6 +416,14 @@ function portal(root,l,b,u,plants,minDock,art){
   // halves of a plank that crosses the stencil boundary.
   const deck=`
     if(region==0. && local.y<=.001){
+      // Dark joints and sun on the worn plank ends. Both halves
+      // of the landing share the same grain.
+      float plank=(${l.sill.toFixed(6)}-local.z)/.085;
+      float endGrain=abs(local.x-(${(x-Math.sign(x)*.116).toFixed(6)}));
+      float seam=smoothstep(.39,.5,abs(fract(plank)-.5));
+      float wash=.83+.125*sin(831.*floor(plank))+.086*sin(20.*local.x+sin(17.*local.z));
+      c*=wash*(1.-.39*seam)*(1.-.23*smoothstep(.199,.25,endGrain));
+      c=mix(c,vec3(.12,.115,.048),.38*smoothstep(.17,.26,endGrain));
       float lane=(${Math.sign(x)}.)*(${x.toFixed(6)}-local.x);
       float path=local.z+${b?'.166':'.706'};
       c*=.46+.51*smoothstep(0.,.29,path+.042*sin(local.x*19.));
@@ -429,7 +437,9 @@ function portal(root,l,b,u,plants,minDock,art){
   dock.add(new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck)));
   const recess=group(interior),tree=new Clay();door(tree,x,b);
   const trunk=tree.mesh(recess,inner);
-  const roots=rootBank(recess,x,b,u,test,art,lamp,windowpane);
+  const grove=group(interior,0,l.y,0);
+  const verge=group(stage,0,l.y,0);
+  const {gate,planted}=rootBank(grove,verge,recess,l,x,b,u,test,art,lamp,windowpane);
   recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test)));
   const panel=new Clay();
   for(let i=0;i<7;i++){
@@ -463,19 +473,33 @@ function portal(root,l,b,u,plants,minDock,art){
   const aperture=visible.boundingSphere;
   backMesh.geometry.boundingSphere=aperture.clone();
   sky.geometry.boundingSphere=aperture.clone();
-  const glen=meadow(stage,interior,l,edge,x,b,u,test,art,aperture);
+  // Keep the normal aperture for later maps and the loading fallback.
+  const outline=clearing(l,b);
+  const opening=new Mesh(new ShapeGeometry(new Shape(outline)),mask.material);
+  opening.name='Glen opening';
+  opening.renderOrder=mask.renderOrder;
+  interior.add(opening);
+  opening.geometry.computeBoundingSphere();
+  // The root geometry stretches out behind the opening. Only the
+  // aperture can show, even with both banks in peripheral vision.
+  planted.geometry.boundingSphere=opening.geometry.boundingSphere.clone();
+  planted.geometry.boundingSphere.center.y-=l.y;
+  const glen=meadow(stage,interior,l,outline,x,b,u,test,art,opening.geometry.boundingSphere);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
     const painted=map===0 && art.ready;
     glen(painted,quality);
-    roots.visible=painted;
+    grove.visible=verge.visible=gate.visible=opening.visible=painted;
+    mask.visible=!painted;
     sillGeo.setDrawRange(0,painted?onRoots:sillGeo.index.count);
     frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
     for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
-    stage.scale.set(Math.max(.001,k),Math.max(.001,k),1);
+    // Part the grass sideways. Scaling about the wall centre would lift
+    // the threshold off the room floor during the reveal.
+    stage.scale.set(Math.max(.001,k),painted?1:Math.max(.001,k),1);
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
     chimney.visible=!painted && b && villages[map].count>0;
     rotor.rotation.z=turn;

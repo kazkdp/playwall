@@ -35,19 +35,19 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 ## Shared landscapes
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
-- Map 0 only. meadow.js keeps upstream.webp and clover.webp aligned from the fixed survey point on a hemisphere behind each opening. Separate angular UVs cover the sides with grass.webp. Never reproject per eye. The entire mill including the wheel stays painted.
-- Side blades overlap the view at steep angles. The rolled rim meets the stencil plane. Grass and dew share the bend. Pollen stops at quality <= .51.
-- roots.js builds both Three.js banks with bark.webp and cushion.webp. The root hollow opens at local Z −.706 m and the lantern tree at −.184 m. The door swings inward by 90°. Keep the knob and plants clear of the walking lane.
-- woodland.js moves each root bank with its sill. Skip the last two piles in the dock index on roots only. horizons.js swaps both banks once all five paintings load and releases them on map changes. Procedural scenery covers loading and errors.
-- Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons. Drop distant plants first.
+- Map 0 only. meadow.js extends the opening down to layout.floor and reveals horizontally. The upper view keeps its fixed projection from the original survey. upstream.webp is the open sky view. clover.webp includes the static mill and wheel. Side views still use grass.webp.
+- forest.js joins the two strips of terrain at local Z=0. The larger bank is stencilled. The room-side clover, root, fallen leaf and mushrooms stay within the sill depth. The floor comes from PlayWall at creation, with layout.js fallback if missing.
+- roots.js seats both trunks and their terrain at the initial layout.y. Only the doorway surround, door and dock follow the lift. The root hollow opens at local Z −.706 m and the lantern tree at −.184 m. The door opens inward by 90°.
+- Bark and terrain share bark.webp and moss.webp across banks. horizons.js switches both banks when all five paintings load. Use the original mask and scenery for loading, errors and later maps. Keep pollen off at quality <= .51.
+- Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
 
 ## Checks
-- Full npm test passed 717/717 on base 402a7cb. Production build passed with existing Zod, source map and chunk size warnings.
-- 29/29 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and texture loads stubbed.
-- Isolated geometry across three eye heights. No gaps in 1,584 sightlines or 300 grazing rays. 96 forward landmarks within 0.80 source pixels. 3,000 open doorway rays clear at least 193 mm past the threshold. Procedural water clearance 101 mm minimum across 360 samples.
-- Isolated mono WebGL with loaded artwork. Angled village 20 calls and 121,677 triangles. Forward hollow 19 calls and 105,369 triangles. Geometry and texture counts returned to zero on disposal.
-- No input changes or IWER rerun. No end-to-end or physical Quest verification this pass.
+- Production build on 610508a passed with existing Zod, source map and chunk warnings. Full npm test passed 718/718.
+- 30/30 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and stubbed texture loads.
+- Isolated geometry across three eye heights. All 7,056 low sightlines covered through ±83°, all 1,908 seam vertices matched. No ground drift during lifts. 3,000 doorway samples cleared at least 193 mm. Procedural stream clearance at least 101 mm over 360 samples.
+- Scenery counts alone, hollow 13 draws and 36,196 triangles, destination 14 and 35,926. Isolated mono WebGL loaded all three habitats and released the geometry and textures on disposal.
+- No input changes or IWER rerun. No full wall end-to-end or physical Quest verification this pass.
 
 ## Next on Quest 3
-1. Compare the front composition with both grazing views, crouch under a dock, check the rim against passthrough and watch the last Scout through the door.
-2. Check stereo comfort, sustained frame time, cold load, 5→6 and repeated exits. The distant grass and stream remain paintings.
+1. Check both floor joins and root contact while crouching and leaning sideways. Compare the open sky with the mill view, and watch the stationary banks through 3→4→5.
+2. Check initial loading, the mask change at 5→6, real furniture clearance, stereo comfort and sustained frame time.

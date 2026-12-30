@@ -410,3 +410,44 @@ test('the glen entrances clear the walking lane and close behind it',async()=>{
     banks.dispose();
   }
 });
+
+test('both glen thresholds stay on the room floor through the Bark Slide lift',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const [floorY,eyeY,z1] of [[-1.25,-.21,1.25],[-1.4,.3,3]]){
+    const l=survey(1.22,.75,V(0,eyeY,.97),{floorY,scanned:true,z1});
+    const root=new Group(),banks=woodland(root,l,{});
+    const fixed=new Map();
+    for(const level of [2,3,4]){
+      const s=simulation(l,()=>{},level);
+      s.world.time=s.clock=5;
+      banks.update(s,1,transition(s));root.updateMatrixWorld(true);
+      for(const [b,stage] of root.children.entries()){
+        const landing=stage.getObjectByName(b?'Lantern tree':'Root hollow');
+        const point=b?s.track.exit.start:s.track.entry.end;
+        assert.ok(Math.abs(landing.getWorldPosition(V()).y-point.y)<1e-6);
+        for(const name of ['Glen opening','Room moss','Planted bank']){
+          const mesh=stage.getObjectByName(name);
+          if(!fixed.has(mesh))fixed.set(mesh,mesh.matrixWorld.clone());
+          assert.ok(mesh.matrixWorld.equals(fixed.get(mesh)));
+          mesh.geometry.computeBoundingBox();
+          const box=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+          assert.ok(Math.abs(box.min.y-floorY)<1e-6);
+          if(name==='Room moss'){
+            assert.ok(box.min.z>=-1e-6 && box.max.z<=l.depth+1e-6);
+            assert.ok(b?box.min.z>l.depth-l.sill:box.max.z<l.sill);
+            assert.ok(box.max.y<point.y-.055);
+          }
+        }
+        const normal=V(0,0,1).transformDirection(stage.matrixWorld);
+        for(const x of [-.51,0,.51]){
+          const mask=stage.getObjectByName('Glen opening');
+          const ray=new Raycaster(stage.localToWorld(V(x,floorY+.001,.4)),normal.clone().negate());
+          assert.ok(ray.intersectObject(mask).length);
+          ray.ray.origin.y-=.002;
+          assert.equal(ray.intersectObject(mask).length,0);
+        }
+      }
+    }
+    banks.dispose();
+  }
+});
