@@ -6,10 +6,13 @@ const urls=[
   new URL('./clover.webp',import.meta.url).href,
   new URL('./lotus.webp',import.meta.url).href,
   new URL('./bluebells.webp',import.meta.url).href,
+  new URL('./upstream.webp',import.meta.url).href,
+  new URL('./acorn.webp',import.meta.url).href,
+  new URL('./cushion.webp',import.meta.url).href,
 ];
 
-// One texture for both banks. Decode the next valley during its preceding
-// crossing. Only the current painting is bound and uploaded to the GPU.
+// The first valley has two views and two shared cutouts. Retire all four
+// on leaving it. Later valleys each share one horizon across both banks.
 export function horizons(){
   const loader=new TextureLoader(),cache=new Map();
   const uniforms={
@@ -24,13 +27,18 @@ export function horizons(){
     }
     return cache.get(index);
   }
+  const art={mill:{value:null},brook:{value:null},hut:{value:null},moss:{value:null}};
   let firstLight;
-  return {uniforms,update(s,scene){
+  return {uniforms,art,update(s,scene){
     const {map,time,wind,villages}=s.world;
     const texture=request(map);
+    art.mill.value=map===0?texture:null;
+    art.brook.value=map===0?request(3):null;
+    art.hut.value=map===0?request(4):null;
+    art.moss.value=map===0?request(5):null;
     const next=mapFor(nextLevel(s.level));
     if(next!==map)request(next);
-    for(const [id,old] of cache)if(id!==map && id!==next){
+    for(const [id,old] of cache)if(id!==map && id!==next && !(map===0 && id>=3)){
       old.dispose();cache.delete(id);
     }
     if(uniforms.painting.value!==texture){
@@ -46,6 +54,7 @@ export function horizons(){
     uniforms.region.value=map;
   },dispose(){
     uniforms.painting.value=null;
+    for(const slot of Object.values(art))slot.value=null;
     for(const texture of cache.values())texture.dispose();
     cache.clear();
   }};

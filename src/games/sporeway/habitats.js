@@ -22,33 +22,19 @@ function stem(g,p,h,lean,r,col){
     [r,r*.89,r*.71,r*.49],col,8);
   return tip;
 }
-function clover(g,p,r,a,col){
-  for(let i=0;i<3;i++){
-    const dir=a+i*TAU/3;
-    g.tag=8;
-    g.grid(8,6,(u,t)=>{
-      const b=2*u-1,side=b*r*.57*sin(PI*t)**.55;
-      const l=r*t*(1-.12*Math.cos(b*PI)*t);
-      const y=r*(.20*t+.16*sin(t*PI)+.14*Math.abs(b)*sin(PI*t));
-      const stripe=Math.abs(t-.54+.21*Math.abs(b))<.072;
-      g.vertex(p.x+l*sin(dir)+side*cos(dir),p.y+y,p.z+l*cos(dir)-side*sin(dir),
-        stripe?0xbad865:col,.65+.38*t+(u===.5?.29:0));
-    },false);
-  }
-}
-function blossom(g,p,r,lotus){
+function blossom(g,p,r){
   // Two offset courses of cupped petals, tilted together towards the light.
-  const count=lotus?14:16;
+  const count=14;
   g.tag=9;
   for(let j=0;j<count;j++){
     const a=TAU*j/count+.19*sin(j*4),k=j%2;
     g.grid(4,5,(u,t)=>{
-      const b=u*2-1,side=r*b*(lotus?.31:.128)*sin(PI*t)**(lotus?.9:.48);
-      const l=r*(.082+t*(lotus?.94-.38*k:.93-.065*k));
+      const b=u*2-1,side=r*b*.31*sin(PI*t)**.9;
+      const l=r*(.082+t*(.94-.38*k));
       const x=l*sin(a)+side*cos(a),z=l*cos(a)-side*sin(a);
-      const cup=lotus?t*(.46+.38*k)+t**3*.19:.08*k+.19*sin(t*PI);
-      g.vertex(p.x+x,p.y+r*cup+Math.abs(side)*.35-z*(lotus?.23:.48),p.z+z,
-        lotus?(t>.75?0xff86a7:0xffceb1):0xfff9da,.68+.39*t+.09*b*b);
+      const cup=t*(.46+.38*k)+t**3*.19;
+      g.vertex(p.x+x,p.y+r*cup+Math.abs(side)*.35-z*.23,p.z+z,
+        t>.75?0xff86a7:0xffceb1,.68+.39*t+.09*b*b);
     },false);
   }
   g.bean(p.x,p.y+r*.084,p.z,r*.29,r*.18,r*.29,0xffb534,12,6,.1);
@@ -88,11 +74,8 @@ export function habitat(map){
       const x=side*(.87+rand()*.48+j*.31);
       const p=V(x,-.59,z),h=.76+rand()*.79;
       const top=stem(g,p,h,-side*r*.88,r*.103,leaf);
-      if(map===0){
-        if(j%2)clover(g,top,r*1.78,j,leaf);
-        else blossom(g,top,r*1.26,false);
-      }else if(map===1){
-        if(j%2)blossom(g,top,r*1.46,true);
+      if(map===1){
+        if(j%2)blossom(g,top,r*1.46);
         else pad(g,top,r*1.82);
       }else bells(g,top,r*.49,side);
     }
@@ -110,7 +93,6 @@ export function habitat(map){
     for(let j=0;j<4;j++){
       const p=V(side*(.91+j*.23),-.44,-.63-j*.82);
       const top=stem(g,p,.34+rand()*.26,side*.06,.019,leaf);
-      if(map===0)clover(g,top,.225,.37*j,leaf);
       if(map===1){
         g.bean(top.x,top.y+.084,top.z,.038,.145,.038,0xca772c,8,6);
         pad(g,p.clone().add(V(-side*.17,.22,.06)),.28);
@@ -123,7 +105,7 @@ export function habitat(map){
   // scale. Its stem starts below the valley floor, safely behind the mill.
   if(map!==2){
     const top=stem(g,V(-1.04,-.74,-3.28),1.39,.61,.045,leaf);
-    blossom(g,top,.39,map===1);
+    blossom(g,top,.39);
   }
   const essential=g.index.length;
   // Optional distant layer at the end of the same buffer. Drop it first.

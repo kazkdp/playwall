@@ -1,5 +1,6 @@
 import { Mesh,MeshBasicMaterial,Shape,ShapeGeometry,EqualStencilFunc,ReplaceStencilOp } from 'three';
 import { Clay,TAU,group,paint,random } from './craft.js';
+import { meadow } from './meadow.js';
 import { habitat } from './habitats.js';
 import { horizon,horizons } from './horizons.js';
 import { levels } from './levels.js';
@@ -305,7 +306,7 @@ function trim(g,l,edge,seed){
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled, including the painted drum.
-function portal(root,l,b,u,plants,minDock){
+function portal(root,l,b,u,plants,minDock,art){
   const stage=group(root,0,0,b?l.depth:0);
   if(b) stage.rotation.y=Math.PI;
   const interior=group(stage),edge=[],shape=new Shape(),x=b?-l.x:l.x;
@@ -398,14 +399,30 @@ function portal(root,l,b,u,plants,minDock){
     layer.scale.x=b?1:-1;
     interior.add(layer);return layer;
   });
-  const surround=new Clay();trim(surround,l,edge,b?15:48);surround.mesh(stage,outer);
+  const surround=new Clay();trim(surround,l,edge,b?15:48);
+  const frame=surround.mesh(stage,outer);
   const dock=group(stage),sill=new Clay();landing(sill,b,l);
   // Split at the physical aperture. Recessed boards, including their
   // rope ends, cannot appear beyond the rim at grazing angles.
   const sillGeo=sill.geometry();
-  dock.add(new Mesh(sillGeo,surface('if(local.z<0.) discard;')));
-  const recess=group(interior),tree=new Clay();door(tree,x,b);tree.mesh(recess,inner);
-  recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;',test)));
+  // Shade under the porch and the three greeters, including the two
+  // halves of a plank that crosses the stencil boundary.
+  const deck=`
+    if(region==0. && local.y<=.001){
+      float lane=(${Math.sign(x)}.)*(${x.toFixed(6)}-local.x);
+      float path=local.z+${b?'.166':'.706'};
+      c*=.46+.51*smoothstep(0.,.29,path+.042*sin(local.x*19.));
+      ${b?`if(clock>3.58){
+        float guest=clamp(floor((lane-.093)/.076+.5),0.,2.);
+        vec2 feet=vec2(lane-.093-guest*.076,local.z-(${(l.sill-.097).toFixed(6)}));
+        c*=.53+.47*smoothstep(.006,.029,length(feet*vec2(1.,1.44)));
+      }`:''}
+    }
+  `;
+  dock.add(new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck)));
+  const recess=group(interior),tree=new Clay();door(tree,x,b);
+  const trunk=tree.mesh(recess,inner);
+  recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test)));
   const panel=new Clay();
   for(let i=0;i<7;i++){
     const h=.103+.069*Math.sqrt(1-((i-3)/3.3)**2);
@@ -438,28 +455,35 @@ function portal(root,l,b,u,plants,minDock){
   const aperture=visible.boundingSphere;
   backMesh.geometry.boundingSphere=aperture.clone();
   sky.geometry.boundingSphere=aperture.clone();
-  return (s,scene)=>{
+  const glen=meadow(stage,interior,l,edge,x,b,u,test,art);
+  return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    for(let i=0;i<layers.length;i++)layers[i].visible=i===map;
+    const painted=map===0 && !!(art.mill.value?.image && art.brook.value?.image &&
+      art.hut.value?.image && art.moss.value?.image);
+    glen(painted,scene,turn,quality);
+    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
+    for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
     stage.scale.set(Math.max(.001,k),Math.max(.001,k),1);
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
-    chimney.visible=b && villages[map].count>0;
+    chimney.visible=!painted && b && villages[map].count>0;
     rotor.rotation.z=turn;
+    hinge.position.z=painted?-.162:-.144;
+    hinge.scale.y=painted?1.16:1;
     hinge.rotation.y=-1.49*ease(s.door*2);
   };
 }
 export function woodland(root,layout,uniforms){
-  const skies=horizons(),plants=maps.map((_,i)=>habitat(i));
+  const skies=horizons(),plants=maps.slice(1).map((_,i)=>habitat(i+1));
   const u={...uniforms,...skies.uniforms};
   const lowest=end=>layout.y+Math.min(...levels.map(level=>level.nodes.at(end)[1]));
-  const a=portal(root,layout,false,u,plants,lowest(0)),b=portal(root,layout,true,u,plants,lowest(-1));
+  const a=portal(root,layout,false,u,plants,lowest(0),skies.art),b=portal(root,layout,true,u,plants,lowest(-1),skies.art);
   return {update(s,quality,scene){
     skies.update(s,scene);
-    const geo=plants[s.world.map];
-    geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
-    a(s,scene);b(s,scene);
+    const geo=plants[s.world.map-1];
+    if(geo)geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
+    a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};
 }

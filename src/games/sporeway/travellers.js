@@ -187,7 +187,7 @@ export function travellers(root,uniforms){
     // houses. Their trip takes its time and survives a new puzzle.
     const village=world.villages[world.map];
     const age=(world.time-village.arrivedAt)%43;
-    if(village.first && age>3 && age<16 && s.eye.z<l.depth){
+    if(world.map!==0 && village.first && age>3 && age<16 && s.eye.z<l.depth){
       const t=(age-3)/13;
       villageWalk(-l.sign,t,point);
       point.set(-point.x,point.y,l.depth-point.z);
@@ -202,7 +202,10 @@ export function travellers(root,uniforms){
       const appear=ease((world.time-3.58-i*.21)*4)*(1-scene.mist);
       if(!appear)continue;
       point.set(end.x-l.sign*(.093+i*.076),scene.destination,end.z+.097);
-      put(s,i===1?'ink':'red',point,Math.PI,appear,null,25+i);
+      // In the meadow the first settler joins the welcome party on
+      // the dock. Only the later villages have a suspension walk.
+      const resident=!world.map && i===2 && village.first;
+      put(s,resident || (i===1?'ink':'red'),point,Math.PI,appear,null,25+i);
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;
