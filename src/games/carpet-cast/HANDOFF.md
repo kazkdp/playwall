@@ -2,57 +2,55 @@
 
 Main wall, order 260. No tool or board.
 - index.js supplies the diorama and SDK plane iterator. game.js owns the lazy room game.
-- One attached tree for prewarming. First update closes the hub portal and starts sound.
-- dispose stops private sound nodes. PlaySystem removes the tree and disposes meshes, shader maps and instances.
-- Inspect __play().state for phase, elapsed, cycle, flood, level, rescued, total, opening, pools, reach, owner, tracked, ring, ready, armed, carrying, guide, greeting, wave and fish states.
+- The first update closes the hub portal. Keep one attached tree for prewarming and PlaySystem disposal.
+- Inspect __play().state for phase, elapsed, cycle, flood, opening, bowl, tracked, owner, carrying, fish, rescued, greeting and wave.
+- The default is a glass bowl and the original brass hole. The three rock pools are temporarily off.
+- Kas wants major Carpet Cast updates published after Tier 3 and CI unless a hold is requested. Verify the live build.
+- Passing useBowl=false to game.create restores the previous hand.js, bubble.js and tide.js interaction for comparison.
 
-## Play and tuning
-- Spill → shallows → reunion → reef → call → whale → parade. First three arrivals unlock the reef.
-- First launch starts a 5.6 s spill. The same three babies ride out through the glass and settle into their swim lanes.
-- The surge drains toward the brass opening and stops drawing by 5.22 s. Replay uses the 2.86 s pool fill only.
-- The worried parent glances down and sends bubbles to a waiting youngster. Any pool can be first.
-- The parent greets each arrival at its wall endpoint. On the third, siblings circle and a wave reaches the brass lip.
-- Reunion lasts 3.14 s. The compact rim expands with the wave. The reef stays locked until the crest passes.
-- Original 10–12 deep animals plus whale. The same bubble works throughout. No fishing tackle or automatic pickup.
-- hand.js reads only PlayWall SDK grip positions in stage metres. Hand or controller, no gesture gates.
-- Centre at the end of the spill. Move up to 21 cm across the horizontal plane to cover the play area.
-- bubble.js pairs the hand pearl and surface ring. A gold film hugs the selected baby. Up means lift 2.8–4.4 cm.
-- After a miss, aqua chevrons at the pearl and pool show the 2.4 cm lowering reset.
-- Hold ownership for 650 ms after loss. Reconnect rebases horizontal steering and discards any lift.
-- rescue.js uses local half strokes of 3.9 s (easy), 2.95 s (wide slow turn) and 2.3 s (rest then dart).
-- Ring radius is 36% of the nearest occupied pool, 29% in shared lanes. Allow up to 160 ms grace near the edge.
-- Three local misses slow the next turn to 53% speed. No automatic catch. Deep selection uses the eye-to-fish surface crossing.
-- pool or reef → held → rise → visit → enter → free. Secured fish wait for clearance, even across tracking gaps.
-- Up to two visitors. Only actual arrivals count. After the whale an 8.6 s parade leads back to the spill.
+## Play
+- Spill → shallows → reunion → reef → call → whale → parade. First launch has a 5.6 s spill.
+- Three babies ride the crest to separate lanes in the brass hole. The worried parent guides with bubbles.
+- The surge finishes drawing by 5.22 s. Replay uses a short opening without another flood.
+- rescue.js keeps the easy swimmer, wide arc and dart with half strokes of 3.9, 2.95 and 2.3 s.
+- bowl.js owns pickup and delivery. glass.js draws rolled glass, rippling water, braided ropes and moving cues.
+- Grip the bowl or turquoise handles with curled fingers or the existing controller trigger. Either or both hands work.
+- PlayWall supplies IWSDK hand shape and grip poses. TwoHandsGrabbable uses select and first-pointer translation.
+- ropes.js shares the path between contact and drawing. Hands can change places on either cord without a pinch.
+- The mean of the grips lowers the empty bowl. Once loaded, each upward stroke counts once, even with overlapping grips.
+- Pull 32–48 cm in total. Reach for the bright wrap below the lifting hand. Open and reach down again with either hand.
+- Lowering, releasing or losing a hand preserves progress. New grips and tracking recovery rebase the pull.
+- The empty bowl follows a short pickup. Lower 16 cm from rest to submerge it. Steer sideways to choose a swimmer.
+- After 190 ms submerged near a fish it swims over the lip in 810 ms. Gold chevrons signal lift. Released handles pulse to invite a new grip.
+- The jar rocks toward the loaded side. Water sloshes independently and the splash follows the surface crossing.
+- Raise to the cradle. Open the lifting hand palm-up in the bowl or reach inside with a fresh grasp or controller.
+- Move toward the bubbles on the tank. A 15–28 cm reach extends into the glass. Pulling back reverses it.
+- The parent greets each actual arrival. The third starts the 3.14 s reunion and sends a ripple to the brass rim.
+- The same bowl rescues 10–12 deep animals and the whale. The 8.6 s parade leads to replay.
 
 ## Space and rendering
 - Stage +Y up, +Z toward player. Glass at room.glassZ. space().floorY is authoritative.
-- placement.js converts world boxes and plane edges into stage space. Scan refresh every 1.18 s.
-- Keep the deep opening separate. Place up to three clear coves around it. Siblings can share if space is tight.
-- When only one clear footprint exists, temporarily contract the deep aperture beside a shared pool.
-- No clear opening means waiting for scan or head movement. Hermite visits check eye, ceiling, edges and furniture.
-- spill.js draws a waterfall and one moving surface up to 26 cm high. floodGrid checks connected floor on each scan.
-- One 128 × 128 slope map drives simulated sky reflections per eye on the surge, pools, deep rim and tank ceiling.
-- The pearl stirs highlights on the water. Each baby has its own shadow and wake, including in a shared pool.
-- tide.js shares one model for the basalt, scallops, coral, sand and sea star. Keep the centre clear.
-- rescue.js hides obstructed parts of the outgoing ride. tide.js only updates the rock pools once the flood ends.
-- effects.js carries the wall cascade and ripple across the disk. brass.js lights the enamel and wet metal.
-- portals.js writes only stencil bit 0x80. Wall stamp −90, erase −80, deep floor stamp −79.
-- Creatures, soap film and bubbles clip per eye. brass.js makes the rim. reef.js and coral.js share instanced colonies.
-- geometry.js and creatures.js build one indexed geometry per species. skin.js bakes 256 × 128 markings.
-- Local +Z is nose. swimming.js animates expression, fins, spine, puffer, turtle strokes, ray wings and flukes.
-- water.js bakes one 192 × 192 light texture. effects.js pools 144 particles. audio.js uses five positional buses.
-- No new dependencies, scene lights, physics, model files or render targets.
+- placement.js converts world boxes and plane edges to stage space. Scan refresh every 1.18 s.
+- Check the route from the cradle to the opening and the moving fish to the pane. Wait on blocked placements.
+- Hand loss stops travel. Reconnect rebases movement. After 650 ms or trigger release the carried fish returns to the bowl.
+- Loss of the floor pauses play. Preserve the catch and rope depth on relocation.
+- spill.js limits connected water to a rounded shore inset 6 cm from the sides, far end and scanned edges.
+- The front slows, foams and thins there. The waterfall still starts at the wall and meets the floor at z = 0.22 m.
+- portals.js owns stencil bit 0x80. Wall stamp −90, erase −80, deep floor stamp −79. Clip per eye.
+- hand-mask.js borrows the live IWSDK skinned mesh at order 998. Depth-tested zero alpha reveals passthrough hands.
+- Detach the masks on dispose. Leave the SDK geometry, skeleton and outline alone. Controllers retain their SDK models.
+- water.js supplies shared slope and light textures. effects.js pools 144 particles. brass.js draws the rim.
+- reef.js and coral.js share instanced colonies. geometry.js, creatures.js, skin.js and swimming.js own the animals.
+- Local +Z is nose. audio.js uses five positional buses. No new dependencies or render targets.
 
-## Verification for the ocean opening and water polish
-- Tier 3 passed 715/715 tests including 16 Carpet Cast tests. Production build passed with a large-chunk warning.
-- At 40 Hz over 12 s, a centred ring was ready 68%, 34%, 23% of frames in three separate pools.
-- Tests cover deliberate lifts, shared pools, blocked arrivals, loss of head, hand and floor, reef, whale and replay.
-- WebGL checks covered the surge, lit shallows and a close pool. Wide view measured 39 draws, excluding hub.
-- Prior IWER check with simulated time passed miss, reset, scoop and arrival on left hand and right controller. Input unchanged.
-- No physical Quest result or headset frame-rate measurement yet.
+## Verification
+- Tier 3 passed 728/728 repo tests including 25 game tests and the production build with the existing chunk size warning.
+- Tests cover shore clearance, both modes, gaps in tracking and scans, blocked arrivals, family, reef, whale and replay.
+- IWER Quest 3 passed a right–left–right climb on one rope and return through the glass with hands and controllers.
+- The isolated game used emulated XR joints with handShape, controller select and stepped simulation time.
+- Internal WebGL checks covered two stages of the pull and passthrough depth ordering. No physical Quest measurements yet.
 
 ## Next Quest 3 checks
-1. Watch an unprompted first rescue seated and standing. Check the gaze, bubble trail, target choice, lift and reset.
-2. Try each pool first, including shared layouts, jitter, hand changes, tracking loss and late furniture scans.
-3. Check surge comfort, stereo edges, stranded fish, sound and 72 Hz pacing through room scans, reunion, reef, whale and replay.
+1. Check hand alignment against the real rope grip, depth ordering at the fingers and palm, and switches to controllers.
+2. Watch seated and standing players alternate grips, pause, resume with one hand and scoop. Check tight room scans.
+3. Check glass legibility, sound and 72 Hz pacing through the surge, reunion, deep animals and replay.

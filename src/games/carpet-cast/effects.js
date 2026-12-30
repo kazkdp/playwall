@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { vertexSpace, fragmentSpace } from './portals.js';
-import { lip, foot } from './spill.js';
+import { lip, foot, shoreDistance } from './spill.js';
 import { clear, ease } from './placement.js';
 import { highlights } from './water.js';
 
@@ -111,6 +111,16 @@ export function effects(root,shared){
           if(clear(scan,x,y,z,.036))add(x,y,z,.024+.04*(1-u),1);
         }
       }
+      // Bubbles gather just inside the glass to welcome the carried fish.
+      const bowl=state.bowl;
+      if(bowl?.stage==='palm'){
+        const r=Math.min(.14,scan.height*.19,scan.width*.15)*(1-.46*bowl.reach);
+        for(let i=0;i<12;i++){
+          const a=t*1.6+i*Math.PI/6;
+          add(bowl.goal.x+r*Math.cos(a),bowl.goal.y+r*Math.sin(a),
+            scan.glass-.025,.022+.011*Math.sin(t*5+i),-1);
+        }
+      }
       // The school sends a curved wave down to the far brass lip.
       // Continue the same crest across the water in the surface shader.
       if(phase==='reunion'&&wave>0&&wave<.72){
@@ -145,7 +155,7 @@ export function effects(root,shared){
           const y=h.y+state.level+.014+u*(1.05+.78*Math.cos(i)**2-u*3.9);
           const x=lip(scan)*Math.sin(i)+r*Math.cos(a);
           const z=foot+r*Math.abs(Math.sin(a));
-          if(y>=h.y&&clear(scan,x,y,z,.035))add(x,y,z,.028+.042*Math.sin(i*5)**2,1,1.42);
+          if(y>=h.y&&shoreDistance(scan,x,z)>.035&&clear(scan,x,y,z,.035))add(x,y,z,.028+.042*Math.sin(i*5)**2,1,1.42);
         }
       }
       for(let i=0;i<42;i++){

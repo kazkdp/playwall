@@ -79,5 +79,10 @@ All CC0, checked on their OpenGameArt pages. Cut, pitched and levelled.
 | chime | M |
 | boing_1–3 | Synthesised for this game, no recording |
 
+## The big crash, 2026-12-30
+
+crash_1–3 are mixed from this game's own shatter, skitter, clink and knock files
+above, with a synthesised low thump and rumble. No new recordings.
+
 `../walnut.webp` and `../oak.webp` are timber pictures generated for this game
 with Google Gemini, not photographs.

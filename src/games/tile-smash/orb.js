@@ -103,7 +103,7 @@ function ribbon(root,inverse) {
       varying vec2 st;
       void main(){
         float f=1.-abs(st.x);
-        gl_FragColor=vec4(1.,.19+.51*f*f,.014+.2*f*f,.81*f*(1.-st.y));
+        gl_FragColor=vec4(1.,.28+.68*f*f,.025+.65*f*f,.81*f*(1.-st.y));
         #include <colorspace_fragment>
       }`,
   },inverse);
@@ -159,7 +159,7 @@ export function orb(root) {
       uniform float flare; uniform vec3 hue;
       ${metalSurface}
       void main(){
-        vec3 c=metal();
+        vec3 c=metal()+vec3(.26,.22,.15)+hue*(.17+.2*flare);
         c+=vec3(.29,.086,.011)*pow(1.-abs(dot(normalize(eye),normalize(n))),2.);
         c+=mix(rgb,hue,.66)*glow*(1.66+flare);
         gl_FragColor=vec4(c,1.);
@@ -221,7 +221,7 @@ export function orb(root) {
     flare.value=hit+b.power*hit;
     if(b.v.z<0 && b.power>.4) hue.value.set(.09,.74,1);
     else hue.value.set(1,.27,.008);
-    gap.value=.024+.02*Math.sin(state.clock*3)+.094*hit+.67*(1-build);
+    gap.value=.012+.01*Math.sin(state.clock*3)+.032*hit+.67*(1-build);
     angle+=dt*(.62+Math.min(3,b.v.length()*.46)+.86*hit);
     for(let i=0;i<2;i++) {
       const visible=i===0?b.p.z<b.r*2:b.p.z>=-b.r*2;
@@ -236,7 +236,7 @@ export function orb(root) {
       m.position.copy(b.p);
       m.rotation.set(.29+angle*.52,angle,.22+angle*.28);
       m.scale.set(k,k,k*(1-.135*hit**4));
-      c.scale.setScalar(k*(.834+.021*Math.sin(time.value*5)+.036*hit));
+      c.scale.setScalar(k*(.978+.006*Math.sin(time.value*5)+.025*hit));
     }
     trail(b,dt);
   };

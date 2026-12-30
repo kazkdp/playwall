@@ -95,7 +95,9 @@ export function effects(root){
         break;
       }
     }
-    for(let i=0;i<52*quality;i++){
+    // Leave the socket lights legible through Clover Glen's breeze.
+    const motes=s.world.map===0 && s.def.mood!=='rain'?16:52;
+    for(let i=0;i<motes*quality;i++){
       const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q)+s.world.wind*.062*Math.sin(q*.86),z=l.sill+l.span*((i*.618)%1);
       const y=l.y+.117+.211*Math.sin(t*.35+i);
       if(s.def.mood==='rain')dot(x,l.y+.58-((i*.57+t*1.2)%1),z,.0015,0xa7d0f4,9);

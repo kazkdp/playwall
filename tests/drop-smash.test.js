@@ -446,6 +446,27 @@ test('a load waits on the ledge as long as it likes, then a sweep of the hand se
   assert.ok(s.stats.breaks>=4,String(s.stats.breaks));
 });
 
+test('a full ledge swept off together ends in the big crash, one bottle never does',t=>{
+  const heard=(n,seed)=>{
+    let q=seed,loud=0;
+    const s=simulation(layout(),(key,p,amp)=>{if(key==='crash')loud=Math.max(loud,amp);},()=>((q=Math.imul(q,1664525)+1013904223>>>0)/4294967296));
+    s.init(H);
+    const types=['paint-bottle','jug','marble-jar','sweets-jar'];
+    for(let i=0;i<n;i++){const b=s.spawn(types[i%4],((i%4)-1.5)*.19,.3,i>3?.3:.12);b.mode='held';s.drop(b);run(s,.25);}
+    for(const x of [.12,.27]){
+      const palms=[-x,x].map(v=>new Vector3(v,.1,s.L.front+.06));
+      for(let i=0;i<32;i++){palms.forEach((v,j)=>{v.z-=.02;s.hand(j,v,null);});run(s,1/60);}
+      s.hand(0,null);s.hand(1,null);run(s,.15);
+    }
+    run(s,8);const breaks=s.stats.breaks;s.dispose();return {loud,breaks};
+  };
+  for(const seed of [5,17,40]){
+    const one=heard(1,seed),all=heard(8,seed);
+    assert.equal(one.loud,0);
+    assert.ok(all.breaks>=6&&all.loud>=.35,JSON.stringify(all));
+  }
+});
+
 test('a light push rolls a lying bottle off, a sideways one only moves it',t=>{
   const s=rig(t),b=s.spawn('paint-bottle',0,.2,.2);b.mode='held';b.q.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
   s.drop(b);run(s,.6);assert.ok(!b.stands);
@@ -738,11 +759,12 @@ test('the sound graph starts, staggers smashes, falls back without files and cle
     createDelay:()=>node('delay'),createWaveShaper:()=>node('limit'),createBufferSource:()=>node('source')};
   const root=new Group(),L=layout(),listener={context,getInput:()=>({})};
   const sound=courtyardSound(root,()=>listener,L);await sound.ready;
-  assert.equal(root.children.length,voiceCount);
+  assert.equal(root.children.length,voiceCount+1,'and one voice kept for the big crash');
   assert.equal(starts.length,0,'silent until something is hit');
   assert.ok(delayBetween.fracture<=.025);
   for(let i=0;i<5;i++)sound.play('fracture',new Vector3(),.9);
   assert.equal(starts.length,5);
+  sound.play('crash',new Vector3(),1);assert.equal(starts.length,5,'no stand-in for the big crash');
   for(const key of ['clink','candy','rattle','shake','egg','duck','coin','cash','spin','boing','thump','slime','fanfare','chime','pop','split','splash','snap','marble','thud','wood','slosh','skitter']){
     const n=starts.length;context.currentTime+=3;sound.play(key,new Vector3(),.5);
     assert.equal(starts.length,n+1,key);
