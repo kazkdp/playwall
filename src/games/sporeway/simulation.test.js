@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group,Matrix4 } from 'three';
+import { Group,Matrix4,Raycaster } from 'three';
 import { V,survey,furnitureInGlass } from './layout.js';
 import { transition } from './landscape.js';
 import { levels } from './levels.js';
@@ -346,6 +346,29 @@ test('the stream crest clears both planked approaches at the lowest sockets',asy
         if(position.getZ(j)>-(i?.55:1.03))highest=Math.max(highest,position.getY(j));
       }
       assert.ok(Number.isFinite(highest) && highest+.003<sill-.055);
+    }
+    banks.dispose();
+  }
+});
+
+test('both meadow apertures stay backed by the painted surface above and below the sill',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const y of [-.21,.2,.61]){
+    const l=survey(1.22,.75,V(0,y,1),{floorY:-1.25,scanned:true,z1:3});
+    const root=new Group(),banks=woodland(root,l,{});
+    root.updateMatrixWorld(true);
+    for(const stage of root.children){
+      const bank=stage.getObjectByName('Grass valley');
+      bank.geometry.computeBoundingBox();
+      assert.ok(bank.geometry.boundingBox.max.z<0);
+      for(const offset of [-.15,.15])for(const x of [-.31,0,.31])for(const v of [-.86,.86]){
+        const eye=stage.localToWorld(V(offset,y+offset,1));
+        const target=stage.localToWorld(V(x,v*l.height,0));
+        const ray=new Raycaster(eye,target.sub(eye).normalize());
+        const hit=ray.intersectObject(bank)[0];
+        // A normal lean must see the picture, clear of its folded edges.
+        assert.ok(hit && hit.uv.x>=0 && hit.uv.x<=1 && hit.uv.y>=0 && hit.uv.y<=1);
+      }
     }
     banks.dispose();
   }
