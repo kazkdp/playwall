@@ -1,5 +1,6 @@
 import { clearance, setGoal } from './flight.js';
 import { clamp, mix, smooth } from './math.js';
+import { contain, leaves } from './outline.js';
 
 // The gun is short on purpose: the player has to go to the ghosts. They keep
 // their distance, run when noticed and tire. Once hooked they fight on a
@@ -22,6 +23,7 @@ export function wary(f) {
 // The top of a wardrobe is out of a child's reach.
 const high=(f,p)=>p.y>f.eye.y+.2;
 const blocked=(f,x,z)=>f.perches.some(p=>high(f,p) && x>p.left-.1 && x<p.right+.1 && z>p.edge-.1 && z<p.back+.1);
+const spot={x:0,z:0};
 const flat=(g,e)=>Math.hypot(g.x-e.x,g.z-e.z);
 
 export function calm(g) {
@@ -37,12 +39,15 @@ function escape(s,g) {
   let best=-Infinity,bx=g.x,bz=g.z;
   for(let i=0;i<12;i++) {
     const a=heading+(i*Math.PI/6)+(rand()-.5)*.4, reach=1.2+rand();
-    const x=clamp(g.x+Math.sin(a)*reach,f.left+margin,f.right-margin);
-    const z=clamp(g.z+Math.cos(a)*reach,.3,f.back-margin);
+    spot.x=clamp(g.x+Math.sin(a)*reach,f.left+margin,f.right-margin);
+    spot.z=clamp(g.z+Math.cos(a)*reach,.3,f.back-margin);
+    contain(f.outline,spot,margin);
+    const {x,z}=spot;
     const dx=x-g.x,dz=z-g.z,len=dx*dx+dz*dz;
     const t=len?clamp(((e.x-g.x)*dx+(e.z-g.z)*dz)/len):0;
     const gap=Math.hypot(g.x+dx*t-e.x,g.z+dz*t-e.z);
-    const score=Math.min(2.6,Math.hypot(x-e.x,z-e.z))+1.1*Math.min(gap,1.2)+.45*Math.sqrt(len)+.3*rand()-(blocked(f,x,z)?3:0);
+    const score=Math.min(2.6,Math.hypot(x-e.x,z-e.z))+1.1*Math.min(gap,1.2)+.45*Math.sqrt(len)+.3*rand()-(blocked(f,x,z)?3:0)
+      -(leaves(f.outline,g.x,g.z,x,z)?1.5:0);
     if(score>best) {best=score;bx=x;bz=z;}
   }
   setGoal(f,g,bx,e.y-.62+.78*rand(),bz);
@@ -62,7 +67,11 @@ export function wander(s,g) {
   const f=s.field,e=f.eye,rand=s.deck.random,margin=g.role.radius*f.size+.08;
   let best=-Infinity,x=g.x,y=g.y,z=g.z,seat=false;
   function offer(px,py,pz,bonus) {
-    let score=Math.min(2.4,Math.hypot(px-e.x,pz-e.z))+bonus+.7*rand()-(blocked(f,px,pz)?3:0);
+    spot.x=px;spot.z=pz;
+    contain(f.outline,spot,margin);
+    px=spot.x;pz=spot.z;
+    let score=Math.min(2.4,Math.hypot(px-e.x,pz-e.z))+bonus+.7*rand()-(blocked(f,px,pz)?3:0)
+      -(leaves(f.outline,g.x,g.z,px,pz)?1:0);
     for(const h of s.ghosts) if(h!==g && h.live && !h.exit)
       score-=.8*clamp(1-Math.hypot(px-h.tx,pz-h.tz)/.9);
     if(score>best) {best=score;x=px;y=py;z=pz;seat=bonus>0;}
