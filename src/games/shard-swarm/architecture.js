@@ -1,7 +1,7 @@
 import { Color, BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
   PlaneGeometry, ShaderMaterial } from 'three';
 import { PAD, HEIGHT as H, R, DOOR, ENTRY } from './layout.js';
-import { canvasTex } from '../kit.js';
+
 
 // One batch per independently moving piece of architecture.
 function fittings(parent, build) {
@@ -122,7 +122,7 @@ export function ceiling(parent) {
 // single floor draw. Passthrough remains visible underfoot while walking.
 export function floor(parent) {
   const uniforms={
-    clock:{value:0}, solid:{value:0}, danger:{value:0}, preview:{value:0},
+    clock:{value:0}, solid:{value:0}, danger:{value:0},
     signal:{value:[0,0,0,0]}, retreat:{value:0},
   };
   const mat=new ShaderMaterial({
@@ -135,7 +135,7 @@ export function floor(parent) {
       }`,
     fragmentShader:`
       varying vec2 p;
-      uniform float clock,solid,danger,preview,retreat;
+      uniform float clock,solid,danger,retreat;
       uniform float signal[4];
       float band(float x,float width) {
         return 1.-smoothstep(width,width+max(.002,fwidth(x)),abs(x));
@@ -147,7 +147,7 @@ export function floor(parent) {
         vec3 ice=vec3(.08,.81,1.);
         vec3 mint=vec3(.15,1.,.68);
         vec3 amber=vec3(1.,.34,.024);
-        vec3 led=mix(ice,amber,max(danger,preview));
+        vec3 led=mix(ice,amber,danger);
         float lines=band(pad,.009)+.32*band(pad-.045,.0035);
         float corners=step(.33,min(q.x,q.y))*band(pad,.028);
         float waves=exp(-abs(pad)*24.);
@@ -166,52 +166,40 @@ export function floor(parent) {
         float arrowZ=mix(p.y,-p.y,retreat);
         float arrows=band(fract((arrowZ-q.x*.72+clock*.41)*3.)-.5,.048)
           *(1.-smoothstep(.113,.134,q.x))*step(.56,p.y);
-        col+=mix(mint,amber,preview)*arrows;
+        col+=mint*arrows;
         float opacity=max(max(light,arrows),.28*circle);
         gl_FragColor=vec4(col,mix(clamp(opacity,0.,1.),1.,solid));
       }`
   });
-  const base=new Mesh(new PlaneGeometry(2*R,2*R),mat);
+  const base=new Mesh(new PlaneGeometry(2*R,ENTRY+R).translate(0,(R-ENTRY)/2,0),mat);
   base.rotation.x=-Math.PI/2;
   base.position.y=.004;
   base.renderOrder=2;
+  base.name='Shard Swarm floor';
   parent.add(base);
   return uniforms;
 }
 
-export function guide(parent) {
-  const ghost=fittings(parent,box=>{
-    for(const side of [-1,1]){
-      box(side*DOOR/2,H/2,R,.012,H,.012,0xffffff);
-      box(side*.42,.008,(R+ENTRY)/2,.018,.012,ENTRY-R,0xffffff);
-    }
-    box(0,H,R,DOOR,.015,.018,0xffffff);
-    box(0,.006,R,DOOR,.012,.018,0xffffff);
+// The last stretch of corridor joins the chamber to the glass, with a
+// real hole at the wall plane. Nothing renders across the exit.
+export function returnDoor(parent, junction, color) {
+  const door = new Group();
+  door.position.set(0,H/2,ENTRY);
+  door.rotation.y=Math.PI;
+  parent.add(door);
+  frame(door,DOOR/2,color);
+  const wing=R-DOOR/2, depth=ENTRY-R;
+  fittings(door,box=>{
+    for(const s of [-1,1]) box(s*(R-wing/2),0,0,wing,H,.036,dark);
   });
-  let sign, bar, blockedBefore;
-  if(typeof document!=='undefined'){
-    sign=new Mesh(new PlaneGeometry(.80,.158),new MeshBasicMaterial({transparent:true,toneMapped:false}));
-    bar=new Mesh(new PlaneGeometry(.72,.006),new MeshBasicMaterial({color:0x79ffdf}));
-    parent.add(sign,bar);
-  }
-  return (blocked,progress,eyeHeight)=>{
-    ghost.material.color.setHex(blocked?0xff7026:0x6bffde);
-    if (!sign) return;
-    sign.position.set(0,eyeHeight-.18,R-.27);
-    bar.position.set((progress-1)*.36,sign.position.y-.063,R-.265);
-    bar.scale.x=Math.max(.001,progress);
-    if(blocked===blockedBefore) return;
-    blockedBefore=blocked;
-    sign.material.map?.dispose();
-    sign.material.map=canvasTex(960,190,g=>{
-      g.fillStyle='rgba(4,16,29,.92)';
-      g.beginPath();g.roundRect(0,0,960,190,26);g.fill();
-      g.textAlign='center';
-      g.fillStyle=blocked?'#ffb659':'#9fffe0';g.font='bold 46px sans-serif';
-      g.fillText(blocked?'Turn towards open floor':'Check the path and arm room',480,74);
-      g.fillStyle='#f4faff';g.font='34px sans-serif';
-      g.fillText(blocked?'Choose a clear space away from the wall':'Hold a pinch or trigger to place the door',480,128);
-    });
-    sign.material.needsUpdate=true;
-  };
+  // Continue the near walls right up to the glass even from the AR side.
+  fittings(junction,box=>{
+    const z=R+depth/2;
+    for(const s of [-1,1]){
+      box(s*R,H/2,z,.05,H,depth,steel);
+      for(const y of [-1,1])
+        box(s*(R-.032),H/2+y*(H/2-.14),z,.014,.023,depth,color);
+    }
+    box(0,H,z,2*R,.04,depth,steel);
+  });
 }

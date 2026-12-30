@@ -29,7 +29,7 @@ const _colB = new Color();
 const _colTop = new Color();
 const _colBot = new Color();
 
-export function createTunnelStage({ PW, PH, group, free, envMap = null, primary = true, tint }) {
+export function createTunnelStage({ PW, PH, group, free, envMap = null, primary = true, tint, entrance = null }) {
   const tunnelRoot = new Group();
   group.add(tunnelRoot);
 
@@ -265,6 +265,27 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, primary 
   shellMesh.position.set(0, 0, shellCenterZ);
   shellMesh.renderOrder = orderShell;
   tunnelRoot.add(shellMesh);
+
+  // Four open-ended faces continue the same animated gallery all the way
+  // to the set wall, matching even a small, high or wide PlayWall. They
+  // share the gallery shader and give way to the room after the AR kill.
+  let throat;
+  if(entrance) {
+    const geo=new BoxGeometry(shellW,shellH,entrance.depth);
+    geo.setDrawRange(0,24); // sides, top and bottom only
+    const v=geo.attributes.position;
+    for(let i=0;i<v.count;i++) {
+      if(v.getZ(i)>0) {
+        v.setX(i,v.getX(i)*entrance.width*1.16/shellW);
+        v.setY(i,entrance.y+v.getY(i)*entrance.height*1.14/shellH);
+      }
+    }
+    geo.translate(0,0,(CHAMBER_DEPTH+entrance.depth)/2);
+    throat=new Mesh(geo,shellMat);
+    throat.position.z=shellCenterZ;
+    throat.renderOrder=orderShell;
+    tunnelRoot.add(throat);
+  }
 
   // ---- 6. Static Stepped Architectural Monolith Bays with Real-Time Light Bounce (1 draw call) ----
   const baysGeo = buildStaticGalleryBaysGeometry(PW, PH);
@@ -757,6 +778,7 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, primary 
 
     voidGeo.dispose();
     voidMat.dispose();
+    throat?.geometry.dispose();
     shellGeo.dispose();
     shellMat.dispose();
     baysGeo.dispose();
@@ -773,6 +795,14 @@ export function createTunnelStage({ PW, PH, group, free, envMap = null, primary 
     tunnelRoot,
     liveAccent,
     liveSecondary,
+    setEntrance(outside) {
+      if(!throat) return;
+      throat.visible=outside;
+      hudMesh.position.set(0, (outside ? entrance.y+entrance.height/2 : PH/2)-hudH/2-.064,
+        (outside ? entrance.depth : 0)+.018);
+      hintMesh.position.set(0,outside ? entrance.y-entrance.height*.34 : -PH*.34,
+        (outside ? entrance.depth : 0)+.032);
+    },
     setHud(visible) { hudMesh.visible = visible; },
     triggerLightFlash,
     triggerZoneWash,
