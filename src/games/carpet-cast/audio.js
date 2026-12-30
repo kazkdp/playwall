@@ -1,7 +1,7 @@
 import { PositionalAudio } from 'three';
 
 // Own the nodes, borrow the listener. No context, voices or audio until play.
-export function sound(root,listener){
+export function sound(root,listener,extra){
   const voices=[],live=new Set();
   let ctx,noise,bus=0;
   function init(){
@@ -39,6 +39,7 @@ export function sound(root,listener){
       live.add(source);source.start(now);
       if(!source.loop)source.stop(now+d+.02);
     }
+    if(extra&&extra(event,sweep,kind))return;
     switch(event){
       case 'open':sweep(180,375,1,.036,0,true);sweep(105,332,.7,.047);sweep(527,980,1,.022,.16);break;
       case 'spill':
