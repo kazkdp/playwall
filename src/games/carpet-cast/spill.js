@@ -13,16 +13,34 @@ export function waterLevel(t,s,eye){
   return depth*ease((t-.72)/1.32)*(1-ease((t-3.24)/1.92));
 }
 
+// A rounded beach inside the scan. The asymmetric half-ellipse starts
+// beneath the sill. Distance also tapers near angled wall segments.
+const beach=.06;
+export function shoreDistance(s,x,z){
+  const mid=(s.x0+s.x1)*.5;
+  const w=(s.x1-s.x0)*.5-beach,d=s.z1-foot-beach;
+  if(w<=0||d<=0)return -1;
+  let gap=(1-Math.hypot((x-mid)/w,(z-foot)/d))*Math.min(w,d);
+  for(const [a,b] of s.edges){
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz));
+    gap=Math.min(gap,Math.hypot(x-a.x-t*dx,z-a.z-t*dz)-beach);
+  }
+  return gap;
+}
+
 // Fill only floor connected to the wall. A scanned partition stops the
 // surge, while a chair leaves a dry island. Reuse the queue across scans.
-export function floodGrid(s,positions,wet,queue,cols,rows){
+export function floodGrid(s,positions,wet,queue,cols,rows,shore){
   const stride=cols+1,dx=(s.x1-s.x0)/cols,dz=(s.z1-foot)/rows;
   const pad=Math.min(.069,Math.hypot(dx,dz)*.52);
   let tail=0;
   for(let j=0,k=0;j<=rows;j++)for(let i=0;i<=cols;i++,k++){
     const x=s.x0+i*dx,z=foot+j*dz;
     positions.setXYZ(k,x,s.floor,z);
-    const open=clear(s,x,s.floor+.3,z,pad,true);
+    const gap=shoreDistance(s,x,z);
+    if(shore)shore[k]=gap;
+    const open=gap>0&&clear(s,x,s.floor+.3,z,pad,true);
     wet[k]=open?0:-1;
     if(open&&j===0&&Math.abs(x)<lip(s)*1.11){
       wet[k]=1;queue[tail++]=k;
@@ -48,7 +66,8 @@ export function floodGrid(s,positions,wet,queue,cols,rows){
 const oceanVertex=vertexSpace+`
   uniform float age,level,halfWidth;
   uniform vec4 hole;
-  attribute float wet;
+  attribute float wet,shore;
+  varying float sand;
   varying vec4 flow;
   varying vec2 slope;
   void main(){
@@ -60,7 +79,11 @@ const oceanVertex=vertexSpace+`
     // ring. The last small vortex vanishes inside the brass aperture.
     float outward=(age-.78)*2.05-run;
     float inward=hole.w*.66+max(0.,5.22-age)*2.65-length(q-hole.xz);
-    float front=min(outward,inward);
+    // Slow the run-up before the beach, then let the same foam recede.
+    sand=shore;
+    float beach=shore-.038-.029*sin(q.x*8.+q.y*5.+age*1.6);
+    float blend=max(0.,.55-abs(outward-beach));
+    float front=min(inward,min(outward,beach)-blend*blend/2.2);
     // Curl the sides around the sill instead of exposing the grid edge.
     float back=q.y-${foot}+.64-.68*smoothstep(.0,.39,flank);
     front=min(front,back+.055*sin(q.x*13.+age*1.7));
@@ -68,9 +91,9 @@ const oceanVertex=vertexSpace+`
     float b=dot(q,vec2(-7.1,4.6))-age*4.1;
     float c=run*11.-age*7.;
     float crest=1.-smoothstep(.0,.44,abs(front-.24));
-    float ramp=smoothstep(-.09,.31,front);
+    float ramp=smoothstep(-.06,.42,front)*smoothstep(0.,.50,shore);
     float swell=.066*sin(a)+.041*sin(b)+.038*sin(c);
-    p.y+=.008+ramp*(level*(1.+swell)+crest*.084);
+    p.y+=.008+ramp*(level*(1.+swell)+crest*.084*smoothstep(.0,.61,shore));
     slope=level*(vec2(.25,.55)*cos(a)+vec2(-.29,.19)*cos(b));
     flow=vec4(front,wet,crest,run);
     projectPoint(p);
@@ -81,10 +104,11 @@ const oceanFragment=lightField+`
   uniform sampler2D slopes;
   uniform vec4 hole;
   varying vec3 localP,eyeP;
+  varying float sand;
   varying vec4 flow;
   varying vec2 slope;
   void main(){
-    if(flow.y<.28||flow.x<-.12)discard;
+    if(sand<=0.||flow.y<.28||flow.x<-.12)discard;
     vec2 q=localP.xz;
     vec2 delta=q-hole.xz;
     float drain=smoothstep(3.1,4.86,age);
@@ -111,14 +135,14 @@ const oceanFragment=lightField+`
     sea=mix(sea,reflection,.13+.66*fresnel);
     sea+=vec3(.32,.54,.61)*shaft*(.21+fresnel+.36*sky);
     sea+=vec3(1.,.99,.85)*(.51*pow(glint,22.)+.94*pow(glint,200.));
-    float shore=1.-smoothstep(.52,.92,flow.y);
+    float shore=smoothstep(.13,.4,sand)*(1.-smoothstep(.52,.92,flow.y));
     float front=1.-smoothstep(.01,.32,d);
     float churn=(1.-smoothstep(.0,.42,flow.w))*(1.-smoothstep(2.,3.15,age));
-    float froth=front+.59*shore+.69*churn+.17*flow.z;
+    float froth=front*mix(.42+.48*cells.g,1.,smoothstep(.0,.43,sand))+.59*shore+.69*churn+.17*flow.z;
     float foam=smoothstep(.54,.91,froth+.32*cells.r+.31*cells.g+.19*b.z);
     sea=mix(sea,vec3(.86,1.,1.),foam);
     float alpha=smoothstep(-.04,.036,d)*smoothstep(.28,.52,flow.y);
-    alpha*=1.-smoothstep(4.91,5.22,age);
+    alpha*=smoothstep(.0,.18,sand)*(1.-smoothstep(4.91,5.22,age));
     gl_FragColor=vec4(sea,alpha*min(.99,.65+level*.69+.19*fresnel+.27*foam));
   }`;
 
@@ -176,6 +200,7 @@ export function spill(root,shared){
   }
   const cols=80,rows=60,queue=new Uint16Array((cols+1)*(rows+1));
   const sea=grid(cols,rows,oceanVertex,oceanFragment,{level,halfWidth});
+  sea.geometry.setAttribute('shore',new T.BufferAttribute(new Float32Array(queue.length),1));
   const fall=grid(40,28,curtainVertex,curtainFragment,{level});
   fall.renderOrder=2;
   let scan;
@@ -194,8 +219,8 @@ export function spill(root,shared){
     scan=s;
     halfWidth.value=lip(s)*1.11;
     const surface=sea.geometry.attributes;
-    floodGrid(s,surface.position,surface.wet.array,queue,cols,rows);
-    surface.position.needsUpdate=surface.wet.needsUpdate=true;
+    floodGrid(s,surface.position,surface.wet.array,queue,cols,rows,surface.shore.array);
+    surface.position.needsUpdate=surface.wet.needsUpdate=surface.shore.needsUpdate=true;
     const {position,uv,wet}=fall.geometry.attributes;
     for(let i=0;i<position.count;i++){
       const u=uv.getX(i)*2-1,t=1-uv.getY(i);

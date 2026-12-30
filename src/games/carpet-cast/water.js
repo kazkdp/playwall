@@ -81,10 +81,9 @@ export const lightField=`
 
 // Stage-space ripples and glints shared by the pools and brass opening.
 // The scoop only disturbs light. It never moves the catch surface or fish.
-export const highlights=lightField+`
+export const sheenField=lightField+`
   uniform sampler2D slopes;
   uniform vec4 touch;
-  varying vec3 localP,eyeP;
   vec3 sheen(float scale){
     vec2 q=localP.xz*scale;
     vec3 a=texture2D(slopes,q+vec2(.022,-.054)*time).rgb-.5;
@@ -102,6 +101,8 @@ export const highlights=lightField+`
     return vec3(fresnel+.13*sky,flash,.13*wave*wave);
   }
 `;
+
+export const highlights='varying vec3 localP,eyeP;\n'+sheenField;
 
 // Sky lives behind the geometry. Squeeze the underside of the waves
 // towards the horizon and fan streaks away from a warm patch of sunlight.

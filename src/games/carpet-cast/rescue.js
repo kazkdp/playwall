@@ -2,6 +2,7 @@ import { mix, tau } from './geometry.js';
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { lengths, school } from './creatures.js';
 import { clamp, ease, pathPoint, plan, safe, clear, coves } from './placement.js';
+import { createBowl } from './bowl.js';
 import { scoopHand } from './hand.js';
 import { spillDuration, waterLevel, lip, foot } from './spill.js';
 
@@ -16,12 +17,13 @@ const turnTime=[3.9,2.95,2.3]; // Seconds between turnarounds.
 const finTime=f=>f.kind==='turtle'?4.8:f.kind==='whale'?5.6:f.kind==='manta'?4.1:3.05;
 
 
-export function rescue(root,shared,cue){
+export function rescue(root,shared,cue,useBowl){
+  const bowl=useBowl?createBowl(cue):null;
   const fish=school(root,shared,[...roster,'clown']);
   const parent=fish.pop(),whale=fish.at(-1);
   const hand=scoopHand(),ring=new Vector3(),point=new Vector3();
   const target=new Vector3(),aim=new Vector3(),next=new Vector3(),delta=new Vector3(),mat=new Matrix4(),rot=new Quaternion();
-  const state={cycle:0,phase:'spill',flood:false,level:0,elapsed:0,rescued:0,total:0,visitorCount:0,owner:null,tracked:false,
+  const state={bowl:bowl?.state,cycle:0,phase:'spill',flood:false,level:0,elapsed:0,rescued:0,total:0,visitorCount:0,owner:null,tracked:false,
     guide:null,greeting:null,wave:0,ring,radius:0,ready:null,carrying:null,armed:true,pools:[],opening:null,reach:0,
     fish:fish.map(f=>({kind:f.kind,state:'hidden'}))};
   let idle=0,focus=null,check=0,clock=0,scene,hole,eye,lastMatch=0,lastCue=0;
@@ -30,6 +32,12 @@ export function rescue(root,shared,cue){
     hand.resetStroke();
   }
   function arrange(){
+    if(bowl){
+      // Keep the rock-pool layout available for the previous bubble mode.
+      const basin={...hole,shared:true,fill:1};
+      for(let i=0;i<3;i++)fish[i].pool=basin;
+      return;
+    }
     state.pools=coves(scene,eye,hole);
     for(let i=0;i<3;i++){
       fish[i].pool=state.pools[i%state.pools.length];
@@ -45,7 +53,7 @@ export function rescue(root,shared,cue){
     }
   }
   function begin(){
-    phase('spill');
+    phase('spill');bowl?.reset();
     state.cycle++;state.flood=state.cycle===1;
     state.total=13+(state.cycle-1)%3;
     state.rescued=0;state.wave=0;state.greeting=null;state.guide=null;
@@ -172,7 +180,10 @@ export function rescue(root,shared,cue){
       x*=.72;
       z=(f.i-1)*.335+z*.33;
     }
-    f.p.set(b.x+r*x,b.y+r*.204,b.z+r*z);
+    if(bowl){
+      const depth=Math.min(.13,r*.31);
+      f.p.set(b.x+hole.sx*depth+r*x,b.y-depth,b.z+hole.sz*depth+r*z);
+    }else f.p.set(b.x+r*x,b.y+r*.204,b.z+r*z);
   }
   function swimReef(f){
     const hero=f===whale||f.i===3, last=state.total-state.rescued<=2;
@@ -372,17 +383,19 @@ export function rescue(root,shared,cue){
       phase('parade');cue('parade',whale.p);
       for(const f of fish)if(home(f))move(f,'parade');
     }else if(state.phase==='parade'&&state.elapsed>8.6)begin();
-    state.owner=hand.owner;state.tracked=hand.tracked;
+    state.owner=bowl?bowl.state.carrier||bowl.state.handles.find(h=>h.held)?.id||null:hand.owner;
+    state.tracked=bowl?bowl.state.tracked:hand.tracked;
   }
   function pose(f,dt){
     const a=f.age,room=visit(f),hero=f===focus;
     const start=f.pool?Math.min(f.size,f.pool.r*(f.pool.shared?.445:.60))*(state.flood?1:f.pool.fill):Math.min(f.size,hole.r*1.15);
-    const size=room?f.trip.length:
+    const size=bowl&&bowl.state.cargo===f.i?bowl.state.size:
+      room?f.trip.length:
       home(f)?mix(f.trip.length,f.size,ease(a)):
       f.state==='rise'?mix(start,f.trip.length,ease(a/.74)):
       start;
     f.mesh.scale.setScalar(size);
-    f.basin.value=home(f)||room&&a>.47||(state.flood&&f.p.z<scene.glass+.13)?0:1;
+    f.basin.value=home(f)||f.state==='palm'||room&&a>.47||(state.flood&&f.p.z<scene.glass+.13)?0:1;
     const speed=Math.min(1,f.p.distanceTo(f.prev)/dt*1.7);
     const thrust=hero?1:speed;
     f.motion.x+=dt*rates[f.kind]*(.69+1.04*thrust);
@@ -401,13 +414,13 @@ export function rescue(root,shared,cue){
     const moved=opening!==hole,newScan=scene!==s;
     scene=s;hole=opening;eye=head;state.opening=opening;
     clock+=dt;state.elapsed+=dt;
-    hand.read(hands,eye,hole.y,dt);
+    if(!bowl)hand.read(hands,eye,hole.y,dt);
     if(!state.cycle)begin();
     else if(moved || (newScan&&['shallows','spill'].includes(state.phase)&&state.pools.some(p=>
       !clear(scene,p.x,p.y+.48,p.z,p.r+.035,true)))){
       state.ready=null;hand.resetStroke();
       if(state.phase==='shallows'||state.phase==='spill')arrange();
-      if(focus){
+      if(focus&&!bowl){
         const base=focus.pool||hole;
         focus.p.set(base.x,base.y+(focus.pool?.16*base.r:-.09),base.z);
         move(focus,'held');
@@ -445,12 +458,35 @@ export function rescue(root,shared,cue){
           break;
         }
       }
-      pose(f,dt);
+      if(!bowl||f!==focus)pose(f,dt);
     }
 
-    progress();engage();family(dt);
+    if(bowl){
+      const active=state.phase==='shallows'||state.phase==='reef'||state.phase==='whale';
+      const old=bowl.state.cargo;
+      bowl.update(dt,hands,s,hole,eye,fish,active);
+      focus=fish[bowl.state.cargo]||null;
+      if(old!==null){
+        const rider=fish[old];
+        rider.mesh.visible=bowl.state.visible||home(rider);
+        // Hold a readable side profile in the bowl. Turn toward the
+        // tank as the player extends their hand through the pane.
+        aim.set(0,0,0);
+        if(rider.state==='bowl'||rider.state==='palm'){
+          const reach=bowl.state.reach;
+          aim.set(.81*(1-reach),.31,.51-1.51*reach);
+        }
+        pose(rider,dt);
+      }
+      if(old!==null&&!focus&&home(fish[old])){
+        fish[old].slot=state.rescued;
+        if(old<3)state.greeting=old;
+      }
+      progress();
+    }else{progress();engage();}
+    family(dt);
     state.carrying=focus?.i??null;state.armed=hand.armed;
     for(const f of fish)state.fish[f.i].state=f.state;
   }
-  return {step,state,fish,hand,parent,get idle(){return idle;},get carrying(){return focus;}};
+  return {step,state,fish,hand,parent,bowl,get idle(){return idle;},get carrying(){return focus;}};
 }
