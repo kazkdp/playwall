@@ -38,7 +38,7 @@ export function liquid(parent,cast,base) {
   function set(s) {
     mesh.visible=s.fill>.001;
     mesh.scale.set(.043,.064*s.fill,.043);
-    pose.z=s.caught;
+    pose.z=s.inside;
   }
   return {set,pose};
 }

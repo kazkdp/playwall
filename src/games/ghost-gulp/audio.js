@@ -33,7 +33,19 @@ export function orchestra(parent,listener) {
     source.start(ctx.currentTime+delay);
   }
   const chorus=gain(voice.bus,.12);
+  const bell=gain(vacuum.bus,.18);
   function event(name,w,s) {
+    if(name==='jam') play(bell,'jam',1.12);
+    if(name==='pop') {
+      const rate=2**([0,4,7][w.index]/12);
+      play(bell,'pop',rate);
+      play(bell,'box',.75*rate,.025);
+      if(w.triple) play(bell,'belch',.84,.09);
+    }
+    if(name==='burp') {
+      play(bell,'belch',1.18);
+      for(let i=0;i<3;i++) play(bell,'ha',1+i*.13,.19+i*.19);
+    }
     if(name==='laugh') {
       voice.emitter.position.set(w.x,s.grid.y+.16,w.z);
       const pitch=w.kind===1?.83:w.kind===0?1.23:1;

@@ -300,6 +300,10 @@ export function vacuum(parent,cast,base,glassZ) {
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
     dial.w=s.jam>.02?s.jam:-recoil;
     frame.position.x+=spin*.0009*Math.sin(t*131);
+    if(s.phase==='gulped') {
+      frame.position.x+=.003*Math.sin(t*61);
+      frame.position.y+=.003*Math.cos(t*83);
+    }
     dial.z=spin;
     fan.rotation.z+=dt*(1+spin*(33-s.jam*25));
     dir.set(0,0,-1).applyQuaternion(frame.quaternion);

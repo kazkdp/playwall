@@ -26,3 +26,21 @@ export function hug(s,w,other) {
   const g=s.grid,id=g.pool[cellAt(g,w.x,w.z)];
   return id && id===g.pool[cellAt(g,other.x,other.z)] && Math.hypot(w.x-other.x,w.z-other.z)<.48;
 }
+
+// Keep a fixed launch point even if the player immediately moves their
+// hand. Project away from the current head on every frame, including wave.
+export function home(p,w,s,door,eye) {
+  const t=s.time-.19*w.kind,u=smooth(t/1.48),arc=Math.sin(Math.PI*u);
+  const wave=smooth((t-1.69)/.65);
+  p.x=s.launch.x*(1-u)+door.x*u+(w.kind-1)*(.28*arc+.137*u)*(1-wave);
+  p.y=s.launch.y*(1-u)+door.y*u+.42*arc+.037*Math.sin(12*t)*u;
+  p.z=s.launch.z*(1-u)+door.z*u+.27*u*(1-wave);
+  const dx=p.x-eye.x,dy=p.y-eye.y,dz=p.z-eye.z,d=Math.hypot(dx,dy,dz);
+  if(d<.43) {
+    if(d<.0001) p.y=eye.y-.43;
+    else {
+      p.x=eye.x+.43*dx/d;p.y=eye.y+.43*dy/d;p.z=eye.z+.43*dz/d;
+    }
+  }
+  return t<0?0:(.34+.66*smooth(t/.34))*(1-wave);
+}

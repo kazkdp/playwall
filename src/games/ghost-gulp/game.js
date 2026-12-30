@@ -2,7 +2,7 @@ import { estate } from './estate.js';
 import { troupe } from './spirits.js';
 import { waterfall } from './fall.js';
 import { surface } from './surface.js';
-import { airflow } from './effects.js';
+import { airflow, splash } from './effects.js';
 import { orchestra } from './audio.js';
 import { swallow } from './score.js';
 import { Group, Matrix4 } from '@iwsdk/core';
@@ -39,8 +39,16 @@ export default {
     const tool=vacuum(glass,cast,base,room.glassZ);
     const state={round:null,hand:null,ray:null};
     const soup=surface(glass,base),effects=airflow(glass,base);
-    let disposed=false,audio;
-    function event(name,w) {audio?.event(name,w,state.round);}
+    const ring=splash(glass,cast,base);
+    let disposed=false,audio,hand;
+    function event(name,w) {
+      audio?.event(name,w,state.round);
+      if(name==='jam') hand?.buzz?.(.16,66);
+      if(name==='pop') {
+        if(w.triple) ring.burst(state.ray,state.round.elapsed);
+        hand?.buzz?.(w.triple?.65:.34,w.triple?145:76);
+      }
+    }
     return {
       state,hidesControllers:true,
       update(delta,t,touches,hands=empty) {
@@ -48,13 +56,13 @@ export default {
         const dt=clamp(delta,0,.1);
         view();
         const s=state.round??=newRound(floor,random);
-        const hand=owner(hands,state.hand);
+        hand=owner(hands,state.hand);
         if(state.hand!==hand?.id) s.armed=false;
         state.hand=hand?.id??null;
         const ray=state.ray=tool.track(hand,dt,s.elapsed,s);
         step(s,dt,ray,event);
         house.update(s,s.elapsed,dt);
-        fall(s);ghosts.update(s,eye,ray);
+        fall(s);ghosts.update(s,eye,ray,house.doors[0]);ring.update(s.elapsed);
         swallow(s,dt,ray,hand);
         tool.tank.move(s,dt);
         soup(s);effects(s,ray);
@@ -66,7 +74,7 @@ export default {
         if(disposed) return;
         disposed=true;
         audio?.dispose();
-        state.hand=state.ray=null;
+        hand=state.hand=state.ray=null;
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.
       },

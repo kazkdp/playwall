@@ -1,10 +1,11 @@
 import { newSoup, newSwimmer, cellX, cellZ, nearestCell, pools, swim, leak, gulp, slurp } from './soup.js';
-import { aim } from './suction.js';
+import { aim, finish, queue, reel } from './suction.js';
 import { clamp } from './math.js';
 import { CELL } from './floor.js';
 
 function flood(s) {
   const g=s.grid=newSoup(s.floor());
+  s.lastPop=s.kick=s.jam=s.inside=0;s.draining=false;
   s.phase='attract';s.time=s.fill=s.flow=s.caught=0;
   s.label=s.pull=s.straw=s.tail=s.pulse=0;s.armed=false;
   const start=nearestCell(g,0,0,g.floor);
@@ -27,12 +28,12 @@ function flood(s) {
   for(let i=0;i<n;i++) g.arrival[q[i]]=.42+2.36*g.arrival[q[i]]/end;
   for(const w of s.ghosts) {
     const k=nearestCell(g,g.x0+g.nx*CELL*(.25+.25*w.kind),g.z0+g.nz*CELL*(.3+.4*s.random()),g.floor);
-    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0,dive:0,rise:0,laugh:0});
+    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0,dive:0,rise:0,laugh:0,reel:0,popped:false});
   }
 }
 
 export function newRound(floor,random=Math.random) {
-  const s={floor,random,ghosts:[{kind:0},{kind:1},{kind:2}],batch:[],elapsed:0,
+  const s={floor,random,launch:{x:0,y:0,z:0},ghosts:[{kind:0},{kind:1},{kind:2}],batch:[],elapsed:0,
     spot:{dx:0,dz:-1,x:0,z:0},jam:0,kick:0,flow:0};
   flood(s);
   return s;
@@ -46,12 +47,20 @@ export function step(s,dt,ray,event) {
   if(!g.area) {if(s.time>3) flood(s);return;}
   const spot=ray.on?s.spot:null;
   s.flow=0;
+  reel(s,dt,event);
   if(s.phase==='home') {
+    s.fill=1-clamp(s.time/.65);
+    s.inside=3-Math.min(3,Math.ceil(s.time/.19));
     if(s.time>=3) flood(s);
     return;
   }
   if(s.phase==='gulped') {
-    if(s.time>=2.5) {s.phase='home';s.time=0;}
+    finish(s,dt);
+    if(s.time>=2.5) {
+      s.phase='home';s.time=0;s.kick=1;
+      s.launch.x=ray.x;s.launch.y=ray.y;s.launch.z=ray.z;
+      event?.('burp');
+    }
     return;
   }
   if(s.phase==='attract') {
@@ -85,6 +94,7 @@ export function step(s,dt,ray,event) {
     if(s.phase==='attract') w.hold=0;
     else if(caught) {
       gulp(g,w,s.ghosts,s.batch);
+      queue(s);
       s.caught+=s.batch.length;
       if(s.caught===3) {s.phase='gulped';s.time=0;}
     }

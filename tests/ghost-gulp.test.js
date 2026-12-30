@@ -107,3 +107,34 @@ test('bite on first frame, straw as the hole opens, no rumble over dry floor',()
   assert.ok(s.pull<.001 && !s.straw);
   leave();
 });
+
+test('one cornered group reels through the rim on separate beats, then hands-free home and replay',()=>{
+  const {hand,tick,leave}=rig();
+  const s=tick(200),g=s.grid;
+  g.soup.fill(0);
+  const k=Math.floor(g.nz/2)*g.nx+Math.floor(g.nx/2);
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++) g.soup[k+j*g.nx+i]=1;
+  for(const w of s.ghosts) Object.assign(w,{x:.04,z:1.3,goal:false});
+  tick(8);
+  hand.active=true;
+  for(let i=0;i<120 && s.phase!=='gulped';i++) tick();
+  assert.equal(s.phase,'gulped');
+  hand.active=false;
+  const pops=[];
+  for(let i=0;i<150;i++) {
+    const n=s.inside;
+    tick();
+    if(s.inside>n) pops.push(i);
+  }
+  assert.equal(pops.length,3);
+  assert.ok(pops[2]-pops[0]>=21 && pops[2]-pops[0]<=22);
+  assert.ok(!g.soup.some(Boolean));
+  tick(4);
+  assert.equal(s.phase,'home');
+  hand.active=true;tick(385);
+  assert.equal(s.phase,'attract');
+  assert.notEqual(s.grid,g);
+  hand.active=false;tick();hand.active=true;tick();
+  assert.equal(s.phase,'play');
+  leave();
+});

@@ -1,7 +1,7 @@
 import { Mesh, Quaternion, Vector4 } from '@iwsdk/core';
 import { TAU, turn, vec, lacquer } from './craft.js';
 import { castList, colors, GOLD, LIMIT } from './cast.js';
-import { puppetPose, hug } from './flight.js';
+import { puppetPose, hug, home } from './flight.js';
 import { smooth } from './math.js';
 const ink=0x201333, milk=0xfff6e3, gold=0xffb738;
 
@@ -410,8 +410,8 @@ export function troupe(parent,cast,base) {
     function animate(s,w,demo) {
       const t=s.elapsed,a=t*4.2+k,corner=w.state==='corner',flop=w.state==='flop';
       const blink=smooth((Math.cos(a*.53)-.981)*62);
-      const laugh=w.splash>.15;
-      pose.set(t,0,0,k);
+      const laugh=w.splash>.15 || s.phase==='home';
+      pose.set(t,smooth(w.reel*3),w.reel,k);
       act.set(0,0,0,castList[k].width);
       expression.set((corner?.28:.13)*Math.sin(a*(corner?4:.7)),flop?-.26:.064*Math.cos(a),
         corner?1:flop?.6:0,demo*smooth((Math.sin(a)-.83)*6));
@@ -426,12 +426,26 @@ export function troupe(parent,cast,base) {
     return {mesh,animate,lip,bend,left,right,intake};
   }
   const actors=bodies.map((_,k)=>puppet(parent,k));
-  function update(s,eye,ray) {
+  function update(s,eye,ray,door) {
     for(const w of s.ghosts) {
       const a=actors[w.kind],m=a.mesh;
-      if(!w.live) {m.visible=false;continue;}
-      const demo=puppetPose(s,w,m,eye);
-      a.animate(s,w,demo);
+      if(s.phase==='home') {
+        const size=home(m.position,w,s,door,eye);
+        m.visible=size>.001;m.scale.setScalar(.088*size);
+        m.rotation.set(-.16,Math.atan2(eye.x-m.position.x,eye.z-m.position.z),.24*Math.sin(s.time*10+w.kind),'YXZ');
+        a.animate(s,w,0);
+        a.right.set(1.2+.43*Math.cos(21*s.time),.71,.28,1);
+      } else if(w.live || w.reel) {
+        const demo=puppetPose(s,w,m,eye);
+        a.animate(s,w,demo);
+        if(ray && w.reel) {
+          inverse.copy(m.quaternion).invert();
+          a.lip.copy(ray).sub(m.position).applyQuaternion(inverse).divideScalar(m.scale.x);
+          local.set(ray.dx,ray.dy,ray.dz).applyQuaternion(inverse);
+          a.intake.set(local.x,local.y,local.z,.079/m.scale.x);
+          a.bend.set(.08*Math.cos(s.elapsed*13),.45,0,w.kind+s.elapsed*8);
+        }
+      } else m.visible=false;
     }
     for(const w of s.ghosts) if(w.live && w.state==='corner') {
       const a=actors[w.kind],m=a.mesh;

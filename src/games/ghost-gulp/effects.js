@@ -1,5 +1,5 @@
 import { DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector4 } from '@iwsdk/core';
-import { crossClip, vec } from './craft.js';
+import { crossClip, vec, lacquer, TAU } from './craft.js';
 
 // A flared column, sliding lobes and the dry helix share an axis. The
 // lower bend stays attached to the bite while the upper end follows the lip.
@@ -80,5 +80,32 @@ export function airflow(parent,base) {
     foot.set(s.spot.x,s.grid.y+.045,s.spot.z);
     rim.copy(ray);
     feel.set(s.pull,s.straw,0,0);
+  };
+}
+
+export function splash(parent,cast,base) {
+  const drops=cast(),pose=new Vector4();
+  for(let i=0;i<23;i++) {
+    const a=i*TAU/23;
+    drops.tag=i;
+    drops.oval(i%2?0x71ffdc:0xc993ff,Math.cos(a),Math.sin(a),0,.038,.064,.039,6,0,0,a-Math.PI/2);
+  }
+  drops.gloss=.9;
+  const mesh=drops.mount(parent,lacquer({...base,pose:{value:pose}},{cross:true,motion:`
+    p*=.078+.28*(1.-pow(1.-pose.x,3.));
+    p.z+=pose.x*(.094+.09*sin(part*17.));
+  `}));
+  mesh.frustumCulled=false;mesh.visible=false;
+  let start=-1;
+  return {
+    burst(ray,t) {
+      start=t;mesh.position.copy(ray);
+      mesh.lookAt(ray.x+ray.dx,ray.y+ray.dy,ray.z+ray.dz);
+    },
+    update(t) {
+      pose.x=(t-start)/.43;
+      mesh.visible=pose.x<1;
+      if(mesh.visible) mesh.position.y-=.004*pose.x;
+    },
   };
 }
