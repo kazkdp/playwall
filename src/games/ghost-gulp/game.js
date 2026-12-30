@@ -7,6 +7,7 @@ import { airflow } from './effects.js';
 import { orchestra } from './audio.js';
 import { clamp } from './math.js';
 import { walls } from './haunts.js';
+import { outline } from './outline.js';
 import { playfield } from './flight.js';
 import { season } from './cast.js';
 import { shelf } from './bottles.js';
@@ -112,6 +113,7 @@ export default {
         if((scanIn-=dt)<=0) {
           scanIn=1.5;
           const f=playfield(eye,space?.(),s.field);
+          outline(f,world,base.glass.value);
           scan(f,room.furniture?.(),base.glass.value);
           walls(f,world,base.glass.value);
         }
