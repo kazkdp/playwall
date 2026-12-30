@@ -4,10 +4,12 @@ Main wall, order 260. No tool or board.
 - index.js supplies the diorama and SDK plane iterator. game.js owns the lazy room game.
 - One attached tree for prewarming. First update closes the hub portal and starts sound.
 - dispose stops private sound nodes. PlaySystem removes the tree and disposes meshes, shader maps and instances.
-- Inspect __play().state for phase, elapsed, cycle, rescued, total, opening, pools, reach, owner, tracked, ring, ready, armed, carrying, guide, greeting, wave and fish states.
+- Inspect __play().state for phase, elapsed, cycle, flood, level, rescued, total, opening, pools, reach, owner, tracked, ring, ready, armed, carrying, guide, greeting, wave and fish states.
 
 ## Play and tuning
 - Spill → shallows → reunion → reef → call → whale → parade. First three arrivals unlock the reef.
+- First launch starts a 5.6 s spill. The same three babies ride out through the glass and settle into their swim lanes.
+- The surge drains toward the brass opening and stops drawing by 5.22 s. Replay uses the 2.86 s pool fill only.
 - The worried parent glances down and sends bubbles to a waiting youngster. Any pool can be first.
 - The parent greets each arrival at its wall endpoint. On the third, siblings circle and a wave reaches the brass lip.
 - Reunion lasts 3.14 s. The compact rim expands with the wave. The reef stays locked until the crest passes.
@@ -29,7 +31,9 @@ Main wall, order 260. No tool or board.
 - Keep the deep opening separate. Place up to three clear coves around it. Siblings can share if space is tight.
 - When only one clear footprint exists, temporarily contract the deep aperture beside a shared pool.
 - No clear opening means waiting for scan or head movement. Hermite visits check eye, ceiling, edges and furniture.
-- tide.js uses a broad curtain and advancing floor sheet with local clearance sampled per vertex on scans.
+- spill.js draws a waterfall and one moving surface up to 26 cm high. floodGrid checks connected floor on each scan.
+- A 128 × 128 slope map drives simulated sky reflections per eye. No camera sampling or scene copy.
+- rescue.js hides obstructed parts of the outgoing ride. tide.js only updates the rock pools once the flood ends.
 - Pools share rock, sand, plant and starfish geometry. effects.js carries the wall cascade and ripple across the disk.
 - portals.js writes only stencil bit 0x80. Wall stamp −90, erase −80, deep floor stamp −79.
 - Creatures, soap film and bubbles clip per eye. brass.js makes the rim. reef.js and coral.js share instanced colonies.
@@ -38,15 +42,15 @@ Main wall, order 260. No tool or board.
 - water.js bakes one 192 × 192 light texture. effects.js pools 144 particles. audio.js uses five positional buses.
 - No new dependencies, scene lights, physics, model files or render targets.
 
-## Verification on the opening branch based on b5c5475
-- Tier 2 passed all 14 Carpet Cast tests and npm run build (large-chunk warning). No full suite or release.
+## Verification on the opening branch based on f40c115
+- Tier 2 passed all 16 Carpet Cast tests and npm run build (large-chunk warning). No full suite or release.
 - At 40 Hz over 12 s, a centred ring was ready 68%, 34%, 23% of frames in three separate pools.
 - Tests cover deliberate lifts, shared pools, blocked arrivals, loss of head, hand and floor, reef, whale and replay.
-- Two offscreen WebGL checks before final seam and ripple tweaks. Lit shallows measured 38 draws / 56,802 triangles without hub.
-- Isolated Quest 3 IWER grips + simulated time passed miss, reset, scoop and arrival on left hand and right controller.
+- Two WebGL inspections of the surge. At 2.2 s, 27 draws / 54,998 triangles without the hub.
+- Prior IWER check with simulated time passed miss, reset, scoop and arrival on left hand and right controller. Input unchanged.
 - No hardware result yet. Keep local until Kas approves publishing or merging.
 
 ## Next Quest 3 checks
 1. Watch an unprompted first rescue seated and standing. Check the gaze, bubble trail, target choice, lift and reset.
 2. Try each pool first, including shared layouts, jitter, hand changes, tracking loss and late furniture scans.
-3. Check waterfall seams and scale in both eyes, parent greetings, rim ripple, reef, whale, replay, audio and 72 Hz pacing.
+3. Check surge comfort, stereo edges, stranded fish, sound and 72 Hz pacing through room scans, reunion, reef, whale and replay.

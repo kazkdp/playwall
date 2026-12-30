@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { vertexSpace, fragmentSpace } from './portals.js';
+import { lip, foot } from './spill.js';
 import { clear, ease } from './placement.js';
 import { lightField } from './water.js';
 
@@ -131,15 +132,15 @@ export function effects(root,shared){
         const size=i<22?.011+.022*Math.sin(i)**2:.007;
         add(h.x+r*Math.cos(a)+h.sx*d+.034*Math.sin(t+a),h.y-d,h.z+r*Math.sin(a)+h.sz*d,size,i<22?1:2);
       }
-      if(phase==='spill'&&elapsed>.84){
+      if(state.flood&&elapsed>.79&&elapsed<3.3){
         // Droplets fan outward from the impact point at the foot of the wall.
-        for(let i=0;i<36;i++){
-          const u=(elapsed-.84)-i*.036;
+        for(let i=0;i<78;i++){
+          const u=(elapsed-.79)-i*.026;
           if(u<0||u>.48)continue;
           const a=i*2.4,r=u*(.33+.58*Math.sin(i)**2);
-          const y=h.y+.014+u*(1.05+.78*Math.cos(i)**2-u*3.9);
-          const x=Math.min(.78,scan.width*.43)*Math.sin(i)+r*Math.cos(a);
-          const z=.19+r*Math.abs(Math.sin(a));
+          const y=h.y+state.level+.014+u*(1.05+.78*Math.cos(i)**2-u*3.9);
+          const x=lip(scan)*Math.sin(i)+r*Math.cos(a);
+          const z=foot+r*Math.abs(Math.sin(a));
           if(y>=h.y&&clear(scan,x,y,z,.035))add(x,y,z,.028+.042*Math.sin(i*5)**2,1,1.42);
         }
       }

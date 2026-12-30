@@ -3,6 +3,7 @@ import { Vector3, Quaternion, Matrix4 } from 'three';
 import { lengths, school } from './creatures.js';
 import { clamp, ease, pathPoint, plan, safe, clear, coves } from './placement.js';
 import { scoopHand } from './hand.js';
+import { spillDuration, waterLevel, lip, foot } from './spill.js';
 
 const roster=['clown','clown','clown', // stranded siblings
   'clown','tang','angel','puff','turtle','manta','clown','tang','angel','puff','clown','tang','whale'];
@@ -20,7 +21,7 @@ export function rescue(root,shared,cue){
   const parent=fish.pop(),whale=fish.at(-1);
   const hand=scoopHand(),ring=new Vector3(),point=new Vector3();
   const target=new Vector3(),aim=new Vector3(),next=new Vector3(),delta=new Vector3(),mat=new Matrix4(),rot=new Quaternion();
-  const state={cycle:0,phase:'spill',elapsed:0,rescued:0,total:0,visitorCount:0,owner:null,tracked:false,
+  const state={cycle:0,phase:'spill',flood:false,level:0,elapsed:0,rescued:0,total:0,visitorCount:0,owner:null,tracked:false,
     guide:null,greeting:null,wave:0,ring,radius:0,ready:null,carrying:null,armed:true,pools:[],opening:null,reach:0,
     fish:fish.map(f=>({kind:f.kind,state:'hidden'}))};
   let idle=0,focus=null,check=0,clock=0,scene,hole,eye,lastMatch=0,lastCue=0;
@@ -45,7 +46,8 @@ export function rescue(root,shared,cue){
   }
   function begin(){
     phase('spill');
-    state.cycle++;state.total=13+(state.cycle-1)%3;
+    state.cycle++;state.flood=state.cycle===1;
+    state.total=13+(state.cycle-1)%3;
     state.rescued=0;state.wave=0;state.greeting=null;state.guide=null;
     arrange();
     parent.phase=0;parent.mesh.visible=true;parent.basin.value=0;
@@ -65,7 +67,7 @@ export function rescue(root,shared,cue){
       move(f,f.i<3?'pool':'hidden');
       f.slot=0;f.trip=null;
     }
-    cue('spill',parent.p);
+    if(state.flood)cue('spill',parent.p);
   }
   // Meet the returning youngster at its actual endpoint behind the glass.
   // A blocked visit can't start a greeting or advance the reunion.
@@ -74,7 +76,7 @@ export function rescue(root,shared,cue){
     const baby=fish[state.greeting];
     if(baby&&baby.age>=1.28)state.greeting=null;
     const greet=baby?1-ease((baby.age-.56)/.72):0;
-    const waiting=state.phase==='shallows'||state.phase==='spill'&&state.elapsed>1.94;
+    const waiting=state.phase==='shallows'||state.phase==='spill'&&state.elapsed>(state.flood?4.68:1.94);
     const look=waiting&&(fish[state.ready]||fish.find(f=>f.state==='pool'));
     const guiding=look&&!focus&&!baby&&!state.visitorCount&&state.ready===null;
     idle=guiding?(idle+dt)%3.65:0;
@@ -113,21 +115,43 @@ export function rescue(root,shared,cue){
     parent.mesh.visible=state.phase!=='parade';
   }
   function shallows(dt){
+    state.level=state.flood?waterLevel(state.elapsed,scene,eye):0;
     for(let i=0;i<state.pools.length;i++){
       const pool=state.pools[i];
       const empty=!fish.some(f=>f.pool===pool&&['pool','held','rise'].includes(f.state));
-      pool.fill=state.phase==='spill'?ease((state.elapsed-1.52-i*.19)/.73):
+      pool.fill=state.phase==='spill'?ease((state.elapsed-(state.flood?3.19:1.52)-i*.19)/.73):
         empty?Math.max(0,pool.fill-dt*1.3):1;
     }
     for(let i=0;i<3;i++){
       const f=fish[i];
-      if(f.state==='pool')f.mesh.visible=f.pool.fill>.28;
+      if(f.state==='pool')f.mesh.visible=state.flood||f.pool.fill>.28;
     }
+  }
+  // The very same youngsters leave the pane, ride the crest, then
+  // settle into their own swim lanes as the floor becomes visible.
+  function washOut(f){
+    const t=state.elapsed-.22*f.i,b=f.pool;
+    const chute=lip(scene)*[.47,-.46,.04][f.i];
+    const rim=scene.glass+.047,drop=clamp((t-.65)/.6);
+    const ride=ease((t-1.25)/1.95),settle=ease((state.elapsed-3.45)/1.31);
+    const startY=-scene.height*.32;
+    const floatY=scene.floor+state.level+.018+.022*Math.sin(t*7);
+    const x=chute+.12*Math.sin(t*3+f.i)*ride;
+    const y=mix(.02,startY,ease(t/.65));
+    const z=mix(scene.glass-.42,rim,ease(t/.65));
+    target.set(mix(x,f.p.x,ride),mix(y,floatY,drop*drop),
+      mix(z+(foot+.064-rim)*drop+.093*Math.sin(Math.PI*drop),f.p.z,ride));
+    f.p.lerpVectors(target,f.p,settle);
+    aim.set(0,0,0);
+    // Hide the passage in obstructed rooms. Only the settled pool
+    // position is guaranteed clear by placement, even after a rescan.
+    const pad=Math.min(f.size,b.r*.6)*.6;
+    f.mesh.visible=f.p.distanceTo(eye)>pad+.33&&clear(scene,f.p.x,f.p.y,f.p.z,pad);
   }
   // One turn per half stroke. Keep a local clock so help never teleports
   // a swimmer. The dart spends most of its time waiting at either end.
   function paddle(f,dt){
-    const b=f.pool,r=b.r*b.fill;
+    const b=f.pool,r=b.r*(state.flood?1:b.fill);
     f.turn+=dt/turnTime[f.i]*(f.turn<f.slowUntil?.53:1);
     const a=Math.PI*f.turn;
     let x,z;
@@ -324,7 +348,8 @@ export function rescue(root,shared,cue){
       if(visit(f))visitors++;
     }
     state.rescued=n;state.visitorCount=visitors;
-    if(state.phase==='spill'&&state.elapsed>=2.86){
+    if(state.phase==='spill'&&state.elapsed>=(state.flood?spillDuration:2.86)){
+      state.flood=false;state.level=0;
       hand.centre();phase('shallows');cue('plop',hole);
     }else if(state.phase==='shallows'&&n===3){
       phase('reunion');cue('parade',parent.p);
@@ -351,13 +376,13 @@ export function rescue(root,shared,cue){
   }
   function pose(f,dt){
     const a=f.age,room=visit(f),hero=f===focus;
-    const start=f.pool?Math.min(f.size,f.pool.r*(f.pool.shared?.445:.60))*f.pool.fill:Math.min(f.size,hole.r*1.15);
+    const start=f.pool?Math.min(f.size,f.pool.r*(f.pool.shared?.445:.60))*(state.flood?1:f.pool.fill):Math.min(f.size,hole.r*1.15);
     const size=room?f.trip.length:
       home(f)?mix(f.trip.length,f.size,ease(a)):
       f.state==='rise'?mix(start,f.trip.length,ease(a/.74)):
       start;
     f.mesh.scale.setScalar(size);
-    f.basin.value=home(f)||room&&a>.47?0:1;
+    f.basin.value=home(f)||room&&a>.47||(state.flood&&f.p.z<scene.glass+.13)?0:1;
     const speed=Math.min(1,f.p.distanceTo(f.prev)/dt*1.7);
     const thrust=hero?1:speed;
     f.motion.x+=dt*rates[f.kind]*(.69+1.04*thrust);
@@ -396,7 +421,12 @@ export function rescue(root,shared,cue){
       f.prev.copy(f.p);aim.set(0,0,0);
       f.age+=dt;
       switch(f.state){
-        case 'pool':paddle(f,dt);break;
+        case 'pool':{
+          const drifting=state.flood&&state.elapsed<4.76;
+          paddle(f,state.flood&&state.elapsed<4.5+f.i*.19?0:dt);
+          if(drifting)washOut(f);
+          break;
+        }
         case 'reef':swimReef(f);break;
         case 'held':launch(f);break;
         case 'rise':case 'visit':case 'enter':transfer(f,dt);break;

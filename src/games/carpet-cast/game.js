@@ -58,7 +58,7 @@ export default {
       sim.step(dt,hands,scan,hole,eye);
       if(cycle!==state.cycle){cycle=state.cycle;place(hole,cycle);}
       const {phase,elapsed}=state;
-      const growth=phase==='spill'?ease((elapsed-1.14)/.76):1;
+      const growth=phase==='spill'?ease((elapsed-(state.flood?2.84:1.14))/.86):1;
       const compact=state.pools[0].compact;
       const size=hole.r*growth*(compact?.32+.68*ease(state.wave*2):1);
       disk.visible=size>.001;

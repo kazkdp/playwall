@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, BufferAttribute, Group, Vector3 } from 'three';
 import { opening, survey, pathPoint, safe, plan, finite, clear, coves } from './placement.js';
 import { scoopHand } from './hand.js';
 import { anatomy, lengths } from './creatures.js';
 import game from './game.js';
+import { floodGrid } from './spill.js';
 
 const V=(...xyz)=>new Vector3(...xyz);
 const eye=V(0,.24,1.62);
@@ -144,10 +145,53 @@ test('three separate rock pools leave the brass rim and scanned furniture clear'
   }
 });
 
+test('the wall surge goes around furniture, stops at partitions and clears on a rescan',()=>{
+  const s=survey(new Group(),room,area);
+  const cols=80,rows=60,n=(cols+1)*(rows+1);
+  const positions=new BufferAttribute(new Float32Array(n*3),3);
+  const wet=new Float32Array(n),queue=new Uint16Array(n);
+  const update=()=>floodGrid(s,positions,wet,queue,cols,rows);
+  const centre=j=>j*(cols+1)+cols/2;
+  const seat=new Box3(V(-.25,-1.35,.61),V(.25,-.91,1.08));
+  s.boxes.push(seat);update();
+  assert.ok(wet[centre(14)]<0);
+  assert.ok(wet[centre(40)]>0);
+  s.edges.push([V(-2,0,1.4),V(2,0,1.4)]);update();
+  assert.ok(wet[centre(40)]<=0);
+  for(let i=0;i<n;i++)if(wet[i]>0){
+    const p=V().fromBufferAttribute(positions,i);
+    assert.ok(p.z<1.4&&clear(s,p.x,s.floor+.30,p.z,.015,true));
+  }
+  s.edges.length=s.boxes.length=0;update();
+  assert.ok(wet[centre(14)]>0&&wet[centre(40)]>0);
+});
+
+test('the first surge carries the babies from the wall, recedes and never banks a lift',()=>{
+  const {state:s,tick,h,animals,until}=fixture();
+  assert.ok(s.flood);
+  const babies=animals.slice(0,3);
+  assert.ok(babies.every(m=>m.position.z<room.glassZ));
+  until(()=>s.elapsed>=2.55);
+  assert.ok(s.level>.15);
+  assert.ok(babies.every(m=>m.visible&&m.position.z>room.glassZ&&m.position.y>area.floorY+.13));
+  h.y+=.13;
+  until(()=>s.elapsed>=5.3);
+  assert.equal(s.level,0);
+  assert.ok(s.pools.every(p=>p.fill===1));
+  for(const [i,m] of babies.entries()){
+    const b=s.pools[i];
+    assert.ok(m.visible&&Math.hypot(m.position.x-b.x,m.position.z-b.z)<b.r);
+  }
+  until(()=>s.phase==='shallows');
+  tick(10);
+  assert.ok(!s.flood&&s.armed);
+  assert.equal(s.carrying,null);assert.equal(s.rescued,0);
+});
+
 test('spill, idle, missed scoop, tracking recovery and gentle lift in a chosen pool',()=>{
   const {h,steer,tick,state:s,until}=fixture();
   assert.equal(s.phase,'spill');assert.ok(s.pools.every(p=>!p.fill));
-  tick(165);assert.equal(s.phase,'shallows');assert.ok(s.pools.every(p=>p.fill===1));
+  until(()=>s.phase==='shallows');assert.ok(s.pools.every(p=>p.fill===1));
   h.y+=.09;tick(25);assert.ok(!s.armed);assert.equal(s.carrying,null);
   steer(s.pools[1]);tick(60);
   assert.equal(s.rescued,0);assert.equal(s.ready,null);
@@ -276,7 +320,8 @@ test('losing head pose cancels a pending lift, losing the floor preserves a secu
   steer(s.pools[0]);until(()=>s.ready===0);
   head.position.y=NaN;tick(3);
   assert.equal(s.tracked,false);assert.equal(s.ready,null);
-  h.y+=.15;head.position.y=eye.y;tick(12);
+  // Reacquire before the next room scan so the blockage lands during rise.
+  h.y+=.15;head.position.y=eye.y;tick(6);
   assert.equal(s.carrying,null);
   until(()=>s.ready===0);
   h.y+=.06;until(()=>s.carrying===0);
@@ -291,7 +336,7 @@ test('losing head pose cancels a pending lift, losing the floor preserves a secu
 test('later obstacles relocate pools without losing a secured rescue',()=>{
   let boxes=[];
   const {state:s,tick,play}=fixture(1.62,{...room,furniture:()=>boxes});
-  for(let i=0;i<200&&s.carrying===null;i++)play();
+  for(let i=0;i<320&&s.carrying===null;i++)play();
   assert.equal(s.carrying,0);
   const p=s.pools[0];
   boxes=[{min:[p.x-.1,p.y,p.z-.1],max:[p.x+.1,.1,p.z+.1]}];
@@ -308,6 +353,7 @@ test('pool arrivals unlock the original reef, overlapping visits, whale, process
   const puffer=group.getObjectByName('puff');
   for(let i=0;i<12000&&state.cycle<3;i++){
     play();phases.add(state.phase);
+    if(state.cycle>1||state.phase!=='spill')assert.ok(!state.flood&&state.level===0);
     max=Math.max(max,state.visitorCount);
     assert.ok(state.fish.filter(f=>['held','rise'].includes(f.state)).length<=1);
     assert.equal(state.rescued,state.fish.filter(f=>['free','parade'].includes(f.state)).length);
