@@ -428,10 +428,10 @@ export function estate(parent,cast,base,w,h,eye) {
       stencilFuncMask:128,stencilWriteMask:0});
   });
   const nextColor=new Color();
-  let theme=0,previous;
+  const theme=Math.floor(Math.random()*rooms.length);
   return {doors,update(s,t,dt){
     const reveal=(s.phase==='attract' && s.time<3) || s.phase==='home';
-    if(previous!==s.grid) {previous=s.grid;theme=(theme+1)%rooms.length;}
+
     hue.lerp(nextColor.set(rooms[theme].color),1-Math.exp(-dt*4));
     tint.set(hue.r,hue.g,hue.b,0);
 

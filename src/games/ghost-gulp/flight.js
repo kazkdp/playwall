@@ -8,11 +8,31 @@ export function puppetPose(s,w,m,eye) {
   const demo=!w.kind && s.phase==='attract'?smooth((Math.sin(1.36*t-2)+.3)*2):0;
   const show=Math.max(demo,w.rise);
   const lift=flop?.084+.108*Math.abs(Math.sin(11*t)):
-    .084+.012*Math.sin(a)+.151*w.rise+demo*Math.max(.25,eye.y-g.y-.4);
+    .115+.012*Math.sin(a)+.151*w.rise+demo*Math.max(.25,eye.y-g.y-.4);
   const r=(w.kind===1?.108:.097)*(1-w.dive)*(1+.12*show);
   m.visible=r>.002;
   m.scale.setScalar(r);
   m.position.set(w.x,g.y+lift,w.z);
+  // Face the row of friends towards the viewer. Their feet still huddle
+  // at the real catch point. Never lean a head beyond the safe mask.
+  if(corner && w.rise>.01) {
+    let rank=0,count=0,x=w.x,z=w.z;
+    for(const f of s.ghosts) if(hug(s,w,f)) {
+      count++;rank+=f.kind<w.kind?1:0;x+=f.x;z+=f.z;
+    }
+    if(count) {
+      x/=count+1;z/=count+1;
+      const yaw=Math.atan2(eye.x-x,eye.z-z);
+      const spread=(rank-count*.5)*.2;
+      const X=x+spread*Math.cos(yaw),Z=z-spread*Math.sin(yaw);
+      for(let u=w.rise;u>.05;u-=.1) {
+        const px=w.x+(X-w.x)*u,pz=w.z+(Z-w.z)*u;
+        if(!g.floor[cellAt(g,px,pz)]) continue;
+        m.position.x=px;m.position.z=pz;break;
+      }
+      m.position.y+=w.rise*(rank%2?.11:.012);
+    }
+  }
   if(demo) m.position.y=Math.min(m.position.y,eye.y-.44);
   const tilt=Math.atan2(eye.y-m.position.y,Math.max(.05,Math.hypot(eye.x-w.x,eye.z-w.z)));
   m.rotation.set(-tilt*.92,Math.atan2(eye.x-w.x,eye.z-w.z)+

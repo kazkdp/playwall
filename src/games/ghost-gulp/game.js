@@ -7,7 +7,7 @@ import { orchestra } from './audio.js';
 import { swallow } from './score.js';
 import { Group, Matrix4 } from '@iwsdk/core';
 import { foundry, vec } from './craft.js';
-import { owner, vacuum } from './vacuum.js';
+import { vacuum } from './vacuum.js';
 import { clamp } from './math.js';
 import { boundaryReader, playfield } from './floor.js';
 import { newRound, step } from './round.js';
@@ -56,8 +56,7 @@ export default {
         const dt=clamp(delta,0,.1);
         view();
         const s=state.round??=newRound(floor,random);
-        hand=owner(hands,state.hand);
-        if(state.hand!==hand?.id) s.armed=false;
+        hand=tool.choose(hands,state.hand,s);
         state.hand=hand?.id??null;
         const ray=state.ray=tool.track(hand,dt,s.elapsed,s);
         step(s,dt,ray,event);

@@ -241,11 +241,13 @@ function collector(frame,cast,metal) {
 
 const finite=p=>p && Number.isFinite(p.x+p.y+p.z);
 const squeezed=h=>h.active || h.start || (h.hand && (h.shape?.curl>.68 || h.shape?.pinch>.81));
-export function owner(hands,last) {
+function owner(hands,last,open) {
+  open.left=open.right=false;
   let best=null,score=-Infinity;
   for(const h of hands) {
     if(!finite(h.shape?.palm??h) || !finite(h.dir) || Math.hypot(h.dir.x,h.dir.y,h.dir.z)<.5) continue;
-    const rank=(squeezed(h)?5:0)+(h.start?3:0)+(last===h.id?.74:0)-h.dir.z+.21*h.y;
+    open[h.id]=!squeezed(h);
+    const rank=(squeezed(h)?5:0)+(h.start?3:0)+(last===h.id?2.65:0)-h.dir.z+.21*h.y;
     if(rank>score) {best=h;score=rank;}
   }
   return best;
@@ -316,5 +318,14 @@ export function vacuum(parent,cast,base,glassZ) {
     return aim;
   }
   const vecZero=vec();
-  return {frame,track,tank,get spin(){return spin;}};
+  // A squeeze may also transfer ownership. Require an open sample on
+  // that same tracked hand, including after loss or a change of input.
+  const open={left:false,right:false};
+  function choose(hands,last,s) {
+    const left=open.left,right=open.right;
+    const h=owner(hands,last,open);
+    if(h && h.id!==last) s.armed=h.id==='left'?left:right;
+    return h;
+  }
+  return {choose,track,tank};
 }

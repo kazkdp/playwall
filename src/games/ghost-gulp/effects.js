@@ -85,27 +85,28 @@ export function airflow(parent,base) {
 
 export function splash(parent,cast,base) {
   const drops=cast(),pose=new Vector4();
+  drops.gloss=.9;
   for(let i=0;i<23;i++) {
     const a=i*TAU/23;
     drops.tag=i;
     drops.oval(i%2?0x71ffdc:0xc993ff,Math.cos(a),Math.sin(a),0,.038,.064,.039,6,0,0,a-Math.PI/2);
   }
-  drops.gloss=.9;
   const mesh=drops.mount(parent,lacquer({...base,pose:{value:pose}},{cross:true,motion:`
     p*=.078+.28*(1.-pow(1.-pose.x,3.));
     p.z+=pose.x*(.094+.09*sin(part*17.));
   `}));
   mesh.frustumCulled=false;mesh.visible=false;
-  let start=-1;
+  const forward=vec(0,0,1),axis=vec();
+  let start=-1,y=0;
   return {
     burst(ray,t) {
       start=t;mesh.position.copy(ray);
-      mesh.lookAt(ray.x+ray.dx,ray.y+ray.dy,ray.z+ray.dz);
+      y=ray.y;mesh.quaternion.setFromUnitVectors(forward,axis.set(ray.dx,ray.dy,ray.dz));
     },
     update(t) {
       pose.x=(t-start)/.43;
       mesh.visible=pose.x<1;
-      if(mesh.visible) mesh.position.y-=.004*pose.x;
+      if(mesh.visible) mesh.position.y=y-.09*pose.x*pose.x;
     },
   };
 }

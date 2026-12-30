@@ -73,10 +73,12 @@ export function orchestra(parent,listener) {
     for(const source of active) {source.onended=null;source.stop();source.disconnect();}
     active.clear();
     for(const source of loops) {source.stop();source.disconnect();}
-    for(const node of nodes) node.disconnect();
+    // Three disconnects each specific bus → panner edge. Do that before
+    // disconnecting the remaining outputs of our gain pool.
     for(const {emitter} of speakers) {
       emitter.disconnect();emitter.gain.disconnect();emitter.removeFromParent();
     }
+    for(const node of nodes) node.disconnect();
   }
   return {event,update,dispose};
 }

@@ -25,7 +25,8 @@ const field= `
   }
   float depth(vec4 d,vec2 p) {
     float wave=sin(27.*clock-19.*p.x+12.*p.y);
-    return d.r-.20*(1.-d.b)+.083*d.g*wave;
+    // Roll the outer lip inwards before the last triangle ends.
+    return d.r-1.25*(1.-d.b)+.083*d.g*wave;
   }
 `;
 
@@ -34,7 +35,7 @@ const vertexShader=field+`
     at=position.xz;
     vec4 data=sampleSoup(at);
     float d=depth(data,at);
-    float edge=smoothstep(wet-.07,.83,d);
+    float edge=smoothstep(wet-.08,.94,d);
     float lip=1.-smoothstep(0.,.29,abs(d-.56));
     float r=distance(at,bite.xy);
     float lift=bite.z*(.19*exp(-r*r*87.)-.042*exp(-160.*(r-.18)*(r-.18)));
@@ -50,7 +51,7 @@ const vertexShader=field+`
         smoothstep(-.07,.1,along)*(1.-smoothstep(.12,.49,along));
       float ripple=sin(39.*length(delta)-15.*clock)*drift[i].z*exp(-dot(delta,delta)*6.);
       wake[i]=swim[i].w*(bump+.56*trail+.19*ripple);
-      height+=swim[i].w*(bump*swim[i].z+.022*trail+.019*ripple);
+      height+=swim[i].w*(bump*swim[i].z+.022*trail+.019*ripple)*smoothstep(.48,.87,data.b);
     }
     gl_Position=projectionMatrix*modelViewMatrix*vec4(at.x,height,at.y,1.);
   }`;
@@ -63,17 +64,26 @@ const fragmentShader=field+`
     float aa=max(.005,fwidth(d));
     float cover=smoothstep(wet-aa,wet+aa,d);
     float foam=max(wake.x,max(wake.y,wake.z));
-    cover=max(cover,smoothstep(.07,.56,foam));
+    cover=max(cover,smoothstep(.07,.56,foam)*smoothstep(.66,.85,data.b));
     if(cover<.001 && data.g<.01) discard;
     vec2 p=at*4.;
+    vec2 eddy=vec2(sin(.35*clock+1.94*p.y),cos(.39*clock+1.37*p.x));
+    p+=.32*eddy+.24*vec2(cos(p.x+p.y+.38*clock),sin(p.y-p.x-.17*clock));
     p+=.58*vec2(sin(p.y*1.25+.61*clock+sin(p.x)),cos(p.x+.39*clock));
     float tint=.5+.5*sin(p.x+.6*sin(2.*p.y)+p.y+.4*clock);
     vec3 c=mix(vec3(.15,.046,.59),vec3(.006,.76,.69),tint);
     float ribbon=sin(2.*p.x+1.4*p.y+.8*clock+sin(p.y));
     c=mix(c,vec3(1.,.22,.55),.38*smoothstep(.48,1.,ribbon));
     c=mix(c,vec3(.27,1.,.84),.47*smoothstep(.72,.97,-ribbon));
-    c+=mat3(.24,.85,.68, .98,.23,.4, .57,.31,1.)*wake;
-    c+=vec3(.53,.85,1.)*smoothstep(.22,.55,foam);
+    // A dark trough then a bright crest gives a submerged head a
+    // silhouette even against light passthrough.
+    c*=1.-.48*smoothstep(.09,.27,foam);
+    vec3 dye=mat3(.13,1.,.72, 1.,.12,.36, .54,.16,1.)*max(wake,vec3(0.));
+    c+=dye+.24*smoothstep(.41,.78,foam);
+    c+=vec3(.39,.79,1.)*(1.-smoothstep(.01,.11,abs(foam-.5)));
+    float streak=sin(4.*p.x+2.*p.y+eddy.x+sin(2.*p.y+.5*clock));
+    c+=vec3(.24,.39,.46)*smoothstep(.947,1.,streak)*smoothstep(.42,.96,tint);
+    c+=.48*smoothstep(.58,.83,foam)*smoothstep(-.7,.75,streak);
     vec2 cell=at*6.;
     float h=hash(floor(cell));
     vec2 ring=fract(cell)-.5+.22*vec2(cos(clock*.78+h*78.),sin(clock*.57+h*43.));
@@ -82,14 +92,19 @@ const fragmentShader=field+`
     float glint=1.-smoothstep(.009,.026,length(ring+vec2(.48,.65)*radius));
     c+=(.29*bubble+.73*glint)*smoothstep(.37,.65,h)*(.63+.36*sin(clock*2.+94.*h));
     float lip=1.-smoothstep(.36,.75,d);
-    c=mix(c,vec3(.52,1.,.97),lip*.87);
-    c+=vec3(.67,.68,.8)*(1.-smoothstep(.02,.067,abs(d-.49)));
+    c=mix(c,vec3(.18,.99,.90),lip*.77);
+    c+=vec3(.68,.78,1.)*(1.-smoothstep(.008,.047,abs(d-.48)));
+    if(bite.w>0.) {
+      float streaks=cos(47.*distance(at,bite.xy)-clock*(-24.)+sin(12.*at.x));
+      c+=bite.w*smoothstep(.74,1.,streaks)*vec3(.48,.75,.83);
+    }
     vec2 tile=floor(at*13.);
     float seed=hash(tile);
     vec2 q=fract(at*13.)-.5;
     float flash=max(0.,sin(clock*19.+seed*43.))*data.g*step(.61,seed);
     float star=flash*(1.-smoothstep(.0,.023,abs(q.x*q.y)+.13*dot(q,q)));
-    gl_FragColor=vec4(c+star, min(.6,.5*cover+.1*lip*cover+.46*star));
+    if(cover+star<.003) discard;
+    gl_FragColor=vec4(c+star, min(.6,.53*cover+.07*lip*cover+.46*star));
     #include <colorspace_fragment>
   }`;
 
@@ -134,7 +149,7 @@ export function surface(parent,base) {
       swim[w.kind].set(w.x,w.z,.052+.046*w.dive,w.live && w.state!=='flop'?1:0);
       drift[w.kind].set(w.vx/speed,w.vz/speed,w.splash*2,0);
     }
-    bite.set(s.spot.x,s.spot.z,s.pull,0);
+    bite.set(s.spot.x,s.spot.z,s.pull,s.phase==='gulped'?clamp(1-s.time/1.2):0);
     for(let j=0,k=0;j<g.nz;j++) {
       let p=4*((j+2)*width+2);
       for(let i=0;i<g.nx;i++,k++,p+=4) {

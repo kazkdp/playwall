@@ -16,7 +16,7 @@
 - score.js shares the flow envelope between effects.js, vacuum.js, controller pulses and audio.js.
 - sounds.js synthesizes the water, air, straw, laughter and gulp voices. Only the SDK listener is shared.
 - spirits.js draws Pip, Pudding and Rascal. flight.js keeps presentation and the head-safe arc separate from rules.
-- fall.js pours from the door. The estate rotates its existing theatre sets between floods.
+- fall.js pours from the door. The estate chooses one theatre set per visit to keep GPU resources stable across floods.
 - The pod stops and disconnects its audio. PlaySystem's disposeGame frees all attached meshes, materials and maps.
 
 ## Verification
