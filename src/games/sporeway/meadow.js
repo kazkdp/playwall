@@ -198,6 +198,21 @@ function canopy(parent,edge,u,arrival){
       beads.push([pos.getX(i),pos.getY(i),pos.getZ(i)+r*.35,r,j/86]);
     }
   }
+  // Free ends peel away from the silhouette and curl into the room.
+  // The root of each strip overlaps the rolled rim throughout the gust.
+  const curls=sheet(6,19,(s,t,j)=>{
+    const side=j%2?1:-1,outer=j>=2;
+    const tall=arrival===(side>0);
+    const start=outer?18:(tall?13:11);
+    const p=edge[side>0?start:80-start];
+    const a=t*(outer?1.92:2.32);
+    const length=outer?.142:tall?.251:.199;
+    const f=(s*2-1)*(outer?.015:.026)*Math.pow(1-t,.62);
+    const outward=length*(1-Math.cos(a))*.55;
+    return [p.x+side*(outward+f*Math.cos(a)),p.y+length*Math.sin(a)-f*Math.sin(a),
+      .009+.131*t*t+.09*t-.24*Math.abs(f),s,.25+.75*t];
+  },4);
+  add(parent,'Curled tips',curls,blade);
   // Opaque, view-dependent glints and reflected grass. No scene readback.
   const drops=new SphereGeometry(1,14,10);
   drops.setAttribute('along',new InstancedBufferAttribute(new Float32Array(beads.map(b=>b[4])),1));

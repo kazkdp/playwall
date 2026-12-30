@@ -5,6 +5,9 @@ import { rootBank } from './roots.js';
 import { habitat } from './habitats.js';
 import { horizon,horizons } from './horizons.js';
 import { levels } from './levels.js';
+import { butterfly } from './butterfly.js';
+import { dapple,petals,threshold } from './glen-light.js';
+import { clover } from './forest.js';
 import { maps,villageWalk } from './landscape.js';
 import { V,ease } from './layout.js';
 
@@ -313,7 +316,9 @@ function trim(g,l,edge,seed){
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled, including the painted drum.
-function portal(root,l,b,u,plants,minDock,art){
+function portal(root,l,b,u,plants,minDock,art,perches){
+  const plant=perches[+b];
+  const glenUniforms={...u,nod:{value:plant.nod},leaf:{value:plant.tip},rest:plant.rest,wind:{value:0}};
   const stage=group(root,0,0,b?l.depth:0);
   if(b) stage.rotation.y=Math.PI;
   const interior=group(stage),edge=[],shape=new Shape(),x=b?-l.x:l.x;
@@ -394,7 +399,7 @@ function portal(root,l,b,u,plants,minDock,art){
     c=mix(c,haze*mix(1.,.46,night),fog*.67);
     c=mix(c,vec3(.58,.69,.71),veil);
   `;
-  const surface=(clip='',options={})=>paint(u,header,vert,clip+frag,options,header);
+  const surface=(clip='',options={})=>paint(clip?glenUniforms:u,header,vert,clip+frag,options,header+(clip?dapple:''));
   const inner=surface('',test),outer=surface();
   const back=new Clay();
   forest(back,b,x,minDock);
@@ -427,6 +432,12 @@ function portal(root,l,b,u,plants,minDock,art){
       float lane=(${Math.sign(x)}.)*(${x.toFixed(6)}-local.x);
       float path=local.z+${b?'.166':'.706'};
       c*=.46+.51*smoothstep(0.,.29,path+.042*sin(local.x*19.));
+      float patchLight=sunlight(local.xz,clock,wind);
+      c*=.89+.29*patchLight;
+      ${b?`
+        float spill=1.-smoothstep(.015,.31,length(vec2(lane,path-.005)));
+        c+=vec3(.56,.185,.029)*spill*spill*(.15+welcome*.79);
+      `:''}
       ${b?`if(clock>3.58){
         float guest=clamp(floor((lane-.093)/.076+.5),0.,2.);
         vec2 feet=vec2(lane-.093-guest*.076,local.z-(${(l.sill-.097).toFixed(6)}));
@@ -439,7 +450,7 @@ function portal(root,l,b,u,plants,minDock,art){
   const trunk=tree.mesh(recess,inner);
   const grove=group(interior,0,l.y,0);
   const verge=group(stage,0,l.y,0);
-  const {gate,planted}=rootBank(grove,verge,recess,l,x,b,u,test,art,lamp,windowpane);
+  const {gate,planted,hill}=rootBank(grove,verge,recess,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
   recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test)));
   const panel=new Clay();
   for(let i=0;i<7;i++){
@@ -484,11 +495,17 @@ function portal(root,l,b,u,plants,minDock,art){
   // aperture can show, even with both banks in peripheral vision.
   planted.geometry.boundingSphere=opening.geometry.boundingSphere.clone();
   planted.geometry.boundingSphere.center.y-=l.y;
-  const glen=meadow(stage,interior,l,outline,x,b,u,test,art,opening.geometry.boundingSphere);
+  const glen=meadow(stage,interior,l,outline,x,b,glenUniforms,test,art,opening.geometry.boundingSphere);
+  threshold(verge,l,hill,glenUniforms);
+  const fly=b?null:butterfly(stage,l,u,perches);
+  const drift=b?null:petals(stage,interior,l,plant.flower,u,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
     const painted=map===0 && art.ready;
+    glenUniforms.wind.value=painted?plant.wind:s.world.wind;
     glen(painted,quality);
+    if(fly)fly(s,painted,scene.mist);
+    if(drift)drift(s,painted,quality,scene.mist);
     grove.visible=verge.visible=gate.visible=opening.visible=painted;
     mask.visible=!painted;
     sillGeo.setDrawRange(0,painted?onRoots:sillGeo.index.count);
@@ -512,11 +529,14 @@ export function woodland(root,layout,uniforms){
   const skies=horizons(),plants=maps.slice(1).map((_,i)=>habitat(i+1));
   const u={...uniforms,...skies.uniforms};
   const lowest=end=>layout.y+Math.min(...levels.map(level=>level.nodes.at(end)[1]));
-  const a=portal(root,layout,false,u,plants,lowest(0),skies.art),b=portal(root,layout,true,u,plants,lowest(-1),skies.art);
+  const perches=[clover(layout,false),clover(layout,true)];
+  const a=portal(root,layout,false,u,plants,lowest(0),skies.art,perches);
+  const b=portal(root,layout,true,u,plants,lowest(-1),skies.art,perches);
   return {update(s,quality,scene){
     skies.update(s,scene);
     const geo=plants[s.world.map-1];
     if(geo)geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
+    if(s.world.map===0 && skies.art.ready)for(const p of perches)p.update(s.world.time);
     a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};
 }

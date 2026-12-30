@@ -36,18 +36,21 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
 - Map 0 only. meadow.js extends the opening down to layout.floor and reveals horizontally. The upper view keeps its fixed projection from the original survey. upstream.webp is the open sky view. clover.webp includes the static mill and wheel. Side views still use grass.webp.
-- forest.js joins the two strips of terrain at local Z=0. The larger bank is stencilled. The room-side clover, root, fallen leaf and mushrooms stay within the sill depth. The floor comes from PlayWall at creation, with layout.js fallback if missing.
+- forest.js joins the two strips of terrain at local Z=0. The larger bank is stencilled. The clover, root, fallen leaf and mushrooms grow outside the pickup lane. The floor comes from PlayWall at creation, with layout.js fallback if missing.
 - roots.js seats both trunks and their terrain at the initial layout.y. Only the doorway surround, door and dock follow the lift. The root hollow opens at local Z −.706 m and the lantern tree at −.184 m. The door opens inward by 90°.
-- Bark and terrain share bark.webp and moss.webp across banks. horizons.js switches both banks when all five paintings load. Use the original mask and scenery for loading, errors and later maps. Keep pollen off at quality <= .51.
+- Bark and terrain share bark.webp and moss.webp across banks. horizons.js switches both banks when all five paintings load. Use the original mask and scenery for loading, errors and later maps.
+- The shared 18 s gust reaches the far clover 1.1 s later. forest.js updates both leaf centres before butterfly.js moves the visitor between them at 7.35–13 s. Use world time so a new puzzle cannot reset the flight.
+- glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51.
 - Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
 
 ## Checks
-- Production build on 610508a passed with existing Zod, source map and chunk warnings. Full npm test passed 718/718.
+- Production build on base e93dff4 passed with existing Zod, source map and chunk warnings. Full npm test passed 724/724.
 - 30/30 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and stubbed texture loads.
 - Isolated geometry across three eye heights. All 7,056 low sightlines covered through ±83°, all 1,908 seam vertices matched. No ground drift during lifts. 3,000 doorway samples cleared at least 193 mm. Procedural stream clearance at least 101 mm over 360 samples.
-- Scenery counts alone, hollow 13 draws and 36,196 triangles, destination 14 and 35,926. Isolated mono WebGL loaded all three habitats and released the geometry and textures on disposal.
+- Sampled flight at 90 Hz over 18 layouts. 71,154 settled poses tracked the leaf centre, max turn 3.87° per tick. Butterfly centre stayed at least 796 mm laterally from the lane, petals 617 mm.
+- Scenery at 10.1 s including room effects, hollow 18 draws / 39,846 triangles, destination 16 / 37,412. Isolated mono WebGL loaded all three habitats and released geometry and textures on disposal.
 - No input changes or IWER rerun. No full wall end-to-end or physical Quest verification this pass.
 
 ## Next on Quest 3
-1. Check both floor joins and root contact while crouching and leaning sideways. Compare the open sky with the mill view, and watch the stationary banks through 3→4→5.
-2. Check initial loading, the mask change at 5→6, real furniture clearance, stereo comfort and sustained frame time.
+1. Look across both floors at 7–14 s. Check the butterfly lands on moving clover, the petals pass cleanly into the room and the light fades into real flooring. Check for distraction during the first lift.
+2. Check floor joins from low and side views, fixed ground at 3→4→5, mask change at 5→6, furniture clearance, stereo comfort and sustained frame time.
