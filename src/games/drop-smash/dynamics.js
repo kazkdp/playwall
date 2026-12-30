@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { clamp, colors, count, eggColors, far, landingY, layers, near, surface } from './layout.js';
+import { clamp, colors, count, eggColors, far, landingY, layers, near, surface, tread } from './layout.js';
 import { matter, palettes, pieces, secondary } from './palette.js';
 import { wedges } from './fracture.js';
 import { capacity, physics, tick } from './physics.js';
@@ -53,7 +53,7 @@ export function simulation(L,play=mute,random=Math.random) {
     litter:[],rinse:null,
     stats:{sent:0,breaks:0,stepHits:0,whole:0,spilled:0,pushes:0,washes:0},engine:null};
   const turn=new Quaternion(),inv=new Quaternion(),point=new Vector3(),force=new Vector3();
-  let debt=0,tidy=0,serial=0,hue=0,stepping=false;
+  let debt=0,tidy=0,serial=0,hue=0,stepping=false,mob=0,mobAt=0;
   const between=(a,b)=>a+(b-a)*random();
   function retire(b) {s.engine?.remove(b); b.mode='idle'; if(stepping)b.changedAt=s.clock;}
   function spawn(type,x,y,z,color,piece=false) {
@@ -273,12 +273,32 @@ export function simulation(L,play=mute,random=Math.random) {
     const skin=b.m.shape==='balloon', jug=b.m.shape==='jug';
     const key=skin?'pop':{melon:'split',egg:'egg'}[b.type]??'fracture';
     play(key,b.hit,.45+.5*Math.sqrt(E),(jug?.78:b.m.load?.93:1)*between(.94,1.06));
+    let crowd=0;for(const a of pool)if(a!==b&&falling(a))crowd++;
+    pileup(b,key,crowd);
     if(E>.4&&!skin&&b.type!=='egg')play('thud',b.hit,.8*E);
     if(b.m.load)s.loads[b.m.load].spill(b);
     if(b.m.slime)play('slime',b.hit,.6,.85);
     if(b.type==='gold-bottle')play('fanfare',b.hit,1);
     if(skin){b.breakAt=s.clock+.03;b.squash=.24;return;}
     fragment(b);
+    if(b.material==='glass')jolt(b,crowd);
+  }
+  // Bottles that go down in a crowd take each other with them: a burst weakens
+  // the ones around it, further out the bigger the load, so that a full ledge
+  // ends in one great smash and not in a queue. Those that were born to
+  // arrive whole still do.
+  const falling=a=>a.live&&a.entered&&!a.piece&&!a.whole&&a.m.fate;
+  function jolt(b,crowd){
+    const step=Math.floor(-b.p.z/tread), reach=Math.min(.95,.3+.09*crowd);
+    for(const a of pool)if(a!==b&&falling(a)&&!a.cracking&&a.fate<Infinity
+      &&a.p.distanceToSquared(b.p)<reach**2&&random()<.8)a.fate=Math.min(a.fate,step+1);
+  }
+  // How much has burst in the last second or so. Three together set off the
+  // big crash, the louder the more there is still coming.
+  function pileup(b,key,crowd){
+    mob*=Math.exp(-(s.clock-mobAt)/.9);mobAt=s.clock;
+    mob+={fracture:b.m.shape==='jug'?1.5:1,split:.9,pop:.5}[key]??.1;
+    if(mob>2.35)play('crash',b.hit,clamp((mob+.4*crowd-1.8)/4,.2,1));
   }
   function knock(b,speed,neck){
     // Loudness follows the blow. A full bottle rings lower than an empty

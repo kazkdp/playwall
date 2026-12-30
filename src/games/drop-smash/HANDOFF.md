@@ -44,15 +44,14 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - The landing is a shallow dish (`pool`, `bed`) the film fills. `swirl.js` moves the colours on top of it in a small texture on the graphics chip, one pass a frame before the picture, carried by a flow that never repeats. `film.push` is how hard it moves (paint arriving drives it, 0 at rest skips the pass), `film.splats` are direct hits. Without a renderer the pool shows the plain film colours.
 
 ## Sound (`audio.js`)
-- 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Running paint is silent: Kas had the drips taken out. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
+- 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Running paint is silent: Kas had the drips taken out. When a load bursts together, `pileup()` plays one big `crash` on its own voice and the rest steps back (`bed`); `jolt()` makes a burst weaken its neighbours, further out the bigger the load. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
 
 ## Quest rules
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (35 tests), then `npm run build`. Kas on Quest 2026-12-30: "It's good". Claude cannot hear the sound.
+- `node --test tests/drop-smash.test.js` (36 tests), then `npm run build`. Kas on Quest 2026-12-30: "It's good". Claude cannot hear the sound.
 
 ## Next
-1. Kas on Quest: fuller shelves (are the closer jars easy to grab?), glass that clears itself, paint streaks.
-2. Pitched 2026-12-30, not picked yet: a garden that reacts, bigger sound for big sweeps, painty hands.
-3. Offered, not chosen: a bell for survivors, slow motion on the big jug.
+1. Kas on Quest: the big crash (too loud?), fuller shelves (are the closer jars easy to grab?), glass that clears itself.
+2. Ideas from the 2026-12-30 research, waiting for Kas: a few marbles and balls spill out over the ledge onto the real floor (needs the room scan). Also pitched: a garden that reacts, painty hands. Otherwise the game counts as finished.
