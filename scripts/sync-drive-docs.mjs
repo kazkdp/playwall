@@ -1,22 +1,27 @@
 // Mirrors the live repo into Google Docs in the PlayWall-Live Drive folder,
 // through Kas's Apps Script webhook. Run by .github/workflows/sync-drive-docs.yml.
 //
-//   node scripts/sync-drive-docs.mjs --full         every doc
-//   node scripts/sync-drive-docs.mjs --base <sha>   the brain, plus the docs whose files changed since <sha>
+//   node scripts/sync-drive-docs.mjs --state <file>          the brain, plus the docs whose files changed
+//   node scripts/sync-drive-docs.mjs --state <file> --full   every doc
 //
 // Docs: 00_PLAYWALL_BRAIN (always), 01_PLAYWALL_CORE, 02_PLAYWALL_DOCS (docs/*.md,
-// apart so their long history doesn't fill the brain), one GAME_<slug> per folder in src/games/.
-// A game that was there at <sha> and is gone now gets its doc deleted.
-// Without a usable --base, or when this script itself changed, it does a full sync. Needs DRIVE_SYNC_URL and
-// DRIVE_SYNC_SECRET; neither is ever printed.
+// apart so they don't fill the brain; docs/archive/ is left out), and GAME_<slug>
+// per folder in src/games/. A game too long for one doc goes on in GAME_<slug>_2, _3...
+//
+// The state file is this script's memory between runs: { commit, titles }, the
+// commit it last synced fully and the docs that are in Drive. Docs in it that no
+// longer belong (a game or a part that is gone) get deleted. Without a usable
+// state, or when this script itself changed, it does a full sync.
+// Needs DRIVE_SYNC_URL and DRIVE_SYNC_SECRET; neither is ever printed.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
-import { basename, dirname, extname } from 'node:path';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const FOLDER = 'PlayWall-Live';
 const MAX_DOC_CHARS = 450_000;
+const PART_HEADER_CHARS = 2_000;
 const MAX_JSON_BYTES = 50 * 1024;
 const POST_GAP_MS = 400;
 const POST_TIMEOUT_MS = 5 * 60_000;
@@ -34,7 +39,7 @@ const gitPaths = (...args) => git(...args).split('\0').filter(Boolean);
 const isNoise = path => path.split('/').some(part => NOISE_DIRS.has(part)) || BINARY.test(path);
 const isCore = path => path === 'index.html' || (path.startsWith('src/') && !GAME_FILE.test(path));
 
-const { values: args } = parseArgs({ options: { full: { type: 'boolean', default: false }, base: { type: 'string', default: '' } } });
+const { values: args } = parseArgs({ options: { full: { type: 'boolean', default: false }, state: { type: 'string', default: '' } } });
 const { DRIVE_SYNC_URL: url, DRIVE_SYNC_SECRET: secret } = process.env;
 
 if (!url || !secret) {
@@ -44,42 +49,60 @@ if (!url || !secret) {
 }
 
 async function main() {
+  const statePath = args.state && resolve(args.state);
   process.chdir(git('rev-parse', '--show-toplevel').trim());
+  const state = readState(statePath);
   const head = git('rev-parse', 'HEAD').trim();
-  const base = resolveCommit(args.base);
+  const base = resolveCommit(state.commit);
   const files = gitPaths('ls-files', '-z').filter(path => lstatSync(path, { throwIfNoEntry: false })?.isFile());
-  const games = gameSlugs(files);
+  const games = files.map(path => /^src\/games\/([^/]+)\/index\.js$/.exec(path)?.[1]).filter(Boolean).sort();
   const changed = base ? gitPaths('diff', '--name-only', '--no-renames', '-z', base, head) : [];
   const full = args.full || !base || changed.includes(SELF);
-  const changedGames = new Set(changed.map(path => GAME_FILE.exec(path)?.[1]));
-  const retired = base ? gameSlugs(gitPaths('ls-tree', '-r', '-z', '--name-only', base)).filter(slug => !games.includes(slug)) : [];
 
-  const jobs = [{ action: 'upsert', title: '00_PLAYWALL_BRAIN', build: () => brainDoc(files, games, head) }];
-  if (full || changed.some(isCore)) jobs.push({ action: 'upsert', title: '01_PLAYWALL_CORE', build: () => coreDoc(files, head) });
-  if (full || changed.some(path => DOCS_FILE.test(path))) jobs.push({ action: 'upsert', title: '02_PLAYWALL_DOCS', build: () => docsDoc(files, head) });
-  for (const slug of games) {
-    if (full || changedGames.has(slug)) jobs.push({ action: 'upsert', title: `GAME_${slug}`, build: () => gameDoc(files, slug, head) });
-  }
-  for (const slug of retired) jobs.push({ action: 'delete', title: `GAME_${slug}` });
+  const docs = [
+    { due: true, title: '00_PLAYWALL_BRAIN', content: brainDoc(files, games, head) },
+    { due: full || changed.some(isCore), title: '01_PLAYWALL_CORE', content: coreDoc(files, head) },
+    { due: full || changed.some(path => DOCS_FILE.test(path)), title: '02_PLAYWALL_DOCS', content: docsDoc(files, head) },
+    ...games.flatMap(slug => {
+      const due = full || changed.some(path => path.startsWith(`src/games/${slug}/`));
+      return gameDocs(files, slug, head).map(doc => ({ due, ...doc }));
+    }),
+  ];
+  const wanted = new Set(docs.map(doc => doc.title));
+  const inDrive = new Set(state.titles);
+  const jobs = [
+    ...docs.filter(doc => doc.due).map(({ title, content }) => ({ action: 'upsert', title, content })),
+    ...state.titles.filter(title => !wanted.has(title)).map(title => ({ action: 'delete', title })),
+  ];
 
   console.log(`${full ? 'Full sync' : `Changes since ${base.slice(0, 7)}`} at ${head.slice(0, 7)}: ${jobs.length} request(s) to ${FOLDER}.`);
-  for (const [i, { action, title, build }] of jobs.entries()) {
-    if (i) await sleep(POST_GAP_MS);
-    const content = build?.();
-    await post({ action, title, content });
-    console.log(action === 'delete' ? `deleted ${title}` : `updated ${title} (${content.length} characters)`);
+  let commit = state.commit;
+  try {
+    for (const [i, { action, title, content }] of jobs.entries()) {
+      if (i) await sleep(POST_GAP_MS);
+      await post({ action, title, content });
+      if (action === 'delete') inDrive.delete(title); else inDrive.add(title);
+      console.log(action === 'delete' ? `deleted ${title}` : `updated ${title} (${content.length} characters)`);
+    }
+    commit = head;
+  } finally {
+    // After a failure the old commit stays, so the next run does it all again.
+    if (statePath) writeFileSync(statePath, JSON.stringify({ commit, titles: [...inDrive] }));
   }
-  // The workflow keeps this commit as the starting point of the next sync.
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `synced=${head}\n`);
+}
+
+function readState(path) {
+  try {
+    const { commit, titles } = JSON.parse(readFileSync(path, 'utf8'));
+    return { commit: String(commit), titles: titles.map(String) };
+  } catch {
+    return { commit: '', titles: [] };
+  }
 }
 
 function resolveCommit(ref) {
   if (!/^[0-9a-f]{40}$/.test(ref) || /^0+$/.test(ref)) return '';
   try { return git('rev-parse', '--verify', `${ref}^{commit}`).trim(); } catch { return ''; }
-}
-
-function gameSlugs(paths) {
-  return paths.map(path => /^src\/games\/([^/]+)\/index\.js$/.exec(path)?.[1]).filter(Boolean).sort();
 }
 
 function brainDoc(files, games, head) {
@@ -108,10 +131,44 @@ function docsDoc(files, head) {
   return assemble('PlayWall docs', `Commit: ${head}`, [...docs.filter(path => !logs.includes(path)), ...logs.filter(path => docs.includes(path))]);
 }
 
-function gameDoc(files, slug, head) {
+// One doc, or for a game over the cap the fewest parts it fits in, about equally
+// long and split only between files. (A single file over the cap is shortened.)
+function gameDocs(files, slug, head) {
   const wanted = files.filter(path => path.startsWith(`src/games/${slug}/`) && !isNoise(path) && !TEST_FILE.test(path)
     && TEXT_SOURCE.has(extname(path)) && (extname(path) !== '.json' || lstatSync(path).size < MAX_JSON_BYTES));
-  return assemble(`PlayWall game: ${slug}`, `Commit: ${head}`, wanted);
+  const sizes = wanted.map(path => readSource(path).length + path.length + 30);
+  const pack = limit => {
+    const parts = [[]];
+    let used = 0;
+    wanted.forEach((path, i) => {
+      if (used && used + sizes[i] > limit) { parts.push([]); used = 0; }
+      parts.at(-1).push(path);
+      used += sizes[i];
+    });
+    return parts;
+  };
+  const room = MAX_DOC_CHARS - PART_HEADER_CHARS;
+  const count = pack(room).length;
+  const parts = pack(smallest(0, room, limit => pack(limit).length <= count));
+  const titles = parts.map((_, i) => `GAME_${slug}${i ? `_${i + 1}` : ''}`);
+  return parts.map((paths, i) => {
+    const others = titles.filter((_, j) => j !== i).join(', ');
+    const intro = `${count > 1 ? `Part ${i + 1} of ${count}. The rest of this game is in: ${others}\n` : ''}Commit: ${head}`;
+    return { title: titles[i], content: assemble(`PlayWall game: ${slug}`, intro, paths) };
+  });
+}
+
+// The smallest whole number in low..high that passes; high must pass.
+function smallest(low, high, passes) {
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (passes(mid)) high = mid; else low = mid + 1;
+  }
+  return low;
+}
+
+function readSource(path) {
+  return readFileSync(path, 'utf8').replaceAll('\0', '');
 }
 
 // One line per folder: "src/wall/: hex-layout.js, wall-state.js".
@@ -130,7 +187,7 @@ function repoTree(files) {
 // only the longest files are shortened, all to the same length, so one long
 // log can't push every file after it out of the doc.
 function assemble(title, intro, paths) {
-  const parts = paths.map(path => ({ path, text: readFileSync(path, 'utf8').replaceAll('\0', '') }));
+  const parts = paths.map(path => ({ path, text: readSource(path) }));
   const render = limit => {
     const cut = [];
     const body = parts.map(({ path, text }) => {
@@ -142,13 +199,8 @@ function assemble(title, intro, paths) {
   };
   let doc = render(Infinity);
   if (doc.length <= MAX_DOC_CHARS) return doc;
-  let low = 0;
-  let high = MAX_DOC_CHARS;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (render(mid).length <= MAX_DOC_CHARS) low = mid; else high = mid - 1;
-  }
-  doc = render(low);
+  const cut = smallest(0, MAX_DOC_CHARS, n => render(MAX_DOC_CHARS - n).length <= MAX_DOC_CHARS || n === MAX_DOC_CHARS);
+  doc = render(MAX_DOC_CHARS - cut);
   // Only if the headings alone are too long.
   const tail = '\n*** TRUNCATED ***\n';
   return doc.length <= MAX_DOC_CHARS ? doc : (doc.slice(0, MAX_DOC_CHARS - tail.length) + tail).toWellFormed();
