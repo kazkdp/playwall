@@ -7,7 +7,7 @@ const routines={
   dash:'sneeze', loop:'bow', dive:'bat',
 };
 export function perform(s,g,dt,events) {
-  if(g.state==='sleep') return;
+  if(g.state==='sleep' || g.state==='creep') return;
   if((s.phase==='play' && g.state!=='roam' && g.state!=='perch') || g.wall || g.escape || g.exit || g.reel || g.hooked || g.fright>0 || g.notice || g.holding || g.helper) {
     g.act='';
     return;

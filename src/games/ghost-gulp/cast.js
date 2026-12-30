@@ -1,9 +1,11 @@
 // The cast shares one articulated pattern. A row specifies the dye, width,
 // height, mouth, radius in metres, flight and costume.
 export const GOLD=4, LIMIT=5;
+// Newcomers with a trick of their own. They never appear in a room's list.
+export const CREEPER=12, SPLITTER=13, MORSEL=14;
 function role(name,color,width,height,mouth,radius,flight,costume) {
-  const juice=name==='Bling'?4:['Pudding','Skipper','Button'].includes(name)?3:
-    name==='Rascal'||name==='Dusk'?2:1;
+  const juice=name==='Bling'?4:['Pudding','Skipper','Button','Shush','Gobble'].includes(name)?3:
+    ['Rascal','Dusk','Nibble'].includes(name)?2:1;
   return {juice,name,color,width,height,mouth,radius,flight,costume};
 }
 export const castList=[
@@ -19,6 +21,9 @@ export const castList=[
   role('Wick',     0xff8541,.82,1.13,.3,.067,'dash','flame'),
   role('Button',   0x86ccff,1.13,.89,.22,.100,'tease','cat'),
   role('Dewdrop',  0xb2ee53,.95,1.02,.24,.067,'dive','sprout'),
+  role('Shush',    0x5a4fd0,.84,1.12,.12,.078,'shy','hood'),
+  role('Gobble',   0xff5ad1,1.22,.98,.33,.138,'loop','brood'),
+  role('Nibble',   0xff8be0,.95,.95,.22,.060,'dash','tuft'),
 ];
 export const colors=castList.map(c=>c.color);
 

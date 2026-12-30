@@ -1,4 +1,5 @@
 import { fight, grip, REACH, snap } from './chase.js';
+import { SPLITTER } from './cast.js';
 import { clamp, smooth } from './math.js';
 
 // The thief can be reached from a little further, since it guards the wall.
@@ -38,7 +39,8 @@ export function drawIn(s,g,ray,dt,events) {
       if(pull) {
         g.slack=0;
         g.strain=clamp(g.strain+dt*pull*(1+.8*boost)/fight(g));
-        if(g.strain>=1) {
+        if(g.strain>=1 && g.kind===SPLITTER) g.burst=true;
+        else if(g.strain>=1) {
           g.reel=.001;
           if(g.helper) g.brace=.27;
           events?.('gulp',g);

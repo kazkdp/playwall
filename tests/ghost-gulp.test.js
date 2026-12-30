@@ -4,7 +4,8 @@ import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { disposeGame } from '../src/games/kit.js';
 import game,{scan} from '../src/games/ghost-gulp/game.js';
 import { newRound, step } from '../src/games/ghost-gulp/round.js';
-import { castList, GOLD, LIMIT, rooms, season } from '../src/games/ghost-gulp/cast.js';
+import { bonus, FULL, SEALS, START, TURN } from '../src/games/ghost-gulp/nights.js';
+import { castList, CREEPER, GOLD, LIMIT, MORSEL, rooms, season, SPLITTER } from '../src/games/ghost-gulp/cast.js';
 import { playfield, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
 import { contact } from '../src/games/ghost-gulp/suction.js';
@@ -61,9 +62,9 @@ test('a pause or a long wait cannot use up the round, and the practice ghost is 
   const time=s.time;
   run(s,3,()=>null);
   assert.equal(s.time,time);
-  run(s,100);
+  run(s,40);
   assert.equal(s.phase,'play');
-  assert.ok(s.remaining>20 && s.remaining<22);
+  assert.ok(s.remaining>START-42 && s.remaining<START-37);
   assert.equal(s.ghosts.length,LIMIT);
   assert.ok(s.ghosts.some(g=>g.live));
 });
@@ -174,7 +175,7 @@ test('stationary clearance sweep covers deep and shallow rooms with no lost targ
   }
 });
 
-test('one continuous round lasts exactly 120 tracked seconds at 72 and 90 Hz',()=>{
+test('the clock runs on tracked time only and ends the round at 72 and 90 Hz',()=>{
   for(const hz of [72,90]){
     const s=fresh();
     run(s,150,()=>idle,null,hz);
@@ -182,18 +183,54 @@ test('one continuous round lasts exactly 120 tracked seconds at 72 and 90 Hz',()
     pilot(s,()=>s.phase==='play',12,hz);
     let ticks=0;
     const record=name=>{if(name==='softTick') ticks++;};
-    run(s,60,()=>idle,record,hz);
+    run(s,30,()=>idle,record,hz);
     const time=s.remaining;
     run(s,10,()=>null,record,hz);
     assert.equal(s.remaining,time);
-    assert.ok(Math.abs(time-60)<.02);
-    run(s,59.97,()=>idle,record,hz);
+    assert.ok(Math.abs(time-(START-30))<.05);
+    run(s,time-.06,()=>idle,record,hz);
     assert.equal(s.phase,'play');
-    run(s,.04,()=>idle,record,hz);
+    run(s,.12,()=>idle,record,hz);
     assert.equal(s.phase,'finale');
     assert.equal(ticks,10);
     assert.equal(s.remaining,0);
   }
+});
+
+test('every bottle buys time, less each night and never more than the dial holds',()=>{
+  const s=fresh(false);
+  run(s,2);
+  s.remaining=20;
+  fill(s);
+  run(s,1);
+  assert.ok(Math.abs(s.remaining-(20-1+bonus(1)))<.05);
+  for(let n=1;n<12;n++) assert.ok(bonus(n+1)<=bonus(n) && bonus(n+1)>0);
+  s.remaining=FULL-1;
+  fill(s);
+  run(s,1);
+  assert.ok(s.remaining<=FULL);
+});
+
+test('three bottles end a night: the clock rests, empties arrive and catches in the meantime count',()=>{
+  const s=fresh(false),events=[];
+  const record=name=>events.push(name);
+  run(s,2);
+  const first=s.room;
+  for(let i=0;i<SEALS;i++) {fill(s);run(s,.92,()=>idle,record);}
+  assert.equal(events.filter(e=>e==='night').length,1);
+  assert.ok(s.turn>0 && s.night===1 && s.room===first);
+  const time=s.remaining;
+  fill(s);
+  assert.equal(s.target,null);
+  run(s,TURN,()=>idle,record);
+  assert.equal(s.night,2);
+  assert.notEqual(s.room,first);
+  assert.ok(time-s.remaining<.3);
+  assert.equal(s.score,3);
+  assert.equal(s.target,s.bottles[0]);
+  run(s,1);
+  assert.equal(s.score,4);
+  assert.ok(s.bottles[0].full && !s.bottles[1].full && !s.bottles[2].full);
 });
 
 test('invalid tracking is rejected and a fresh pinch or trigger transfers ownership',()=>{
@@ -475,7 +512,7 @@ function simulate(seed,{walk,turn,react,error}) {
   let target,delay=0,yaw=0,pitch=0,wobble=0;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const ray={...idle,on:true};
-  for(let i=0;i<hz*122;i++){
+  for(let i=0;i<hz*600 && s.phase!=='finale';i++){
     if(!target?.live || target.exit || target.reel || target.holding){
       let closest=Infinity;target=null;
       for(const g of s.ghosts) {
@@ -497,6 +534,7 @@ function simulate(seed,{walk,turn,react,error}) {
         e.z=Math.max(.45,Math.min(s.field.back-.15,e.z+z/d*walk/hz));
       }
     }
+    s.field.look.x=Math.sin(yaw);s.field.look.z=-Math.cos(yaw);
     ray.dx=Math.sin(yaw)*Math.cos(pitch);ray.dy=Math.sin(pitch);ray.dz=-Math.cos(yaw)*Math.cos(pitch);
     ray.x=e.x+.38*Math.sin(yaw);ray.z=e.z-.38*Math.cos(yaw);ray.y=idle.y;
     step(s,1/hz,ray);
@@ -505,17 +543,17 @@ function simulate(seed,{walk,turn,react,error}) {
   return s;
 }
 
-test('chasing fills bottles for slow and quick players, standing still does not',()=>{
-  const mean=player=>{
-    let bottles=0,count=0;
-    for(let seed=1;seed<=8;seed++) {const s=simulate(seed,player);bottles+=s.score/8;count+=s.count/8;}
-    return {bottles,count};
+test('a slow player sees night two, a quick one goes further, and every round ends',()=>{
+  const mean=(player,runs)=>{
+    let night=0,count=0;
+    for(let seed=1;seed<=runs;seed++) {const s=simulate(seed,player);night+=s.night/runs;count+=s.count/runs;}
+    return {night,count};
   };
-  const child=mean({walk:1.1,turn:1.4,react:.8,error:.12}),quick=mean({walk:1.9,turn:4.5,react:.25,error:.02});
-  const still=mean({walk:0,turn:2.4,react:.5,error:.05});
+  const child=mean({walk:.9,turn:1.4,react:1.4,error:.14},4),quick=mean({walk:1.9,turn:4.5,react:.25,error:.02},3);
+  const still=mean({walk:0,turn:2.4,react:.5,error:.05},4);
   console.log(JSON.stringify({child,quick,still}));
-  assert.ok(child.bottles>=2 && quick.bottles>=child.bottles+2 && quick.bottles<=14);
-  assert.ok(still.count<=child.count/4);
+  assert.ok(child.night>=2 && quick.night>=child.night+2);
+  assert.equal(still.night,1);
 });
 
 test('a parked gun catches at most three visitors in two minutes',()=>{
@@ -530,7 +568,7 @@ test('a parked gun catches at most three visitors in two minutes',()=>{
 test('juice values, separate colour bands and overflow survive a pour',()=>{
   const tank=load(),bottle=load();
   for(const role of castList) {
-    const expected={Pudding:3,Skipper:3,Button:3,Bling:4,Rascal:2,Dusk:2};
+    const expected={Pudding:3,Skipper:3,Button:3,Bling:4,Rascal:2,Dusk:2,Shush:3,Gobble:3,Nibble:2};
     assert.equal(role.juice,expected[role.name]??1);
   }
   for(let i=0;i<CAPACITY-1;i++) addJuice(tank,{kind:0,role:castList[0]});
@@ -548,10 +586,9 @@ function fill(s){
   launch(s);
 }
 
-test('transfer scores on landing, keeps catching, switches room and wraps to gold',()=>{
+test('a transfer scores on landing and catches carry on meanwhile',()=>{
   const s=fresh(false);
   run(s,2);
-  const first=s.room;
   fill(s);
   run(s,.8);
   assert.equal(s.score,0);
@@ -559,12 +596,63 @@ test('transfer scores on landing, keeps catching, switches room and wraps to gol
   run(s,.1);
   assert.equal(s.score,1);
   assert.equal(s.tank.units,3);
-  assert.notEqual(s.room,first);
   assert.equal(s.phase,'play');
-  for(let i=0;i<10;i++) {fill(s);run(s,.91);}
-  assert.equal(s.score,11);
-  assert.ok(s.bottles[0].gold);
   assert.equal(nextPlace(s).index,1);
+});
+
+test('the creeper moves only unseen, freezes when looked at, sips from the tank and can be caught',()=>{
+  const {s,g,e}=alone(CREEPER,2,{state:'creep',tip:0}),f=s.field,events=[];
+  const record=name=>events.push(name);
+  s.creepIn=s.splitIn=Infinity;
+  addJuice(s.tank,{kind:1,role:castList[1]});addJuice(s.tank,{kind:1,role:castList[1]});
+  f.look.x=0;f.look.z=1;
+  const z=g.z;
+  run(s,2,()=>idle,record);
+  assert.ok(Math.abs(g.z-z)<.02 && g.seen && g.act==='peekaboo');
+  assert.ok(!events.includes('tiptoe'));
+  f.look.z=-1;
+  run(s,.8,()=>idle,record);
+  assert.ok(g.z<z-.3 && !g.seen && events.includes('tiptoe'));
+  f.look.z=1;
+  run(s,.1);
+  const {x,z:stopped}=g;
+  run(s,1);
+  assert.ok(Math.hypot(g.x-x,g.z-stopped)<.02);
+  f.look.z=-1;
+  run(s,3,()=>idle,record);
+  assert.equal(events.filter(e=>e==='tickle').length,1);
+  assert.equal(s.tank.units,4);
+  // Seen and in reach it is caught like any other.
+  Object.assign(g,{state:'creep',x:0,y:.07,z:e.z+1,fright:0,notice:0,vx:0,vz:0});
+  f.look.z=1;
+  for(let i=0;i<90*6 && !s.count;i++) {
+    const v=new Vector3(g.x,g.y-.07,g.z-e.z-.4).normalize();
+    step(s,1/90,{...idle,z:e.z+.4,dx:v.x,dy:v.y,dz:v.z,on:true});
+  }
+  assert.equal(s.count,1);
+});
+
+test('the splitter bursts into three catchable little ones, even in a busy room',()=>{
+  const s=scannedRound();
+  run(s,3);
+  s.night=3;s.creepIn=Infinity;s.splitIn=0;
+  for(let i=0;i<90*40 && !s.ghosts.some(g=>g.live && g.kind===SPLITTER);i++) {
+    step(s,1/90,idle);
+    // Somebody keeps catching the others.
+    if(i%200===0) {const g=s.ghosts.find(h=>h.live && h.kind!==SPLITTER);if(g) g.live=false;}
+  }
+  const g=s.ghosts.find(h=>h.live && h.kind===SPLITTER);
+  assert.ok(g);
+  run(s,12);
+  assert.ok(s.ghosts.filter(h=>h.live).length<=3);
+  const events=[];
+  g.burst=true;s.splitIn=Infinity;
+  step(s,1/90,idle,name=>events.push(name));
+  assert.ok(events.includes('split'));
+  assert.equal(s.ghosts.filter(h=>h.live && h.kind===MORSEL).length,3);
+  assert.equal(s.count,0);
+  run(s,1);
+  for(const h of s.ghosts) if(h.live && h.kind===MORSEL) assert.ok(h.age>=h.readyAt && Number.isFinite(h.x));
 });
 
 test('shelf margins and the entire arc clear the player',()=>{
@@ -572,7 +660,7 @@ test('shelf margins and the entire arc clear the player',()=>{
   for(const w of [.6,1.5,2.8]) for(const h of [.4,.9,1.8]) {
     for(const b of shelf(w,h)){
       assert.ok(Math.abs(b.x)+b.size/2<w/2-.04);
-      assert.ok(b.y+b.size*.22<-.28*h && b.z>b.size/2);
+      assert.ok(b.y+b.size*.3<-.15*h && b.z>b.size/2);
       for(const eye of [new Vector3(0,.2,.62),new Vector3(-.6,0,1.4)]){
         for(const from of [eye, new Vector3(.2,.13,.32), eye.clone().multiplyScalar(2).sub(b)]){
           arc.begin(from,b,eye);
@@ -591,7 +679,7 @@ test('best persists between sessions, including when access is blocked mid-round
       getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),
     }});
     save({score:6,best:0});
-    assert.equal(storage.get('playwall_ghost_gulp_best'),'6');
+    assert.equal(storage.get('playwall_ghost_gulp_run'),'6');
     assert.equal(record(),6);
     Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('blocked');}});
     assert.equal(record(),0);
@@ -608,7 +696,7 @@ function stealing(){
   const s=fresh(false,1.24);
   run(s,2);
   for(let i=0;i<2;i++){fill(s);run(s,1);}
-  s.time=29.9;
+  s.time=29.9;s.remaining=55;
   run(s,.05);
   assert.equal(s.thief,null);
   run(s,1.7);
@@ -641,6 +729,7 @@ test('eight seconds of tugging frees catchable ghosts and the next transfer repa
   assert.equal(s.score,1);
   assert.equal(b.full,false);
   assert.ok(s.ghosts.some(h=>h.live && h.reaction==='laugh' && h.age>=h.readyAt));
+  assert.ok(s.robbed);
   fill(s);
   assert.equal(s.target,b);
   run(s,1);
@@ -648,32 +737,45 @@ test('eight seconds of tugging frees catchable ghosts and the next transfer repa
   assert.ok(b.full);
 });
 
-test('the thief leaves the final bottle and the last twelve seconds alone',()=>{
-  const s=stealing();
-  s.score=1;
-  run(s,24);
-  assert.equal(s.score,1);
+test('the thief needs two bottles on the first night and leaves the last twelve seconds alone',()=>{
+  const s=fresh(false,1.24);
+  run(s,2);
+  fill(s);run(s,1);
+  s.time=31;s.remaining=50;
+  run(s,5);
   assert.equal(s.thief,null);
-  s.score=2;s.time=108;
-  run(s,11);
+  fill(s);run(s,1);
+  s.remaining=20;
+  run(s,3);
+  assert.equal(s.thief,null);
+  s.remaining=50;
+  run(s,2);
+  assert.ok(s.thief);
+  s.remaining=11;
+  run(s,.1);
   assert.equal(s.thief,null);
   assert.equal(s.score,2);
 });
 
-test('last flight lands after time, partial stays uncounted, replay requires release and a new squeeze',()=>{
+test('a full load in the air saves the round, and replay needs a release and a new squeeze',()=>{
   const s=fresh(false);
   run(s,2);
   fill(s);
-  s.time=119.68;
+  s.remaining=.3;
   addJuice(s.tank,{kind:1,role:castList[1]});
   const held=()=>({...idle,on:true});
   const events=[];
   const record=name=>events.push(name);
-  run(s,.42,held,record);
-  assert.equal(s.phase,'finale');
-  assert.equal(s.score,0);
-  run(s,1.55,held,record);
+  run(s,.7,held,record);
+  assert.equal(s.phase,'play');
+  assert.equal(s.remaining,0);
+  run(s,.3,held,record);
   assert.equal(s.score,1);
+  assert.ok(s.remaining>bonus(1)-1);
+  s.remaining=.1;
+  for(const g of s.ghosts) g.live=false;
+  run(s,1.5,held,record);
+  assert.equal(s.phase,'finale');
   assert.equal(s.partial.units,3);
   run(s,1,()=>idle,record);
   run(s,5,held,record);
@@ -687,18 +789,22 @@ test('last flight lands after time, partial stays uncounted, replay requires rel
   run(s,.2,held);
   assert.equal(s.phase,'opening');
   assert.equal(s.score,0);
-  assert.equal(s.remaining,120);
+  assert.equal(s.night,1);
+  assert.equal(s.remaining,START);
   assert.ok(s.bottles.every(b=>!b.full && !b.units));
 });
 
-test('counting includes each gold refill exactly once and zero still celebrates',()=>{
-  for(const score of [0,11]){
-    const s=fresh(false),notes=[];
+test('the finale opens the bottles on the shelf, rings each night once, and zero still celebrates',()=>{
+  for(const [score,open,rings] of [[0,0,0],[4,1,2],[6,0,2]]){
+    const s=fresh(false),events=[];
     run(s,2);
-    for(let i=0;i<score;i++) {fill(s);run(s,.92);}
-    s.time=119.99;
-    run(s,7,()=>idle,name=>{if(name==='uncork') notes.push(s.counted);});
-    assert.deepEqual(notes,Array.from({length:score},(_,i)=>i+1));
+    for(let i=0;i<score;i++) {fill(s);run(s,(i%3===2)?TURN+1:.95);}
+    assert.equal(s.score,score);
+    for(const g of s.ghosts) g.live=false;
+    s.remaining=.01;
+    run(s,7,()=>idle,name=>events.push(name));
+    assert.equal(events.filter(e=>e==='uncork').length,open);
+    assert.equal(events.filter(e=>e==='toll').length,rings);
     assert.ok(s.celebrated && s.ghosts.some(g=>g.live && g.state==='again'));
   }
 });
@@ -728,8 +834,8 @@ test('a gulp that began before time ran out still counts',()=>{
   const g=s.ghosts.find(h=>h.live);
   while(s.tank.units<CAPACITY-1) addJuice(s.tank,{kind:0,role:castList[0]});
   g.hooked=true;g.strain=1;g.reel=.2;
-  s.time=119.995;
+  s.remaining=.005;
   run(s,1.2);
-  assert.equal(s.phase,'finale');
   assert.equal(s.score,1);
+  assert.equal(s.phase,'play');
 });

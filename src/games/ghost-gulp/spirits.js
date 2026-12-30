@@ -150,6 +150,26 @@ function sculpture(cast,k,masked=false) {
       b.nugget(milk,0,-.697,.822,.104,.129,.093);
     }
   }
+  if(costume==='hood') {
+    // A night cap that flops over, for tiptoeing about.
+    b.tube(0x2c2a78,0,.86,-.04,.74,.3,.56,14,-.12);
+    b.ring(0xfff0b8,0,.72,-.02,.755,.075,Math.PI/2-.12);
+    b.line(0x2c2a78,0,.95,-.08,.42,1.42,-.2,.52,.2,10);
+    b.line(0x2c2a78,.42,1.42,-.2,.9,1.2,-.1,.21,.05,8);
+    b.oval(0xfff0b8,.95,1.11,-.08,.15,.15,.15,8);
+    for(let i=0;i<5;i++) b.nugget(0xffd45e,.55*Math.sin(i*1.3-1),.92,.52*Math.cos(i*1.3-1),.05,.05,.03);
+  }
+  if(costume==='brood') {
+    // Its three little ones already peep out on top.
+    for(let i=0;i<3;i++) {
+      const x=(i-1)*.5,y=.98+.13*(i===1),z=.12;
+      b.oval(0xff8be0,x,y,z,.29,.33,.27,10);
+      for(const s of [-1,1]) {
+        b.oval(ink,x+s*.1,y+.08,z+.245,.05,.075,.04,6);
+        b.oval(milk,x+s*.1+.015,y+.11,z+.28,.018,.022,.012,6);
+      }
+    }
+  }
   if(costume==='flower') {
     for(let i=0;i<6;i++) {
       const a=TAU*i/6;
@@ -401,7 +421,7 @@ export function troupe(parent,cast,base) {
         nap*(.71-.32*Math.cos(beat*12.56)),castList[k].width);
       pose.set(t,tug,reel,id);
       const blink=smooth((Math.cos(a*.53)-.981)*62)*(1-tug);
-      const coy=g?.state==='tease'||g?.state==='inspect';
+      const coy=g?.state==='tease'||g?.state==='inspect'||g?.state==='creep';
       const startled=Math.min(1,tug+panic+surprise+(g?.escape||0)*2);
       const glance=Math.tanh(3*Math.sin(.61*a))*.107;
       const laugh=g?.reaction==='laugh',song=(g?.singing||0)>0;
@@ -452,7 +472,7 @@ export function troupe(parent,cast,base) {
       const yaw=Math.atan2(eye.x-g.x,eye.z-g.z);
       m.rotation.set(-Math.atan2(eye.y-g.y,Math.max(.25,Math.hypot(eye.x-g.x,eye.z-g.z)))*.72,
         yaw+.14*Math.sin(3*t)+g.looking*.29,
-        .14*Math.sin(4*t+g.serial)+g.tension*.15*Math.cos(33*t)-.24*g.vx,'YXZ');
+        .14*Math.sin(4*t+g.serial)+g.tension*.15*Math.cos(33*t)-.24*Math.max(-2,Math.min(2,g.vx)),'YXZ');
       if(g.wall || g.escape) {
         const goal=g.wall?.point;
         const turn=Math.atan2((goal?.x??g.tx)-g.x,(goal?.z??g.tz)-g.z)-yaw;

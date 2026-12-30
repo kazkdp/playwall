@@ -33,7 +33,7 @@ export function comboNote(s) {
   return signature(s)[0]+12+combos[Math.max(0,s.combo-1)%combos.length];
 }
 function tempo(s) {
-  return s.phase==='attract'?56:signature(s)[3];
+  return s.phase==='attract'?56:signature(s)[3]*(1+.03*Math.min(6,s.night-1));
 }
 
 // Schedule slightly ahead against the audio clock. A stalled headset

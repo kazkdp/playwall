@@ -1,4 +1,4 @@
-import { Box3, Group, Matrix4 } from '@iwsdk/core';
+import { Box3, Group, Matrix4, Quaternion } from '@iwsdk/core';
 import { foundry, vec } from './craft.js';
 import { estate } from './estate.js';
 import { troupe } from './spirits.js';
@@ -50,13 +50,17 @@ export default {
       glass:{value:new Matrix4()},clock:{value:0},
       aperture:{value:vec(PW/2-.004,PH/2-.004,Math.min(.05,.08*Math.min(PW,PH))-.004)},
     };
-    const nextEye=vec();
+    const nextEye=vec(),gaze=vec(),look={x:0,z:-1},turned=new Quaternion();
     function view(){
       glass.updateWorldMatrix(true,false);
       base.glass.value.copy(glass.matrixWorld).invert();
       if(head) {
         head.getWorldPosition(nextEye).applyMatrix4(base.glass.value);
         if(Number.isFinite(nextEye.x+nextEye.y+nextEye.z)) eye.copy(nextEye);
+        // Where the player looks, flat on the floor. Straight down keeps the last.
+        gaze.set(0,0,-1).applyQuaternion(head.getWorldQuaternion(turned)).transformDirection(base.glass.value);
+        const flat=Math.hypot(gaze.x,gaze.z);
+        if(flat>.2) {look.x=gaze.x/flat;look.z=gaze.z/flat;}
       }
     }
     view();
@@ -65,9 +69,10 @@ export default {
     const tool=vacuum(glass,cast,base,room.glassZ);
     const fx=airflow(glass,cast,base);
     const bottles=shelf(PW,PH);
-    const rack=display(glass,cast,base,bottles);
+    const rack=display(glass,cast,base,bottles,PW,PH);
     const deck=season();
     const round=newRound(playfield(eye,space?.()),house.doors,deck,true,bottles);
+    round.field.look=look;
     const state={round,hand:null,ray:null};
     let disposed=false,audio,time=0,hand=null,scanIn=0;
     const origin=vec();
@@ -83,6 +88,13 @@ export default {
         hand?.buzz?.(.48,112);
       }
       if(name==='uncork') fx.burst(g,g.kinds[0]);
+      if(name==='tickle') hand?.buzz?.(.2,160);
+      if(name==='split') {fx.burst(g,g.kind);hand?.buzz?.(.5,90);}
+      if(name==='newcomer') fx.burst(origin.copy(house.doors[0]).setZ(.03),g.kind);
+      if(name==='night') {
+        for(const b of s.bottles) fx.burst(b,b.kinds[0]);
+        hand?.buzz?.(.4,180);
+      }
       if(name==='cheer') {
         fx.burst(origin.set(0,.03,.09),4,s.personalBest);
         hand?.buzz?.(.26,85);
@@ -123,14 +135,14 @@ export default {
         house.update(s,time,dt);
         ghosts.update(s,eye,ray);
         tool.tank.move(s,dt);
-        rack.update(s,tool.frame);
+        rack.update(s,tool.frame,dt);
         fx.update(dt,time,ray,s,tool.frame);
         audio?.update(time,ray,tool.spin,s);
       },
       dispose() {
         if(disposed) return;
         disposed=true;
-        rack.dispose();tool.tank.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
+        tool.tank.dispose();audio?.dispose();fx.dispose();ghosts.dispose();
         hand=state.hand=state.ray=null;
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.
