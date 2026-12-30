@@ -182,10 +182,13 @@ export function swim(g,w,friends,spot,dt,random) {
   return w.hold>=TUNE.catchT;
 }
 
-// Everyone cornered in the same puddle hangs on and comes along.
+// Everyone cornered in the same puddle hangs on and comes along. So does a
+// cornered friend within arm's length whose bit of soup has just split off.
+const HUG=.6;
 export function gulp(g,w,friends,all) {
   const id=g.pool[cellAt(g,w.x,w.z)];
   all.length=0;all.push(w);
-  for(const f of friends) if(f!==w && f.live && id && g.pool[cellAt(g,f.x,f.z)]===id) all.push(f);
+  for(const f of friends) if(f!==w && f.live && ((id && g.pool[cellAt(g,f.x,f.z)]===id) ||
+    ((f.state==='corner' || f.state==='flop') && Math.hypot(f.x-w.x,f.z-w.z)<HUG))) all.push(f);
   for(const f of all) f.live=false;
 }

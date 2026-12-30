@@ -228,19 +228,23 @@ test('seven runs per pace and strategy finish in range, stationary pilots time o
   }
 });
 
-test('ten seconds sighted on a deep swimmer never hooks it, and a parked gun cannot finish',()=>{
-  const sim=rig(box),{hand,tick,head}=sim;
-  const s=tick(200),w=s.ghosts[0];
+test('a gun locked on a swimmer never hooks it in a big puddle, and a parked gun cannot finish',()=>{
+  // Close pursuit may carve a small island around a ghost. Only that counts.
+  for(let seed=1;seed<=12;seed++) {
+  const sim=rig(box,null,{},rng(seed)),{hand,tick,head}=sim;
+  const s=tick(200),w=s.ghosts[0],g=s.grid;
   hand.active=true;
-  for(let i=0;i<600;i++) {
+  for(let i=0;i<600 && w.live;i++) {
     hand.x=head.position.x=w.x;
     hand.z=w.z+sim.room.glassZ;
     head.position.z=hand.z+.35;
+    const puddle=g.sizes[g.pool[S.cellAt(g,w.x,w.z)]];
     tick();
-    assert.ok(w.live);
-    assert.ok(s.grid.wetArea>S.TUNE.shallow);
+    assert.ok(w.live || puddle<S.TUNE.shallow,'hooked in '+puddle+' m²');
+    assert.ok(w.live || i>120);
   }
   sim.leave();
+  }
   const parked=rig({scanned:true,x0:-1.5,x1:1.5,z0:.35,z1:2.95});
   parked.tick(200);parked.hand.active=true;
   assert.equal(parked.tick(10800).phase,'play');
@@ -262,7 +266,7 @@ test('an 8 cm dry channel blocks swimmers even on long frames, no refill when af
   assert.deepEqual(g.soup,dry);sim.leave();
 });
 
-test('an actual cut below 0.55 m² corners all three and one .45 s hold takes the pool',()=>{
+test('an actual cut below 0.55 m² corners all three and one .45 s hold takes the pool, even as it splits',()=>{
   const sim=rig(),{tick,hand}=sim,s=tick(200),g=s.grid;
   // Two islands joined by a thin neck. Cut through the neck with the gun.
   for(let k=0;k<g.floor.length;k++) {

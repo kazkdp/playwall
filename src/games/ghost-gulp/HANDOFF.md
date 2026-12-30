@@ -10,7 +10,7 @@
 
 ## Round
 - round.js runs attract → play → gulped → home. A release and fresh squeeze after the flood starts play.
-- soup.js uses the brief's TUNE values. Only calm swimmers refill. Calm ghosts keep apart, frightened ones huddle, and all do below 70% soup. Label pools at 10 Hz, drain every update.
+- soup.js uses the brief's TUNE values. Only calm swimmers refill. Calm ghosts keep apart, frightened ones huddle, and all do below 70% soup. A gulp takes the whole puddle plus cornered friends within .6 m. Label pools at 10 Hz, drain every update.
 - suction.js projects the rim onto the floor, queues the group reel and drains the last puddles.
 - surface.js reconstructs the wet contour with cubic filtering. The same field carries wakes and the bite. Colour is sampled below the gloss so each eye sees the thickness.
 - score.js shares the flow envelope between effects.js, vacuum.js, controller pulses and audio.js.
