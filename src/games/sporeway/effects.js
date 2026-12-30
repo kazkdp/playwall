@@ -1,0 +1,93 @@
+import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
+  ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
+import { V,ease } from './layout.js';
+import { compatible,sample } from './track.js';
+
+export function effects(root){
+  const o=new Object3D(),color=new Color(),v=V();
+  const sparks=new InstancedMesh(new OctahedronGeometry(1),new MeshBasicMaterial(),260);
+  const shade=new InstancedMesh(new PlaneGeometry(),new ShaderMaterial({
+    transparent:true,depthWrite:false,side:DoubleSide,
+    vertexShader:`varying vec2 p;
+    void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 p;
+    void main(){gl_FragColor=vec4(.018,.009,.005,.48*(1.-smoothstep(.04,.5,length(p))));}`
+  }),32);
+  for(const mesh of [sparks,shade]){
+    mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(DynamicDrawUsage);root.add(mesh);
+  }
+  const pool=Array.from({length:52},()=>({p:V(),vel:V(),life:0}));
+  let index=0;
+  function emit(name,p){
+    if(name!=='snap'&&name!=='cheer'&&name!=='rustle'&&name!=='palm') return;
+    const count=name==='cheer'?44:name==='palm'?4:13;
+    for(let i=0;i<count;i++){
+      const q=pool[index++%pool.length];
+      q.p.copy(p);q.life=.56+Math.random()*.38;
+      q.vel.set(Math.random()-.5,Math.random()*.58+.13,Math.random()-.5).multiplyScalar(count>20?1:.58);
+      q.tint=i%3?0xffc33a:0x8ec842;
+    }
+  }
+  function dot(x,y,z,r,col,stretch=1){
+    if(sparks.count>=260)return;
+    o.position.set(x,y,z);o.scale.set(r,r*stretch,r);
+    o.rotation.set(0,0,stretch>1?0:x*32);o.updateMatrix();
+    sparks.setColorAt(sparks.count,color.set(col));sparks.setMatrixAt(sparks.count++,o.matrix);
+  }
+  function shadow(p,w,d,tilt=0,yaw=0){
+    o.position.copy(p);o.position.y+=.002;
+    o.rotation.set(-Math.PI/2-tilt,yaw,0,'YXZ');o.scale.set(w,d,1);o.updateMatrix();
+    shade.setMatrixAt(shade.count++,o.matrix);
+  }
+  function update(s,dt,quality){
+    const l=s.layout,t=s.clock;
+    sparks.count=shade.count=0;
+    for(const a of s.folk) if((a.mode==='walk'||a.mode==='palm') && a.p.z>=0 && a.p.z<=l.depth)
+      shadow(a.p,.061,.048,a.slope,a.yaw);
+    for(const p of s.track.pieces) if(p.home && p.base.y<l.floor+.12 && s.clock>3.8)
+      shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
+    if(s.bird.mode!=='away'&&!s.bird.done)shadow(v.set(l.x,l.y+.007,s.bird.p.z),.23,.145);
+    for(const q of pool) if(q.life>0){
+      q.life-=dt;q.vel.y-=dt*.83;q.p.addScaledVector(q.vel,dt);
+      if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,.009*ease(q.life*6),q.tint,.37);
+    }
+    if(s.phase!=='opening'){
+      for(const e of s.track.edges){
+        if(e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
+        let active=false,near=false;
+        for(const p of s.track.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
+        if(!active && e.kind!=='hand' && t<7) continue;
+        for(let i=0;i<(near?18:active?10:4);i++){
+          const p=i%2?e.start:e.end,a=t*2.7+i*2.4;
+          dot(p.x+.049*Math.cos(a),p.y+.03+.022*Math.sin(i+t*4),p.z+.039*Math.sin(a),
+            (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
+        }
+      }
+      if(t>6)for(const p of s.track.pieces)if(p.home){
+        const k=(t*.46)%1;
+        const dest=p.design;
+        v.lerpVectors(p.pos,k<.5?dest.start:dest.end,ease((k*2)%1));
+        dot(v.x,v.y+.076,v.z,.006,0xffea75);
+        break;
+      }
+    }
+    for(let i=0;i<52*quality;i++){
+      const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q),z=l.sill+l.span*((i*.618)%1);
+      const y=l.y+.117+.211*Math.sin(t*.35+i);
+      if(s.def.mood==='rain')dot(x,l.y+.58-((i*.57+t*1.2)%1),z,.0015,0xa7d0f4,9);
+      else dot(x,y,z,(s.def.mood==='night'?.0039:.00185)*(.61+.38*Math.sin(q*5)),s.def.mood==='night'?0x86fff0:0xffea8b);
+    }
+    // Warm pin lights follow the Guide, even on moving surfaces.
+    if(s.lit)for(const e of s.track.edges) if(e.piece && !e.roof){
+      for(let j=0;j<=8;j++){
+        sample(e,j/8,v);
+        const wave=Math.sin(j*.8-t*5);
+        dot(v.x+(j%2?1:-1)*.051,v.y+.012,v.z,.004+.002*wave,0x78fffb);
+      }
+    }
+    sparks.instanceMatrix.needsUpdate=true;
+    if(sparks.instanceColor)sparks.instanceColor.needsUpdate=true;
+    shade.instanceMatrix.needsUpdate=true;
+  }
+  return {emit,update};
+}
