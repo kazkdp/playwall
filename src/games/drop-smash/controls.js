@@ -7,6 +7,9 @@ import { slosh } from './slosh.js';
 const sides=['left','right'], vertical=new T.Vector3(0,1,0), spot=new T.Vector3();
 // Seconds the wash button is held before it answers.
 export const dwell=.3;
+// Left to right along the top shelf, and the empties behind everything.
+const shades=[0xf22b35,0xff7a14,0xffcf12,0x25b84a,0x1c86ee];
+const spareColors=[0xff5fa2,0x35c4f0,0x8a4df0,0xffcf12,0x18b7a0,0xf22b35,0xf4efe4,0x25b84a];
 // How many things are taken from the rack before the golden bottle shows.
 export const golden={first:7,least:11,spread:7};
 function proxies(world,root,targets){
@@ -47,11 +50,19 @@ export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
   const rack=stock.map((type,i)=>{
     const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='eggs'?m.half:m.r)*L.size;
-    return {type,m,p,color:{'paint-bottle':colors[1],balloon:colors[3]}[type]??m.color,
+    // The paint bottles make a row of colours, and each comes back the same.
+    const n=stock.indexOf(type), own=type==='paint-bottle'?shades[i-n]:null;
+    return {type,m,p,own,key:i>n?type+'-'+(i-n+1):type,color:own??(type==='balloon'?colors[3]:m.color),
       scale:1,fill:.78,q:new T.Quaternion(),cool:0};
   });
+  // Empty bottles behind the stock. They are only looked at.
+  const spares=L.spares.map((at,i)=>{
+    const m=matter['paint-bottle'],p=at.clone();p.y+=m.half*L.size;
+    return {type:'paint-bottle',m,p,color:spareColors[i*3%spareColors.length],scale:1,fill:0,empty:true,
+      coat:i%3?null:s.film.coatOf(spareColors[(i*5+2)%spareColors.length],9),q:new T.Quaternion().setFromAxisAngle(vertical,i*2.4)};
+  });
   const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:L.pad}));
-  for(const item of rack)targets.push({key:item.type,p:item.p,item,
+  for(const item of rack)targets.push({key:item.key,p:item.p,item,
     radius:Math.max(.048,item.m.r*L.size*.85)});
   for(const t of targets){t.rotation=new T.Quaternion();t.captured=false;t.held=0;t.done=false;}
   const sdk=proxies(world,root,targets),tip=new T.Vector3(),point=new T.Vector3(),stroke=new T.Vector3(),euler=new T.Euler();
@@ -65,9 +76,9 @@ export function controls(s,root,world,eye) {
   s.pressed={};
   for(const g of grips)root.add(g.ring);
   let hue=0, taken=0, due=golden.first;
-  // Every so often the paint bottle on the top shelf is a golden one.
-  const bottle=rack[0];
-  function become(a,type){a.type=type;a.m=matter[type];a.color=a.m.color;a.q.identity();}
+  // Every so often the middle one of the paint bottles is golden.
+  const bottle=rack[2];
+  function become(a,type){a.type=type;a.m=matter[type];a.color=type==='gold-bottle'?a.m.color:a.own;a.q.identity();}
   function shine(){
     become(bottle,'gold-bottle');bottle.cool=.6;bottle.scale=0;
     taken=0;due=golden.least+Math.floor(golden.spread*s.random());
@@ -161,7 +172,7 @@ export function controls(s,root,world,eye) {
       a.cool=.6;a.scale=0;
       // The golden bottle is there once, then the paint is back.
       if(a.type==='gold-bottle')become(a,'paint-bottle');
-      const list=palettes[a.type];
+      const list=a.own?null:palettes[a.type];
       if(list)a.color=list[hue++%list.length];
       if(++taken>=due&&a!==bottle&&!(bottle.cool>0)&&bottle.type==='paint-bottle')shine();
     }else t.touch=true;
@@ -258,7 +269,7 @@ export function controls(s,root,world,eye) {
       s.pressed[t.key]=clamp(t.held/dwell);
     }
   }
-  return {targets,rack,grips,update,dispose(){sdk?.dispose();}};
+  return {targets,rack,spares,grips,update,dispose(){sdk?.dispose();}};
 }
 
 // Clear passthrough pixels at the depth of the SDK skin. Borrow its skeleton

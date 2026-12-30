@@ -72,7 +72,7 @@ function models(parent,L,{coatColor}) {
   }
   const crystal=wet('',glassFinish+smearFinish+fissure,.36,inside,true);
   for(const [key,path] of Object.entries(profiles)){
-    glass[key]=batch(lathe(path,sides),key,crystal,60,7);
+    glass[key]=batch(lathe(path,sides),key,crystal,90,7);
     const fill=interiors[key];
     const shell=lathe([[0,-1],...fill,[0,fill.at(-1)[1]]],sides);
     const sheet=new T.PlaneGeometry(2,2.9,12,1);
@@ -143,11 +143,11 @@ function models(parent,L,{coatColor}) {
     // Old cracks stay short. The last ones run round to the far side.
     const damage=clamp((b.damage||0)*.53,0,.95)+2.9*(b.raced||0), {shape}=m, spec=loads[m.load];
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
-    const smear=b.coat?clamp(b.coat[0]/22):0, dye=smear>.01?packed15(coatColor(b.coat)):0;
+    const smear=b.coat?1-Math.exp(-b.coat[0]/7):0, dye=smear>.01?packed15(coatColor(b.coat)):0;
     if(glass[shape]){
       const paint=shape==='paint-bottle', gold=type==='gold-bottle';
       glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,gold?2:paint?1:0,smear,dye,glowOf(b));
-      if(m.ml && r>0){
+      if(m.ml && r>0 && !b.empty){
         const fill=liquid[shape];
         // Transform the plane into the nonuniformly scaled bottle frame.
         const radius=r*.923,height=h*.976;

@@ -22,15 +22,15 @@ export function paintFilm(s){
   const {L,random}=s, n=rows*across, width=L.max-L.min;
   const depth=new Float32Array(n), thin=new Float32Array(n), hue=[0,1,2].map(()=>new Float32Array(n));
   const touched=new Uint8Array(rows).fill(1), coat=new Float32Array(n), lip=new Float32Array(across), live=new Float32Array(rows);
-  const tint=new Color(), at={x:0,z:0,y:0};
+  const tint=new Color();
   // Millilitres that make one cell a millimetre deep.
   const cell=width/across*(tread/onTread)*1000;
-  const state={depth,thin,hue,live,touched,push:0,wander:0,splats:[],width,dirty:true,front:-1,flow:0,where:0};
+  const state={depth,thin,hue,live,touched,push:0,wander:0,splats:[],width,dirty:true,front:-1};
   const bed=new Float32Array(n);
   // Paint arriving drives the pool, which answers slowly and runs down slowly.
   let drive=0;
   const channels=[thin,...hue], [red,green,blue]=hue;
-  let debt=0,front=-1,dripping=0;
+  let debt=0,front=-1;
   // Uneven stone: fingers form where the coat is thin.
   const noise=[];
   for(let i=0;i<1024;i++)noise[i]=random();
@@ -52,16 +52,6 @@ export function paintFilm(s){
     if(d>=near)return Math.min(rows-1,count*perStep+Math.floor((d-near)/landingLength*onLanding));
     const id=Math.max(0,Math.floor(d/tread));
     return id*perStep+Math.min(onTread-1,Math.floor((d-id*tread)/tread*onTread));
-  }
-  function place(i,x){
-    const id=Math.floor(i/perStep);
-    at.x=L.min+(x+.5)/across*width;
-    if(i>=count*perStep){at.y=L.landing.y;at.z=-near-(i-count*perStep+.5)/onLanding*landingLength;}
-    else{
-      const k=i-id*perStep;
-      at.z=-(id*tread+Math.min(1,(k+.5)/onTread)*tread);at.y=L.steps[id].y-Math.max(0,k-onTread)*.0175;
-    }
-    return at;
   }
   // Rows that changed since they were last drawn.
   const touch=k=>{touched[Math.floor(k/across)]=1;};
@@ -147,7 +137,6 @@ export function paintFilm(s){
     return moved;
   }
   function tick(){
-    let flow=0,pick=0;
     for(let i=rows-1;i>=0;i--){
       if(live[i]<=0)continue;
       const wall=riser(i), land=i>=count*perStep, edge=!land&&i%perStep===onTread-1, foot=!land&&i%perStep===perStep-1;
@@ -171,7 +160,6 @@ export function paintFilm(s){
             const go=carry(k,k+size,m*Math.min(.82,f));
             moved+=go;
             if(i===firstLanding-1)drive=Math.min(1,drive+.004*go);
-            if(edge&&go>.004){flow+=go;if(random()*flow<go)pick=k;}
           }
         }else if(washed)drain(k,.4);
         // Level out: sideways everywhere, and back up a tread that is filling.
@@ -190,7 +178,6 @@ export function paintFilm(s){
       if(moved>.02){live[i]=1;for(const j of [i-1,i+1])if(j>=0&&j<rows)live[j]=Math.max(live[j],.5);state.dirty=true;}
       else live[i]=washed&&i<rows?live[i]-.004:live[i]-.05;
     }
-    state.flow+=(flow-state.flow)*.3;state.where=pick;
   }
   function drain(k,share){
     touch(k);
@@ -203,14 +190,6 @@ export function paintFilm(s){
     debt+=dt;
     while(debt>=filmTick){
       debt-=filmTick;tick();
-      // Single drips and glugs where paint goes over an edge, never a loop.
-      // They thin out with the flow and then stop.
-      dripping+=filmTick*clamp(state.flow*.3-.35,0,4.5);
-      if(dripping>=1){
-        dripping=random()*.7-.35;
-        const p=place(Math.floor(state.where/across)+onRiser,state.where%across), much=clamp(state.flow/5);
-        s.play('drip',p,.09+.17*much,1.25-.5*much+.25*random());
-      }
     }
   }
   const column=x=>clamp(Math.floor((x-L.min)/width*across),0,across-1);
@@ -249,12 +228,14 @@ export function paintFilm(s){
     }
   }
   const coatColor=coat=>mix(coat[0],coat[1],coat[2],coat[3]);
+  // The same record for so much of one colour.
+  const coatOf=(color,mm)=>{tint.set(color);return [mm,...[tint.r,tint.g,tint.b].map(v=>mm*Math.log(clamp(v,.012,1)))];};
   // Water has come down as far as this distance. Everything above it rinses.
   function wash(d){
     state.front=front=d===null?-1:rowAt(d)+1;
     if(d!==null)for(let i=0;i<front;i++)if(live[i]<.2)live[i]=.2;
   }
-  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.push=drive=state.splats.length=0;state.flow=dripping=0;state.dirty=true;}
+  function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.push=drive=state.splats.length=0;state.dirty=true;}
   function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
-  return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,wash,clear,covered,rowAt,place});
+  return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,coatOf,wash,clear,covered,rowAt});
 }

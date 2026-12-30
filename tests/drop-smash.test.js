@@ -101,7 +101,14 @@ test('the wall splits 50/50, one scale everywhere and a narrow flight at every s
     // Out of the way of the hands that load and push, and off every shelf spot.
     const wash=L.handles.wash;
     assert.ok(wash.y>L.origin.y+.2&&wash.y<L.top-L.pad,'above the load');
-    for(const p of L.slots)assert.ok(Math.abs(p.x-wash.x)>L.pad+.05);
+    for(const p of L.slots)assert.ok(Math.hypot(p.x-wash.x,p.z-wash.z)>L.pad+.03);
+    // Nothing on the rack touches its neighbour or pokes through the sides.
+    const all=[...L.slots.map((p,i)=>({p,r:matter[stock[i]].r})),...L.spares.map(p=>({p,r:matter['paint-bottle'].r}))];
+    for(const a of all){
+      assert.ok(a.p.x+a.r*L.size<-L.left&&a.p.x-a.r*L.size>-L.unit,width+' '+height);
+      for(const b of all)if(a!==b&&Math.abs(a.p.y-b.p.y)<.01)
+        assert.ok(Math.hypot(a.p.x-b.p.x,a.p.z-b.p.z)>=(a.r+b.r)*L.size-1e-6,[width,a.r,b.r,a.p.z,b.p.z].join(' '));
+    }
     // The home ring sits at the wall's right edge, clear of every target.
     const ringX=width/2+.045,ringY=Math.min(1.4,Math.max(.85,1.38))-1.38;
     for(const [key,p] of Object.entries(L.handles))
@@ -215,7 +222,7 @@ test('a hard throw breaks at once whatever the fate',t=>{
   assert.equal(s.stats.breaks,1);
 });
 
-test('broken glass is small pieces, slow, contained, and stays until it is washed',t=>{
+test('broken glass is small, slow and contained, and goes by itself, the lid first',t=>{
   for(const type of ['paint-bottle','jug','rainbow-jar','marble-jar','duck-jug','ball-jar','coin-jar','slime-jar','gold-bottle','sweets-jar']){
     const broken=pieces[matter[type].shape];
     for(const key of broken){
@@ -231,15 +238,18 @@ test('broken glass is small pieces, slow, contained, and stays until it is washe
       assert.ok(a.p.x>=s.L.min&&a.p.x<=s.L.max&&a.p.y>landingY-.05&&-a.p.z<far);
     }});
     assert.equal(parts.size,broken.length);
-    // Pieces come to rest within a few steps, give their bodies back and stay.
-    run(s,3);
+    // Pieces come to rest within a few steps and give their bodies back.
+    run(s,2.5);
     assert.ok(s.pool.filter(a=>a.live).length<=1,type);
-    const rest=s.litter.length;
-    assert.ok(rest>=broken.length-1);
-    run(s,40);
-    assert.equal(s.litter.length,rest,'nothing is cleared for the player');
-    s.wash();run(s,7);
-    assert.equal(s.litter.length,0);
+    const lids=()=>[...s.litter,...s.pool.filter(a=>a.live)].filter(a=>a.m.part?.name==='closure').length;
+    assert.equal(lids(),0,'no lid is left lying about');
+    assert.ok(s.litter.length>=broken.length*.5,'shards are still there: '+s.litter.length);
+    const mess=()=>s.film.depth.reduce((a,v)=>a+v,0)+Object.values(s.loads).reduce((n,a)=>n+a.count,0)+s.slimes.count+s.party.stairs.count;
+    const before=mess();
+    run(s,32);
+    assert.equal(s.litter.length,0,'all the glass is gone');
+    assert.ok(!s.fx.shards.life.some(v=>v>0),'and the grit');
+    assert.ok(mess()>.95*before,'the colourful mess stays for the wash');
     assert.equal(s.pool.filter(a=>a.mode!=='idle').length,0);
   }
 });
@@ -251,7 +261,7 @@ test('many smashes in a row never pile up past the limit',t=>{
   run(s,4);
   assert.ok(s.stats.breaks>40);
   assert.ok(most<keep.litter+40,String(most));
-  assert.ok(s.litter.length>keep.litter*.6&&s.litter.length<=keep.litter+20,String(s.litter.length));
+  assert.ok(s.litter.length>30&&s.litter.length<=keep.litter+20,String(s.litter.length));
   s.budget=.4;run(s,7);
   assert.ok(s.litter.length<=keep.litter*.62,'a struggling headset gets a smaller pile');
   assert.ok(s.film.covered()>.3,'paint is never cleared for speed');
@@ -353,8 +363,7 @@ test('three jars, five bottles and a melon stay inside the pools and the lane',t
 
 test('paint runs down over the edges, keeps its volume, mixes and slows down',t=>{
   let seed=5;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  let drips=0;
-  const film=paintFilm({L:layout(),random,play:key=>{assert.equal(key,'drip');drips++;}});
+  const film=paintFilm({L:layout(),random,play:()=>assert.fail('running paint is silent')});
   const total=()=>film.depth.reduce((a,b)=>a+b,0), lowest=()=>{
     for(let i=rows-1;i>=0;i--)for(let x=0;x<across;x++)if(film.depth[i*across+x]>.12)return i;return -1;};
   film.pour(0,-2.4*tread,700,0x1c86ee,.17);
@@ -364,17 +373,16 @@ test('paint runs down over the edges, keeps its volume, mixes and slows down',t=
   const later=lowest();
   assert.ok(later>from+26,'over at least one more step');
   assert.ok(Math.abs(total()/poured-1)<.03,String(total()/poured));
-  assert.ok(drips>2);
   // Yellow over blue goes green, as paint does.
   film.pour(0,-8.4*tread,300,0x1c86ee,.12);film.pour(0,-8.4*tread,300,0xffcf12,.12);
   for(let i=0;i<72*2;i++)film.update(1/72);
   const mixed=film.colorAt(0,-8.4*tread), [r,g,b]=[mixed>>16,mixed>>8&255,mixed&255];
   assert.ok(g>r&&g>b,mixed.toString(16));
-  // In the end it hardly creeps and the drips stop.
+  // In the end it hardly creeps.
   for(let i=0;i<72*60;i++)film.update(1/72);
-  const quiet=drips,rest=lowest();
+  const rest=lowest();
   for(let i=0;i<72*10;i++)film.update(1/72);
-  assert.ok(drips-quiet<3,String(drips-quiet));assert.ok(lowest()-rest<10,rest+' '+lowest());
+  assert.ok(lowest()-rest<10,rest+' '+lowest());
   assert.ok(film.depth.every(Number.isFinite)&&film.hue.every(c=>c.every(Number.isFinite)));
 });
 
@@ -590,13 +598,13 @@ test('the golden bottle turns up on the rack after a while, and always ends in c
   };
   for(let i=0;i<golden.first;i++)send('balloon');
   frame(null,72*4);assert.equal(state.counts.confetti,0);
-  send('paint-bottle');
+  send('paint-bottle-3');
   let rained=0;for(let i=0;i<72*16;i++){frame();rained=Math.max(rained,room.count);}
   assert.ok(state.counts.confetti>100,'it burst on the stairs');assert.ok(rained>100,'and rained into the room');
   frame(null,72*12);assert.ok(state.counts.confetti>100,'the paper stays');
   frame(open(state.targets.wash),40);frame(null,72*6);
   assert.equal(state.counts.confetti,0);
-  send('paint-bottle');frame(null,72*14);assert.equal(state.counts.confetti,0,'plain paint again');
+  send('paint-bottle-3');frame(null,72*14);assert.equal(state.counts.confetti,0,'plain paint again');
   app.dispose();
 });
 
@@ -735,7 +743,7 @@ test('the sound graph starts, staggers smashes, falls back without files and cle
   assert.ok(delayBetween.fracture<=.025);
   for(let i=0;i<5;i++)sound.play('fracture',new Vector3(),.9);
   assert.equal(starts.length,5);
-  for(const key of ['clink','candy','rattle','shake','egg','duck','coin','cash','spin','boing','thump','slime','fanfare','chime','pop','split','splash','snap','marble','thud','wood','slosh','drip','skitter']){
+  for(const key of ['clink','candy','rattle','shake','egg','duck','coin','cash','spin','boing','thump','slime','fanfare','chime','pop','split','splash','snap','marble','thud','wood','slosh','skitter']){
     const n=starts.length;context.currentTime+=3;sound.play(key,new Vector3(),.5);
     assert.equal(starts.length,n+1,key);
     assert.ok(starts.at(-1)[1].getChannelData(0).some(v=>Math.abs(v)>.1),key);

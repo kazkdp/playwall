@@ -77,15 +77,18 @@ export const melonFinish = `
   c=skin*(.63+.54*max(0.,light))+.29*gloss+.09*fres;
 `;
 
-// Paint picked up on the way down, in streaks round the body. extra.y is how
-// much there is and extra.z its colour, five bits a channel.
+// Paint picked up on the way down: a few broken streaks round the body, the
+// way it rolled, and some specks. Even a soaked one stays mostly itself.
+// extra.y is how much there is and extra.z its colour, five bits a channel.
 export const smearFinish = `
   if(extra.y>.01){
     vec3 dye=vec3(floor(extra.z/1024.),mod(floor(extra.z/32.),32.),mod(extra.z,32.))/31.;
     float t=atan(p.x,p.z);
-    float streak=.5+.2*sin(p.y*9.+2.*sin(t*2.+p.y*3.))+.17*sin(t*3.-p.y*15.+1.3)+.13*sin(t*7.+p.y*31.);
-    float cover=smoothstep(-.05,.05,streak-1.+min(extra.y,1.)*1.05)*step(abs(p.y),.86);
-    c=mix(c,dye*dye*(.55+.5*max(0.,light))+.7*gloss,cover);
+    float streak=.5+.21*sin(p.y*13.+.9*sin(t*2.+1.)+.5*sin(t*5.))+.17*sin(t*2.-p.y*4.+1.3)+.12*sin(t*5.+p.y*23.);
+    float speck=.5+.25*(sin(t*13.+4.*sin(p.y*17.))+sin(p.y*47.+3.*sin(t*9.)));
+    float edge=max(streak-1.+min(extra.y,1.)*.42,.5*(speck-1.02+.1*min(extra.y,1.)));
+    float cover=smoothstep(-.008,.012,edge)*step(abs(p.y),.86), rim=1.-smoothstep(.01,.05,edge);
+    c=mix(c,dye*dye*(.55+.5*max(0.,light))*(1.-.22*rim)+.7*gloss,cover);
     alpha=mix(alpha,.98,cover);
   }
 `;
