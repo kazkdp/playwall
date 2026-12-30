@@ -1,6 +1,6 @@
 # PlayWall handoff history: before 15 December 2026
 
-Moved from `docs/NEXT.md` on 2026-12-30, unchanged. History only: don't read it to learn how things work now. Not synced to Google Docs.
+Moved from `docs/NEXT.md` on 2026-12-30, unchanged. History only: don't read it to learn how things work now.
 
 - **Balloon Mania added (Kas 2026-12-12, zip handoff from another AI).** `src/games/balloon-mania` (order 15, takes Balloon Pop's old spot) + `tests/balloon-mania.test.js`. One fix: game.js no longer hands its instanced ShaderMaterials to the wall prewarm (they failed to compile on the plain stand-in mesh; the InstancedMeshes are warmed with the game group). Save point = main before this PR. Checks: 184/184 tests, build; IWER opens it to `playing` with no shader/page errors, `__home()` returns. Quest test pending.
 - **Little Railway added; Monster Diner, Balloon Pop and Hex Power retired to `graveyard/` (Kas 2026-12-12).** Little Railway (`src/games/little-railway`, order 170) came from branch `codex/little-railway`, plugged in unchanged. The wall holds 16 portals, so it only showed once the three were retired. Save point `claude/backup-before-little-railway` = main a5e7faf. Checks: 176/176 tests, build; IWER opens Little Railway to `playing`, no frame errors, `__home()` returns. Quest test pending.
