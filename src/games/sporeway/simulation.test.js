@@ -366,8 +366,45 @@ test('both meadow apertures stay backed by the painted surface above and below t
         const target=stage.localToWorld(V(x,v*l.height,0));
         const ray=new Raycaster(eye,target.sub(eye).normalize());
         const hit=ray.intersectObject(bank)[0];
-        // A normal lean must see the picture, clear of its folded edges.
+        // A normal lean must still land inside the original painting.
         assert.ok(hit && hit.uv.x>=0 && hit.uv.x<=1 && hit.uv.y>=0 && hit.uv.y<=1);
+      }
+      // At grazing angles a single sliver of the painting used to
+      // stretch across the view. Check coverage on both sides of the rim.
+      for(const side of [-1,1]){
+        let last;
+        for(const angle of [55,65,75,85]){
+          const dir=V(side*Math.tan(angle*Math.PI/180),0,-1).transformDirection(stage.matrixWorld);
+          const eye=stage.localToWorld(V(0,0,0)).addScaledVector(dir,-.4);
+          const hit=new Raycaster(eye,dir).intersectObject(bank)[0];
+          assert.ok(hit && hit.distance>2);
+          const {face:{a,b,c},barycoord:p}=hit,uv=bank.geometry.attributes.grassUV;
+          const u=p.x*uv.getX(a)+p.y*uv.getX(b)+p.z*uv.getX(c);
+          assert.ok(u>=0 && u<=1 && (last===undefined || Math.abs(last-u)>.04));
+          last=u;
+        }
+      }
+    }
+    banks.dispose();
+  }
+});
+
+test('the glen entrances clear the walking lane and close behind it',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const offset of [-.1,.1]){
+    const l=survey(1.22,.75,V(offset,.2,.97),{floorY:-1.25,scanned:true,z1:3});
+    const root=new Group(),banks=woodland(root,l,{}),s=simulation(l);
+    s.world.time=s.clock=5;
+    banks.update(s,1,transition(s));root.updateMatrixWorld(true);
+    for(const [b,stage] of root.children.entries()){
+      const tree=stage.getObjectByName(b?'Lantern tree':'Root hollow');
+      const p=b?s.track.exit.start:s.track.entry.end;
+      const dir=V(0,0,-1).transformDirection(stage.matrixWorld);
+      for(const dx of [-.035,0,.035])for(const h of [.004,.045,.087]){
+        const eye=p.clone().add(V(dx,h,0));
+        const hit=new Raycaster(eye,dir).intersectObject(tree)[0];
+        const depth=hit.distance-l.sill-(b?.184:.706);
+        assert.ok(depth>.18 && depth<.22);
       }
     }
     banks.dispose();
