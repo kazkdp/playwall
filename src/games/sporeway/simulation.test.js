@@ -5,6 +5,7 @@ import { V,survey,furnitureInGlass } from './layout.js';
 import { levels } from './levels.js';
 import { compatible,connect,disconnect,sample,choose,mechanisms } from './track.js';
 import { simulation,advance,board,fall } from './simulation.js';
+import { sheltered } from './visitor.js';
 import { catches,read } from './hands.js';
 
 const create=(level=0,emit)=>simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level);
@@ -45,14 +46,15 @@ test('two split logs can swap, refuse occupied holes and survive removal',()=>{
   assert.ok(connect(q,a));
 });
 test('assisted floor pickup, handover, magnetic placement and floor clamp',()=>{
-  const s=create();run(s,190);
+  const s=create();run(s,205);
   const p=s.track.pieces[0],goal=p.design.center;
   const near=goal.clone().add(V(-.14,-.32,0));
   run(s,9,[hand(near,true)]);assert.ok(p.held);
   run(s,8,[hand(near,true),hand(p.pos.clone(),true,'right')]);assert.equal(p.held,3);
   run(s,1,[hand(near),hand(p.pos.clone(),true,'right')]);
   assert.equal(p.held,2);
-  run(s,45,[hand(goal,true,'right')]);run(s,6);
+  for(let i=1;i<=36;i++)run(s,1,[hand(p.base.clone().lerp(goal,i/36),true,'right')]);
+  run(s,22,[hand(goal,true,'right')]);run(s,6);
   assert.equal(p.slot,p.design);
   assert.ok(p.pos.y>s.layout.floor);
 });
@@ -150,6 +152,12 @@ test('a held board can support a walker before release, removing it triggers a s
   const a=hand(e.center.clone().add(V(0,-.02,-.12)),true);
   const b=hand(e.center.clone().add(V(0,-.02,.12)),true,'right');
   // Pick up the floor log with both palms above opposite halves.
+  for(const h of [a,b])h.shape.palm.y-=.21;
+  run(s,15,[a,b]);
+  for(let i=0;i<21;i++){
+    for(const h of [a,b])h.shape.palm.y+=.01;
+    run(s,1,[a,b]);
+  }
   run(s,100,[a,b]);
   assert.equal(p.held,3);assert.ok(e.temporary===p);
   assert.ok(s.folk[0].edge===e);
@@ -171,7 +179,7 @@ test('a traveller bridges two palms then walks onto the raised destination',()=>
   const s=create(5),a=s.folk[0],end=s.track.exit.start;
   board(s,a,s.palms[0]);
   const p=end.clone().add(V(0,-.02,-.31)),q=end.clone().add(V(0,-.02,-.14));
-  run(s,23,[hand(p),hand(q,false,'right')]);
+  run(s,55,[hand(p),hand(q,false,'right')]);
   assert.equal(a.hand,s.palms[1]);
   run(s,150,[hand(p),hand(q,false,'right')]);
   assert.equal(a.mode,'done');
@@ -185,4 +193,64 @@ test('a hand beside the gap can carry the queue before the leaf grows',()=>{
     if(a.edge===s.track.edges[2])break;
   }
   assert.ok(boarded && !gap.assist);assert.ok(a.edge===s.track.edges[2]);
+});
+
+test('the log is inert during its reveal and a stationary pinch never solves it',()=>{
+  for(const duration of [12,23,45]){
+    const s=create(),p=s.track.pieces[0],h=hand(V(.27,s.layout.y-.08,.65),true,'left',V(0,-1,0));
+    run(s,153);run(s,3,[h]);assert.equal(p.held,0);
+    run(s,50);run(s,duration,[h]);assert.ok(p.held);
+    assert.ok(!p.near && !p.slot && p.pos.distanceTo(p.base)<.001);
+    run(s,25);assert.ok(!p.slot && p.home);
+  }
+});
+test('boarding preserves the contact and footsteps advance across the hand before transfer',()=>{
+  const s=create(),a=s.folk[0],h=s.palms[0],p=s.track.exit.start.clone();
+  p.z-=.13;p.y-=.017;
+  read(h,[hand(p)],[],0,.02);a.p.copy(p).add(V(.019,.017,-.045));
+  board(s,a,h);run(s,10,[hand(p)]);
+  assert.ok(Math.abs(a.px-.019)<.001 && Math.abs(a.pz+.045)<.001);
+  run(s,23,[hand(p)]);
+  assert.ok(a.pace>.2 && a.pz>0 && a.mode==='palm');
+  run(s,90,[hand(p)]);assert.equal(a.edge,s.track.exit);
+});
+test('a curved route can replace straight timber of the same span and walkers follow the bend',()=>{
+  const s=create(7),[curve,log]=s.track.pieces,[a,b]=s.track.edges;
+  assert.ok(connect(curve,b)&&connect(log,a));
+  assert.ok(Math.abs(sample(b,.5,V()).x-b.center.x)>.07);
+  assert.ok(Math.abs(sample(a,.5,V()).x-a.center.x)<.001);
+  assert.ok(Math.abs(sample(b,1,V()).z-b.end.z)<.001);
+});
+
+test('leaf shelter follows the actual canopy footprint and ceases when lifted',()=>{
+  const s=create(11),a=s.folk[0],roof=s.track.pieces.find(p=>p.kind==='canopy');
+  assert.ok(connect(roof,roof.design));
+  sample(s.track.edges[1],.5,a.p);
+  assert.ok(sheltered(s,a));
+  a.p.x+=.25;assert.ok(!sheltered(s,a));
+  a.p.x-=.25;disconnect(roof);assert.ok(!sheltered(s,a));
+});
+
+test('short clear pockets win over blocked lanes and full scans stage the log near the player',()=>{
+  const eye=V(-.08,.16,.95);
+  const far=[{min:V(-1,-1,.78),max:V(1,1,2)}];
+  const compact=survey(1.22,.75,eye,{floorY:-1.25,scanned:true,z1:3},far);
+  assert.ok(compact.depth<.78 && compact.assist && !compact.unsafe);
+  const solid=survey(1.22,.75,eye,{floorY:-1.25,scanned:true,z1:3},
+    [{min:V(-1,-1,0),max:V(1,.5,3)}]);
+  const s=simulation(solid),p=s.track.pieces[0];
+  assert.ok(solid.unsafe && solid.raised && solid.depth<.9 && p.base.x===eye.x);
+  run(s,204);const grip=hand(p.base.clone().add(V(0,.08,0)),true);
+  run(s,8,[grip]);
+  for(let i=0;i<15;i++){grip.shape.palm.y+=.011;run(s,1,[grip])}
+  run(s,35,[grip]);run(s,8);
+  assert.equal(p.slot,p.design);
+});
+test('staged timber fits the rack and lifting eases from the visible size',()=>{
+  const s=create(9),p=s.track.pieces[1];
+  run(s,60);
+  const loc=sample(p.design,.5,V(),false).sub(p.design.center).multiplyScalar(p.scale);
+  const grip=hand(V(loc.z,loc.y,-loc.x).add(p.base),true);
+  run(s,1,[grip]);assert.ok(p.held);assert.equal(p.scale,p.restScale);
+  grip.shape.palm.y+=.092;run(s,1,[grip]);assert.ok(p.scale>p.restScale&&p.scale<1);
 });

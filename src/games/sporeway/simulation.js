@@ -1,18 +1,18 @@
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
-import { graph,choose,mechanisms,sample,supported } from './track.js';
+import { graph,choose,readyTime,mechanisms,sample,supported } from './track.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { visit } from './visitor.js';
 
 const ahead=V(),tmp=V(),target=V();
-const spots=[[-.027,.043],[.03,-.012],[-.033,-.056]];
+const foot=V();
 const empty=[];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
   const p=entry.start.clone().lerp(entry.end,u);
   return {id,type,spec:species[type],edge:entry,u,mode:'walk',p,prev:p.clone(),from:p.clone(),
     age:0,wait:0,speed:0,pace:0,yaw:0,lean:0,slope:0,squash:0,hand:null,
-    spot:0,seed:id*2.399,lock:0,wave:0,failures:0};
+    px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
   const def=levels[index],track=graph(s.layout,def);
@@ -53,21 +53,51 @@ function free(s,a,p){
   for(const b of s.folk) if(b!==a && b.mode==='walk' && b.p.distanceToSquared(p)<.005) return false;
   return true;
 }
+function clearPalm(s,a,h,x,z){
+  for(const b of s.folk)if(b!==a&&b.hand===h&&(b.px-x)**2+(b.pz-z)**2<.00384)return false;
+  return true;
+}
 export function board(s,a,h){
-  for(let k=0;k<spots.length;k++){
-    let busy=false;
-    for(const b of s.folk) if(b.hand===h && b.spot===k) busy=true;
-    if(busy) continue;
-    a.spot=k;a.hand=h;a.speed=0;a.from.copy(a.p);a.squash=.9;a.slide=0;
-    mode(a,'palm');s.emit('palm',h.p,a.type);
-    return true;
+  // Project the contact into the moving hand's tangent plane. Search
+  // outwards only if another passenger already occupies that patch.
+  if(s.track.gap && h.p.distanceToSquared(s.track.gap.center)<.043 &&
+    s.folk.some(b=>b.hand===h))return false;
+  foot.subVectors(a.p,h.p);
+  const x=clamp(foot.dot(h.side),-.04,.04),z=clamp(foot.dot(h.forward),-.054,.065);
+  let best=Infinity;
+  for(let i=0;i<48;i++){
+    const r=.019*Math.sqrt(i),u=clamp(x+r*Math.sin(i*2.4),-.041,.041),v=clamp(z+r*Math.cos(i*2.4),-.054,.065);
+    const cost=(u-x)**2+(v-z)**2;
+    if(cost<best && clearPalm(s,a,h,u,v)){best=cost;a.px=u;a.pz=v;if(!cost)break}
   }
+  if(!Number.isFinite(best))return false;
+  a.hand=h;a.speed=0;a.from.copy(a.p);a.squash=.65;a.slide=0;a.balance=0;
+  a.boardTime=clamp(a.p.distanceTo(palmPoint(h,a.px,a.pz,target))/.32,.085,.29);
+  mode(a,'palm');s.emit('palm',h.p,a.type);
+  h.buzz?.(.055,21);
+  return true;
+}
+function face(a,dx,dz,dt){
+  const turn=Math.atan2(dx,dz)-a.yaw;
+  a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*12);
+}
+function approach(s,a,goal,dt){
+  const h=a.hand;
+  foot.subVectors(goal,h.p);
+  const x=clamp(foot.dot(h.side),-.042,.042),z=clamp(foot.dot(h.forward),-.058,.069);
+  const d=Math.hypot(x-a.px,z-a.pz);
+  face(a,goal.x-a.p.x,goal.z-a.p.z,dt);
+  if(d<.004)return true;
+  const k=Math.min(1,dt*a.spec.speed*.74/d);
+  const u=a.px+(x-a.px)*k,v=a.pz+(z-a.pz)*k;
+  if(!clearPalm(s,a,h,u,v))return a.p.distanceTo(goal)<.105;
+  a.px=u;a.pz=v;a.pace+=k*d/a.spec.stride;a.speed=k*d/dt;
   return false;
 }
 // Short walks from a palm to any nearby usable surface (including the
 // destination). Project onto the arc, not the straight line between sockets.
-function stepOff(s,a){
-  let edge,u,best=.164;
+function stepOff(s,a,dt){
+  let edge,u,best=.181;
   const {track}=s;
   for(let i=-1;i<track.edges.length;i++){
     const e=i<0?track.exit:track.edges[i];
@@ -75,7 +105,7 @@ function stepOff(s,a){
     for(let k=0;k<=24;k++){
       const t=k/24;
       place(e,t,tmp);
-      if(tmp.z<a.p.z-.055 || tmp.z<a.p.z+.016 && e===a.edge) continue;
+      if(tmp.z<a.p.z-.025 || e===a.edge && tmp.z<a.p.z+.032) continue;
       const d=tmp.distanceTo(a.p)-.25*(tmp.z-a.p.z);
       if(d<best && Math.abs(tmp.y-a.p.y)<.095 && free(s,a,tmp)){
         best=d;edge=e;u=t;
@@ -83,23 +113,52 @@ function stepOff(s,a){
     }
   }
   if(!edge) return false;
-  a.from.copy(a.p);a.edge=edge;a.u=u;a.hand=null;mode(a,'transfer');return true;
+  place(edge,u,tmp);
+  if(!approach(s,a,tmp,dt))return true;
+  if(a.p.distanceTo(tmp)>.153)return false;
+  a.from.copy(a.p);a.edge=edge;a.u=u;a.hand=null;
+  a.duration=clamp(a.p.distanceTo(tmp)/.31,.17,.5);
+  mode(a,'transfer');return true;
 }
 function carry(s,a,dt){
   const h=a.hand;
   if(h.lost>.14 || h.grip || h.jumped){fall(s,a);return}
   if(!h.seen) return;
-  const [x,z]=spots[a.spot];
-  if(h.n.y<.69) a.slide+=dt*(1-h.n.y)*.39;
-  palmPoint(h,x,z,target);
-  target.x+=h.n.x*a.slide;target.z+=h.n.z*a.slide;target.y-=a.slide*h.n.y;
-  a.p.lerpVectors(a.from,target,ease(a.age/.16));
-  a.lean=clamp(-h.acc.z*.038,-.2,.2);
-  a.yaw+=(Math.atan2(s.eye.x-a.p.x,s.eye.z-a.p.z)-a.yaw)*dt*5;
-  if(a.age>.43 && stepOff(s,a)) return;
-  for(const other of s.palms) if(other!==h && other.open && a.age>.36 &&
-      other.p.z>h.p.z+.065 && other.p.distanceTo(a.p)<.19 && board(s,a,other)) return;
-  if(a.slide>.081 || h.n.y<.14) fall(s,a);
+  a.speed=0;
+  if(h.n.y<.69)a.slide+=dt*(1-h.n.y)*.39;
+  else a.slide=Math.max(0,a.slide-dt*.07);
+  if(a.slide>.081 || h.n.y<.14){fall(s,a);return}
+  const accel=h.acc.dot(h.side);
+  a.balance+=(clamp(-accel*.11,-.8,.8)-a.balance)*dt*10;
+  a.lean+=(clamp(-h.acc.dot(h.forward)*.041,-.21,.21)-a.lean)*dt*9;
+  a.slope=h.forward.y;
+  let stepping=false;
+  if(a.age>.34){
+    stepping=stepOff(s,a,dt);
+    if(a.mode!=='palm')return;
+    if(!stepping)for(const other of s.palms)if(other!==h && other.open && other.seen &&
+        other.p.z>h.p.z+.065 && other.p.distanceTo(a.p)<.21 && Math.abs(other.p.y-h.p.y)<.095){
+      stepping=true;
+      if(approach(s,a,other.p,dt)&&board(s,a,other))return;
+      break;
+    }
+  }
+  if(!stepping && a.age>.29){
+    face(a,s.eye.x-a.p.x,s.eye.z-a.p.z,dt*.48);
+    const dx=a.balance*dt*.052,x=clamp(a.px+dx,-.042,.042);
+    if(Math.abs(a.balance)>.22 && clearPalm(s,a,h,x,a.pz)){
+      a.pace+=Math.abs(x-a.px)/a.spec.stride;a.px=x;a.speed=.084;
+    }
+  }
+  palmPoint(h,a.px,a.pz,target);
+  target.x+=h.n.x*a.slide;target.z+=h.n.z*a.slide;target.y-=a.slide*(1-h.n.y*h.n.y);
+  const t=Math.min(1,a.age/a.boardTime);
+  a.p.lerpVectors(a.from,target,ease(t));
+  if(t<1){
+    a.p.y+=.012*Math.sin(t*Math.PI);
+    a.speed=Math.min(.2,a.p.distanceTo(a.prev)/dt);
+    a.pace+=dt*a.speed/a.spec.stride;
+  }
 }
 function rescue(s,a){
   const t=a.age;
@@ -177,12 +236,26 @@ function walk(s,a,dt){
     if(!a.bye){a.bye=1.28;a.wave=1.28;s.emit('hello',a.p)}
     a.bye-=dt;blocked=true;if(a.bye<=0) a.farewell=true;
   }
+  if(s.level===0 && e===s.track.entry){
+    // Let the scout discover the drop, then draw the party to the lip.
+    if(a.id && s.clock<.79+a.id*.073)blocked=true;
+    if(!a.id && next && left<.012 && !a.tested){
+      a.test+=dt;
+      if(a.test>=.52 && !a.tapped){a.tapped=true;s.emit('test',a.p);next.pulse=.72}
+      if(a.test<.81)blocked=true;
+      else {a.tested=true;a.test=0}
+    }
+    if(!next){a.test=0;a.tapped=false}
+  }
   if(!next && !last && left<.004) blocked=true;
   if(e.kind==='hand' && e.assist) speed*=.82;
   if(blocked){
     a.wait+=dt;speed=0;
     const gap=s.track.gap;
-    if(a.wait>6 && !next && gap?.a===e.b){
+    if(!next && gap?.a===e.b && !gap.assist && a.wait>2.2 && !a.invited){
+      a.invited=true;a.wave=.8;s.emit('hello',a.p);
+    }
+    if(a.wait>16 && !next && gap?.a===e.b && !s.palms.some(h=>h.seen&&h.p.distanceTo(gap.center)<.23)){
       gap.assist=true;s.emit('chime',gap.center);
     }
   } else a.wait=0;
@@ -197,6 +270,11 @@ function walk(s,a,dt){
     s.emit(e.kind==='entry'?'moss':'step',a.p,a.type);
   place(e,a.u,a.p);
   place(e,a.u+.023,ahead);
+  if(e.kind==='entry' && a.id){
+    const x=(a.id%2?1:-1)*(.024+.009*Math.sin(a.seed));
+    a.p.x+=x*ease((1-a.u)*13);
+    ahead.x+=x*ease((1-a.u-.023)*13);
+  }
   if(next && left<.035) place(next,.035,ahead);
   ahead.sub(a.p);
   if(ahead.lengthSq()>1e-9){
@@ -218,6 +296,9 @@ function walk(s,a,dt){
 }
 function updateActor(s,a,dt){
   if(a.mode==='done'||a.mode==='bird') return;
+  if(a.cheerAt && s.clock>=a.cheerAt){
+    a.cheerAt=0;a.wave=.49+.11*Math.sin(a.seed);
+  }
   a.age+=dt;a.squash*=Math.exp(-dt*10);a.wave=Math.max(0,a.wave-dt);a.lock-=dt;
   a.prev.copy(a.p);
   switch(a.mode){
@@ -225,10 +306,14 @@ function updateActor(s,a,dt){
     case 'palm': carry(s,a,dt);return;
     case 'transfer':
     case 'return': {
-      const r=a.mode==='return',t=clamp(a.age/(r?1.55:.42),0,1);
+      const r=a.mode==='return',t=clamp(a.age/(r?1.55:a.duration),0,1);
       place(a.edge,a.u,target);
       a.p.lerpVectors(a.from,target,ease(t));
-      a.p.y+=(r?.25:.036)*Math.sin(Math.PI*t);
+      a.p.y+=(r?.25:.019)*Math.sin(Math.PI*t);
+      if(!r){
+        a.speed=Math.min(.24,a.p.distanceTo(a.prev)/dt);
+        a.pace+=a.speed*dt/a.spec.stride;
+      }
       if(t===1 && free(s,a,a.p)) land(s,a,a.edge,a.u);
       else if(t===1 && a.age>2.5){a.edge=s.track.exit;a.u=.25;a.from.copy(a.p);a.age=0}
       break;
@@ -264,8 +349,11 @@ function tick(s,dt){
     if(s.cheer>3.2) start(s,s.level===levels.length-1?7:s.level+1);
     return;
   }
-  const delay=s.level===0?3.25:.54;
-  if(old<delay-.42 && s.clock>=delay-.42) s.emit('call',s.track.exit.start);
+  const delay=readyTime(s.level);
+  if(!s.level && old<2.58 && s.clock>=2.58 && s.folk[0].wait>0){
+    s.folk[0].wave=.79;s.emit('hello',s.folk[0].p);
+  }
+  if(old<delay-.94 && s.clock>=delay-.94) s.emit('call',s.track.exit.start);
   if(s.clock>delay){
     s.phase='crossing';
     construct(s,dt);

@@ -5,7 +5,7 @@ import { V } from './layout.js';
 // 3/4 sleeves, 5 pileus, 6 luggage, 7 eyes, 8 gills, 9 visor, 10 pinpoints.
 const ivory=0xffebc9,oak=0x854727,cream=0xfff2d9;
 const hats={
-  red:[23,21,0xdf3324,0xff6740,0xa51e1b],
+  red:[24.6,20.5,0xd92c1d,0xf44727,0x92231b],
   brown:[25,20,0x994726,0xb97142,0x663321],
   parasol:[29,18,0xe5bf90,0xffedcf,0xb9885d],
   glow:[23,24,0x1aa9c8,0x147eac,0x62f5eb],
@@ -27,12 +27,18 @@ function cap(g,type,h,n,close){
     g.vertex(Math.sin(a)*w-1.3*v,height(v)+(1-v)*(notch+.9*Math.sin(a)),Math.cos(a)*w,
       v<.1?edge:v>.62?tip:mid,.87+.13*v+.045*Math.sin(a*7+v));
   });
+  // A rounded return where the coloured cuticle folds over the gills.
+  g.grid(n,3,(u,v)=>{
+    const a=u*TAU,w=(r-.98*v+.63*Math.sin(v*Math.PI))*(1+.023*Math.sin(a*3)+.016*Math.cos(a*5+.6));
+    const notch=wide?Math.cos(a*14)*.7:.52*Math.sin(a*4);
+    g.vertex(Math.sin(a)*w,h+notch+.9*Math.sin(a)-.83*v,Math.cos(a)*w,v<.5?edge:cool?0x81fcff:0xe1aa75);
+  });
   g.tag=8;
   const gills=cool?0x83e9ef:ivory;
   g.grid(close?112:40,4,(u,v,i)=>{
     const a=u*TAU,w=(r-(r-6)*v)*(1+.023*Math.sin(a*3)+.016*Math.cos(a*5+.6));
     const notch=wide?Math.cos(a*14)*.7:.52*Math.sin(a*4);
-    g.vertex(Math.sin(a)*w,h+(1-v)*(notch+.9*Math.sin(a))+v*2-Math.sin(Math.PI*v)*(1.5+(i%2)*.73),
+    g.vertex(Math.sin(a)*w,h+(1-v)*(notch+.9*Math.sin(a)-.52)+v*2-Math.sin(Math.PI*v)*(1.5+(i%2)*.73),
       Math.cos(a)*w,gills,(i%2?.99:.61)*(1-v*.56));
   });
   g.tag=5;
@@ -40,12 +46,12 @@ function cap(g,type,h,n,close){
     for(let j=0;j<24;j++){
       const u=(j*.61803)%1,a=u*TAU,v=.08+.68*((j+.45)/24);
       const w=radius(v)*(1+.023*Math.sin(a*3)+.016*Math.cos(a*5+.6));
-      const k=(.84+rand()*1.66)*(cool?.7:1);
+      const k=(1.03+rand()*1.81)*(cool?.7:1);
       // Flatten each raised spot along its cap normal.
       const center=V(Math.sin(a)*w-1.3*v,height(v)+(1-v)*(.52*Math.sin(a*4)+.9*Math.sin(a)),Math.cos(a)*w);
       const normal=V(Math.sin(a),Math.tan(v*1.42),Math.cos(a)).normalize();
       const right=V(Math.cos(a),0,-Math.sin(a)),up=V().crossVectors(normal,right);
-      g.tag=cool?10:5;
+      g.tag=cool?10:11;
       g.grid(close?9:6,close?4:2,(s,f)=>{
         const p=center.clone().addScaledVector(normal,(f-.22)*1.24)
           .addScaledVector(right,k*Math.cos(TAU*s)*Math.sin(Math.PI*f))
@@ -54,6 +60,7 @@ function cap(g,type,h,n,close){
       });
     }
   }
+  g.tag=5;
   if(ink){
     // Four overlapping skirts of individually scalloped scales.
     for(let j=0;j<4;j++)for(let i=0;i<14-j*2;i++){
@@ -75,8 +82,31 @@ function pack(g,type,w,col,close){
   g.lathe(0,12,-w-4,[[0,5,3],[1,9,5],[4,11,6],[17,11,6],[20,9,5],[21,2,1]],leather,14,.02);
   for(const side of [-1,1]){
     const x=side*w*.74;
-    g.cord([V(x,12,4),V(x,19,w*.66),V(x,29,w*.61),V(x,33,0),V(x,32,-w-4)],1.45,leather);
-    g.bean(x,23,w*.7,1.94,1.53,1.3,0xe7b86d,6,4);
+    // Wide, flat shoulder straps. The lower run curls around the belly
+    // to the pack, staying outside the widest part of the stem.
+    const path=[[w*.75,14,-w*.78],[w,12,-2],[w*.95,13,w*.43],
+      [w*.77,16,w*.74],[w*.74,19,w*.755],[w*.74,23,w*.67],
+      [w*.74,27,w*.544],[w*.75,30,w*.47],[w*.81,32,1],[w*.79,32,-w*.53],[w*.65,30,-w]];
+    g.grid(close?10:6,path.length-1,(u,v,i,j)=>{
+      const [dx,y,z]=path[j],a=TAU*u;
+      const roll=j<4?(4-j)*.59:0;
+      const wide=2.08*Math.sin(a),thick=.96*Math.cos(a);
+      g.vertex(side*(dx+wide*Math.cos(roll)+thick*Math.sin(roll)),y,
+        z+thick*Math.cos(roll)-wide*Math.sin(roll),leather,.85+.13*Math.cos(a));
+    });
+    if(side<0){
+      const start=g.index.length-(close?10:6)*(path.length-1)*6;
+      for(let j=start;j<g.index.length;j+=3){
+        const k=g.index[j];g.index[j]=g.index[j+1];g.index[j+1]=k;
+      }
+    }
+    if(close){
+      const z=w*.69+1.31;
+      g.cord([V(x-1.82,21,z),V(x-1.82,24.7,z),V(x+1.82,24.7,z-.26),V(x+1.82,21,z),V(x-1.82,21,z)],.4,0xe9b264);
+      g.cord([V(x,21,z+.18),V(x,23,z+.18)],.32,0xffce72);
+      for(let i=0;i<4;i++)g.bean(x,19.4-1.45*i,w*.755+.96-i*.15,.34,.35,.22,0x683b26,5,3);
+      for(let i=0;i<6;i++)g.bean(x+side*1.08,25+i,w*.61+.84-i*.47,.14,.32,.15,cream,4,3);
+    }else g.bean(x,23,w*.7,1.94,1.53,1.3,0xe7b86d,6,4);
   }
   if(basket){
     for(let j=0;j<8;j++) g.lathe(0,15+j*2,-w-4,[[0,10.8,6],[1,11.45,6.55],[2,10.8,6]],j%2?leather:0x986035,14);
@@ -102,6 +132,14 @@ function pack(g,type,w,col,close){
       }
       g.cord([V(end*.58,35,-w-4),V(end*.68,35,-w-4)],5.32,oak,10);
     }
+    if(close){
+      for(const d of [-1,1]){
+        g.bean(d*10.5,19,-w-4,2.64,5.7,4.86,0xa45b30,10);
+        g.bean(d*11.2,21.7,-w-4,2.19,2.04,4.8,leather);
+        g.bean(d*13.5,20.3,-w-4,.42,.8,.8,0xffc864,6,4);
+        g.cord([V(d*8,31,-w-10),V(d*7,28,-w-11),V(d*4,25,-w-11.45),V(0,25,-w-11.45)],.32,oak,5);
+      }
+    }
     if(green){
       g.cord([V(-8,32,6),V(1,24,w+1),V(11,16,8)],1.1,oak);
       g.bean(12,13,8,4,6,4,0xbb6d31);g.bean(12,17,8,4.8,2.8,4.7,oak);
@@ -114,33 +152,34 @@ export function mushroom(type,close=true){
   const w=big?16:slim?10.7:13.5,h=slim?59:type==='ink'?46:49,n=close?36:18;
   const flesh=cold?0xc8f6ff:type==='ink'?0xffcb7b:big?0xd7a276:ivory;
   const shadow=cold?0x84bacc:big?0x985b37:0xd7ad7e;
-  g.lathe(0,0,0,[[4,2],[5,w*.54],[7,w*.8],[11,w*.95],[17,w],[23,w*.94],
-    [28,w*.83],[31,w*.86],[34,w*.96],[39,w],[44,w*.98],[h-1,w*.88],[h+4,w*.56]],flesh,n,.012);
+  g.lathe(0,0,0,[[4,2,2,shadow],[5,w*.54,w*.54,shadow],[7,w*.8],[11,w*.95],[17,w*1.04],[23,w*.96],
+    [28,w*.83],[31,w*.86],[34,w*.96],[39,w],[44,w*.98,w*.98,shadow],[h-1,w*.88,w*.88,shadow],[h+4,w*.56,w*.56,oak]],flesh,n,.012);
   for(const s of [-1,1]){
     g.tag=s<0?1:2;
-    g.lathe(s*w*.5,0,1,[[0,3,4],[.46,4.6,5.7],[2,4.88,6.2],[5,4.63,4.8],[9,4,4],[10,.5]],big?shadow:flesh,12);
+    g.lathe(s*w*.5,0,1,[[0,3,4,shadow],[.46,4.6,5.7,shadow],[2,4.88,6.2],[3.3,4.94,6.14],[5,4.63,4.8],[9,4.5,4.5],[11,.5]],big?shadow:flesh,12);
+    if(big && close)for(let j=-1;j<=1;j++)g.bean(s*w*.5+j*2.53,1.7,6.45-j*j*.58,1.6,1.42,1.69,0xb9815c,8,4);
     g.tag+=2;
-    g.cord([V(s*(w-5),29,0),V(s*w,26,0),V(s*(w+3),21,.3),V(s*(w+4),15,2),V(s*(w+4),13,2.6),V(s*(w+4),12,2.7)],
-      [2,3.45,big?4:3.2,2.8,2,.08],flesh,close?12:7);
+    g.cord([V(s*(w-5),29,0),V(s*w,26,0),V(s*(w+3),21,.3),V(s*(w+4.8),15,2),V(s*(w+4),13,2.6),V(s*(w+4),12,2.7)],
+      [2,3.72,big?4.6:3.61,3.21,2.66,.08],flesh,close?12:7);
     g.bean(s*(w+2.2),15,4.1,1.54,2.54,1.4,flesh,7,4);
   }
   // Concentric superellipses form a rolled flesh rim, bevel and inset.
-  const cy=39,fw=slim?7.9:10.25;
+  const cy=39,fw=slim?7.9:big?11:10.05;
   g.tag=9;
   g.grid(n,7,(u,v,i,j)=>{
     const a=-u*TAU,k=[1.14,1.09,1.04,1,.98,.94,.7,0][j];
-    const sp=x=>Math.sign(x)*Math.pow(Math.abs(x),.84);
+    const sp=x=>Math.sign(x)*Math.pow(Math.abs(x),.78);
     const x=sp(Math.sin(a))*fw*k,y=sp(Math.cos(a))*6.25*k;
-    const z=Math.sqrt(Math.max(0,w*w-x*x))+.68-y*y*.015+[0,.54,.8,.6,.35,.15,.32,.45][j];
-    g.vertex(x,cy+y,z,j<3?flesh:j<5?0x241c27:0x262439);
+    const z=Math.sqrt(Math.max(0,w*w-x*x))+.68-y*y*.015+[-.23,.18,.41,.32,.22,.23,.46,.6][j];
+    g.vertex(x,cy+y,z,j<3?flesh:j<5?0x241c27:0x182033);
   });
   g.tag=7;
   for(const side of [-1,1]){
     const x=side*fw*.53;
     g.grid(14,5,(u,v,i,j)=>{
-      const xx=x+Math.cos(u*TAU)*(1-v)*2.5;
-      g.vertex(xx,cy+Math.sin(u*TAU)*(1-v)*3.32,Math.sqrt(w*w-xx*xx)+1+v*.96,
-        cold?0x93ffff:0xffde99,[.23,.81,1.4,1.75,2,2][j]);
+      const xx=x+Math.cos(u*TAU)*(1-v)*2.21;
+      g.vertex(xx,cy+Math.sin(u*TAU)*(1-v)*2.99,Math.sqrt(w*w-xx*xx)+1+v*.96,
+        cold?0x93ffff:0xffe5ad,[.26,.75,1.24,1.56,1.68,1.76][j]);
     });
   }
   pack(g,type,w,flesh,close);cap(g,type,h,n,close);

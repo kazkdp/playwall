@@ -27,7 +27,7 @@ export function read(h,hands,touches,z,dt){
   h.jumped=h.lost<=.14 && h.p.distanceTo(h.prev)>.32;
   const reset=h.lost>.14||h.jumped;
   // Rebase a discontinuous grip instead of launching the timber.
-  if(h.jumped && h.held){h.offset.subVectors(h.held.pos,h.p);h.origin.copy(h.p)}
+  if(h.jumped && h.held){h.offset.subVectors(h.held.pos,h.p);h.origin.copy(h.p);h.travel=0;h.assisted=false}
   if(reset){h.prev.copy(h.p);h.velocity.setScalar(0);h.acc.setScalar(0)}
   const v=delta.subVectors(h.p,h.prev).multiplyScalar(1/Math.max(dt,.005)).clampLength(0,2);
   h.acc.subVectors(v,h.velocity).multiplyScalar(1/Math.max(dt,.005)).clampLength(0,6);
@@ -72,7 +72,7 @@ function gripDistance(p,h){
   for(let k=0;k<=12;k++){
     const pt=sample(e,k/12,scratch,false).sub(e.center);
     const x=pt.x*c+pt.z*s,z=pt.z*c-pt.x*s;
-    pt.set(x,pt.y,z).add(p.pos);
+    pt.set(x,pt.y,z).multiplyScalar(p.scale).add(p.pos);
     d=Math.min(d,pt.distanceTo(h.p),pt.distanceTo(h.tip));
   }
   return d;
@@ -81,26 +81,49 @@ function release(h){
   if(h.held) h.held.held&=~h.bit;
   h.held=null;
 }
+function reach(sim,p,h){
+  const d=gripDistance(p,h);
+  if(d<.12)return d;
+  const l=sim.layout;
+  if(p.home || p.held && sim.level===0){
+    const dx=Math.abs(h.p.x-p.pos.x),dz=Math.abs(h.p.z-p.pos.z);
+    if(h.p.y>p.pos.y && dx<(l.assist?.56:.41) && dz<(sim.level===0?l.depth*.52:.155))
+      return .13+dx*.07+dz*.045;
+  }
+  return d;
+}
 function grab(sim,h){
-  let picked,best=Infinity;
+  let picked,best=.208;
   for(const p of sim.track.pieces){
     if(p.cool>0) continue;
-    let d=gripDistance(p,h);
-    // Lift the floor log from above. In tight spaces allow a reach towards
-    // the rack as well. A direct grip always wins over the assisted lift.
-    if((p.home || p.held && sim.level===0) && h.p.y>p.pos.y && Math.abs(h.p.x-p.pos.x)<.47 &&
-      (sim.level===0||Math.abs(h.p.z-p.pos.z)<.21)) d=Math.min(d,.18+Math.abs(h.p.z-p.pos.z)*.03);
-    if(d<best && d<.23){best=d;picked=p}
+    const d=reach(sim,p,h);
+    if(d<best){best=d;picked=p}
   }
   if(!picked) return;
   const p=picked;
   if(p.slot) disconnect(p);
   h.held=p;p.held|=h.bit;
   h.offset.subVectors(p.pos,h.p);
-  h.assisted=h.offset.y<-.26;
+  h.assisted=p.home && best>=.12 || p.held!==h.bit && h.offset.y<-.24;
+  h.lift=0;
+  if(p.held===h.bit)p.intended=false;
+  h.buzz?.(.08,18);
   h.origin.copy(h.p);h.travel=0;
   p.returning=p.home=false;
   sim.emit('rustle',p.pos);
+}
+
+function follow(h,p,dt){
+  const rise=h.p.y-h.origin.y;
+  h.travel=Math.max(h.travel,h.origin.distanceTo(h.p));
+  h.lift=Math.max(h.lift,rise);
+  if(h.assisted){
+    // A pinch is a hold. Only upward movement recruits the assisted lift.
+    const k=clamp((h.lift-.018)/.058,0,1);
+    h.offset.lerp(scratch.set(0,.012,0),1-Math.exp(-dt*9*k*k));
+    if(h.lift>.045)p.intended=true;
+  }else if(h.travel>.041)p.intended=true;
+  return h.target.copy(h.p).add(h.offset);
 }
 
 export function construct(sim,dt){
@@ -116,21 +139,21 @@ export function construct(sim,dt){
   }
   for(const p of track.pieces){
     p.settle=Math.max(0,p.settle-dt);p.cool=Math.max(0,p.cool-dt);
+    let focus=p.held?1:0;
+    if(p.home)for(const h of palms)if(h.seen&&!h.held)focus=Math.max(focus,clamp(1-reach(sim,p,h)*3.1,0,1));
+    p.focus+=(focus-p.focus)*(1-Math.exp(-dt*8));
     if(p.slot || p.home) continue;
     let first,second;
     for(const h of palms) if(h.held===p) {if(first) second=h;else first=h}
     if(first){
       const h=first;
-      h.travel=Math.max(h.travel,h.p.distanceTo(h.origin));
-      if(h.assisted) h.offset.lerp(scratch.set(0,.018,0),1-Math.exp(-dt*5));
-      const target=h.target.copy(h.p).add(h.offset);
-      let yaw=0,pitch=0;
+      const target=follow(h,p,dt);
+      let yaw=p.intended?0:p.rotation,pitch=0;
       if(second){
-        if(second.assisted) second.offset.lerp(scratch.set(0,.018,0),1-Math.exp(-dt*5));
-        target.lerp(second.target.copy(second.p).add(second.offset),.5);
+        target.lerp(follow(second,p,dt),.5);
         const d=delta.subVectors(second.p,h.p);
         if(d.z<0) d.negate();
-        yaw=Math.atan2(d.x,d.z);
+        yaw=d.length()>.085?Math.atan2(d.x,d.z):p.rotation;
         pitch=-Math.atan2(d.y,Math.hypot(d.x,d.z));
       }
       let near=null,distance=Infinity;
@@ -139,17 +162,18 @@ export function construct(sim,dt){
         if(d<distance){near=e;distance=d}
       }
       const tolerance=sim.level===0?.48:layout.assist?.35:.26;
-      if(distance>tolerance+.1 || (h.travel<.045 && !h.assisted)) near=null;
+      if(distance>tolerance+.1 || !p.intended) near=null;
+      if(p.intended)p.scale+=(1-p.scale)*(1-Math.exp(-dt*12));
       if(near){
-        if(p.near!==near) sim.emit('chime',near.center);
+        if(p.near!==near){sim.emit('chime',near.center);h.buzz?.(.105,23)}
         const k=clamp(1-distance/(tolerance+.1),0,1);
-        target.lerp(near.center,.42+.58*k);yaw*=1-k;pitch*=1-k;
+        target.lerp(near.center,layout.unsafe?.93:.42+.58*k);yaw*=1-k;pitch*=1-k;
       }
       p.near=near;
       const blend=1-Math.exp(-dt*15);
       p.pos.lerp(target,blend);p.pos.y=Math.max(layout.floor+.106,p.pos.y);
       p.rotation+=(yaw-p.rotation)*blend;p.tilt+=(pitch-p.tilt)*blend;
-      if(near && p.pos.distanceTo(near.center)<.072 && Math.abs(p.rotation)<.17 && Math.abs(p.tilt)<.15){
+      if(near && p.scale>.98 && p.pos.distanceTo(near.center)<.072 && Math.abs(p.rotation)<.17 && Math.abs(p.tilt)<.15){
         near.temporary=p;
         if(p.pos.distanceTo(near.center)<.037 && h.travel>.085 && !second){
           h.locked=true;h.buzz?.(.22,42);release(h);
@@ -157,13 +181,13 @@ export function construct(sim,dt){
       }
     }
     if(!p.held){
-      if(p.near && p.pos.distanceTo(p.near.center)<.3 && connect(p,p.near)){
+      if(p.intended && p.near && p.pos.distanceTo(p.near.center)<.19 && Math.abs(p.rotation)<.45 && Math.abs(p.tilt)<.4 && connect(p,p.near)){
         p.cool=.36;sim.emit('snap',p.pos);
       } else {
         p.near=null;p.returning=true;
         const k=1-Math.exp(-dt*5);
-        p.pos.lerp(p.base,k);p.rotation+=(p.rest-p.rotation)*k;p.tilt*=1-k;
-        if(p.pos.distanceTo(p.base)<.002){p.home=true;p.returning=false;p.pos.copy(p.base);p.rotation=p.rest;p.tilt=0}
+        p.scale+=(p.restScale-p.scale)*k;p.pos.lerp(p.base,k);p.rotation+=(p.rest-p.rotation)*k;p.tilt*=1-k;
+        if(p.pos.distanceTo(p.base)<.002){p.home=true;p.scale=p.restScale;p.returning=false;p.pos.copy(p.base);p.rotation=p.rest;p.tilt=0}
       }
     }
   }
