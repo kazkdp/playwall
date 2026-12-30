@@ -1,0 +1,188 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Matrix4 } from 'three';
+import { V,survey,furnitureInGlass } from './layout.js';
+import { levels } from './levels.js';
+import { compatible,connect,disconnect,sample,choose,mechanisms } from './track.js';
+import { simulation,advance,board,fall } from './simulation.js';
+import { catches,read } from './hands.js';
+
+const create=(level=0,emit)=>simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level);
+const run=(s,n,hands=[])=>{for(let i=0;i<n;i++) advance(s,1/45,hands)};
+const build=s=>{for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
+  shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
+test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
+  for(const height of [1.04,1.44,1.86]){
+    const eye=V(0,height-1.3,.85);
+    const s=survey(1.2,.7,eye,{floorY:-1.3,z1:2.8,scanned:true});
+    assert.ok(Math.abs(s.span-1.6)<.05);
+    assert.ok(s.y<eye.y-.15 && s.y>-.8 && Math.abs(s.x)>.33);
+    assert.ok(survey(1.2,.7,eye,{z1:1.29,scanned:true}).depth<1.29);
+    assert.ok(survey(1.1,.6,eye).assist);
+  }
+  const boxes=furnitureInGlass([{min:[-1.8,-1.3,.25],max:[-.3,.34,.63]}],new Matrix4().makeRotationY(Math.PI/2));
+  const s=survey(1.1,.66,V(0,.2,.9),{},boxes);
+  assert.ok(s.x<0 && !s.unsafe);
+  const full=survey(1.1,.66,V(0,.2,.9),{},[{min:V(-1,-1,0),max:V(1,.3,2)}]);
+  assert.ok(full.raised && full.assist);
+});
+test('all paths start and finish on their sockets, including the helix and bank',()=>{
+  for(let i=0;i<levels.length;i++){
+    const s=create(i);
+    for(const e of s.track.edges){
+      assert.ok(sample(e,0,V(),false).distanceTo(e.start)<1e-6);
+      assert.ok(sample(e,1,V(),false).distanceTo(e.end)<1e-6);
+      assert.ok(e.length>0 && e.width>.09);
+      for(let j=1;j<=100;j++)assert.ok(sample(e,j/100,V(),false).distanceTo(sample(e,(j-1)/100,V(),false))<e.length*.011);
+    }
+  }
+});
+test('two split logs can swap, refuse occupied holes and survive removal',()=>{
+  const s=create(1),[p,q]=s.track.pieces,[a,b]=s.track.edges;
+  assert.ok(connect(p,b));assert.ok(!compatible(q,b));assert.ok(!connect(p,a));
+  assert.ok(connect(q,a));disconnect(q);assert.ok(!a.piece);
+  assert.ok(connect(q,a));
+});
+test('assisted floor pickup, handover, magnetic placement and floor clamp',()=>{
+  const s=create();run(s,190);
+  const p=s.track.pieces[0],goal=p.design.center;
+  const near=goal.clone().add(V(-.14,-.32,0));
+  run(s,9,[hand(near,true)]);assert.ok(p.held);
+  run(s,8,[hand(near,true),hand(p.pos.clone(),true,'right')]);assert.equal(p.held,3);
+  run(s,1,[hand(near),hand(p.pos.clone(),true,'right')]);
+  assert.equal(p.held,2);
+  run(s,45,[hand(goal,true,'right')]);run(s,6);
+  assert.equal(p.slot,p.design);
+  assert.ok(p.pos.y>s.layout.floor);
+});
+test('ordered scouts queue without overlap at the edge and progress to level two',()=>{
+  const s=create();run(s,320);
+  const f=s.folk;
+  for(let j=1;j<f.length;j++)assert.ok(f[j-1].p.distanceTo(f[j].p)>.07);
+  build(s);run(s,920);assert.equal(s.level,1);
+});
+test('gate chooses two complete routes and Inkcaps can use their separate steep branch',()=>{
+  for(const i of [9,11]){
+    const s=create(i);build(s);const a=s.folk[0];
+    s.gate=false;const left=choose(s,1,a);s.gate=true;const right=choose(s,1,a);
+    assert.notEqual(left,right);assert.ok(left&&right);
+  }
+});
+test('Porcini torque exceeds a Scout and the flower platform returns after use',()=>{
+  const weight=create(8),e=weight.track.edges[1];
+  const angle=a=>{a.edge=e;a.u=.43;e.velocity=e.amount=0;mechanisms(weight,.015);a.edge=weight.track.entry;return e.amount};
+  assert.ok(angle(weight.folk[0])>angle(weight.folk[1]));
+  const s=create(10),lift=s.track.edges[1],a=s.folk[0];
+  a.edge=lift;a.u=.9;
+  for(let i=0;i<90;i++)mechanisms(s,1/90);
+  assert.ok(lift.lit && lift.amount>.94);
+  a.edge=s.track.exit;
+  for(let i=0;i<90;i++)mechanisms(s,1/90);
+  assert.ok(lift.amount<.05);
+});
+test('spring clears the lip and parasol stays airborne longer',()=>{
+  const times=[];
+  for(const i of [5,6]){
+    const s=create(i);build(s);let time=0,high=0;
+    for(let j=0;j<450;j++){
+      advance(s,1/45);
+      const a=s.folk[0];
+      if(a.mode==='flight'){time++;high=Math.max(high,a.p.y-a.edge.start.y)}
+    }
+    assert.ok(high>.02);times.push(time);
+  }
+  assert.ok(times[1]>times[0]*1.35);
+});
+test('swept palm contacts, inverted palm rejection, group carrying and tracking loss',()=>{
+  const s=create(),p=V(.16,.01,.9),h=s.palms[0];
+  read(h,[hand(p)],[],0,.02);
+  assert.ok(catches(h,V(.16,.12,.9),V(.16,-.08,.9)));
+  read(h,[hand(p,false,'left',V(0,-1,0))],[],0,.02);
+  assert.ok(!catches(h,V(.16,.12,.9),V(.16,-.08,.9)));
+  const [a,b]=s.folk;
+  assert.ok(board(s,a,h));assert.ok(board(s,b,h));
+  run(s,15,[hand(p)]);const x=a.p.x;
+  p.x+=.08;run(s,2,[hand(p)]);
+  assert.ok(Math.abs(a.p.x-x-.08)<.001 && a.p.distanceTo(b.p)>.06);
+  run(s,3);assert.equal(a.mode,'palm');run(s,10);assert.equal(a.mode,'fall');
+  run(s,13);assert.ok(a.deployed);
+  run(s,183);assert.equal(a.mode,'walk');
+});
+test('a palm alone can carry a traveller into the arrival without any construction',()=>{
+  const s=create(),a=s.folk[0],p=s.track.exit.start.clone();p.z-=.06;
+  board(s,a,s.palms[0]);run(s,170,[hand(p)]);assert.equal(a.mode,'done');
+});
+test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
+  for(const shoo of [true,false]){
+    const s=create(7);build(s);let kidnapped=false;
+    for(let i=0;i<650;i++){
+      const b=s.bird;
+      if(shoo && b.mode==='study')run(s,1,[hand(b.p.clone().add(V(.045*Math.sin(i),0,.08)))]);
+      else run(s,1);
+      if(b.mode==='carry')kidnapped=true;
+    }
+    assert.equal(kidnapped,!shoo);assert.ok(s.bird.done);assert.ok(!s.folk.some(a=>a.mode==='bird'));
+  }
+});
+test('all authored crossings, assisted gap, relay and replay arrangements can finish',()=>{
+  assert.ok(levels.length>=12);
+  for(let i=0;i<levels.length;i++){
+    const s=create(i);build(s);
+    for(let j=0;j<1400 && s.phase!=='celebrate';j++){
+      if(s.def.relay && j===260){
+        const p=s.track.pieces[0];disconnect(p);assert.ok(connect(p,s.track.edges[2]));
+      }
+      advance(s,.05);
+    }
+    assert.equal(s.arrived,s.def.count,s.def.name);
+  }
+});
+test('a retired simulation stops moving and a fresh game owns independent state',()=>{
+  const s=create();run(s,30);fall(s,s.folk[0]);s.phase='disposed';
+  const t=s.clock;run(s,70);assert.equal(s.clock,t);
+  const fresh=create();assert.equal(fresh.clock,0);assert.equal(fresh.folk[0].mode,'walk');
+});
+
+test('a held board can support a walker before release, removing it triggers a safe descent',()=>{
+  const s=create();run(s,200);
+  const p=s.track.pieces[0],e=p.design;
+  const a=hand(e.center.clone().add(V(0,-.02,-.12)),true);
+  const b=hand(e.center.clone().add(V(0,-.02,.12)),true,'right');
+  // Pick up the floor log with both palms above opposite halves.
+  run(s,100,[a,b]);
+  assert.equal(p.held,3);assert.ok(e.temporary===p);
+  assert.ok(s.folk[0].edge===e);
+  run(s,3,[]);assert.equal(p.held,3);
+  run(s,12,[]);assert.equal(p.held,0);
+  assert.ok(p.slot===e || p.returning);
+  if(p.slot)disconnect(p);
+  run(s,1);assert.equal(s.folk[0].mode,'fall');
+});
+test('the procession can take either finale route with the other left on its stump',()=>{
+  for(const skip of ['spring','curve']){
+    const s=create(11);
+    for(const p of s.track.pieces)if(p.kind!==skip)connect(p,p.design);
+    for(let i=0;i<1350&&s.phase!=='celebrate';i++)advance(s,.05);
+    assert.equal(s.arrived,20,skip);
+  }
+});
+test('a traveller bridges two palms then walks onto the raised destination',()=>{
+  const s=create(5),a=s.folk[0],end=s.track.exit.start;
+  board(s,a,s.palms[0]);
+  const p=end.clone().add(V(0,-.02,-.31)),q=end.clone().add(V(0,-.02,-.14));
+  run(s,23,[hand(p),hand(q,false,'right')]);
+  assert.equal(a.hand,s.palms[1]);
+  run(s,150,[hand(p),hand(q,false,'right')]);
+  assert.equal(a.mode,'done');
+});
+test('a hand beside the gap can carry the queue before the leaf grows',()=>{
+  const s=create(4);build(s);const gap=s.track.edges[1],a=s.folk[0];
+  let boarded=false;
+  for(let i=0;i<535;i++){
+    run(s,1,[hand(gap.center)]);
+    if(a.mode==='palm')boarded=true;
+    if(a.edge===s.track.edges[2])break;
+  }
+  assert.ok(boarded && !gap.assist);assert.ok(a.edge===s.track.edges[2]);
+});
