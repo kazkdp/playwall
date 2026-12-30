@@ -1,6 +1,7 @@
 import { Mesh,MeshBasicMaterial,Shape,ShapeGeometry,EqualStencilFunc,ReplaceStencilOp } from 'three';
 import { Clay,TAU,group,paint,random } from './craft.js';
 import { meadow } from './meadow.js';
+import { rootBank } from './roots.js';
 import { habitat } from './habitats.js';
 import { horizon,horizons } from './horizons.js';
 import { levels } from './levels.js';
@@ -221,8 +222,14 @@ function landing(g,b,l){
     // plane, so their ends remain joined even from the back of the bank.
     g.cord([V(x0,-.053,lip),V(x0,-.158,.036)],[.024,.032],wood);
     g.cord([V(x0,-.158,.036),V(x0,-.064,.036)],.037,wood,8);
+  }
+  // Only the later landscapes need long piles below the braces.
+  const supported=g.index.length;
+  for(let i=0;i<2;i++){
+    const x0=x-side*.116+(i-.5)*.28;
     g.cord([V(x0,-.064,-.1),V(x0,-1.06,-.1)],[.047,.083],0x633923,9);
   }
+  return supported;
 }
 function door(g,x,b){
   const z=b?-.24:-.76;
@@ -401,7 +408,7 @@ function portal(root,l,b,u,plants,minDock,art){
   });
   const surround=new Clay();trim(surround,l,edge,b?15:48);
   const frame=surround.mesh(stage,outer);
-  const dock=group(stage),sill=new Clay();landing(sill,b,l);
+  const dock=group(stage),sill=new Clay(),onRoots=landing(sill,b,l);
   // Split at the physical aperture. Recessed boards, including their
   // rope ends, cannot appear beyond the rim at grazing angles.
   const sillGeo=sill.geometry();
@@ -422,6 +429,7 @@ function portal(root,l,b,u,plants,minDock,art){
   dock.add(new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck)));
   const recess=group(interior),tree=new Clay();door(tree,x,b);
   const trunk=tree.mesh(recess,inner);
+  const roots=rootBank(recess,x,b,u,test,art,lamp,windowpane);
   recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test)));
   const panel=new Clay();
   for(let i=0;i<7;i++){
@@ -455,12 +463,13 @@ function portal(root,l,b,u,plants,minDock,art){
   const aperture=visible.boundingSphere;
   backMesh.geometry.boundingSphere=aperture.clone();
   sky.geometry.boundingSphere=aperture.clone();
-  const glen=meadow(stage,interior,l,edge,x,b,u,test,art);
+  const glen=meadow(stage,interior,l,edge,x,b,u,test,art,aperture);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    const painted=map===0 && !!(art.mill.value?.image && art.brook.value?.image &&
-      art.hut.value?.image && art.moss.value?.image);
-    glen(painted,scene,turn,quality);
+    const painted=map===0 && art.ready;
+    glen(painted,quality);
+    roots.visible=painted;
+    sillGeo.setDrawRange(0,painted?onRoots:sillGeo.index.count);
     frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
     for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
@@ -470,9 +479,9 @@ function portal(root,l,b,u,plants,minDock,art){
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
     chimney.visible=!painted && b && villages[map].count>0;
     rotor.rotation.z=turn;
-    hinge.position.z=painted?-.162:-.144;
+    hinge.position.z=painted?-.18:-.144;
     hinge.scale.y=painted?1.16:1;
-    hinge.rotation.y=-1.49*ease(s.door*2);
+    hinge.rotation.y=(painted?Math.PI/2:-1.49)*ease(s.door*2);
   };
 }
 export function woodland(root,layout,uniforms){

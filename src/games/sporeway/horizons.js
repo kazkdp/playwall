@@ -1,18 +1,19 @@
-import { BackSide,Color,Mesh,ShaderMaterial,SphereGeometry,SRGBColorSpace,TextureLoader } from 'three';
+import { BackSide,Color,Mesh,MirroredRepeatWrapping,ShaderMaterial,SphereGeometry,SRGBColorSpace,TextureLoader } from 'three';
 import { maps,mapFor,nextLevel } from './landscape.js';
 import { ease } from './layout.js';
 
-const urls=[
-  new URL('./clover.webp',import.meta.url).href,
-  new URL('./lotus.webp',import.meta.url).href,
-  new URL('./bluebells.webp',import.meta.url).href,
-  new URL('./upstream.webp',import.meta.url).href,
-  new URL('./acorn.webp',import.meta.url).href,
-  new URL('./cushion.webp',import.meta.url).href,
-];
+const urls={
+  0:new URL('./clover.webp',import.meta.url).href,
+  1:new URL('./lotus.webp',import.meta.url).href,
+  2:new URL('./bluebells.webp',import.meta.url).href,
+  brook:new URL('./upstream.webp',import.meta.url).href,
+  grass:new URL('./grass.webp',import.meta.url).href,
+  moss:new URL('./cushion.webp',import.meta.url).href,
+  bark:new URL('./bark.webp',import.meta.url).href,
+};
 
-// The first valley has two views and two shared cutouts. Retire all four
-// on leaving it. Later valleys each share one horizon across both banks.
+// The first valley has two views and shared grass, moss and bark.
+// Later valleys each share one horizon across both banks.
 export function horizons(){
   const loader=new TextureLoader(),cache=new Map();
   const uniforms={
@@ -23,22 +24,26 @@ export function horizons(){
     if(!cache.has(index) && typeof Image!=='undefined'){
       const texture=loader.load(urls[index],undefined,undefined,()=>{ /* Keep the sky gradient. */ });
       texture.colorSpace=SRGBColorSpace;
+      if(index==='bark')texture.wrapS=texture.wrapT=MirroredRepeatWrapping;
       cache.set(index,texture);
     }
     return cache.get(index);
   }
-  const art={mill:{value:null},brook:{value:null},hut:{value:null},moss:{value:null}};
+  const art={mill:{value:null},brook:{value:null},grass:{value:null},moss:{value:null},bark:{value:null}};
+  const extras=['brook','grass','moss','bark'];
   let firstLight;
   return {uniforms,art,update(s,scene){
     const {map,time,wind,villages}=s.world;
     const texture=request(map);
     art.mill.value=map===0?texture:null;
-    art.brook.value=map===0?request(3):null;
-    art.hut.value=map===0?request(4):null;
-    art.moss.value=map===0?request(5):null;
+    art.ready=!!art.mill.value?.image;
+    for(const key of extras){
+      art[key].value=map===0?request(key):null;
+      if(!art[key].value?.image)art.ready=false;
+    }
     const next=mapFor(nextLevel(s.level));
     if(next!==map)request(next);
-    for(const [id,old] of cache)if(id!==map && id!==next && !(map===0 && id>=3)){
+    for(const [id,old] of cache)if(id!==map && id!==next && !(map===0 && extras.includes(id))){
       old.dispose();cache.delete(id);
     }
     if(uniforms.painting.value!==texture){
@@ -54,7 +59,9 @@ export function horizons(){
     uniforms.region.value=map;
   },dispose(){
     uniforms.painting.value=null;
-    for(const slot of Object.values(art))slot.value=null;
+    art.ready=false;
+    art.mill.value=null;
+    for(const key of extras)art[key].value=null;
     for(const texture of cache.values())texture.dispose();
     cache.clear();
   }};

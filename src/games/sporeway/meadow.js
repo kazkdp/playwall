@@ -1,17 +1,16 @@
-import { BufferGeometry, CircleGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp,ease } from './layout.js';
 import { group,random } from './craft.js';
 
-// UVs use the artist's top-left origin. Share grid vertices so the near
-// bank, the stream bed and the canopy meet even when seen from the side.
-function sheet(cols,rows,sample){
+// UVs use the artist's top-left origin. Each sheet shares its grid vertices.
+function sheet(cols,rows,sample,count=1){
   const positions=[],uv=[],indices=[];
-  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-    const [x,y,z,u=i/cols,v=j/rows]=sample(i/cols,j/rows);
+  for(let n=0;n<count;n++)for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    const [x,y,z,u=i/cols,v=j/rows]=sample(i/cols,j/rows,n);
     positions.push(x,y,z);uv.push(u,1-v);
     if(i && j){
-      const a=j*(cols+1)+i;
+      const a=positions.length/3-1;
       indices.push(a,a-1,a-cols-1,a-1,a-cols-2,a-cols-1);
     }
   }
@@ -22,10 +21,11 @@ function sheet(cols,rows,sample){
   return g;
 }
 
-function ink(uniforms,test,fragment,vertex='',declarations=''){
+function ink(uniforms,test,fragment,vertex='',declarations='',shared=''){
   return new ShaderMaterial({
     ...test,side:DoubleSide,uniforms,
     vertexShader:`
+      ${shared}
       varying vec2 st;
       varying float level;
       uniform float clock,wind;
@@ -37,6 +37,7 @@ function ink(uniforms,test,fragment,vertex='',declarations=''){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      ${shared}
       varying vec2 st;
       varying float level;
       uniform sampler2D page;
@@ -59,57 +60,48 @@ function add(parent,name,g,material){
   return mesh;
 }
 
-// Project from a fixed survey point, never from the live head or an XR
-// eye. The same metre of scenery must stay put when the player leans.
-function valley(parent,l,sign,arrival,u,test){
+// Cover a full half-sphere behind the aperture. Project the original
+// paintings from the fixed survey point. Outside the picture there is
+// an independent angular UV set, with no folded or mirrored edge texels.
+function valley(parent,l,sign,u,test){
   const distance=clamp(l.depth*.5,.68,1.1),eye=l.eye.y;
   const w=l.radius*2.36,h=l.height*2.3;
-  const project=(a,b,d)=>{
-    const k=1+d/distance;
-    // Extend the outermost foliage for a crouching viewer. Keep the
-    // central mill, spillway and stream in the original projection.
-    const canopy=.19*ease((.18-b)/.18);
-    const bank=.18*ease((b-.87)/.13);
-    return [sign*(a-.5)*w*k,eye+((.5-b)*h+canopy-bank-eye)*k,-d];
+  const radius=Math.max(3.2,2*l.radius,2*(l.height+Math.abs(eye)));
+  // Invert the existing composition, including its extra head/foot room.
+  const row=y=>{
+    if(Math.abs(y)<.32*h)return .5-y/h;
+    let lo=-1,hi=2;
+    for(let j=0;j<14;j++){
+      const mid=(lo+hi)/2;
+      const height=(.5-mid)*h+.19*ease((.18-mid)/.18)-.18*ease((mid-.87)/.13);
+      if(height>y)lo=mid;else hi=mid;
+    }
+    return (lo+hi)/2;
   };
-  const terrain=sheet(72,52,(s,t)=>{
-    const a=(72*s-2)/68,b=(52*t-2)/48;
-    // Wrap the painting back to the aperture beyond its normal field of
-    // view. Recede farthest into the sunlit cleft between the grass.
-    const x=clamp(a,0,1),y=clamp(b,0,1);
-    const inset=Math.min(a*34,b*24,(1-a)*34,(1-b)*24);
-    const valley=ease(1-Math.abs(x-.55)*5.2);
-    const d=1.72+(.6+1.88*valley)*ease((.74-y)*4)-.76*ease((y-.75)*4);
-    return [...project(x,y,d+(d-.0002)*Math.min(0,inset)),a,b];
+  const sideUV=[];
+  const terrain=sheet(80,60,(s,t)=>{
+    const lon=Math.PI*(s-.5),lat=Math.PI*(.5-t);
+    const r=radius*Math.cos(lat);
+    const x=r*Math.sin(lon),y=radius*Math.sin(lat),d=r*Math.cos(lon)+.000001;
+    const k=distance/(distance+d);
+    sideUV.push(s,1-t);
+    return [sign*x,eye+y,-d,.5+x*k/w,row(eye+y*k)];
   });
-  const background=ink(u,test,`
-    vec2 edge=max(abs(q-.5)-.5,vec2(0.));
-    vec2 sampleAt=1.-abs(1.-abs(q));
-    c=texture2D(page,vec2(sampleAt.x,1.-sampleAt.y)).rgb;
-    c*=1.-.45*smoothstep(0.,.04,max(edge.x,edge.y));
-    // Catch sunlight only on the reflected highlights in the brook.
-    float wet=smoothstep(.62,.87,q.y)*smoothstep(.02,.25,c.b);
+  terrain.setAttribute('grassUV',new Float32BufferAttribute(sideUV,2));
+  add(parent,'Grass valley',terrain,ink(u,test,`
+    vec2 edge=min(q,1.-q);
+    float centre=smoothstep(.005,.07,min(edge.x,edge.y));
+    vec3 grass=texture2D(sides,across).rgb;
+    float pole=smoothstep(.41,.497,abs(across.y-.5));
+    grass=mix(grass,mix(vec3(.012,.047,.023),vec3(.38,.53,.12),across.y),pole);
+    c=texture2D(page,st).rgb;
+    // The mill and the wheel are entirely in the painting. Keep
+    // moving reflections in the water below the mill.
+    float wet=smoothstep(.715,.87,q.y)*smoothstep(.02,.25,c.b);
     float ripple=sin(q.y*183.-clock*3.1+sin(q.x*52.+clock*.4)*1.6);
     c+=wet*vec3(.31,.25,.11)*smoothstep(.58,1.,ripple);
-    c*=vec3(.88,.93,.94);
-  `);
-  add(parent,'Grass valley',terrain,background);
-  if(!arrival)return;
-  // The wheel is painted in three-quarter view. Turn the circular face
-  // inside a fixed foreshortened mount. Leave the spillway stationary.
-  const mount=group(parent,...project(510/1536,675/1024,1.72));
-  const k=1+1.72/distance;
-  mount.position.z+=.018;
-  mount.scale.set(sign*w*k*54/1536,h*k*72/1024,1);
-  const wheel=new CircleGeometry(1,36);
-  const uv=wheel.attributes.uv;
-  for(let i=0;i<uv.count;i++)
-    uv.setXY(i,(510+(uv.getX(i)-.5)*108)/1536,1-(675-(uv.getY(i)-.5)*144)/1024);
-  // Submerge the paddles behind the painted foam at the waterline.
-  return add(mount,'Mill wheel',wheel,ink(u,test,`
-    if(level<-.77)discard;
-    c=texture2D(page,st).rgb*vec3(.88,.93,.94);
-  `,`level=(modelMatrix*vec4(p,0.)).y/length(vec2(modelMatrix[0].y,modelMatrix[1].y));`));
+    c=mix(grass*.83,c*vec3(.88,.93,.94),centre);
+  `, 'across=grassUV;', 'attribute vec2 grassUV;', 'varying vec2 across; uniform sampler2D sides;'));
 }
 
 // Sample the same bend at a blade vertex and at a bead's attachment
@@ -120,7 +112,46 @@ const breeze=`
     return (.004+.011*wind)*t*t*vec3(sin(a),.48*cos(a*.72),.65*sin(a*.83));
   }`;
 
+// These tall, folded leaves lie just outside the head-on sight lines.
+// Leaning across the opening reveals their sides at different depths.
+function thicket(parent,l,u,test){
+  const distance=clamp(l.depth*.5,.68,1.1);
+  const blades=sheet(6,22,(s,t,n)=>{
+    const side=n%2?1:-1,j=n>>1;
+    const d=.23+j*.28,scale=1+d/distance;
+    const width=(.1+.031*j)*(1-t**4);
+    const rib=(2*s-1)*width;
+    const sweep=.17*Math.sin(t*5.2+n*1.7)+.29*t*t;
+    const x=side*((l.radius+.082)*scale+.165+sweep)+rib*.56;
+    const y=l.eye.y+((2*t-1)*(l.height+.48)-l.eye.y)*scale;
+    return [x,y,-d+side*rib*.85-.39*Math.abs(rib)+.09*Math.sin(t*6+n)];
+  },8);
+  add(parent,'Side grass',blades,ink(u,test,`
+    float rib=abs(q.x-.5)*2.;
+    float fibre=.064*sin(86.*q.x+sin(q.y*8.))+.045*sin(171.*q.x);
+    float light=smoothstep(.04,.87,q.y+.12*sin(q.x*2.+level));
+    c=mix(vec3(.006,.058,.033),vec3(.24,.485,.022),light);
+    c*=.56+.44*q.x+fibre+.18*sin(q.y*14.+level);
+    c+=vec3(.46,.51,.078)*light*(smoothstep(.95,1.,rib)+.3*(1.-smoothstep(0.,.09,rib)));
+  `,`
+    p+=bend(p.x,1.-st.y)*2.;
+    level=position.z*9.+.33*sin(clock*.8);
+  `,breeze));
+}
+
 function canopy(parent,edge,u,arrival){
+  // Roll the rim back to the actual stencil plane. At grazing angles
+  // a freestanding blade leaves a slit of passthrough along its edge.
+  const fold=sheet(edge.length-1,6,(s,t)=>{
+    const p=edge[Math.round(s*(edge.length-1))];
+    const reach=.035-.016*clamp(p.x*4,-1,1);
+    const k=1+.017*Math.sin(t*Math.PI);
+    return [p.x*k,p.y*k,t*reach-.002];
+  });
+  add(parent,'Grass rim',fold,ink(u,{},`
+    c=mix(vec3(.012,.083,.034),vec3(.155,.32,.033),q.y);
+    c*=.83+.11*sin(34.*q.y)+.08*cos(21.*q.x);
+  `));
   const blade=ink(u,{},`
     float vein=abs(q.x-.5)*2.;
     float fibres=73.*q.x+1.3*sin(9.*q.y)+.58*sin(31.*q.x+q.y*6.);
@@ -219,9 +250,13 @@ const cutout=`
   c=texel.rgb;
 `;
 
-export function meadow(stage,interior,l,edge,x,b,u,test,art){
+export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
-  const wheel=valley(inside,l,side,b,{...u,page:b?art.mill:art.brook},test);
+  valley(inside,l,side,{...u,page:b?art.mill:art.brook,sides:art.grass},test);
+  thicket(inside,l,u,test);
+  // A dome can surround the camera's frustum even when its entire
+  // aperture is behind the player. Cull to the visible opening.
+  for(const piece of inside.children)piece.geometry.boundingSphere=aperture.clone();
   canopy(rim,edge,u,b);
   const seeds=pollen(inside,l,u,test,b);
   const moss={...u,page:art.moss};
@@ -231,47 +266,8 @@ export function meadow(stage,interior,l,edge,x,b,u,test,art){
       .033+.025*Math.cos(p*4)-.038*Math.abs(t-.61)];
   }),ink(moss,{},cutout));
 
-  // Bend the painted acorn around a flat, door-width jamb. The art's
-  // threshold (615,1125) sits on the actual deck. The window glow comes
-  // from the same greeting / last-wave signal as the dock lanterns.
-  const cottage=group(inside,x,0,b?-.166:-.706);
-  const width=.676;
-  add(cottage,'Hollow',sheet(48,32,(a,t)=>{
-    const dx=(a-615/1254)*width,y=(1125/1254-t)*width;
-    const turn=Math.max(0,Math.abs(dx)-.094);
-    return [dx,y,-turn*turn*3.3-.056*ease((y-.32)/.19)];
-  }),ink({...u,page:art.hut},test,cutout+`
-    float pane=1.-smoothstep(.053,.089,length(vec2(abs(q.x-.492)-.265,q.y-.6)));
-    c*=.77+.15*q.y;
-    // A little amber bounce from the floor inside the open door.
-    float hollow=1.-smoothstep(.119,.132,length(vec2(q.x-.49,max(0.,.735-q.y))));
-    c+=vec3(.065,.018,.006)*hollow*smoothstep(.73,.9,q.y);
-    c+=pane*c*vec3(1.,.68,.28)*(.26*village+welcome);
-  `));
-  // Roll the moss down over the bank. Continue the bark into the cut
-  // beneath the portal instead of exposing a cutout edge above water.
-  add(cottage,'Root bed',sheet(36,16,(a,t)=>{
-    const dx=(a-.5)*1.08;
-    const drop=ease((t-.56)/.24);
-    const y=-.162+(.63-t)*.63-.68*dx*dx-(l.height+.46)*drop;
-    return [dx*(1-.13*drop),y,-.007-.55*dx*dx+.039*Math.sin(t*3.)];
-  }),ink(moss,test,`
-    vec4 tuft=texture2D(page,st);
-    if(tuft.a<.48)discard;
-    // The roots extend down much farther than the painted moss. Keep
-    // the brush strokes at their original scale as the bank falls away.
-    float dx=(q.x-.5)*1.08;
-    float depth=max(0.,-level-.16-.68*dx*dx);
-    float fold=.64+.10*sin(depth*16.);
-    vec3 root=texture2D(page,vec2(q.x,1.-fold)).rgb;
-    c=mix(tuft.rgb,root,smoothstep(.55,.61,q.y))*
-      (1.-.92*smoothstep(.53,.66,q.y));
-  `,`level=p.y;`));
-  return (active,scene,turn,quality)=>{
+  return (active,quality)=>{
     inside.visible=rim.visible=active;
-    if(!active)return;
     seeds.visible=quality>.51;
-    cottage.position.y=b?scene.destination:scene.departure;
-    if(wheel)wheel.rotation.z=-turn*.55;
   };
 }
