@@ -77,6 +77,7 @@ export function scoop(root,shared){
     const shallow=s.phase==='shallows';
     const show=active&&hand.tracked&&!f&&s.visitorCount<2&&(!shallow||fish.some(b=>b.state==='pool'));
     const lit=s.ready!==null;
+    shared.touch.value.set(s.ring.x,s.ring.z,s.radius,show&&hand.armed?1:0);
     mode.value=lit||f?1:0;
     pearl.visible=show;ring.visible=show;orb.visible=show||!!f;
     hint.visible=show&&(lit||!hand.armed);

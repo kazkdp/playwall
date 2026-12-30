@@ -45,32 +45,6 @@ export function floodGrid(s,positions,wet,queue,cols,rows){
   }
 }
 
-// Tileable ocean slopes. Bake a small spectrum of crossed travelling waves
-// once. Two moving samples give per-eye reflections without a scene capture.
-function swellMap(){
-  const n=128,data=new Uint8Array(n*n*4),cos=new Float32Array(n);
-  for(let i=0;i<n;i++)cos[i]=Math.cos(2*Math.PI*i/n);
-  const waves=[[1,3],[-3,2],[4,1],[2,-5],[5,4],[-4,7],[1,8],[-9,3],[7,-8],
-    [10,6],[-6,12],[5,15],[14,-3],[17,7],[-13,15],[4,22],[-19,9],[23,-8]];
-  for(let y=0,k=0;y<n;y++)for(let x=0;x<n;x++){
-    let a=0,b=0,h=0;
-    for(let i=0;i<waves.length;i++){
-      const [u,v]=waves[i],p=u*x+v*y+i*i*13;
-      const tilt=cos[p&127]/(5+i);
-      a+=u*tilt;b+=v*tilt;h+=cos[(p-32)&127]/(5+i);
-    }
-    data[k++]=255*clamp(.5+a*.114);
-    data[k++]=255*clamp(.5+b*.114);
-    data[k++]=255*clamp(.5+h);
-    data[k++]=255;
-  }
-  const map=new T.DataTexture(data,n,n);
-  map.wrapS=map.wrapT=T.RepeatWrapping;
-  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
-  map.generateMipmaps=true;map.needsUpdate=true;
-  return map;
-}
-
 const oceanVertex=vertexSpace+`
   uniform float age,level,halfWidth;
   uniform vec4 hole;
@@ -201,7 +175,7 @@ export function spill(root,shared){
     return mesh;
   }
   const cols=80,rows=60,queue=new Uint16Array((cols+1)*(rows+1));
-  const sea=grid(cols,rows,oceanVertex,oceanFragment,{level,halfWidth,slopes:{value:swellMap()}});
+  const sea=grid(cols,rows,oceanVertex,oceanFragment,{level,halfWidth});
   const fall=grid(40,28,curtainVertex,curtainFragment,{level});
   fall.renderOrder=2;
   let scan;

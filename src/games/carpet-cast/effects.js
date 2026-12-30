@@ -2,7 +2,7 @@ import * as T from 'three';
 import { vertexSpace, fragmentSpace } from './portals.js';
 import { lip, foot } from './spill.js';
 import { clear, ease } from './placement.js';
-import { lightField } from './water.js';
+import { highlights } from './water.js';
 
 // Only the waterline has a translucent veil. Sample two wave fronts on one
 // surface rather than drawing a stack of transparent circles in both eyes.
@@ -10,12 +10,12 @@ function surface(root,shared){
   const pulse=new T.Vector4(0,0,9,0),wake={value:-1};
   const disc=new T.Mesh(new T.CircleGeometry(1,80),new T.ShaderMaterial({
     uniforms:{...shared,pulse:{value:pulse},wake},transparent:true,depthWrite:false,
-    vertexShader:`varying vec2 xy;
+    vertexShader:vertexSpace+`varying vec2 xy;
       void main(){
         xy=position.xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        projectPoint(position);
       }`,
-    fragmentShader:lightField+`
+    fragmentShader:highlights+`
       varying vec2 xy;
       uniform vec4 pulse;
       uniform float wake;
@@ -33,9 +33,13 @@ function surface(root,shared){
         float lip=1.-smoothstep(.002,.012,abs(r-.978));
         float arrival=smoothstep(.16,.56,wake)*(1.-smoothstep(1.48,2.42,wake));
         white+=arrival*smoothstep(.83,.98,r);
-        float shine=smoothstep(.60,.93,swell.g)*swell.r;
-        gl_FragColor=vec4(.36+white+.37*lip,.95,1.,
-          min(.83,.011+shine*.24+edge+lip*.51+white));
+        vec3 glint=sheen(.87);
+        // Catch the sun on the outer waterline. Leave the centre
+        // transparent enough to follow a swimmer far below the rim.
+        float shine=glint.y*(.14+.36*r)+glint.x*.34+glint.z;
+        float tide=pow(.5+.5*cos(r*56.+3.*swell.g+time*3.),6.)*smoothstep(.65,.98,r);
+        vec3 color=mix(vec3(.08,.77,.98),vec3(1.,1.,.91),min(1.,white+shine*2.+lip*.88));
+        gl_FragColor=vec4(color,min(.86,.026+shine+edge+lip*.53+tide*.26+white));
       }`
   }));
   root.add(disc);
@@ -148,6 +152,14 @@ export function effects(root,shared){
         const y=(i*.61+.062*t)%1.7-.87;
         const size=phase==='parade'?.03:.011;
         add(Math.sin(i*17.43)*1.57+.12*Math.sin(t+i),y,-.32-(i%9)*.24,size,-2);
+      }
+      // Air rising through the coral on both sides of the tank.
+      for(let i=0;i<16;i++){
+        const u=(i*.618+t*.166)%1,side=i%2?1:-1;
+        const x=side*(.35+.048*Math.sin(9*u+i))*scan.width;
+        const y=(u-.52)*scan.height;
+        const size=(.017+.019*Math.sin(i*7)**2)*ease(u*9)*(1-ease((u-.84)*7));
+        add(x,y,scan.glass-.27-.08*(i%4),size,-1);
       }
       if(age<.84)for(let i=0;i<(breach?26:11);i++){
         const a=i*2.4,r=age*(breach?.48:.23),speed=breach?1.13+.93*Math.cos(i)**2:.41+.52*Math.sin(i)**2;

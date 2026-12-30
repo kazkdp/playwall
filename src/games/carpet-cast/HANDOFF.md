@@ -32,9 +32,11 @@ Main wall, order 260. No tool or board.
 - When only one clear footprint exists, temporarily contract the deep aperture beside a shared pool.
 - No clear opening means waiting for scan or head movement. Hermite visits check eye, ceiling, edges and furniture.
 - spill.js draws a waterfall and one moving surface up to 26 cm high. floodGrid checks connected floor on each scan.
-- A 128 × 128 slope map drives simulated sky reflections per eye. No camera sampling or scene copy.
+- One 128 × 128 slope map drives simulated sky reflections per eye on the surge, pools, deep rim and tank ceiling.
+- The pearl stirs highlights on the water. Each baby has its own shadow and wake, including in a shared pool.
+- tide.js shares one model for the basalt, scallops, coral, sand and sea star. Keep the centre clear.
 - rescue.js hides obstructed parts of the outgoing ride. tide.js only updates the rock pools once the flood ends.
-- Pools share rock, sand, plant and starfish geometry. effects.js carries the wall cascade and ripple across the disk.
+- effects.js carries the wall cascade and ripple across the disk. brass.js lights the enamel and wet metal.
 - portals.js writes only stencil bit 0x80. Wall stamp −90, erase −80, deep floor stamp −79.
 - Creatures, soap film and bubbles clip per eye. brass.js makes the rim. reef.js and coral.js share instanced colonies.
 - geometry.js and creatures.js build one indexed geometry per species. skin.js bakes 256 × 128 markings.
@@ -42,13 +44,13 @@ Main wall, order 260. No tool or board.
 - water.js bakes one 192 × 192 light texture. effects.js pools 144 particles. audio.js uses five positional buses.
 - No new dependencies, scene lights, physics, model files or render targets.
 
-## Verification on the opening branch based on f40c115
-- Tier 2 passed all 16 Carpet Cast tests and npm run build (large-chunk warning). No full suite or release.
+## Verification for the ocean opening and water polish
+- Tier 3 passed 715/715 tests including 16 Carpet Cast tests. Production build passed with a large-chunk warning.
 - At 40 Hz over 12 s, a centred ring was ready 68%, 34%, 23% of frames in three separate pools.
 - Tests cover deliberate lifts, shared pools, blocked arrivals, loss of head, hand and floor, reef, whale and replay.
-- Two WebGL inspections of the surge. At 2.2 s, 27 draws / 54,998 triangles without the hub.
+- WebGL checks covered the surge, lit shallows and a close pool. Wide view measured 39 draws, excluding hub.
 - Prior IWER check with simulated time passed miss, reset, scoop and arrival on left hand and right controller. Input unchanged.
-- No hardware result yet. Keep local until Kas approves publishing or merging.
+- No physical Quest result or headset frame-rate measurement yet.
 
 ## Next Quest 3 checks
 1. Watch an unprompted first rescue seated and standing. Check the gaze, bubble trail, target choice, lift and reset.
