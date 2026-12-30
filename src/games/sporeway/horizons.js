@@ -8,7 +8,7 @@ const urls={
   2:new URL('./bluebells.webp',import.meta.url).href,
   brook:new URL('./upstream.webp',import.meta.url).href,
   grass:new URL('./grass.webp',import.meta.url).href,
-  moss:new URL('./cushion.webp',import.meta.url).href,
+  moss:new URL('./moss.webp',import.meta.url).href,
   bark:new URL('./bark.webp',import.meta.url).href,
 };
 
@@ -24,7 +24,7 @@ export function horizons(){
     if(!cache.has(index) && typeof Image!=='undefined'){
       const texture=loader.load(urls[index],undefined,undefined,()=>{ /* Keep the sky gradient. */ });
       texture.colorSpace=SRGBColorSpace;
-      if(index==='bark')texture.wrapS=texture.wrapT=MirroredRepeatWrapping;
+      if(index==='bark'||index==='moss')texture.wrapS=texture.wrapT=MirroredRepeatWrapping;
       cache.set(index,texture);
     }
     return cache.get(index);

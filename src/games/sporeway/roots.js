@@ -1,53 +1,82 @@
 import { Clay,TAU,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
+import { BARK,MOSS,HOLLOW,BLADE,oak,forestFloor } from './forest.js';
 
 const {sin,cos,PI}=Math;
-const BARK=3,MOSS=4,HOLLOW=5;
-const oak=0xe3c4a3;
 
-// Build the same arch into the trunk and its dark return. The open
-// seam of each trunk ring follows the doorway up to the crown.
-function hollow(g,x,z,side,home){
-  const r=home?.096:.124,shoulder=home?.101:.084,rise=home?.104:.135;
-  const rings=[[-.37,0],[-.06,0],[0,r],[shoulder,r]];
-  for(let i=1;i<=10;i++){
-    const a=PI*i/20;
-    rings.push([shoulder+rise*sin(a),i===10?0:r*cos(a)]);
+// A tall mortise cut into a fixed trunk. The short sliding surround
+// behind the cut can visit every dock height in the glen.
+function trunk(g,x,z,side,home,floor){
+  const bottom=home?-.206:-.092,top=home?.246:.434;
+  const r=home?.133:.158;
+  const rings=[];
+  for(let i=0;i<=6;i++)rings.push([floor+(bottom-.038-floor)*i/6,0]);
+  const sill=rings.length;
+  rings.push([bottom,r],[top-.125,r]);
+  for(let i=1;i<=8;i++){
+    const a=PI*i/16;
+    rings.push([top-.125+.125*sin(a),i===8?0:r*cos(a)]);
   }
-  for(const y of [.25,.3,.36,.43,.55,.72,.93,1.25,1.66,2.3])rings.push([y,0]);
+  const crown=rings.length-1;
+  for(const y of [.048,.127,.232,.361,.54,.74,1,1.32,1.92])rings.push([top+y,0]);
   g.tag=BARK;
-  g.grid(44,rings.length-1,(u,v,i,j)=>{
+  g.grid(38,rings.length-1,(u,v,i,j)=>{
     const [y,gap]=rings[j];
-    const lean=ease((y-.32)/(home?.83:.53));
-    const radius=.258+.102*(1-ease((y+.12)/.46))-(home?.064:.143)*lean;
+    const lean=ease((y-top)/.8);
+    const foot=1-ease((y-floor)/(.14-floor));
+    const radius=.257+.246*foot+.039*(1-ease((y+.17)/.61))-.059*lean;
     const cut=Math.asin(gap/radius),a=cut+(TAU-2*cut)*u;
-    const ridge=(.015*sin(7*a+y*3)+.009*sin(12*a-y*6))*ease(Math.abs(sin(a))*2);
+    const k=ease((Math.min(a,TAU-a)-cut)*1.47);
+    const ridge=(.022*sin(8*a+y*3)+.016*sin(13*a-y*5))*k;
     const dx=(radius+ridge)*sin(a);
-    // Keep a broad flat seat for the carved surround and window frames.
-    const dz=Math.min(0,(radius+ridge)*cos(a)-radius+.065);
-    const inset=lean*(home?.17:.38);
-    g.vertex(x+dx+side*lean*(home?.155:.46),y,z+dz-inset,oak,
-      (.81+.19*cos(a*7+y*3))*(home?1:.76));
+    const dz=Math.min(0,(radius+ridge)*cos(a)-radius+.063);
+    const inset=lean*(home?.11:.32);
+    g.vertex(x+dx+side*lean*(home?.183:.37),y,z+.012+dz-inset,oak,
+      (.76+.19*cos(a*8+y*3))*(home?1:.8)*(.57+.43*ease((y-floor)*2.4)));
   },false);
+  // Wood cheeks and a rolled brow make a deep shadow around the lift.
+  const arch=[];
+  for(let i=sill;i<=crown;i++)arch.push(V(x+rings[i][1],rings[i][0],z+.012));
+  for(let i=crown-1;i>=sill;i--)arch.push(V(x-rings[i][1],rings[i][0],z+.012));
+  g.cord(arch,.019,oak,9);
+  for(const dir of [-1,1]){
+    const d=side*dir;
+    const s=x+d*(r+.06);
+    g.cord([V(x+d*.123,top+.212,z-.118),V(s,top-.084,z-.081),
+      V(s+d*.035,bottom-.03,z-.04),V(s+d*.15,floor,z-.12)],
+      [.113,.07,.088,.144],oak,11);
+  }
+}
 
+function entrance(g,x,z,home){
+  const r=home?.096:.124,shoulder=home?.101:.084,rise=home?.104:.135;
   const arch=[V(x+r,-.008,z)];
-  for(let i=3;i<14;i++)arch.push(V(x+rings[i][1],rings[i][0],z));
-  for(let i=12;i>=3;i--)arch.push(V(x-rings[i][1],rings[i][0],z));
+  for(let i=0;i<=20;i++){
+    const a=PI*i/20;
+    arch.push(V(x+r*cos(a),shoulder+rise*sin(a),z));
+  }
   arch.push(V(x-r,-.008,z));
+  // Fill the part of the slot above and below the current opening.
+  // The surround slides just inside the bark, hidden at either end.
+  g.tag=BARK;
+  g.grid(arch.length-1,1,(u,v,i)=>{
+    const p=arch[i];
+    const X=i===0?.19:i===arch.length-1?-.19:(p.x-x)*.19/r;
+    const y=i===0||i===arch.length-1?p.y:.51;
+    g.vertex(v?x+X:p.x,v?y:p.y,z,0xbb8855,.68);
+  },false);
+  g.grid(1,1,(u,v)=>g.vertex(x+(u*2-1)*.19,-.315+v*.307,z,oak,.5),false);
   g.tag=HOLLOW;
   // Close the last sector below the centre of the fan as well. Looking
   // down through the arch otherwise reveals the far wall of the tree.
   g.grid(arch.length,3,(u,v,i,j)=>{
     const p=arch[i],back=j===3;
-    g.vertex(back?x:p.x,back?.065:p.y,z-[0,.06,.19,.21][j],0x49242a,[.46,.21,.066,.018][j]);
+    g.vertex(back?x:p.x,back?.065:p.y,z-[0,.06,.19,.21][j],0x693722,[.52,.29,.092,.032][j]);
   });
   // A solid floor reaches beyond the last plank, even on a short lane.
   g.grid(1,1,(u,v)=>g.vertex(x+(2*u-1)*r,-.003,z-.22*v,0x503120,.37-.35*v),false);
   g.tag=0;
   g.cord(arch,.012,home?0xe29a43:0x64331f,9);
-  const archRoot=arch.map((p,i)=>V(x+(p.x-x)*1.26,p.y*1.15,z+.005+.007*sin(i*.65)));
-  g.tag=BARK;
-  g.cord(archRoot,archRoot.map((_,i)=>.029+.004*sin(i*2.7)),oak,10);
 }
 
 function tuft(g,x,y,z,r,rand){
@@ -65,116 +94,123 @@ function tuft(g,x,y,z,r,rand){
   }
 }
 
-// A fluted buttress under the landing. Its moss rolls over the edge in
-// three dimensions and its two front roots meet the timber stringers.
-function footing(g,x,side,home,rand){
-  const cx=x-side*.097,depth=home?.36:.61;
-  g.tag=BARK;
-  const rings=[[-1.82,.53],[-.91,.64],[-.54,.86],[-.34,1],[-.17,1.04],[-.093,.98],[-.066,.78],[-.066,0]];
-  g.grid(36,rings.length-1,(u,v,i,j)=>{
-    const a=u*TAU,[y,r]=rings[j],rib=r*(1+.068*sin(a*5+y*3)+.054*sin(a*8));
-    g.vertex(cx+.398*side*rib*sin(a)-side*.07*y,y,
-      Math.min(-.024,-depth-.069+depth*rib*cos(a)),oak,.19+.58*v);
-  });
-  for(const sign of [-1,1]){
-    const X=x-side*.116+sign*.14;
-    g.cord([V(X,-.082,-.092),V(X+sign*.025,-.19,-.112),
-      V(X+sign*.083,-.36,-.2),V(cx,-.67,-depth)],[.06,.082,.091,.105],oak,10);
-  }
-  for(let i=0;i<19;i++){
-    const a=TAU*(i+.67*rand())/19;
-    const X=cx+side*.355*sin(a),Z=-depth-.107+(depth-.036)*cos(a);
-    const r=.042+rand()*.068;
-    // Keep leaves and flower stems below the deck wherever it overhangs.
-    const under=Math.abs(X-x+side*.116)<.25+r;
-    tuft(g,X,under?-.018-1.42*r:-.098-.058*rand(),Z,r,rand);
-  }
-}
-
-function grove(g,x,z,side,home,rand,lamp,windowpane){
-  for(const sign of [-1,1]){
-    const dx=sign*side;
-    g.tag=BARK;
-    g.cord([V(x+.045*dx,.42,z-.164),V(x+.176*dx,.222,z-.072),
-      V(x+.238*dx,.02,z-.025),V(x+.32*dx,-.102,z+.002)],
-      [.106,.069,.056,.038],oak,12);
-    tuft(g,x+.211*dx,.048,z+.007,.057,rand);
-    if(home){
-      const X=x+dx*.112,Y=.32+sign*.009;
-      g.tag=0;
-      g.cord([V(X,Y,z-.07),V(X,Y,z+.007)],.057,0x67341a,17);
-      windowpane(g,X,Y,z+.009,.054);
-      // A small wooden sill ties the outer frame back into the bark.
-      g.cord([V(X-.062,Y-.054,z+.022),V(X+.062,Y-.054,z+.022)],.009,0xab5c27,8);
-    }
-  }
+// Lanterns and windows live on the tree. They do not follow the lift.
+function groveDetails(g,x,z,side,home,rand,lamp,windowpane){
   if(home){
-    // Shelf fungi form a shallow, scalloped awning over the windows.
-    for(let i=-3;i<=3;i++){
-      const y=.414-.005*i*i;
+    for(const sign of [-1,1]){
+      const X=x+sign*side*.109,Y=.332+sign*.008;
       g.tag=0;
-      const front=z-.041-.006*i*i;
-      g.bean(x+.06*i,y-.012,front,.082,.019,.128,0xf3b566,13,5,.07);
-      g.bean(x+.06*i,y,front,.086,.032,.131,i%2?0xbc4821:0xd66027,13,6,.08);
-      tuft(g,x+.06*i,y+.026,front+.04,.05,rand);
+      g.cord([V(X,Y,z-.067),V(X,Y,z+.018)],.063,0x583328,16);
+      windowpane(g,X,Y,z+.021,.051);
+      g.cord([V(X-.062,Y-.054,z+.039),V(X+.062,Y-.054,z+.039)],.009,0x724226,8);
+    }
+    // A moss covered branch shades both casements.
+    const points=[];
+    for(let j=-6;j<=6;j++)points.push(V(x+.043*j,.453-.0021*j*j,z+.004-.0018*j*j));
+    g.tag=BARK;
+    g.cord(points,points.map((p,j)=>.044+.012*sin(j*1.45)),oak,10);
+    for(let i=0;i<points.length;i+=2){
+      const p=points[i];
+      tuft(g,p.x,p.y+.035,p.z,.055+.011*rand(),rand);
     }
     const X=x-side*.223;
     g.tag=0;
-    g.cord([V(X,.22,z-.063),V(X,.22,z+.095),V(X,.179,z+.095)],.005,0x754128,6);
-    lamp(g,X,.119,z+.095,1.14);
+    g.cord([V(X,.226,z-.063),V(X,.226,z+.097),V(X,.178,z+.097)],.006,0x754128,6);
+    lamp(g,X,.117,z+.097,1.14);
   }else{
-    // A root curves over the shady upstream entrance. Keep the arch
-    // open all the way to the threshold where the queue appears.
+    const bough=[V(x+side*.29,.86,z-.28),V(x+side*.185,.584,z-.09),
+      V(x-side*.04,.488,z-.026),V(x-side*.235,.363,z-.071),
+      V(x-side*.352,-.225,z-.152)];
     g.tag=BARK;
-    g.cord([V(x+side*.34,.59,z-.24),V(x+side*.14,.402,z-.078),
-      V(x-side*.065,.344,z-.025),V(x-side*.254,.245,z-.065),
-      V(x-side*.41,-.097,z-.19)],[.148,.116,.084,.071,.113],oak,16);
-    // Grow a continuous patch along the old root, tapering into the bark
-    // at both ends. A few leaves sprout where the moss is thickest.
+    g.cord(bough,[.02,.117,.082,.083,.121],oak,14);
     const bed=[],width=[];
-    for(let i=0;i<=18;i++){
-      const t=i/18;
-      const p=V(x+side*(.21-.54*t),.409-.23*t*t+.009*sin(t*19),z-.059+.052*sin(PI*t));
-      bed.push(p);
-      width.push(.008+(.033+.024*rand())*sin(PI*t));
-      if(i===4||i===8||i===13)tuft(g,p.x,p.y+.022,p.z,.051,rand);
+    for(let j=0;j<9;j++){
+      const t=j*.25;
+      const p=bough[1].clone().lerp(bough[2],Math.min(1,t)).lerp(bough[3],Math.max(0,t-1));
+      bed.push(V(p.x,p.y+.076,p.z+.017));
+      width.push(.034+.022*sin(j*PI/8)+.012*rand());
+      if(j%2)tuft(g,p.x,p.y+.105,p.z+.023,.056+.018*rand(),rand);
     }
     g.tag=MOSS;
-    g.cord(bed,width,0x58772b,9);
+    g.cord(bed,width,0xa8c53a,10);
+  }
+  // Bracket fungi hug the outer bark in small uneven groups.
+  for(let i=0;i<4;i++){
+    const r=[.053,.032,.041,.018][i];
+    const X=x-side*(.214+sin(i*2.7)*.042),Y=(home?.264:.399)-.058*i;
+    g.tag=0;
+    g.bean(X,Y-.004,z+.008,r*1.25,r*.2,r,0xe3bf74,11,4,.14);
+    g.bean(X,Y+.003,z+.008,r*1.26,r*.28,r,0xb75d24,11,4,.14);
   }
 }
-
-// The same local material coordinates stay anchored when the landing
-// changes height. Use the bark on the curved sides as well as the face.
-export function rootBank(parent,x,home,u,test,art,lamp,windowpane){
-  const g=new Clay(),side=Math.sign(x),z=home?-.184:-.706;
-  const rand=random(home?701:921);
-  hollow(g,x,z,side,home);
-  grove(g,x,z,side,home,rand,lamp,windowpane);
-  footing(g,x,side,home,rand);
-  const material=paint({...u,bark:art.bark,moss:art.moss},'','',`
+// Shaded paint and contact light in local coordinates, shared across
+// the threshold. Stencilling applies only behind the opening.
+function patina(u,art,test,x,side,planted=false){
+  return paint({...u,bark:art.bark,moss:art.moss},'uniform float wind;',`
+    if(part==${BLADE}.){
+      float a=clock*1.2+p.x*2.3+p.z;
+      p.x+=(.003+.009*wind)*sin(a);
+      p.y+=.003*cos(a*.72);
+    }
+  `,`
     float tag=floor(id+.5);
-    float sun=.5+.5*sin(local.x*15.+sin(local.y*21.+local.z*17.)+local.y*8.+clock*.19);
+    float shade=.5+.5*sin(local.x*9.+sin(local.y*14.+local.z*9.)+local.y*7.+clock*.16);
+    float sun=max(0.,dot(n,normalize(vec3(${-side}. ,1.4,.6))));
+    vec3 dusk=mix(vec3(1.),vec3(.47,.64,.86),night);
     if(tag==${BARK}.){
-      vec3 p=local*vec3(1.42,1.1,1.42);
+      vec3 p=local*vec3(1.03,.94,1.03);
+      p.x+=.024*sin(p.y*7.+p.z*5.);
       vec3 front=texture2D(bark,p.xy+.47).rgb;
-      vec3 sideWood=texture2D(bark,p.zy+.18).rgb;
-      vec3 grain=mix(front,sideWood,smoothstep(.32,.82,abs(n.x)));
-      c*=grain*vec3(1.2,1.55,2.03)*(.65+.48*sun);
-      c+=vec3(.028,.012,.005)*rim;
+      vec3 flank=texture2D(bark,p.zy+.18).rgb;
+      vec3 grain=mix(front,flank,smoothstep(.32,.82,abs(n.x)));
+      float value=dot(grain,vec3(.48,.42,.1));
+      vec3 chestnut=mix(vec3(.043,.023,.019),vec3(.46,.242,.093),min(1.,value*1.84));
+      chestnut+=grain*vec3(.044,.058,.03);
+      c=chestnut*pigment.r*(.47+.54*sun+.34*shade)*dusk;
+      c+=vec3(.017,.026,.023)*(1.-sun)+vec3(.055,.035,.003)*rim;
+      ${planted?`
+      vec3 growth=texture2D(moss,p.xy+vec2(.46,-.43)*p.z).rgb;
+      float cover=smoothstep(.11,.86,pigment.b+growth.g*.23);
+      c=mix(c,growth*vec3(.45,.63,.74)*(.62+.45*sun)*dusk,cover);
+      `:''}
     }
     if(tag==${MOSS}.){
-      vec2 p=vec2(local.x-local.z*.68,local.y*3.5+local.z*1.4);
-      vec2 uvMoss=vec2(.12,.29)+vec2(.76,.16)*abs(fract(p)*2.-1.);
-      vec3 tuft=texture2D(moss,uvMoss).rgb;
-      c=(c*.26+tuft*.84)*(.38+.45*sun+.65*max(0.,n.y));
+      vec3 p=local*1.58;
+      vec3 turf=texture2D(moss,p.xz).rgb;
+      vec3 slope=texture2D(moss,vec2(p.x+.46*p.z,p.y-.43*p.z)).rgb;
+      vec3 bed=mix(slope,turf,smoothstep(.18,.82,abs(n.y)));
+      float porch=1.-smoothstep(.09,.43,abs(local.x-(${(x-side*.116).toFixed(6)})));
+      float shelter=porch*(1.-smoothstep(-.21,.08,local.y))*(1.-smoothstep(.06,.88,abs(local.z)));
+      vec3 bounce=mix(vec3(.57,.84,1.18),vec3(1.22,1.04,.76),sun);
+      c=bed*pigment*bounce*(.48+.58*sun+.37*shade)*(1.-.46*shelter)*dusk;
+      c+=vec3(.004,.025,.019)*(1.-sun);
     }
+    if(tag==${BLADE}.)c=mix(c,pigment*(.89+.38*shade)*dusk,.54);
     if(tag==${HOLLOW}.)c=pigment;
-    if(tag==2.)c=pigment*(.87+welcome*1.36+village*.25+.04*sin(clock*3.));
-    if(tag==${MOSS}.)c*=mix(vec3(1.),vec3(.47,.64,.86),night);
+    if(tag==2.)c=pigment*(.92+welcome*1.36+village*.25+.04*sin(clock*3.));
+    c*=mix(vec3(1.),vec3(1.08,.91,.72),harvest);
     c=mix(c,vec3(.58,.69,.71),veil);
   `,test,'uniform sampler2D bark,moss; uniform float village,veil;');
-  const mesh=g.mesh(parent,material);
-  mesh.name=home?'Lantern tree':'Root hollow';
-  return mesh;
+}
+
+export function rootBank(grove,verge,recess,l,x,home,u,test,art,lamp,windowpane){
+  const side=Math.sign(x),z=home?-.184:-.706;
+  const rand=random(home?701:921);
+  const inside=new Clay(),outside=new Clay(),lift=new Clay();
+  trunk(inside,x,z,side,home,l.floor-l.y);
+  groveDetails(inside,x,z,side,home,rand,lamp,windowpane);
+  forestFloor(inside,outside,l,x,home,rand);
+  entrance(lift,x,z,home);
+  for(const dir of [-1,1]){
+    const X=x-side*.116+dir*.14,Z=-.129;
+    lift.tag=0;
+    lift.cord([V(X,-.061,Z),V(X,-.327,Z)],[.039,.034],0x73472d,9);
+    for(const y of [-.13,-.142])lift.cord([V(X,y,Z),V(X,y+.009,Z)],.041,0xdeb67c,9);
+  }
+  const planted=inside.mesh(grove,patina(u,art,test,x,side,true));
+  planted.name='Planted bank';
+  outside.mesh(verge,patina(u,art,{},x,side)).name='Room moss';
+  const gate=lift.mesh(recess,patina(u,art,test,x,side));
+  gate.name=home?'Lantern tree':'Root hollow';
+  return {gate,planted};
 }

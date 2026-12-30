@@ -1,6 +1,6 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
-import { clamp,ease } from './layout.js';
+import { clamp,ease,V } from './layout.js';
 import { group,random } from './craft.js';
 
 // UVs use the artist's top-left origin. Each sheet shares its grid vertices.
@@ -142,11 +142,11 @@ function thicket(parent,l,u,test){
 function canopy(parent,edge,u,arrival){
   // Roll the rim back to the actual stencil plane. At grazing angles
   // a freestanding blade leaves a slit of passthrough along its edge.
-  const fold=sheet(edge.length-1,6,(s,t)=>{
-    const p=edge[Math.round(s*(edge.length-1))];
+  const fold=sheet(78,6,(s,t)=>{
+    const p=edge[(41+Math.round(s*78))%80];
     const reach=.035-.016*clamp(p.x*4,-1,1);
     const k=1+.017*Math.sin(t*Math.PI);
-    return [p.x*k,p.y*k,t*reach-.002];
+    return [p.x*k,p.y,t*reach-.002];
   });
   add(parent,'Grass rim',fold,ink(u,{},`
     c=mix(vec3(.012,.083,.034),vec3(.155,.32,.033),q.y);
@@ -171,7 +171,7 @@ function canopy(parent,edge,u,arrival){
   for(const side of [-1,1]){
     const points=side<0?edge:edge.slice().reverse();
     const curve=t=>{
-      const f=40-t*48,i=Math.floor(f);
+      const f=39-t*46,i=Math.floor(f);
       return points[(i+80)%80].clone().lerp(points[(i+81)%80],f-i);
     };
     // Resample by length. The portal superellipse crowds its corners.
@@ -244,11 +244,21 @@ function pollen(parent,l,u,test,arrival){
   return seeds;
 }
 
-const cutout=`
-  vec4 texel=texture2D(page,st);
-  if(texel.a<.48)discard;
-  c=texel.rgb;
-`;
+// Floor to canopy. The upper arc keeps its scale and centre even when
+// the wall is high. The two last segments form a flat, unframed threshold.
+export function clearing(l,b){
+  const edge=[];
+  for(let i=0;i<=80;i++){
+    const j=Math.min(i,80-i),side=i<40?1:-1;
+    const angle=Math.min(j,20)*Math.PI/40;
+    const t=clamp((j-20)/19,0,1);
+    const w=l.radius*(1+.018*Math.sin(7*angle*side)+.024*Math.sin(t*8+side)*t);
+    const x=j===40?0:side*w*Math.pow(Math.sin(angle),b?.68:.42);
+    const y=j>=20?l.floor*t:(l.height+.064)*Math.pow(Math.cos(angle),.54)*(1+.021*Math.sin(9*angle*side));
+    edge.push(V(x,y,0));
+  }
+  return edge;
+}
 
 export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
@@ -259,13 +269,6 @@ export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   for(const piece of inside.children)piece.geometry.boundingSphere=aperture.clone();
   canopy(rim,edge,u,b);
   const seeds=pollen(inside,l,u,test,b);
-  const moss={...u,page:art.moss};
-  add(rim,'Mossy lip',sheet(40,6,(a,t)=>{
-    const p=a*2-1;
-    return [p*(l.radius+.05),-l.height+.043*p*p+(b?.063:.02)*p**6+(.61-t)*.34,
-      .033+.025*Math.cos(p*4)-.038*Math.abs(t-.61)];
-  }),ink(moss,{},cutout));
-
   return (active,quality)=>{
     inside.visible=rim.visible=active;
     seeds.visible=quality>.51;
