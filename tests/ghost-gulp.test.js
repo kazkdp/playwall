@@ -8,6 +8,7 @@ import { castList, GOLD, LIMIT, rooms, season } from '../src/games/ghost-gulp/ca
 import { playfield, react } from '../src/games/ghost-gulp/flight.js';
 import { walls } from '../src/games/ghost-gulp/haunts.js';
 import { contact } from '../src/games/ghost-gulp/suction.js';
+import { inside, outline } from '../src/games/ghost-gulp/outline.js';
 import { REACH, wander } from '../src/games/ghost-gulp/chase.js';
 import { addJuice, CAPACITY, load, pour } from '../src/games/ghost-gulp/juice.js';
 import { shelf, record, save, launch, nextPlace } from '../src/games/ghost-gulp/bottles.js';
@@ -386,6 +387,36 @@ test('a hooked ghost fights: following it always wins, holding still often loses
   }
   assert.ok(followed>=23,`followed ${followed}`);
   assert.ok(held<=16,`held ${held}`);
+});
+
+test('ghosts stay inside the scanned room, also when it is turned, L-shaped or next to another room',()=>{
+  const turned=[[-2,-.4],[2,-.4],[2,3.4],[-2,3.4]].map(([x,z])=>[x*.91+z*.41,z*.91-x*.41]);
+  const shapes=[turned,[[-2.2,-.4],[2.2,-.4],[2.2,1.6],[.2,1.6],[.2,3.8],[-2.2,3.8]]];
+  const plane=points=>({semanticLabel:'floor',orientation:'horizontal',polygon:points.map(([x,z])=>({x,y:0,z}))});
+  const next=plane([[3,-.4],[6,-.4],[6,3],[3,3]]);
+  for(const points of shapes) {
+    const planes=[next,plane(points)],object3D=new Group();
+    const world={getSystem:()=>({queries:{planeEntities:{entities:planes.map(p=>({object3D,getValue:()=>p}))}}})};
+    const s=fresh(false,1.1),e=s.field.eye;
+    s.field=playfield(e,{scanned:true,x0:-2.6,x1:5,z1:3.9,floorY:-1.2,ceilY:1.28});
+    outline(s.field,world,new Matrix4());
+    const room=s.field.outline;
+    assert.equal(room.length,points.length);
+    let seen=0;
+    for(let i=0;i<90*70;i++) {
+      e.x=-.7+.5*Math.sin(i/200);e.z=1.4+.7*Math.sin(i/310);
+      step(s,1/90,{...idle,x:e.x,z:e.z+.3,dx:Math.sin(i/90),dz:Math.cos(i/90),on:true});
+      for(const g of s.ghosts) {
+        if(!g.live || g.exit || g.reel || g.age<2.2) continue;
+        seen++;
+        for(const [dx,dz] of [[g.r,0],[-g.r,0],[0,g.r],[0,-g.r]]) assert.ok(inside(room,g.x+dx,g.z+dz));
+        assert.ok(Math.hypot(g.x-e.x,g.y-e.y,g.z-e.z)-g.r>.45);
+      }
+    }
+    assert.ok(seen>5000);
+    outline(s.field,null,new Matrix4());
+    assert.equal(s.field.outline,null);
+  }
 });
 
 test('scanned walls get two knocks, a look back and a departure, and stale walls cancel',()=>{

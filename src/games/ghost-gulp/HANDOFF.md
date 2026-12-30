@@ -13,6 +13,7 @@
 - Five reusable actors use the former second-hunt cadence. cast.js deals twelve rooms without replacement. A sealed bottle changes the set, light, arrangement and incoming cast without interrupting a pull.
 - chase.js is the heart of it. REACH is 1.1 m from the nozzle (thief 1.5). Ghosts hang about away from the player, notice at wary() (about 1.75 m, less in small rooms, .82 m asleep), gasp, run (1.4-2.4 m/s), then puff for 1.7 s, slow and catchable. Spots on top of tall furniture are avoided.
 - .14 s of contact hooks a ghost. It then surges sideways and away on a shrinking tether. Following with the gun wears it out (FIGHT seconds by juice); .5 s off target or letting go snaps it free with 60% of the progress kept. Moving harder gives no bonus. One fight at a time, more during a vortex.
+- outline.js keeps ghosts inside the scanned floor polygon under the player (Kas 2026-12-30: walls are a boundary for them too). The play-space box alone is square to the PlayWall and spans every scanned room. Without a floor scan only that box applies.
 - flight.js moves everything and keeps ghosts off the face, in the room and above furniture. haunts.js does wall knocks. Refresh optional SDK surfaces every 1.5 seconds. Never persist scans. Without a scan the area is small, so it needs less walking.
 - antics.js handles gags and chains of up to two rescuers, towed behind the hooked ghost. suction.js handles contact, tension and the gulp.
 - Catches within 9 s make a streak. Streaks at 3, 5, 7 and 9 and sweeping aim power the vortex. The only score is sealed bottles.

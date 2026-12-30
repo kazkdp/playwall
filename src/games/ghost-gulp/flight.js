@@ -1,6 +1,7 @@
 import { rescue } from './antics.js';
 import { stride, struggle, unhook } from './chase.js';
 import { clamp, mix, smooth } from './math.js';
+import { contain } from './outline.js';
 
 export function playfield(eye,space={},field=null) {
   const floor=space.floorY??-1.35, scanned=!!space.scanned;
@@ -25,6 +26,9 @@ export function depart(g) {
   g.state='return';
 }
 
+// Clear air between a ghost's side and a real wall.
+const WALL=.06;
+
 // Keep every silhouette inside the room, above scanned furniture and out of
 // the player's face, wherever the player walks.
 export function clearance(f,g,p) {
@@ -33,6 +37,7 @@ export function clearance(f,g,p) {
   p.x=clamp(p.x,f.left+r,f.right-r);
   p.y=clamp(p.y,f.floor+r,f.ceil-r);
   p.z=clamp(p.z,.15+r,f.back-r);
+  contain(f.outline,p,r+WALL);
   for(const b of f.perches) {
     if(p.x>b.left-r && p.x<b.right+r && p.z>b.edge-r && p.z<b.back+r)
       p.y=Math.max(p.y,Math.min(f.ceil-r,b.y+r*1.6));
@@ -47,6 +52,13 @@ export function clearance(f,g,p) {
     let side=Math.sign(dx)||g.side;
     if(e.x+side*need<f.left+r || e.x+side*need>f.right-r) side=-side;
     p.x=clamp(e.x+side*need,f.left+r,f.right-r);
+    if(f.outline) {
+      // A real wall may leave no room beside the head, so duck under it.
+      contain(f.outline,p,r+WALL);
+      const flat=Math.hypot(p.x-e.x,p.z-e.z);
+      if(Math.hypot(flat,p.y-e.y)<distance)
+        p.y=Math.max(f.floor+r,e.y-Math.sqrt(distance**2-flat**2));
+    }
   }
 }
 
