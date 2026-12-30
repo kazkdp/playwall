@@ -1,11 +1,9 @@
-import { mechanisms } from './mechanisms.js';
 import { Group, Vector3, MathUtils } from 'three';
 import { disposeGame, audioOut, canvasTex } from '../kit.js';
 import { makeRally } from './rally.js';
 import { arena } from './arena.js';
 import { tiles, atlas } from './tiles.js';
-import { star } from './star.js';
-import { orb, shockwave } from './orb.js';
+import { orb } from './orb.js';
 import { debris } from './debris.js';
 import { soundscape } from './audio.js';
 import { hands } from './hands.js';
@@ -20,22 +18,19 @@ export default {
     const effects={sound:audio.sound};
     const rally=makeRally(PW,PH,glassZ,effects,eye);
     const { state }=rally, s=state.stage;
-    const machines=mechanisms(root,s), chamber=arena(root,s), crystals=tiles(root,s,sheet,clock), button=star(root,s);
+    const chamber=arena(root,s), crystals=tiles(root,s,sheet,clock);
     const pieces=debris(root,s,sheet,clock,audio.sound);
     effects.burst=pieces.burst;
     effects.contact=pieces.contact;
-    const energy=orb(root), wave=shockwave(root,s), gloves=hands(root,world,state);
+    const energy=orb(root), gloves=hands(root,world,state);
     let running=false;
     let cost=0;
     function draw(dt) {
       clock.value=state.clock;
       chamber(state);
-      machines(state);
       crystals(state);
-      button(state);
       pieces.draw(dt);
       energy(state,dt);
-      wave(state);
     }
     draw(0);
     return {

@@ -1,5 +1,3 @@
-import { JELLY, ICE, LAVA, POP, BLAST, RAINBOW, MIRROR } from './formations.js';
-
 export const LIMIT=22;
 // Mono Foley layers. Integrate swept partials and a resonant noise band once,
 // then vary playback and spatial placement without rebuilding the waveform.
@@ -34,34 +32,11 @@ function library(c) {
   make('break',.6,[1334,1311,.21,.31],[2117,2123,.17,.22,.009],[3238,3170,.08,.26,.025],
     [4700,2050,.26,.19,0,1],[1842,1750,.1,.19,.114],[2640,2490,.079,.22,.18],[1003,971,.068,.22,.262]);
   make('clatter',.26,[2510,1980,.12,.12,0,.53],[1404,1310,.08,.15,.042],[3292,3150,.067,.12,.105]);
-  make('jelly',.34,[182,710,.44,.21],[114,350,.21,.21,.09],[870,1280,.2,.09,.02,.84]);
-  make('ice',.5,[4700,3800,.31,.149,0,1],[396,132,.35,.3,.02,.47],[178,74,.3,.34,.089],[2750,2710,.14,.36],[3980,3910,.084,.33,.093]);
-  make('lava',.56,[172,62,.44,.41,0,.35],[680,210,.41,.25,.03,1],[3300,1700,.15,.47,.04,1]);
-  make('pop',.38,...Array.from({length:5},(_,i)=>[265+i*42,810-i*51,.34,.096,.044*i,.24]));
-  make('blast',.47,[195,56,.64,.42],[1260,161,.48,.3,0,.94],[3390,760,.2,.38,.071,.91],[480,435,.23,.42,.03]);
-  make('rainbow',.64,...Array.from({length:6},(_,i)=>[568*1.167**i,561*1.167**i,.15,.29,i*.049,.08]));
-  make('mirror',.59,[1094,1087,.21,.44],[1781,1790,.1,.48],[4122,1722,.17,.12,0,.81],[442,1220,.19,.34,.016]);
-  make('pressure',.32,[73,186,.41,.56,0,.3,.16],[1140,3400,.2,.53,.03,1,.18]);
-  make('shield',.49,[241,194,.43,.45],[532,489,.28,.34],[2310,301,.28,.16,0,.65],[321,1030,.13,.25,.083]);
-  make('duo',.63,[127,51,.64,.48],[1760,240,.45,.28,0,.74],[360,1100,.22,.48,.08]);
-  make('latch',.41,[670,135,.48,.19,0,.53],[893,861,.14,.32,.015],[137,63,.38,.34,.043]);
-  make('unlock',.91,[108,266,.31,.97,0,.44,.22],[713,122,.46,.21,0,.72],
-    [490,94,.48,.26,.19,.69],[357,88,.53,.28,.36,.56],[91,380,.38,.65,.26,.01,.14]);
-  for(let i=1;i<=3;i++) {
-    const f=484*1.226**(i-1);
-    make('key'+i,.85,[2470,1070,.25,.16,0,.93],[f,f,.24,.7],[f*1.51,f*1.5,.16,.54,.093],
-      [f*2.04,f*2,.11,.56,.184],[230,720,.19,.87,0,.07,.13],[3120,2730,.1,.24,.23,.68]);
-  }
-  make('charge',1.45,[83,428,.34,1.44,0,.02,.61],[171,868,.24,1.38,.07,.02,.68],[430,2600,.23,1.18,0,1,.5]);
-  make('super',.59,[270,59,.63,.42],[1670,285,.51,.27,0,.85],[684,331,.22,.53,.013]);
-  make('wave',.83,[106,47,.68,.68],[2870,270,.5,.21,0,.82],[194,92,.37,.57,.12],[584,3210,.49,.78,0,.93,.17]);
-  make('collapse',.7,[192,76,.37,.63],[2840,390,.38,.47,0,.93]);
   make('cheer',1,[523,523,.15,.5,.04],[784,784,.14,.58,.14],[1047,1047,.12,.64,.25],[1569,1569,.06,.61,.28]);
   make('recover',.37,[387,196,.2,.28],[254,476,.17,.26,.096]);
   return bank;
 }
 
-const special={[JELLY]:'jelly',[ICE]:'ice',[LAVA]:'lava',[POP]:'pop',[BLAST]:'blast',[RAINBOW]:'rainbow',[MIRROR]:'mirror'};
 // The shared game bus is independent of the SDK listener. Positions are
 // transformed into head space locally, without altering the shared listener.
 import { Matrix4, Vector3 } from 'three';
@@ -120,12 +95,12 @@ export function soundscape(output) {
     v.source=null;
     active--;
   }
-  function sound(name,x=0,kind=0,y=0,z=-1.72,force=0,size=1) {
+  function sound(name,x=0,kind=0,y=0,z=-.17,force=0,size=1) {
     if(!ctx) return;
     const now=ctx.currentTime;
-    const event=(name==='break' && special[kind]) || name;
+    const event=name;
     const rank=name==='clatter'?0:name==='hit'||name==='break'?
-      (kind===BLAST||kind===RAINBOW||kind===LAVA?2:1):
+      1:
       name==='bank'||name==='recover'||name==='pressure'?2:3;
     if(rank<3 && (now<next[event] || active>=LIMIT-(rank===2?4:6))) return;
     let slot=pool[0];
@@ -153,12 +128,12 @@ export function soundscape(output) {
     else view.makeTranslation(-state.head.x,-state.head.y,-state.head.z);
     const b=state.orb,t=ctx.currentTime,speed=Math.min(6,b.v.length());
     const close=Math.max(0,1-b.p.distanceTo(state.head)*.54);
-    const f=97+46*close+speed*5+b.charge*65;
+    const f=97+46*close+speed*5;
     hum[0].frequency.setTargetAtTime(f,t,.054);
-    hum[1].frequency.setTargetAtTime(f*(2.014+b.charge*.49),t,.069);
+    hum[1].frequency.setTargetAtTime(f*(2.014),t,.069);
     locate(pan,b.p.x,b.p.y,b.p.z);
-    const quiet=state.phase==='waiting'||state.phase==='gather'||state.phase==='launch'||state.stage.wave;
-    gain.gain.setTargetAtTime(quiet?.001:.006+.023*close+.014*b.charge,t,.05);
+    const quiet=state.phase==='waiting'||state.phase==='clear';
+    gain.gain.setTargetAtTime(quiet?.001:.006+.023*close,t,.05);
     airGain.gain.setTargetAtTime(quiet?0:.012*speed*(.25+close),t,.043);
   }
   function dispose() {

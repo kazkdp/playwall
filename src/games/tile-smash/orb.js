@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   Matrix4, MathUtils, Mesh, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three';
-import { batch, band, TAU } from './mechanisms.js';
+const TAU=2*Math.PI;
 import { inside, metalSurface, oct, solid } from './geometry.js';
 
 // Six dished, open-centred shields. Project inset octagons onto a sphere,
@@ -218,13 +218,10 @@ export function orb(root) {
     time.value=state.clock;
     const build=MathUtils.smoothstep(state.stage.age,.23,.86);
     const hit=b.surge*4;
-    flare.value=hit+b.charge+b.power*hit;
-    if(b.charge>0) hue.value.set(1,.52,.018);
-    else if(state.duo>0) hue.value.set(.62,.18,1);
-    else if(hit>.1 && b.material===1) hue.value.set(1,.08,.57);
-    else if(b.v.z<0 && b.power>.4) hue.value.set(.09,.74,1);
+    flare.value=hit+b.power*hit;
+    if(b.v.z<0 && b.power>.4) hue.value.set(.09,.74,1);
     else hue.value.set(1,.27,.008);
-    gap.value=.024+.02*Math.sin(state.clock*3)+.22*b.charge+.094*hit+.67*(1-build);
+    gap.value=.024+.02*Math.sin(state.clock*3)+.094*hit+.67*(1-build);
     angle+=dt*(.62+Math.min(3,b.v.length()*.46)+.86*hit);
     for(let i=0;i<2;i++) {
       const visible=i===0?b.p.z<b.r*2:b.p.z>=-b.r*2;
@@ -234,45 +231,13 @@ export function orb(root) {
       h.visible=m.visible=c.visible=visible;
       h.position.copy(b.p);
       h.rotation.set(-angle*1.34,.62*angle,angle*1.86);
-      h.scale.setScalar(k*(.91+.24*b.charge));
+      h.scale.setScalar(k*(.91));
       c.position.copy(b.p);
       m.position.copy(b.p);
       m.rotation.set(.29+angle*.52,angle,.22+angle*.28);
       m.scale.set(k,k,k*(1-.135*hit**4));
-      c.scale.setScalar(k*(.834+.021*Math.sin(time.value*5)+.16*b.charge+.036*hit));
+      c.scale.setScalar(k*(.834+.021*Math.sin(time.value*5)+.036*hit));
     }
     trail(b,dt);
-  };
-}
-
-export function shockwave(root,s) {
-  const g=solid(),flare=solid();
-  band(g,1,.982,0,0xffab1a,1.45,0,TAU,64);
-  band(g,.977,.969,0,0xffefac,1.5,0,TAU,64);
-  for(let j=0;j<24;j++) {
-    const a=j*TAU/24;
-    band(g,.945,.918,0,0xffde62,1,a,.13,3);
-    const d=.47+.47*Math.abs(Math.sin(j*25.32));
-    flare.tri([.18*Math.cos(a-.05),.18*Math.sin(a-.05),0],
-      [.18*Math.cos(a+.05),.18*Math.sin(a+.05),0],
-      [d*Math.cos(a),d*Math.sin(a),.39],0xffc21f,2);
-  }
-  const rings=batch(root,g,6), rays=batch(root,flare,2);
-  return state=>{
-    rings.begin(); rays.begin();
-    const wave=state.phase==='wave', p=state.wave;
-    if(wave || s.pulse>0 || state.duo>0) {
-      const t=wave?state.time:s.pulse>0?.34-s.pulse:.56-state.duo;
-      const count=wave?(s.level===7?5:3):1;
-      for(let i=0;i<count;i++) {
-        const f=(t-i*.095)/(wave?.62:.34);
-        if(f<=0 || f>1) continue;
-        const d=wave?f*7.8:.81+f*2.4;
-        const z=wave?p.z+f*2.21:s.pulse>0?s.star.z+.24:-.14;
-        rings.put(0,0,z,d*s.dx,d*s.dy,1,i+t,(1-f)*2.1);
-        if(wave && i<2) rays.put(0,0,z,d*s.dx,d*s.dy,1.4,i*3-t*.22,(1-f)*2.5);
-      }
-    }
-    rings.end(); rays.end();
   };
 }

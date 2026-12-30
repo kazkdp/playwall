@@ -163,7 +163,7 @@ export function hands(root,world,state) {
       }
       return valid;
     },
-    draw(){ l.update(state.orb.charge); r.update(state.orb.charge); },
+    draw(){ l.update(0); r.update(0); },
     dispose(){ l.dispose(); r.dispose(); },
   };
 }

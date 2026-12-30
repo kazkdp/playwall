@@ -4,11 +4,11 @@ import {
   Bone, BoxGeometry, Group, MeshBasicMaterial, Skeleton, SkinnedMesh, Vector3,
 } from 'three';
 import { play } from './simulation.js';
-import { chamber } from './chamber.js';
-import { makeRally } from './rally.js';
-import { BUBBLE, RADIUS, SUPER, sweepBox, aim, palm, swept, track } from './physics.js';
+import { impact, bankDistance } from './chamber.js';
+import { makeRally, SPEED } from './rally.js';
+import { BUBBLE, aim, palm, swept, track } from './physics.js';
 import {
-  BLAST, ICE, MIRROR, JELLY, GOLD, RAINBOW, WALL, STAR, BACK, advance, strike, sweepStage, tickStage,
+  WALL, BACK, strike, tickStage,
 } from './formations.js';
 import { wear } from './hands.js';
 import { orb } from './orb.js';
@@ -26,10 +26,15 @@ function game(w=1.1,h=.66,eye=1.35) {
   const g=makeRally(w,h,-.018,fx,eye);
   return {...g,events,broken,fx,s:g.state.stage,b:g.state.orb};
 }
+function tap(g,hands) {
+  if(g.state.phase==='incoming' && g.b.p.z>.43)
+    for(const h of hands) h.shape.palm.z-=.002;
+  g.update(dt,hands);
+}
 function until(g,predicate,hands,seconds=6) {
   for(let i=0;i<seconds*72;i++) {
     if(predicate()) return;
-    g.update(dt,hands);
+    tap(g,hands);
   }
   assert.fail(JSON.stringify([g.state.phase,g.b.p,g.s.number,g.s.remaining,g.state.returns]));
 }
@@ -37,15 +42,15 @@ function until(g,predicate,hands,seconds=6) {
 test('one continuous orb in front of vertical faces, through glass and back with either hand',()=>{
   for(const id of ['left','right']) {
     const g=game(), b=g.b, p=new Vector3();
-    assert.ok(BACK<STAR && STAR<WALL && WALL<-1.5);
-    assert.ok(g.s.tiles.length>=65);
-    assert.ok(g.s.tiles.some(t=>t.z<WALL-.4));
+    assert.ok(BACK<WALL && WALL<0);
+    assert.ok(g.s.tiles.length===96);
+    assert.ok(g.s.tiles.every(t=>t.z===WALL));
     assert.ok(new Set(g.s.tiles.map(t=>t.y)).size>=8);
     let room=false;
     const hands=[hand(id)];
     for(let i=0;i<225;i++) {
       p.copy(b.p);
-      g.update(dt,hands);
+      tap(g,hands);
       assert.equal(g.state.orb,b);
       assert.ok(b.p.distanceTo(p)<.12);
       assert.ok(b.p.distanceTo(g.state.head)>=BUBBLE+b.r-1e-7);
@@ -65,8 +70,7 @@ test('earliest swept contact wins once, including simultaneous contacts and fast
   const g=game();
   until(g,()=>g.state.returns,[hand(),hand('right')]);
   assert.ok(g.state.left.pulse>0);
-  assert.ok(g.state.right.pulse>0);
-  assert.equal(g.events.filter(n=>n==='duo').length,1);
+  assert.equal(g.state.right.pulse,0);
   for(let i=0;i<25;i++) g.update(dt,[hand(),hand('right')]);
   assert.equal(g.state.returns,1);
 });
@@ -113,80 +117,78 @@ test('missing, stale, invalid and discontinuous samples cannot synthesize a swin
   until(g,()=>g.state.returns,[a]);
 });
 
-test('miss curves back, retains tile damage and accepts a gentle touch',()=>{
-  const g=game(), far=hand('left',-.66);
-  strike(g.s,g.s.tiles[0],g.fx);
-  until(g,()=>g.events.includes('recover'),[far]);
-  assert.equal(g.s.remaining,g.s.tiles.length-1);
-  until(g,()=>g.state.returns,[hand()]);
-  assert.equal(g.b.power,0);
-});
-
-test('a centre opening deflects from the closed reactor and cannot initiate a finisher',()=>{
+test('a resting palm cannot farm hits and a miss never changes the wall',()=>{
+  const r=play(1.1,.66,1.35,true);
+  assert.equal(r.returns,0);
+  assert.equal(r.broken,0);
+  assert.ok(r.misses>2);
   const g=game();
-  g.state.phase='arena';
-  g.b.p.set(0,0,WALL+.24);
-  g.b.v.set(0,0,-4);
-  until(g,()=>g.events.includes('shield'),[hand()]);
-  assert.ok(g.b.p.z<WALL-.8 && g.b.v.z>0);
-  assert.equal(g.s.collected,0);
-  assert.equal(g.s.wave,false);
-  assert.equal(play(0,'still',1.1,.66,1.35,12).launches,0);
-  assert.equal(play(0,'central',1.1,.66,1.35,12).launches,0);
+  strike(g.s,g.s.tiles[0],g.fx);
+  until(g,()=>g.events.includes('recover'),[hand('left',-.66)]);
+  assert.equal(g.s.remaining,95);
+  until(g,()=>g.state.returns,[hand()]);
 });
 
-test('one activation per key, all three unlock, held charge requires another gentle touch',()=>{
-  const g=game(), far=[hand('left',-.86)];
-  until(g,()=>g.state.phase==='recover',far);
-  for(let i=0;i<3;i++) {
-    const t=g.s.keys[i];
-    assert.ok(strike(g.s,t,g.fx));
-    assert.equal(strike(g.s,t,g.fx),false);
-    until(g,()=>!t.alive,far);
-    assert.equal(g.s.collected,i+1);
-    if(i<2) assert.equal(g.state.phase,'recover');
-  }
-  until(g,()=>g.state.phase==='ready',far);
-  for(let i=0;i<160;i++) g.update(dt,far);
-  assert.equal(g.state.phase,'ready');
-  assert.ok(g.b.r>RADIUS*2);
-  until(g,()=>g.state.phase==='launch',[hand()]);
-  assert.equal(g.b.power,1);
-  assert.ok(g.b.r<=SUPER);
-  until(g,()=>g.state.phase==='wave',[hand()]);
-  assert.ok(g.s.remaining>0 && g.b.p.z<WALL-.8);
-  until(g,()=>g.state.phase==='celebrate',[hand()]);
-  assert.equal(g.s.remaining,0);
-  assert.equal(new Set(g.broken).size,g.s.tiles.length);
-  until(g,()=>g.s.number===2,[hand()]);
-  assert.equal(g.s.collected,0);
-  assert.equal(g.s.remaining,g.s.tiles.length);
+test('a swept front hit cannot tunnel or trigger a second fracture',()=>{
+  const g=game(),t=g.s.tiles[33];
+  g.b.prev.set(t.x+.01,t.y,0);
+  g.b.p.set(t.x+.01,t.y,-.6);
+  g.b.v.set(0,0,-99);
+  assert.ok(impact(g.s,g.b,g.fx));
+  assert.ok(t.u>0);
+  assert.equal(strike(g.s,t,g.fx),false);
+  for(let i=0;i<72;i++) tickStage(g.s,dt,g.fx);
+  assert.ok(g.broken.length>=3 && g.broken.length<=6);
+  assert.equal(g.broken.length,new Set(g.broken).size);
 });
 
-test('all nine materials fracture once, bounded waves, blast, ice and rainbow chains terminate',()=>{
-  const kinds=new Set();
-  for(let n=0;n<8;n++) {
-    const g=game();
-    for(let i=0;i<n;i++) advance(g.s);
-    for(const t of g.s.tiles) kinds.add(t.kind);
-    const first=g.s.tiles.find(t=>[BLAST,ICE,RAINBOW].includes(t.kind))??g.s.tiles[0];
-    strike(g.s,first,g.fx);
-    strike(g.s,first,g.fx);
-    for(let i=0;i<100;i++) tickStage(g.s,dt,g.fx);
-    if(first.kind===ICE) {
-      const neighbor=g.s.tiles.find(t=>t!==first && t.kind===ICE &&
-        Math.abs(t.z-first.z)<.16 && Math.hypot((t.x-first.x)/g.s.dx,(t.y-first.y)/g.s.dy)<1.1);
-      if(neighbor) assert.ok(g.broken.includes(neighbor));
+test('no slowdown at the glass or palm and no disappearing shots in any corner',()=>{
+  for(const [x,y] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+    const g=game(),h=hand();
+    h.shape.normal={x:x*.48,y:y*.48,z:-1};
+    for(let i=0;i<155;i++) {
+      if(g.state.phase==='incoming' && g.b.p.z>.43) {
+        h.shape.palm.z-=.002;
+        h.shape.palm.x+=x*.003;
+        h.shape.palm.y+=y*.003;
+      }
+      const before=g.b.p.clone(),phase=g.state.phase;
+      g.update(dt,[h]);
+      if(g.b.p.z<=0) {
+        assert.ok(Math.abs(g.b.p.x)+g.b.r<=g.s.half);
+        assert.ok(Math.abs(g.b.p.y)+g.b.r<=g.s.roof);
+      }
+      if(phase==='incoming' && g.state.phase==='incoming') {
+        assert.ok(Math.abs(g.b.v.length()-SPEED)<1e-6);
+        assert.ok(before.distanceTo(g.b.p)>SPEED*dt*.85);
+      }
+      if(g.broken.length) break;
     }
-    if(first.kind===BLAST || first.kind===RAINBOW) assert.ok(g.broken.length>1);
-    sweepStage(g.s,first);
-    for(let i=0;i<150;i++) tickStage(g.s,dt,g.fx);
-    assert.equal(g.s.remaining,0);
-    assert.equal(g.broken.length,g.s.tiles.length);
-    assert.equal(new Set(g.broken).size,g.broken.length);
-    assert.ok(g.broken.length<=CAPACITY && MOTES<=400);
+    assert.ok(g.broken.some(t=>t.x*x>g.s.half*.8 && t.y*y>g.s.roof*.8));
   }
-  assert.equal(kinds.size,9);
+});
+
+test('a cleared lane banks and returns without awarding extra tiles',()=>{
+  const g=game();
+  for(const t of g.s.tiles) if(Math.abs(t.x)<g.s.dx && Math.abs(t.y)<g.s.dy) strike(g.s,t,g.fx);
+  until(g,()=>g.s.banks===1,[hand()]);
+  until(g,()=>g.state.phase==='incoming',[hand()]);
+  assert.equal(g.s.remaining,92);
+  assert.equal(g.state.returns,1);
+});
+
+test('the bank stays on the visible ray and inside the physical frame',()=>{
+  const {s,b,state}=game();
+  for(const x of [-.48,0,.48]) for(const y of [-.26,0,.26]) {
+    b.p.set(x,y,WALL+.07);
+    b.v.set(0,0,-SPEED);
+    const sight=b.p.clone().sub(state.head).normalize();
+    const distance=bankDistance(s,b,state.head);
+    b.p.addScaledVector(b.v,distance/SPEED);
+    assert.ok(b.p.clone().sub(state.head).normalize().distanceTo(sight)<1e-7);
+    assert.ok(Math.abs(b.p.x)+b.r<=s.half && Math.abs(b.p.y)+b.r<=s.roof);
+    assert.ok(b.p.z>=BACK+b.r-1e-7);
+  }
 });
 
 test('irregular cells reassemble the entire bevel outline without missing area',()=>{
@@ -205,25 +207,25 @@ test('irregular cells reassemble the entire bevel outline without missing area',
   }
 });
 
-test('separated sockets, unique IDs, finite locations and bounded counts over four cycles',()=>{
-  const {s}=game();
-  for(let n=0;n<32;n++) {
-    assert.equal(s.tiles.filter(t=>t.kind===GOLD).length,3);
-    assert.ok(s.tiles.length>=65 && s.tiles.length<=CAPACITY);
-    assert.deepEqual(s.keys.map(t=>t.index),[0,1,2]);
-    assert.ok(s.keys.some(t=>t.x<0) && s.keys.some(t=>t.x>0));
-    assert.ok(s.tiles.every(t=>t.alive && t.delay===Infinity && Number.isFinite(t.x+t.y+t.z+t.color)));
-    advance(s);
-  }
+test('only a fully cleared wall advances and its pool is reused',()=>{
+  const g=game(), first=g.s.tiles[0];
+  for(const t of g.s.tiles.slice(1)) strike(g.s,t,g.fx);
+  for(let i=0;i<40;i++) g.update(dt,[hand()]);
+  assert.equal(g.s.remaining,1);
+  assert.equal(g.s.number,1);
+  strike(g.s,first,g.fx);
+  until(g,()=>g.s.number===2,[hand()]);
+  assert.equal(g.s.remaining,96);
+  assert.equal(g.s.tiles[0],first);
+  assert.ok(g.s.tiles.every(t=>t.alive && !t.crack));
 });
 
-test('one-hand loops on every layout and repeat, with aspect, height, reach and clearance checks',()=>{
-  const sizes=[[.6,.4,.88],[1.1,.66,1.35],[2.8,1.8,2.2],[2.8,.4,1.4],[.6,1.8,1.4]];
-  for(let i=0;i<16;i++) {
-    const result=play(i,i%5===0?'seated':'accurate',...sizes[i%5]);
-    assert.equal(result.reason,'complete',JSON.stringify(result));
-    assert.equal(result.keys,3);
-    assert.equal(result.launches,1);
+test('one-hand clearance and full wall replay at different sizes',()=>{
+  for(const size of [[.6,.4,.88],[1.1,.66,1.35],[2.8,1.8,2.2],[2.8,.4,1.4],[.6,1.8,1.4]]) {
+    const result=play(...size);
+    assert.equal(result.cleared,true,JSON.stringify(result));
+    assert.equal(result.broken,96);
+    assert.ok(result.returns>4);
   }
 });
 
@@ -257,8 +259,8 @@ test('audio protects important voices and stops all sources on exit',()=>{
   const audio=soundscape(()=>({ctx,master:node()}));
   audio.open();
   for(let i=0;i<60;i++) audio.sound('break',0,i%7);
-  assert.equal(audio.count,8); // one per material, plus startup
-  for(let i=0;i<50;i++) audio.sound('super');
+  assert.equal(audio.count,2);
+  for(let i=0;i<50;i++) audio.sound('touch');
   assert.equal(audio.count,LIMIT);
   audio.dispose();
   assert.equal(active,0);
@@ -293,69 +295,15 @@ test('core, shield and flight ribbon use complementary batches through translate
   assert.ok(!shell.visible && !core.visible && outer.visible && open.visible && tail.visible);
 });
 
-test('an angled shot can bank while preserving forward progress',()=>{
-  const g=game();
-  g.state.phase='arena';
-  g.b.p.set(g.s.half-.09,0,-.5);
-  g.b.v.set(1.8,0,-3.1);
-  g.update(dt,[hand()]);
-  assert.ok(g.b.v.x<0 && g.b.v.z<0);
-  assert.ok(g.events.includes('bank'));
-  until(g,()=>g.state.phase!=='arena',[hand()]);
-});
-
-test('a prism propagates in its physical lane and a blast stays local',()=>{
-  for(const kind of [BLAST,RAINBOW]) {
-    const g=game(), t=g.s.tiles[1];
-    t.kind=kind;
-    strike(g.s,t,g.fx);
-    for(let i=0;i<70;i++) tickStage(g.s,dt,g.fx);
-    assert.ok(g.broken.length>1 && g.broken.length<g.s.tiles.length/2);
-    if(kind===RAINBOW) assert.ok(g.broken.every(o=>o.y===t.y && Math.abs(o.z-t.z)<.32));
-    else assert.ok(g.broken.every(o=>Math.hypot((o.x-t.x)/g.s.dx,(o.y-t.y)/g.s.dy)<2.17));
-  }
-});
-
-test('swept oriented hits catch fast shots, distinguish rear strikes and change rebound angles',()=>{
-  for(const kind of [MIRROR,JELLY,0]) {
-    const g=game(),t=g.s.tiles[0],b=g.b;
-    for(const o of g.s.tiles) o.alive=o===t;
-    t.x=t.y=0;t.z=WALL;t.kind=kind;t.yaw=kind===MIRROR?.47:0;
-    const sign=kind===0?1:-1;
-    b.p.set(.022,.014,WALL-sign*.28); b.v.set(0,0,sign*105);
-    const normal=new Vector3();
-    assert.ok(sweepBox(b.p,b.v,b.r,t,.006,normal)<.004);
-    assert.ok(normal.z*sign<0);
-    chamber(g.s,b,g.fx).run(.006,0);
-    assert.ok(t.crack && t.vz*sign>0 && (kind===MIRROR?t.u<0:t.u>0));
-    if(kind===MIRROR) assert.ok(b.v.x>60);
-    if(kind===JELLY) assert.ok(b.v.y>10 && b.v.z>0);
-  }
-});
-
-test('holding both hands together cannot repeatedly fire power shots',()=>{
-  const g=game();
-  until(g,()=>g.state.returns>=5,[hand(),hand('right')],18);
-  assert.equal(g.events.filter(n=>n==='duo').length,1);
-});
-
-test('a confined flight always returns even with grazing velocity',()=>{
-  const g=game();
-  g.state.phase='arena';
-  g.b.p.set(0,0,-1);
-  g.b.v.set(.13,0,0);
-  until(g,()=>g.state.phase==='incoming',[hand()],1.8);
-});
-
 test('overlapping cascades reuse the same bounded shard and chip buffers and drain completely',()=>{
   const g=game(), root=new Group();
   const pool=debris(root,g.s,null,{value:0},()=>{});
   const buffers=root.children.map(m=>m.instanceMatrix);
   for(let i=0;i<CAPACITY*4;i++) pool.burst(g.s.tiles[i%g.s.tiles.length]);
   pool.draw(dt);
-  const [a,b,c,soft,chips]=root.children;
+  const [a,b,c,chips]=root.children;
   assert.equal(a.count+b.count+c.count,CAPACITY);
-  assert.equal(soft.count+chips.count,MOTES);
+  assert.equal(chips.count,MOTES);
   for(let i=0;i<95;i++) pool.draw(dt);
   root.children.forEach((m,i)=>{
     assert.equal(m.instanceMatrix,buffers[i]);

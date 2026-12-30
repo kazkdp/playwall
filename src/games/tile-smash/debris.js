@@ -1,8 +1,8 @@
 import {
-  Color, DoubleSide, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4,
+  Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4,
   MeshBasicMaterial, OctahedronGeometry, ShaderMaterial, Vector3,
 } from 'three';
-import { JELLY, POP, LAVA, ICE, LIMIT, GOLD } from './formations.js';
+import { LIMIT } from './formations.js';
 import { fracture } from './fracture.js';
 import { inside } from './geometry.js';
 import { surface } from './tiles.js';
@@ -21,7 +21,6 @@ function shards(root,s,sheet,clock) {
       attribute float finish;
       attribute vec2 pivot;
       attribute vec4 impact, motion;
-      varying float cool;
       uniform float floorY;
       varying vec3 tint, N, V;
       varying vec2 st;
@@ -30,7 +29,6 @@ function shards(root,s,sheet,clock) {
         float t=impact.x;
         mat3 basis=mat3(instanceMatrix);
         vec3 home=instanceMatrix[3].xyz+basis*vec3(pivot,0.);
-        cool=impact.w==3.?smoothstep(.06,.65,t):0.;
         vec2 away=pivot-impact.yz;
         float seed=fract(dot(pivot,vec2(33.2,13.7))+home.x);
         vec3 axis=normalize(vec3(away.y+.21,-away.x,.26+seed));
@@ -46,7 +44,7 @@ function shards(root,s,sheet,clock) {
         vec3 pos=home+v*(u+.38*rest)/(1.+.21*t);
         pos.y=home.y+v.y*u-4.9*u*u+max(0.,rest*(.32*(9.8*land-v.y)-4.9*rest));
         float k=1.-smoothstep(.63+seed*.23,1.18,t);
-        pos.z=min(-.23,pos.z);
+        pos.z=min(-.065,pos.z);
         vec3 q=basis*(position-vec3(pivot,0.));
         vec4 view=modelViewMatrix*vec4(pos+spin*q*k,1.);
         gl_Position=projectionMatrix*view;
@@ -59,11 +57,10 @@ function shards(root,s,sheet,clock) {
       }`,
     fragmentShader:`
       ${surface}
-      varying float cool;
       void main(){
         vec3 c=jewel();
-        if(facet<0.) c=mix(c,kind==3.?vec3(1.,.2,.01):tint+.34, .38+.31*abs(normalize(N).x));
-        gl_FragColor=vec4(mix(c,vec3(.11,.027,.04),cool),1.);
+        if(facet<0.) c=mix(c,tint+.34, .38+.31*abs(normalize(N).x));
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -85,15 +82,13 @@ export function debris(root,s,sheet,clock,sound) {
   const batches=shards(root,s,sheet,clock);
   const slots=Array.from({length:CAPACITY},()=>({t:null,age:0,land:0}));
   const motes=Array.from({length:MOTES},()=>({
-    p:new Vector3(),v:new Vector3(),life:0,size:0,angle:0,kind:0,color:0,soft:false,spark:false,
+    p:new Vector3(),v:new Vector3(),life:0,size:0,angle:0,kind:0,color:0,spark:false,
   }));
   const matrix=new Matrix4(), color=new Color();
-  const soft=new InstancedMesh(new IcosahedronGeometry(1,0),new MeshBasicMaterial({...inside}),MOTES);
   const chips=new InstancedMesh(new OctahedronGeometry(),new MeshBasicMaterial({...inside}),MOTES);
-  soft.setColorAt(0,color);
   chips.setColorAt(0,color);
-  soft.frustumCulled=chips.frustumCulled=false;
-  root.add(soft,chips);
+  chips.frustumCulled=false;
+  root.add(chips);
   let cursor=0, index=0, cooldown=0;
   function contact(t) {
     for(let i=0;i<4;i++) {
@@ -101,29 +96,27 @@ export function debris(root,s,sheet,clock,sound) {
       m.p.set(t.x+t.u*t.w,t.y+t.v*t.h,t.z+t.d*.55);
       m.v.set(t.vx*.3+random()*3-1.5,t.vy*.36+random()*2,1.6);
       m.angle=random()*6; m.size=.006; m.life=.15;
-      m.soft=false; m.spark=true; m.kind=t.kind; m.color=0xfffac9;
+      m.spark=true; m.kind=t.kind; m.color=0xfffac9;
     }
   }
   function burst(t) {
-    const round=t.kind===JELLY || t.kind===POP;
-    if(!round) {
+    {
       const a=slots[cursor++%CAPACITY];
       a.t=t;
       a.age=0;
       a.land=.1+Math.sqrt(Math.max(0,t.y+s.roof)/4.9);
     }
-    const count=(round?10:0)+Math.ceil((s.wave?6:14+3*t.force)*s.quality)+(t.kind===GOLD?16:0);
+    const count=Math.ceil((14+3*t.force)*s.quality);
     for(let i=0;i<count;i++) {
       const m=motes[index++%MOTES];
-      m.soft=round && i<10;
-      m.spark=!m.soft && i%3===0;
+      m.spark=i%3===0;
       m.kind=t.kind;
       m.angle=random()*6;
       const x=random()-.5, y=random()-.5;
       m.p.set(t.x+x*t.w,t.y+y*t.h,t.z);
       m.v.set((x-t.u)*3+t.vx*.21,1.3+2*y+t.vy*.18,random()*2-.8+t.vz*.29);
-      m.color=m.spark ? 0xfff7c1 : t.kind===LAVA ? 0xff6609 : t.color;
-      m.size=m.soft ? s.size*(.09+random()*.12) : (m.spark?.006:.009+random()*.014);
+      m.color=m.spark ? 0xfff7c1 : t.color;
+      m.size=(m.spark?.006:.009+random()*.014);
       m.life=m.spark?.25+random()*.2:.74+random()*.45;
     }
   }
@@ -146,23 +139,22 @@ export function debris(root,s,sheet,clock,sound) {
       attr.impact.setXYZW(m.count,a.age,t.u,t.v,t.kind);
       attr.motion.setXYZW(m.count++,t.vx,t.vy,t.vz,t.force);
     }
-    soft.count=chips.count=0;
+    chips.count=0;
     for(const a of motes) {
       if((a.life-=dt)<=0) continue;
       a.v.multiplyScalar(Math.exp(-dt*.54));
       a.v.y-=dt*9.8;
       a.p.addScaledVector(a.v,dt);
-      if(a.p.z>-.13) { a.p.z=-.13; a.v.z*=-.37; }
+      if(a.p.z>-.055) { a.p.z=-.055; a.v.z*=-.37; }
       if(a.p.y < -s.roof+a.size && a.v.y<0) {
         a.p.y=-s.roof+a.size;
-        a.v.y*=a.soft?-.67:-.28;
-        if(a.soft && cooldown<=0) {sound('clatter',a.p.x,a.kind); cooldown=.09;}
+        a.v.y*=-.28;
       }
-      const m=a.soft ? soft : chips;
+      const m=chips;
       const r=a.size*Math.min(1,4*a.life);
-      const k=a.kind===JELLY ? 1+.3*Math.sin(23*a.life) : 1;
+      const k=1;
       matrix.makeRotationZ(a.angle+=dt*9);
-      matrix.scale(scale.set(r*k,r*(a.spark?5:a.kind===ICE?2:1.24)/k,r));
+      matrix.scale(scale.set(r*k,r*(a.spark?5:1.24)/k,r));
       matrix.setPosition(a.p);
       m.setMatrixAt(m.count,matrix);
       m.setColorAt(m.count++,color.setHex(a.color).multiplyScalar(.88+.32*Math.sin(a.angle)));
@@ -175,6 +167,6 @@ export function debris(root,s,sheet,clock,sound) {
       }
     }
   }
-  const all=[...batches,soft,chips], scale=new Vector3();
+  const all=[...batches,chips], scale=new Vector3();
   return { burst, draw, contact };
 }

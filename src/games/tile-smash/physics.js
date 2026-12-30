@@ -2,10 +2,10 @@ import { MathUtils, Vector3 } from 'three';
 import { WALL } from './formations.js';
 
 const { clamp } = MathUtils;
-export const BUBBLE = .58, RADIUS = .08, SUPER = .198, PALM = .088;
+export const BUBBLE = .58, RADIUS = .052, PALM = .088;
 export function palm(id) {
   return {
-    id, anchor:new Vector3(), direction:new Vector3(), valid: false, ready: false, pulse: 0, reach: 0,
+    id, swing:0, valid: false, ready: false, pulse: 0, reach: 0,
     p: new Vector3(), last: new Vector3(), v: new Vector3(), n: new Vector3(),
     tip: new Vector3(), priorTip: new Vector3(), contact: new Vector3(),
   };
@@ -17,6 +17,7 @@ const finite = p => p && Number.isFinite(p.x + p.y + p.z);
 export function track(h, hands, dt, glassZ, stale) {
   const was = h.valid;
   h.valid = h.ready = false;
+  h.swing=was?Math.max(0,h.swing-dt):0;
   h.pulse = Math.max(0, h.pulse - dt);
   h.v.setScalar(0);
   if (stale) return;
@@ -46,6 +47,7 @@ export function track(h, hands, dt, glassZ, stale) {
     }
     h.ready = true;
     h.v.subVectors(h.p, h.last).divideScalar(Math.max(dt, .005)).clampLength(0, .85);
+    if(h.v.z<-.045 || h.v.x*h.v.x+h.v.y*h.v.y>.0081) h.swing=.095;
     return;
   }
 }
@@ -91,68 +93,24 @@ export function intercept(out, state, h, r) {
     Math.max(.035,head.z-Math.sqrt(Math.max(.085,min*min-(u*u+v*v)*stretch*stretch))));
 }
 
-// Work in projected cell units so the same small tilt covers a similar
-// fraction of a wide, tall or child-sized opening. Never target the reactor.
-export function aim(out,s,b,h,head=null) {
-  const nx=-2*h.n.x*h.n.z, ny=-2*h.n.y*h.n.z;
-  const x=nx+clamp(h.v.x,-.5,.5)*1.26+clamp((b.p.x-h.p.x)*.74,-.08,.08);
-  const y=ny+clamp(h.v.y,-.5,.5)*1.14+clamp((b.p.y-h.p.y)*.74,-.08,.08);
-  const ax=clamp(x*6.7+(head?(h.p.x-head.x)*2.4:0),-10,10);
-  const ay=clamp(y*4.7+(head?(h.p.y-head.y+.36)*2.8:0),-7,7);
-  out.set(ax*s.dx,ay*s.dy,WALL);
-  if(!head) return out;
-
-  // Only a changed return can increase help. Compare to the last intentional
-  // pose, not to incoming ball velocity (which changes even for a still hand).
-  const active=h.v.lengthSq()>.0036 || h.anchor.distanceToSquared(h.p)>.00032 ||
-    h.direction.distanceToSquared(h.n)>.0012;
-  if(active) { h.anchor.copy(h.p); h.direction.copy(h.n); }
-  let best=Infinity,tx=0,ty=0;
-  for(const t of s.keys) {
+// Aim at the front contact plane. No attraction to the centre or rear wall.
+export function aim(out,s,b,h) {
+  const x=-2*h.n.x*h.n.z+clamp(h.v.x,-.5,.5)*1.3;
+  const y=-2*h.n.y*h.n.z+clamp(h.v.y,-.5,.5)*1.3;
+  const margin=b.r+.012;
+  out.set(clamp(x*6.8*s.dx,margin-s.half,s.half-margin),
+    clamp(y*4.8*s.dy,margin-s.roof,s.roof-margin),WALL+s.depth*.5+b.r);
+  // Catch near misses at an exposed edge, particularly the final few tiles.
+  if(s.remaining>=12) return out;
+  let best=1.22, nearest=null;
+  for(const t of s.tiles) {
     if(!t.alive || t.crack) continue;
-    const k=(b.p.z-WALL)/(b.p.z-t.z);
-    const u=(b.p.x+(t.x-b.p.x)*k-out.x)/s.dx;
-    const v=(b.p.y+(t.y-b.p.y)*k-out.y)/s.dy;
-    const d=Math.hypot(u,v);
-    if(d<best && ax*t.x/s.dx>=-.55 && ay*t.y/s.dy>=-.44) {
-      best=d; tx=u; ty=v;
-    }
+    const d=Math.hypot((t.x-out.x)/s.dx,(t.y-out.y)/s.dy);
+    if(d<best) { best=d; nearest=t; }
   }
-  const help=active ? clamp((s.failed-2)*.37,0,3.7) : 0;
-  const range=(s.level===0?1.82:1.09)+help;
-  if(best<range && best>0) {
-    const a=Math.min(.92,((s.level===0?.54:.34)+help*.79)/best);
-    out.x+=tx*s.dx*a; out.y+=ty*s.dy*a;
-    if(help>0) s.assists++;
+  if(nearest && best>.55) {
+    out.x=clamp(nearest.x,margin-s.half,s.half-margin);
+    out.y=clamp(nearest.y,margin-s.roof,s.roof-margin);
   }
   return out;
-}
-
-// Sweep the orb against a local, radius-expanded oriented box. Return time
-// in seconds and the first entering face normal transformed to wall space.
-// The same proxy describes both sides of tiles and the rear flippers.
-export function sweepBox(p,v,r,t,max,n) {
-  const c=Math.cos(t.yaw), s=Math.sin(t.yaw);
-  const dx=p.x-t.x, dz=p.z-t.z;
-  const x=dx*c-dz*s, y=p.y-t.y, z=dx*s+dz*c;
-  const u=v.x*c-v.z*s, w=v.x*s+v.z*c;
-  const a=t.w*.458+r, b=t.h*.458+r, d=t.d*.5+r;
-  let near=-Infinity, far=max, axis=0, sign=1;
-  for(let i=0;i<3;i++) {
-    const q=i===0?x:i===1?y:z, speed=i===0?u:i===1?v.y:w, extent=i===0?a:i===1?b:d;
-    if(Math.abs(speed)<1e-8) {
-      if(Math.abs(q)>extent) return Infinity;
-      continue;
-    }
-    const dir=speed>0?-1:1;
-    const enter=(dir*extent-q)/speed;
-    if(enter>near) { near=enter; axis=i; sign=dir; }
-    far=Math.min(far,(-dir*extent-q)/speed);
-    if(near>far) return Infinity;
-  }
-  if(far<0 || near===-Infinity) return Infinity;
-  if(axis===0) n.set(c*sign,0,-s*sign);
-  else if(axis===1) n.set(0,sign,0);
-  else n.set(s*sign,0,c*sign);
-  return Math.max(0,near);
 }

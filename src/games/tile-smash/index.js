@@ -18,16 +18,6 @@ function chamber(g,w,h) {
     g.strokeStyle=i%2?'#385384':'#47eaff';
     g.stroke();
   }
-  g.translate(100,94);
-  g.fillStyle='#ffbd08';
-  g.strokeStyle='#fff5ab';
-  g.lineWidth=3;
-  g.beginPath();
-  for(let i=0;i<10;i++) {
-    const r=i%2?19:37;
-    g.lineTo(Math.sin(i*.62832)*r,-Math.cos(i*.62832)*r);
-  }
-  g.closePath(); g.fill(); g.stroke();
   g.restore();
 }
 
