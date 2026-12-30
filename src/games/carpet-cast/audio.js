@@ -51,6 +51,7 @@ export function sound(root,listener){
       case 'miss':sweep(430,870,.17,.021,0,true);break;
       case 'plop':sweep(622,157,.19,.07);sweep(350,910,.127,.035,.09);break;
       case 'ready':sweep(214,781,.155,.087);sweep(520,296,.23,.061,.1);break;
+      case 'tug':sweep(510,185,.16,.047,0,true);break;
       case 'lift':sweep(270,1120,.74,.031);break;
       case 'breach':
         sweep(1700,260,.48,.118,0,true);

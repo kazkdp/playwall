@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, BufferAttribute, Group, Vector3 } from 'three';
+import { Bone, Box3, BufferAttribute, Group, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { opening, survey, pathPoint, safe, plan, finite, clear, coves } from './placement.js';
 import { scoopHand } from './hand.js';
+import { handMask } from './hand-mask.js';
 import { anatomy, lengths } from './creatures.js';
 import game from './game.js';
 import { floodGrid, shoreDistance } from './spill.js';
@@ -454,7 +455,14 @@ test('a grip on the glass is distinct from a fresh reach for the fish',()=>{
   assert.equal(b.cargo,null);
   lift([h],-.10,90);
   assert.equal(b.stage,'full');
-  lift([h],.17,80);
+  lift([h],.17);
+  lift([h],.16);
+  h.shape.curl=0;tick(6,[h]);
+  const cord=b.handles[0],a=cord.path[0];
+  h.shape.palm.lerpVectors(a,cord.p,(start.y-.17-a.y)/(cord.p.y-a.y));
+  h.shape.curl=.8;tick(3,[h]);
+  for(let j=4;j>0;j--){h.shape.palm.lerp(start,1/j);tick(5,[h]);}
+  tick(25,[h]);
   assert.equal(b.stage,'raised');
   assert.equal(s.rescued,0);
   // Turning a closed fist upward still holds the rim. Opening it in
@@ -490,7 +498,7 @@ test('two grips share travel and preserve the catch across missing poses and han
   assert.equal(b.depth,1);
   head.position.x=0;tick(3,[]);
   const [other]=grab(1);
-  lift([other],.17);
+  for(let i=0;i<3;i++)lift([other],.16);
   assert.equal(b.stage,'raised');
   take(other);
   other.shape.palm.z-=.13;tick(10,[other]);
@@ -511,7 +519,7 @@ test('seated controller, early release, blocked placement and actual arrival at 
   lift([h],-.17,90);
   assert.equal(b.stage,'full');
   const index=b.cargo;
-  lift([h],.17);
+  lift([h],.17);lift([h],.17);
   take(h);
   h.active=false;tick(8,[h]);
   assert.equal(b.stage,'raised');
@@ -551,7 +559,7 @@ test('one bowl through family, ripple, deep reef, whale and replay',()=>{
     assert.equal(b.stage,'full',JSON.stringify(s.fish));
     const id=b.cargo;
     assert.ok(!order.includes(id));order.push(id);
-    lift(hands,.17);
+    for(let i=0;i<3;i++)lift(hands,.16);
     assert.equal(b.stage,'raised');
     const h=hands[n%2];
     take(h);
@@ -590,6 +598,105 @@ test('a missing floor never lifts a loaded bowl or leaves a stranded fish',()=>{
   assert.equal(b.depth,1);
   assert.equal(b.cargo,index);
   assert.equal(s.rescued,0);
-  lift(grab(),.17);
+  const again=grab();
+  for(let i=0;i<3;i++)lift(again,.16);
   assert.equal(b.stage,'raised');
+});
+
+test('either hand can take the same rope below the other, hold progress and finish the rescue',()=>{
+  for(const hand of [true,false]){
+    const {b,tick,grab,lift,take,state:s}=rig();
+    const [right]=grab(1,hand);
+    const pos=h=>h.shape?.palm||h;
+    const close=(h,active)=>{if(hand)h.shape.curl=active?.8:0;else h.active=active;};
+    const left=hand?{id:'left',hand,shape:{palm:V(),normal:V(0,-1,0)}}:{id:'left',hand};
+    lift([right],-.17,90);
+    const cargo=b.cargo,cord=b.handles[1];
+    assert.equal(b.stage,'full');
+    lift([right],.175,18);
+    assert.ok(b.depth>.6&&b.depth<.7);
+    for(const [upper,lower] of [[right,left],[left,right]]){
+      const depth=b.depth;
+      assert.ok(cord.showOffer);
+      assert.ok(cord.offer.y<pos(upper).y-.09);
+      Object.assign(pos(lower),cord.offer);
+      close(lower,false);tick(3,[upper,lower]);
+      close(lower,true);tick(4,[upper,lower]);
+      assert.equal(b.grips,2);
+      assert.ok(b.holds.every(h=>h.cord===cord));
+      assert.ok(cord.path[1].distanceTo(pos(lower))<.001);
+      assert.equal(b.depth,depth);
+      close(upper,false);tick(4,[upper,lower]);
+      assert.equal(b.grips,1);
+      assert.equal(b.depth,depth);
+      // The old hand can reach back down without undoing the new pull.
+      pos(upper).y-=.12;
+      pos(lower).y+=.175;
+      tick(19,[lower,upper]);
+      assert.ok(b.depth<depth-.25);
+    }
+    assert.equal(b.stage,'raised');
+    assert.equal(b.cargo,cargo);
+    assert.equal(s.rescued,0);
+    take(left);
+    pos(left).z-=.15;tick(12,[left]);pos(left).z-=.15;tick(48,[left]);
+    assert.equal(s.rescued,1);
+    assert.equal(b.cargo,null);
+  }
+});
+
+test('pulls resist noisy holds, simultaneous grips, backsliding and tracking jumps',()=>{
+  const {b,tick,grab,lift}=rig();
+  const hands=grab();
+  lift(hands,-.17,90);
+  for(let i=0;i<60;i++)lift(hands,i%2?-.005:.005,1);
+  assert.equal(b.depth,1);
+  lift(hands,.17);
+  const saved=b.depth;
+  assert.ok(saved>.64&&saved<.68);
+  for(let i=0;i<4;i++){lift(hands,-.1);lift(hands,.1);}
+  assert.equal(b.depth,saved);
+  tick(6,[]);
+  lift(hands,.12);
+  assert.equal(b.depth,saved);
+  tick(42,[]);
+  assert.ok(!b.grips&&b.depth===saved);
+  const far={id:'left',hand:true,shape:{curl:.9,palm:V(-.55,-.19,1.32)}};
+  tick(5,[far]);lift([far],.15);
+  assert.ok(!b.grips&&b.depth===saved);
+  const [h]=grab(1);
+  lift([h],.17);
+  assert.ok(b.depth<saved-.3);
+  lift([h],.17);
+  assert.equal(b.stage,'raised');
+});
+
+test('hand tracking can start late, switch devices and exit without changing SDK resources',()=>{
+  const hand={},overlay=handMask({input:{xr:{visualAdapters:{hand}}}});
+  const hands=[{id:'right',hand:true,shape:{}}];
+  overlay.update(hands);
+  function connect(){
+    const model=new Group(),skin=new SkinnedMesh();
+    skin.bind(new Skeleton([new Bone()]));
+    model.add(skin);
+    hand.right={visual:{model}};
+    return model;
+  }
+  const first=connect(),[skin]=first.children;
+  let freed=false;
+  for(const item of [skin.geometry,skin.material])item.addEventListener('dispose',()=>{freed=true;});
+  overlay.update(hands);overlay.update(hands);
+  const mask=first.children[1];
+  assert.equal(first.children.length,2);
+  assert.ok(mask.visible&&mask.skeleton===skin.skeleton);
+  overlay.update([]);
+  assert.ok(!mask.visible);
+  overlay.update([{id:'right',hand:false}]);
+  assert.ok(!mask.visible);
+  const second=connect();
+  overlay.update(hands);
+  assert.ok(!mask.parent&&second.children.length===2);
+  overlay.dispose();
+  assert.equal(second.children.length,1);
+  assert.ok(!freed&&skin.visible);
 });
