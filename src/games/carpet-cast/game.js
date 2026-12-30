@@ -14,11 +14,11 @@ export default {
     const root=new Group(),play=new Group(),eye=new Vector3();
     group.add(root);root.add(play);
     root.visible=false;
-    const shared=uniforms(base),disk=windows(root,base),place=ocean(root,shared,base);
+    const shared=uniforms(base),disk=windows(root,base,shared),place=ocean(root,shared,base);
     const audio=sound(root,listener),fx=effects(play,shared),line=tackle(play,shared);
     const sim=rescue(play,shared,(event,p,kind)=>{
       audio.play(event,p,kind);
-      if(event!=='lift' && event!=='release')fx.pop(event==='parade'?hole:p,hole);
+      if(event!=='lift' && event!=='release')fx.pop(event==='parade'?hole:p,hole,event);
     });
     const {state,hand}=sim;
     let scan,hole,age=0,time=0,nextScan=0,disposed=false,started=false,cycle=0,lastSound=0;
@@ -61,7 +61,7 @@ export default {
         lastSound=time;audio.play('line',hand.anchor);
       }
       line(hand,state.lure,hole,time,sim.tight,sim.hidden,!!hand.owner&&state.phase!=='parade');
-      fx.update(hole,dt,time);
+      fx.update(hole,dt,time,sim.fish,state.phase);
     }
     return {update,state,dispose(){
       if(disposed)return;
