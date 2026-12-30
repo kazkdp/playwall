@@ -2,12 +2,12 @@ import { PositionalAudio } from 'three';
 import { clamp, far } from './layout.js';
 
 export const voiceCount=28;
-export const delayBetween={duck:.05,coin:.012,cash:.05,spin:.2,boing:.02,thump:.05,slime:.05,fanfare:1,chime:.5,slosh:.25,snap:.041,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
+export const delayBetween={crash:1.2,duck:.05,coin:.012,cash:.05,spin:.2,boing:.02,thump:.05,slime:.05,fanfare:1,chime:.5,slosh:.25,snap:.041,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
   candy:.011,rattle:.05,shake:.05,egg:.02,wood:.045,thud:.028,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3','clink_4','clink_5','clink_6','clink_7','clink_8'], knock:['knock_1','knock_2'],
   fracture:['shatter_1','shatter_2','shatter_3','shatter_4','shatter_5'],
-  marble:['marble_1','marble_2','marble_3','marble_4'],slosh:['slosh'],snap:['snap'],
+  marble:['marble_1','marble_2','marble_3','marble_4'],crash:['crash_1','crash_2','crash_3'],slosh:['slosh'],snap:['snap'],
   skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],pop:['balloon_pop'],
   candy:['candy_1','candy_2','candy_3','candy_4','candy_5'],rattle:['rattle_1','rattle_2','rattle_3'],shake:['shake_1','shake_2','shake_3'],egg:['egg_1','egg_2','egg_3'],splash:['splat_heavy','splash_2','splash_3'],
   split:['melon_split'],duck:['duck_1','duck_2','duck_3','duck_4'],
@@ -87,7 +87,7 @@ export function courtyardSound(root,listener,L,assets=clips){
       }catch{/* Try another format, then fall back locally. */}
     }
   }
-  let ctx,court=null,ended=false;
+  let ctx,court=null,ended=false,bed=null,big=null;
   async function init(){
     const head=listener?.();if(!head||ended||ctx)return;
     ctx=head.context;
@@ -123,17 +123,21 @@ export function courtyardSound(root,listener,L,assets=clips){
       mix.connect(send);send.connect(room);room.connect(limit);
       nodes.push(room,send);
     }
-    for(let i=0;i<voiceCount;i++){
+    // Everything but the big crash runs through `bed`, which steps back for a
+    // moment when a whole load goes at once.
+    bed=ctx.createGain();bed.connect(mix);nodes.push(bed);
+    for(let i=0;i<=voiceCount;i++){
       const speaker=new PositionalAudio(head);
       speaker.panner.panningModel='equalpower';speaker.setRefDistance(1.12);speaker.setRolloffFactor(.42);
-      speaker.gain.disconnect();speaker.gain.connect(mix);speaker.hasPlaybackControl=false;
+      speaker.gain.disconnect();speaker.gain.connect(i<voiceCount?bed:mix);speaker.hasPlaybackControl=false;
       root.add(speaker);
       const tone=ctx.createBiquadFilter?.();
       if(tone){tone.type='lowpass';tone.connect(speaker.panner);nodes.push(tone);}
       // The further down it lands, the more of it comes back off the walls.
       let echo=null;
       if(court){echo=ctx.createGain();echo.gain.value=0;speaker.gain.connect(echo);echo.connect(court);nodes.push(echo);}
-      pool.push({speaker,tone,echo,until:0,source:null});
+      const voice={speaker,tone,echo,until:0,source:null};
+      if(i<voiceCount)pool.push(voice);else big=voice;
     }
     // Bound cold-start network time. Avoid synthesizing long, unused
     // fracture buffers on the render thread when real takes are present.
@@ -143,7 +147,7 @@ export function courtyardSound(root,listener,L,assets=clips){
         const decoded=(await Promise.all(names.map(sample))).filter(Boolean);
         if(ended)return;
         if(decoded.length)buffers[key]=decoded;
-        else if(key!=='knock')buffers[key]=[synth(ctx,key)];
+        else if(key!=='knock'&&key!=='crash')buffers[key]=[synth(ctx,key)];
       }));
     }finally{clearTimeout(timer);}
   }
@@ -152,8 +156,27 @@ export function courtyardSound(root,listener,L,assets=clips){
     speaker.position.applyMatrix4(p.z>0?L.dock:L.matrix);
     speaker.updateMatrixWorld(true);
   }
+  // Ten smashes in a row are only ten smashes. When they come together this
+  // goes over the top: one deep blow and a long rain of glass.
+  function crash(p,amp){
+    const list=buffers.crash, now=ctx.currentTime;
+    if(!list||now-(last.crash??-9)<delayBetween.crash)return;
+    last.crash=now;
+    big.source?.stop();big.source?.disconnect();
+    const source=ctx.createBufferSource(), {speaker}=big;
+    takes.crash=((takes.crash??Math.floor(Math.random()*list.length))+1)%list.length;
+    source.buffer=list[takes.crash];source.playbackRate.value=1.06-.16*clamp(amp);
+    place(speaker,p);
+    speaker.gain.gain.value=.34+.42*clamp(amp);
+    if(big.echo)big.echo.gain.value=.3;
+    if(big.tone)big.tone.frequency.value=9000+6000*clamp(amp);
+    source.connect(big.tone??speaker.panner);source.start(now);big.source=source;
+    const g=bed.gain;
+    g.cancelScheduledValues(now);g.setTargetAtTime(1-.5*clamp(amp),now,.012);g.setTargetAtTime(1,now+.3,.35);
+  }
   function play(key,p,amp,pitch=1){
     if(!ctx||ctx.state!=='running'||ended)return;
+    if(key==='crash'){crash(p,amp);return;}
     // Use lower, weightier glass for a jug or a hard strike. Both types
     // share the clink cooldown even when alternating between them.
     const bank=key==='clink' && pitch<.8 && buffers.knock?'knock':key;
@@ -195,7 +218,7 @@ export function courtyardSound(root,listener,L,assets=clips){
   return {ready:init(),play,ensure(){if(!ctx&&listener?.())init();},
     dispose(){
       ended=true;abort.abort();
-      for(const {speaker,source} of pool){
+      for(const {speaker,source} of big?[...pool,big]:pool){
         source?.stop();source?.disconnect();speaker.panner.disconnect();speaker.gain.disconnect();speaker.removeFromParent();
       }
       for(const node of nodes)node.disconnect();
