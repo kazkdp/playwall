@@ -1,74 +1,65 @@
-import { fight, grip, REACH, snap } from './chase.js';
-import { SPLITTER } from './cast.js';
 import { clamp, smooth } from './math.js';
+import { CELL } from './floor.js';
+import { TUNE, cellX, cellZ } from './soup.js';
 
-// The thief can be reached from a little further, since it guards the wall.
-const THIEF=1.5;
-
-// Contact follows the axis of the actual flared lip, and ends where the
-// visible swirl does. Never reaches around the player to another target.
-export function contact(g,ray,power=0,reach=REACH) {
-  const x=g.x-ray.x,y=g.y-ray.y,z=g.z-ray.z;
-  const along=x*ray.dx+y*ray.dy+z*ray.dz;
-  if(along<-.065 || along-g.r>reach+.5*power) return 0;
-  const dist=Math.sqrt(Math.max(0,x*x+y*y+z*z-along*along));
-  const width=.05+g.r*.8+Math.max(0,along)*.11+power*.075;
-  return clamp((width-dist)/(.46*width));
+// Ray starts at the moving brass rim, in glass coordinates.
+export function aim(p,ray,y) {
+  const flat=Math.hypot(ray.dx,ray.dz);
+  if(flat>.001) {p.dx=ray.dx/flat;p.dz=ray.dz/flat;}
+  const range=ray.dy<0?Math.min(TUNE.reach,Math.max(0,ray.y-y)*flat/-ray.dy):TUNE.reach;
+  p.x=ray.x+p.dx*range;p.z=ray.z+p.dz*range;
 }
 
-// Hook, fight, gulp. One fight at a time, unless a vortex is running.
-export function drawIn(s,g,ray,dt,events) {
-  const boost=s.pressure*(s.accent>=9?1.46:s.accent>=7?1.23:1);
-  let pull=0;
-  if(!g.reel) {
-    if(!g.hooked) {
-      const busy=boost<.5 && s.ghosts.some(h=>h.live && h.hooked && !h.reel);
-      pull=ray?.on && !busy && !(g.wall && g.knock<1.35)?contact(g,ray,boost,g.thief?THIEF:REACH):0;
-      if(pull<.22) pull=0;
-      if(pull && !g.hold && g.age>g.chirp) {events?.('squeak',g);g.chirp=g.age+.78;}
-      g.hold=pull?g.hold+dt:0;
-      if(g.hold>=.14) {
-        g.hooked=true;g.wall=null;g.fright=0;g.act='';
-        g.state=g.thief?g.state:'fight';
-        g.strain=Math.max(.02,g.worn);
-        g.surge=.12;g.slack=0;
-        events?.('hook',g);
-      }
-    } else {
-      pull=grip(g,ray);
-      if(pull) {
-        g.slack=0;
-        g.strain=clamp(g.strain+dt*pull*(1+.8*boost)/fight(g));
-        if(g.strain>=1 && g.kind===SPLITTER) g.burst=true;
-        else if(g.strain>=1) {
-          g.reel=.001;
-          if(g.helper) g.brace=.27;
-          events?.('gulp',g);
-        }
-      } else if((g.slack+=dt)>.5) snap(s,g,events);
+
+// All members are credited together. Queue the actual swallows so the
+// slow cheek compression and the note at release never overlap a second pop.
+export function queue(s) {
+  for(let i=0;i<s.batch.length;i++) {
+    const w=s.batch[i];
+    s.lastPop=w.popAt=Math.max(s.elapsed+.57,s.lastPop+.18);
+    w.index=i;w.triple=s.batch.length===3 && i===2;
+    w.reel=.001;
+  }
+}
+
+export function reel(s,dt,event) {
+  s.jam=0;s.kick=Math.max(0,s.kick-6*dt);
+  for(const w of s.ghosts) if(w.reel) {
+    const left=w.popAt-s.elapsed;
+    const previous=w.reel;
+    // Slow at the cheeks, then snap the last few centimetres into the lip.
+    w.reel=left>.24?.001+.54*smooth((.57-left)/.33):
+      left>.10?.541+.14*(.24-left)/.14:.681+.319*smooth(1-left/.10);
+    if(previous<.54 && w.reel>=.54) event?.('jam',w);
+    s.jam=Math.max(s.jam,smooth((w.reel-.49)*12)*(1-smooth((w.reel-.71)*9)));
+    if(left<=0) {
+      w.reel=0;s.kick=1;s.inside++;
+      event?.('pop',w);
     }
   }
-  if(g.brace>0) g.brace=Math.max(0,g.brace-dt);
-  else if(g.reel && ray) {
-    // Slow at the cheeks. The last few centimetres snap into the inlet.
-    const stuck=smooth((g.reel-.52)/.1)*(1-smooth((g.reel-.71)/.09));
-    const previous=g.reel;
-    g.reel+=dt*(1-(g.kind===1?.79:.66)*stuck)/(g.kind===1?.51:.367);
-    if(previous<.54 && g.reel>=.54) events?.('jam',g);
-    s.jam=Math.max(s.jam,stuck);
+}
+
+// The far rim goes first. A travelling crest follows the shrinking
+// shoreline into the intake. Nothing flows through an excluded cell.
+export function finish(s,dt) {
+  const g=s.grid;
+  if(!s.draining) {
+    s.draining=true;
+    let far=.001;
+    for(let k=0;k<g.soup.length;k++) {
+      const d=Math.hypot(cellX(g,k)-s.spot.x,cellZ(g,k)-s.spot.z);
+      g.arrival[k]=d;
+      if(g.soup[k]) far=Math.max(far,d);
+    }
+    for(let k=0;k<g.soup.length;k++) g.arrival[k]=1-g.arrival[k]/far;
   }
-  // Damped extension and lateral lag are separate from capture credit.
-  const load=g.reel?1:g.hooked?.42+.4*smooth(g.strain)+.18*g.heave:0;
-  g.spring+=dt*((load-g.tension)*225-20*g.spring);
-  g.tension=clamp(g.tension+g.spring*dt);
-  const winding=boost*g.tension*(1-smooth(g.reel*1.4));
-  g.orbit+=(winding-g.orbit)*(1-Math.exp(-dt*12));
-  if(ray) {
-    const d=Math.hypot(g.x-ray.x,g.y-ray.y,g.z-ray.z);
-    const side=(g.x-ray.x)*ray.dz-(g.z-ray.z)*ray.dx;
-    const lift=(g.y-ray.y)-ray.dy*d;
-    const desired=clamp((side+.6*lift)*3,-.45,.45);
-    g.whip+=(desired-g.whip)*(1-Math.exp(-dt*9));
+  const fraction=clamp(s.time/1.2);
+  let taken=0;
+  for(let k=0;k<g.soup.length;k++) if(g.soup[k]) {
+    const was=g.soup[k];
+    g.soup[k]=Math.min(was,1-smooth((fraction-.8*g.arrival[k])*5));
+    taken+=was-g.soup[k];
   }
-  return g.hooked||g.reel?1+g.strain:pull;
+  s.flow=clamp(taken*CELL*CELL/Math.max(.001,dt),0,.42);
+  s.fill+=(1-s.fill)*fraction;
 }

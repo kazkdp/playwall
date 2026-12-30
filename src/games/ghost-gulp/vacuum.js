@@ -1,6 +1,6 @@
 import { Group, Matrix4, Quaternion, Vector4 } from '@iwsdk/core';
 import { lacquer, TAU, turn, vec } from './craft.js';
-import { CAPACITY, liquid } from './juice.js';
+import { liquid } from './juice.js';
 import { clamp, smooth } from './math.js';
 
 const teal=0x07908a, jade=0x40e0bd, deep=0x06555d, gold=0xfbb451, patina=0xac5627;
@@ -217,11 +217,11 @@ function collector(frame,cast,metal) {
   cap.box(gold,0,-.004,.095,.012,.015,.005);
   const lid=cap.mount(frame,metal);
   lid.position.set(0,.153,-.055);
-  const juice=liquid(frame,cast,metal.uniforms,1);
+  const juice=liquid(frame,cast,metal.uniforms);
   const last=vec(),speed=vec(),drift=vec(),impulse=vec(),inv=new Quaternion();
   let moving=false,vx=0,vz=0;
   function move(s,dt) {
-    lid.rotation.x=-1.66*(s.target?smooth(s.travel*12)*(1-smooth((s.travel-.4)*7)):0);
+    lid.rotation.x=-.06*s.pull;
     const tilt=juice.pose;
     if(frame.visible && moving && dt>0){
       drift.subVectors(frame.position,last).divideScalar(dt).clampLength(0,1.5);
@@ -234,18 +234,20 @@ function collector(frame,cast,metal) {
       tilt.y=clamp(tilt.y+vz*dt,-.15,.15);
     } else {speed.set(0,0,0);vx=vz=tilt.x=tilt.y=0;}
     moving=frame.visible;last.copy(frame.position);
-    juice.set(0,s.tank,0,.074,-.014,.043,.064);
+    juice.set(s);
   }
-  return {move,dispose:juice.dispose};
+  return {move};
 }
 
 const finite=p=>p && Number.isFinite(p.x+p.y+p.z);
 const squeezed=h=>h.active || h.start || (h.hand && (h.shape?.curl>.68 || h.shape?.pinch>.81));
-export function owner(hands,last) {
+function owner(hands,last,open) {
+  open.left=open.right=false;
   let best=null,score=-Infinity;
   for(const h of hands) {
     if(!finite(h.shape?.palm??h) || !finite(h.dir) || Math.hypot(h.dir.x,h.dir.y,h.dir.z)<.5) continue;
-    const rank=(squeezed(h)?5:0)+(h.start?3:0)+(last===h.id?.74:0)-h.dir.z+.21*h.y;
+    open[h.id]=!squeezed(h);
+    const rank=(squeezed(h)?5:0)+(h.start?3:0)+(last===h.id?2.65:0)-h.dir.z+.21*h.y;
     if(rank>score) {best=h;score=rank;}
   }
   return best;
@@ -277,10 +279,10 @@ export function vacuum(parent,cast,base,glassZ) {
   const tank=collector(frame,cast,metal);
   const pos=vec(),dir=vec(),up=vec(0,1,0),mat=new Matrix4(),rotation=new Quaternion();
   const aim={x:0,y:0,z:0,dx:0,dy:0,dz:0,on:false};
-  let side=null,spin=0,nextPulse=0;
+  let side=null,spin=0;
   function track(h,dt,t,s) {
-    dial.x=Math.min(40,Math.ceil(40*s.tank.units/CAPACITY));
-    dial.y=clamp(1-(s.elapsed-s.last)*4)+s.pressure*.72;
+    dial.x=Math.min(40,Math.ceil(40*s.fill));
+    dial.y=s.kick+s.pull*.5;
     frame.visible=!!h;
     if(!h) {side=null;spin=0;aim.on=false;return null;}
     pos.copy(h.shape?.palm??h);
@@ -295,25 +297,35 @@ export function vacuum(parent,cast,base,glassZ) {
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
     aim.pressed=!!squeezed(h);
     const on=aim.pressed && (s.phase==='attract' || s.phase==='play');
-    spin+=((on?1+.37*s.pressure:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
+    spin+=((on?1+.37*s.pull:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
     dial.w=s.jam>.02?s.jam:-recoil;
     frame.position.x+=spin*.0009*Math.sin(t*131);
+    if(s.phase==='gulped') {
+      frame.position.x+=.003*Math.sin(t*61);
+      frame.position.y+=.003*Math.cos(t*83);
+    }
     dial.z=spin;
     fan.rotation.z+=dt*(1+spin*(33-s.jam*25));
-    // A hooked ghost tugs the nozzle a little way after it.
-    const g=s.focus;
-    if(on && g?.hooked && g.heave>0)
-      frame.position.addScaledVector(dir.subVectors(g,frame.position).normalize(),.008*g.heave);
     dir.set(0,0,-1).applyQuaternion(frame.quaternion);
-    frame.position.addScaledVector(dir,-.011*recoil);
+    const swell=1+s.pull*(.035+.012*Math.sin(t*23));
+    frame.scale.set(swell,swell,1);
+    frame.position.addScaledVector(dir,.009*s.pull-.011*recoil);
     pos.copy(frame.position).addScaledVector(dir,.216-.014*s.jam-.008*recoil);
     aim.x=pos.x;aim.y=pos.y;aim.z=pos.z;
     aim.dx=dir.x;aim.dy=dir.y;aim.dz=dir.z;aim.on=on;
-    if(on && t>nextPulse) {h.buzz?.(.045+.105*s.load+(g?.hooked?.3*g.heave:0),55);nextPulse=t+.102;}
     return aim;
   }
   const vecZero=vec();
-  return {frame,track,tank,get spin(){return spin;}};
+  // A squeeze may also transfer ownership. Require an open sample on
+  // that same tracked hand, including after loss or a change of input.
+  const open={left:false,right:false};
+  function choose(hands,last,s) {
+    const left=open.left,right=open.right;
+    const h=owner(hands,last,open);
+    if(h && h.id!==last) s.armed=h.id==='left'?left:right;
+    return h;
+  }
+  return {choose,track,tank};
 }

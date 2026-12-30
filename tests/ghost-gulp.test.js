@@ -1,841 +1,478 @@
+import * as S from '../src/games/ghost-gulp/soup.js';
+import { home } from '../src/games/ghost-gulp/flight.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { disposeGame } from '../src/games/kit.js';
-import game,{scan} from '../src/games/ghost-gulp/game.js';
-import { newRound, step } from '../src/games/ghost-gulp/round.js';
-import { bonus, FULL, SEALS, START, TURN } from '../src/games/ghost-gulp/nights.js';
-import { castList, CREEPER, GOLD, LIMIT, MORSEL, rooms, season, SPLITTER } from '../src/games/ghost-gulp/cast.js';
-import { playfield, react } from '../src/games/ghost-gulp/flight.js';
-import { walls } from '../src/games/ghost-gulp/haunts.js';
-import { contact } from '../src/games/ghost-gulp/suction.js';
-import { inside, outline } from '../src/games/ghost-gulp/outline.js';
-import { REACH, wander } from '../src/games/ghost-gulp/chase.js';
-import { addJuice, CAPACITY, load, pour } from '../src/games/ghost-gulp/juice.js';
-import { shelf, record, save, launch, nextPlace } from '../src/games/ghost-gulp/bottles.js';
-import { arcPath } from '../src/games/ghost-gulp/shelf.js';
-import { owner } from '../src/games/ghost-gulp/vacuum.js';
-
-function seeded(seed=811) {
-  return season(()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296));
-}
-const doors=Array.from({length:5},(_,i)=>({x:i===0?0:i%2?.24:-.24,y:0,z:-.36,r:.036}));
-function fresh(practice=true,z=.79,deck=seeded()) {
-  return newRound(playfield({x:0,y:.24,z}),doors,deck,practice);
-}
-const idle={x:0,y:.07,z:.42,dx:0,dy:0,dz:-1,on:false};
-function aim(g,z=idle.z) {
-  const d=new Vector3(g.x,g.y-idle.y,g.z-z).normalize();
-  return {...idle,z,dx:d.x,dy:d.y,dz:d.z,on:true};
-}
-function run(s,seconds,ray=()=>idle,event,hz=90) {
-  for(let i=0;i<Math.round(seconds*hz);i++) step(s,1/hz,ray(),event);
-}
-function pilot(s,until,seconds=140,hz=90,onEvent) {
-  let target;
-  for(let i=0;i<hz*seconds && !until();i++) {
-    if(!target?.live || target.exit || target.reel)
-      target=s.ghosts.find(g=>g.live && !g.exit && !g.reel && g.age>1.24);
-    step(s,1/hz,target?aim(target,s.field.eye.z-.36):idle,onEvent);
-  }
-  assert.ok(until(),`stuck in ${s.phase} at ${s.count}`);
-}
-
-test('each shuffle deals all twelve rooms without a boundary repeat',()=>{
-  const deck=seeded();
-  let previous;
-  for(let i=0;i<4;i++) {
-    const batch=rooms.map(()=>deck.deal());
-    assert.deepEqual(new Set(batch),new Set(rooms));
-    assert.notEqual(batch[0],previous);
-    previous=batch.at(-1);
-  }
-});
-
-test('a pause or a long wait cannot use up the round, and the practice ghost is free',()=>{
-  const s=fresh();
-  run(s,12);
-  assert.equal(s.phase,'attract');
-  pilot(s,()=>s.phase==='opening');
-  assert.equal(s.score,0);
-  run(s,.3);
-  const time=s.time;
-  run(s,3,()=>null);
-  assert.equal(s.time,time);
-  run(s,40);
-  assert.equal(s.phase,'play');
-  assert.ok(s.remaining>START-42 && s.remaining<START-37);
-  assert.equal(s.ghosts.length,LIMIT);
-  assert.ok(s.ghosts.some(g=>g.live));
-});
-
-test('cone tolerates an imperfect aim without reaching through the player',()=>{
-  const g={x:0,y:idle.y,z:0,r:.075,strain:0};
-  assert.equal(contact(g,idle),1);
-  g.x=.11;
-  assert.ok(contact(g,idle)>0 && contact(g,idle)<1);
-  g.x=.18;
-  assert.equal(contact(g,idle),0);
-  assert.ok(contact(g,idle,1)>0);
-  g.x=0;g.z=1;
-  assert.equal(contact(g,idle),0);
-  // Anything further than an arm's length or so has to be walked up to.
-  g.z=idle.z-REACH-g.r+.01;
-  assert.ok(contact(g,idle)>0);
-  g.z-=.02;
-  assert.equal(contact(g,idle),0);
-});
-
-test('a squeeze hooks, a release springs it free half tired, and tracking loss freezes the gulp',()=>{
-  const s=fresh(), g=s.ghosts[0],events=[];
-  run(s,2);
-  for(let i=0;i<900 && !g.hooked;i++) step(s,1/90,aim(g),e=>events.push(e));
-  assert.ok(g.hooked && events.includes('hook'));
-  run(s,.5,()=>aim(g));
-  assert.ok(g.tension>0 && g.strain>.2);
-  const progress=g.strain;
-  run(s,.7,()=>idle,e=>events.push(e));
-  assert.ok(events.includes('snap') && !g.hooked && g.live);
-  assert.ok(g.worn>.4*progress && g.worn<progress);
-  run(s,.5);
-  assert.ok(g.tension<.05);
-  pilot(s,()=>g.reel>.48);
-  const old=g.reel;
-  run(s,1,()=>null);
-  assert.equal(g.reel,old);
-  assert.equal(s.phase,'attract');
-  run(s,.5);
-  assert.equal(s.phase,'opening');
-});
-
-test('gold grants four juice, a rapid sweep powers the vortex, and the boost runs out',()=>{
-  const s=fresh(false);
-  run(s,5.8);
-  const live=s.ghosts.filter(g=>g.live && g.age>1.5);
-  assert.ok(live.length>=3);
-  live[0].kind=GOLD;live[0].role=castList[GOLD];
-  for(let i=1;i<3;i++) {live[i].kind=0;live[i].role=castList[0];}
-  const events=[];
-  step(s,1/90,{...idle,on:true});
-  for(let i=0;i<3;i++) {
-    live[i].reel=.999;
-    step(s,1/90,aim(live[i]),e=>events.push(e));
-  }
-  assert.equal(s.tank.units,6);
-  assert.equal(s.combo,3);
-  assert.equal(events.filter(e=>e==='tornado').length,1);
-  run(s,.5);
-  assert.ok(s.pressure>.85);
-  run(s,5);
-  assert.equal(s.tornado,0);
-  assert.ok(s.pressure<.001);
-  run(s,9);
-  const g=s.ghosts.find(g=>g.live && !g.exit && g.age>1.8);
-  g.reel=.999;
-  step(s,1/90,idle);
-  assert.equal(s.combo,1);
-});
-
-test('optional furniture anchors are transformed from world space and unsafe or stale candidates are skipped',()=>{
-  const s=fresh(false,1.45),f=s.field;
-  const good={label:'COUCH',min:[1.51,-.64,.31],max:[1.86,-.4,.59]};
-  scan(f,[good,{...good,label:'wall'},{...good,min:null},
-    {...good,max:[1.8,9,.5]},{...good,min:[1.7,-.1,1.1],max:[2.1,.1,1.52]}],
-    new Matrix4().makeTranslation(-2,0,0));
-  assert.equal(f.perches.length,1);
-  let seats=0;
-  run(s,2);
-  const g=s.ghosts[0];
-  for(let i=0;i<30;i++) {
-    wander(s,g);
-    if(g.state==='perch') {seats++;assert.ok(g.ty>-.4 && g.tx<0);}
-  }
-  assert.ok(seats>0);
-  scan(f,null,new Matrix4());
-  assert.equal(f.perches.length,0);
-});
-
-test('stationary clearance sweep covers deep and shallow rooms with no lost targets',()=>{
-  for(const z of [.57,.79,1.16,1.92]) {
-    const s=fresh(false,z);
-    s.field=playfield(s.field.eye,{x0:-1.12,x1:1.19,z1:1.45,floorY:-1.1,ceilY:.78});
-    let maxDepth=0;
-    for(let i=0;i<72*60;i++) {
-      step(s,1/72,idle);
-      for(const g of s.ghosts) {
-        if(!g.live || g.exit || g.age<1.7) continue;
-        assert.ok(g.x-g.r>=-1.121 && g.x+g.r<=1.191);
-        assert.ok(g.y+g.r<=.78 && g.y-g.r>=-1.1);
-        assert.ok(g.z>0 && g.z<=1.45);
-        assert.ok(Math.hypot(g.x,g.y-.24,g.z-z)-g.r>.49);
-        maxDepth=Math.max(maxDepth,g.z);
-      }
-    }
-    if(z>=.79) assert.ok(maxDepth>.35);
-  }
-});
-
-test('the clock runs on tracked time only and ends the round at 72 and 90 Hz',()=>{
-  for(const hz of [72,90]){
-    const s=fresh();
-    run(s,150,()=>idle,null,hz);
-    assert.equal(s.ghosts.filter(g=>g.live).length,1);
-    pilot(s,()=>s.phase==='play',12,hz);
-    let ticks=0;
-    const record=name=>{if(name==='softTick') ticks++;};
-    run(s,30,()=>idle,record,hz);
-    const time=s.remaining;
-    run(s,10,()=>null,record,hz);
-    assert.equal(s.remaining,time);
-    assert.ok(Math.abs(time-(START-30))<.05);
-    run(s,time-.06,()=>idle,record,hz);
-    assert.equal(s.phase,'play');
-    run(s,.12,()=>idle,record,hz);
-    assert.equal(s.phase,'finale');
-    assert.equal(ticks,10);
-    assert.equal(s.remaining,0);
-  }
-});
-
-test('every bottle buys time, less each night and never more than the dial holds',()=>{
-  const s=fresh(false);
-  run(s,2);
-  s.remaining=20;
-  fill(s);
-  run(s,1);
-  assert.ok(Math.abs(s.remaining-(20-1+bonus(1)))<.05);
-  for(let n=1;n<12;n++) assert.ok(bonus(n+1)<=bonus(n) && bonus(n+1)>0);
-  s.remaining=FULL-1;
-  fill(s);
-  run(s,1);
-  assert.ok(s.remaining<=FULL);
-});
-
-test('three bottles end a night: the clock rests, empties arrive and catches in the meantime count',()=>{
-  const s=fresh(false),events=[];
-  const record=name=>events.push(name);
-  run(s,2);
-  const first=s.room;
-  for(let i=0;i<SEALS;i++) {fill(s);run(s,.92,()=>idle,record);}
-  assert.equal(events.filter(e=>e==='night').length,1);
-  assert.ok(s.turn>0 && s.night===1 && s.room===first);
-  const time=s.remaining;
-  fill(s);
-  assert.equal(s.target,null);
-  run(s,TURN,()=>idle,record);
-  assert.equal(s.night,2);
-  assert.notEqual(s.room,first);
-  assert.ok(time-s.remaining<.3);
-  assert.equal(s.score,3);
-  assert.equal(s.target,s.bottles[0]);
-  run(s,1);
-  assert.equal(s.score,4);
-  assert.ok(s.bottles[0].full && !s.bottles[1].full && !s.bottles[2].full);
-});
-
-test('invalid tracking is rejected and a fresh pinch or trigger transfers ownership',()=>{
-  const l={id:'left',hand:true,x:0,y:0,z:.5,dir:{x:0,y:0,z:-1},shape:{pinch:1}};
-  const r={...l,id:'right',hand:false,shape:null};
-  assert.equal(owner([l,r],'right'),l);
-  assert.equal(owner([l,{...r,start:true}],'left').id,'right');
-  assert.equal(owner([{...r,z:NaN},{...l,dir:{x:0,y:0,z:0}}],'left'),null);
-});
-
-test('one cheek jam precedes a committed pop even when tracking pauses mid-gulp',()=>{
-  const s=fresh(),events=[];
-  const record=name=>events.push(name);
-  pilot(s,()=>s.jam>.65,10,72,record);
-  assert.equal(s.phase,'attract');
-  const reel=s.ghosts[0].reel;
-  run(s,1,()=>null,record);
-  assert.equal(s.ghosts[0].reel,reel);
-  run(s,.63,()=>idle,record);
-  assert.equal(s.phase,'opening');
-  assert.deepEqual(events.filter(e=>['gulp','jam','practice'].includes(e)),['gulp','jam','practice']);
-  assert.equal(s.kick,0);
-});
-
-test('a helper reacts to losing its friend, not the replacement in the same slot',()=>{
-  const s=fresh(false);
-  run(s,5.46);
-  const [g,friend]=s.ghosts;
-  for(const h of s.ghosts) if(h!==g && h!==friend) h.live=false;
-  Object.assign(friend,{x:g.x+.13,y:g.y,z:g.z});
-  react(s,g,'pull');
-  assert.equal(friend.reaction,'help');
-  g.serial+=500;
-  step(s,1/72,idle);
-  assert.equal(friend.reaction,'gasp');
-  run(s,1);
-  assert.equal(friend.reaction,'');
-});
-
-test('a moving streak advances through the four boosts and releases overdrive',()=>{
-  const s=fresh(false);
-  run(s,4);
-  const target=s.ghosts[0],boosts=[];
-
-  for(let i=0;i<15;i++){
-    Object.assign(target,{live:true,kind:0,role:castList[0],reel:.999,age:2,x:.11,y:.07,z:.18});
-    s.sweep=.7;
-    step(s,.02,aim(target),name=>{if(name==='boost') boosts.push(s.combo);});
-  }
-  assert.deepEqual(boosts,[3,5,7,9]);
-  assert.ok(s.tornado>5);
-  run(s,10);
-  assert.equal(s.accent,0);
-  assert.ok(s.pressure<.01);
-});
-
-function trio(hz) {
-  const s=fresh(false,1.04);
-  run(s,5.2,()=>idle,null,hz);
-  const group=s.ghosts.slice(0,3);
-  // The longest cheek jam between two short ones, with gold at the end.
-  for(const [i,kind] of [0,1,GOLD].entries()) {
-    // Stage a chance meeting after the entrance, away from other visitors.
-    Object.assign(group[i],{age:4,kind,role:castList[kind],x:(i-1)*.29,y:.07,z:.26,
-      tx:(i-1)*.29,ty:.07,tz:.26,vx:0,vy:0,vz:0,state:'puff',dwell:9,breath:0,notice:0,fright:0});
-  }
-  return s;
-}
-
-test('a trio braces, freezes on tracking loss, and gulps in order after release',()=>{
-  for(const hz of [72,90]) {
-    const s=trio(hz);
-    const [lead,middle,last]=s.ghosts;
-    const events=[];
-    const record=(name,g)=>{if(name==='pop'||name==='jam') events.push([name,g.link]);};
-    for(let i=0;i<4*hz && !(lead.brace>0);i++) step(s,1/hz,aim(lead,.68),record);
-    assert.ok(lead.brace>0);
-    assert.equal(middle.holding,lead);
-    assert.equal(last.holding,middle);
-    const brace=lead.brace;
-    run(s,1,()=>null,record,hz);
-    assert.equal(lead.brace,brace);
-    assert.equal(s.score,0);
-    run(s,2.5,()=>idle,record,hz);
-    assert.deepEqual(events,[['jam',0],['pop',0],['jam',1],['pop',1],['jam',2],['pop',2]]);
-    assert.equal(s.tank.units,8);
-    assert.equal(s.combo,3);
-    assert.equal(s.count,3);
-    assert.ok(s.ghosts.every(g=>!g.holding && !g.helper));
-  }
-});
-
-test('abandoning a rescue before commitment releases every helper without credit',()=>{
-  const s=trio(90);
-  const [lead,middle,last]=s.ghosts;
-  run(s,.7,()=>aim(lead,.68));
-  assert.equal(last.holding,middle);
-  run(s,.7);
-  assert.ok([lead,middle,last].every(g=>g.live && !g.reel && !g.helper && !g.holding && !g.link));
-  assert.equal(s.score,0);
-  assert.equal(s.count,0);
-});
-
-// Put one ghost alone in a scanned room, a given distance from the player.
-function alone(kind,distance,more={}) {
-  const s=scannedRound();
-  run(s,3);
-  for(const h of s.ghosts) h.live=false;
-  s.spawnIn=99;
-  const e=s.field.eye,g=s.ghosts[0],z=e.z+distance;
-  Object.assign(g,{live:true,kind,role:castList[kind],serial:1,age:4,x:0,y:.07,z,tx:0,ty:.07,tz:z,vx:0,vy:0,vz:0,
-    state:'roam',dwell:3,breath:1,notice:0,fright:0,hooked:false,strain:0,worn:0,reel:0,exit:0,wall:null,
-    visited:true,encore:99,act:'',holding:null,helper:null,...more});
-  return {s,g,e};
-}
-
-test('a sleeper lets the player closer than an awake ghost, then wakes and runs',()=>{
-  const {s,g,e}=alone(1,1.2,{state:'sleep',act:'nap',dwell:9}),cues=[];
-  const record=name=>cues.push(name);
-  run(s,1.5,()=>idle,record);
-  assert.equal(g.act,'nap');
-  assert.equal(g.state,'sleep');
-  assert.ok(cues.includes('snore'));
-  e.z+=.6;
-  run(s,.8,()=>idle,record);
-  assert.ok(cues.indexOf('wake')<cues.indexOf('escape'));
-  assert.equal(g.state,'run');
-});
-
-const scanned={scanned:true,x0:-2.25,x1:2.25,z1:3.75,floorY:-1.2,ceilY:1.28};
-function scannedRound() {
-  const s=fresh(false,1.24);
-  s.field=playfield(s.field.eye,scanned);
-  return s;
-}
-
-function wallFixture() {
+import game from '../src/games/ghost-gulp/game.js';
+import { inside } from '../src/games/ghost-gulp/outline.js';
+import { boundaryReader, playfield as safe } from '../src/games/ghost-gulp/floor.js';
+const eye={x:0,z:1.6},identity=new Matrix4();
+const box={scanned:true,x0:-2,x1:2,z1:3.7,floorY:-1.4};
+const polygon=(...pairs)=>pairs.map(([x,z])=>({x,z}));
+function planes(points,y=-1.34) {
   const object3D=new Group();
-  object3D.rotation.x=Math.PI/2;
-  object3D.position.z=4;
-  const plane={semanticLabel:'wall',orientation:'vertical',
-    polygon:[[-2,-1],[2,-1],[2,1],[-2,1]].map(([x,z])=>({x,z}))};
-  const entities=[{object3D,getValue:()=>plane}];
-  const world={getSystem:()=>({queries:{planeEntities:{entities}}})};
-  return {world,plane,entities};
+  object3D.position.y=y;
+  const entities=[{object3D,getValue:()=>({semanticLabel:'floor',polygon:points})}];
+  return {getSystem:()=>({queries:{planeEntities:{entities}}})};
 }
-
-test('the opening pair scatters into the room before the gun can reach it',()=>{
-  const s=scannedRound(),e=s.field.eye;
-  const [pip,pudding]=s.ghosts;
-  run(s,3.6,()=>pip.live?aim(pip,.84):idle);
-  assert.equal(s.count,0);
-  for(const g of [pip,pudding]) assert.ok(Math.hypot(g.x-e.x,g.z-e.z)>1.2);
+const L=polygon([-2,0],[2,0],[2,2],[0,2],[0,3.7],[-2,3.7]);
+const turned=polygon([-2,2],[0,0],[2,2],[0,4]);
+const guard=polygon([-1.2,.2],[1.2,.2],[1.2,2.8],[-1.2,2.8]);
+const table={furniture:()=>[{label:'table',min:[-.35,-1.4,1],max:[.35,-.3,1.6]}]};
+test('floor uses the scan underfoot, rotated walls, furniture and the area cap',()=>{
+  const plain=safe(eye,{},null,{},identity);
+  assert.equal(plain.nx,30);assert.equal(plain.nz,25);
+  assert.ok(plain.area>4.6);
+  for(const points of [L,turned]) {
+    const f=safe(eye,box,planes(points),table,identity);
+    assert.ok(f.area>3 && f.area<=10);
+    assert.ok(Math.abs(f.y+1.335)<1e-5);
+    f.floor.forEach((open,k)=>{
+      if(!open) return;
+      const x=f.x0+(k%f.nx+.5)*.08,z=f.z0+(Math.floor(k/f.nx)+.5)*.08;
+      assert.ok(inside(points,x,z) && (Math.abs(x)>=.43 || z<=.92 || z>=1.68));
+    });
+  }
+  assert.ok(safe(eye,box,null,{},identity).area<=10);
+});
+test('optional boundary has one request, fresh pose and geometry, frozen snapshots and safe fallback',async()=>{
+  const floor=p=>safe(eye,box,null,{},identity,p);
+  const b={boundsGeometry:guard};
+  let calls=0;
+  const read=boundaryReader({session:{async requestReferenceSpace(kind){
+    assert.equal(kind,'bounded-floor');calls++;return b;
+  }},xrFrame:{getPose:()=>({transform:{matrix:new Matrix4().makeTranslation(1,0,0).elements}})}});
+  await Promise.resolve();
+  const inv=new Matrix4().makeTranslation(-1,0,0);
+  const first=floor(read(inv));
+  assert.ok(first.area>4 && first.area<5);
+  for(const p of [[],[{}],polygon([0,0],[NaN,1],[1,1]),guard.map(q=>({...q,x:q.x+5})),
+    guard.map(q=>({...q,x:q.x*.3}))]) {
+    b.boundsGeometry=p;
+    assert.deepEqual(floor(read(inv)).floor,floor(null).floor);
+  }
+  assert.equal(calls,1);assert.ok(first.area<5);
+  const refused=boundaryReader({session:{async requestReferenceSpace(){throw Error();}}});
+  await Promise.resolve();
+  assert.equal(refused(inv),null);
 });
 
-test('a ghost gasps, runs away from a walk-up and tires so a walking player can catch it',()=>{
-  const {s,g,e}=alone(3,1.4),events=[];
-  run(s,.1,()=>idle,name=>events.push(name));
-  assert.equal(g.state,'roam');
-  assert.ok(!events.includes('escape') && g.fright>0);
-  run(s,.9,()=>idle,name=>events.push(name));
-  assert.ok(events.includes('escape'));
-  assert.ok(Math.hypot(g.x-e.x,g.z-e.z)>1.7);
-  // Follow at 1.4 m/s with the gun an arm's length ahead.
-  for(let i=0;i<90*25 && s.count===0;i++) {
-    const dx=g.x-e.x,dz=g.z-e.z,d=Math.hypot(dx,dz);
-    if(d>.85) {e.x+=dx/d*1.4/90;e.z+=dz/d*1.4/90;}
-    const o={x:e.x+dx/d*.38,y:.07,z:e.z+dz/d*.38},v=new Vector3(g.x-o.x,g.y-o.y,g.z-o.z).normalize();
-    step(s,1/90,{...o,dx:v.x,dy:v.y,dz:v.z,on:true},name=>events.push(name));
+function rig(space={},world,extra={},random=rng(364),listener) {
+  const group=new Group(),head=new Group(),room={glassZ:-.02,setPortal(v){room.open=v;},...extra};
+  head.position.set(0,.2,1.6);
+  const hand={id:'right',x:0,y:-.35,z:1.35,dir:new Vector3(0,-1,0),active:false};
+  const pod=game.create({PW:1.1,PH:.66,group,head,room,listener,space:()=>space,world,random});
+  function tick(n=1,tracked=true) {
+    while(n--) {listener?.().advance(1/60);pod.update(1/60,0,[],tracked?[hand]:[]);}
+    return pod.state.round;
   }
-  assert.equal(s.count,1);
-  assert.ok(events.includes('puff') || events.includes('hook'));
-});
-
-test('a hooked ghost fights: following it always wins, holding still often loses it',()=>{
-  let followed=0,held=0;
-  for(let i=0;i<24;i++) for(const follow of [true,false]) {
-    const {s,g,e}=alone([0,2,1,GOLD][i%4],1.2,{state:'puff',dwell:9});
-    for(let j=0;j<i;j++) s.deck.random();
-    const ray={...idle,z:e.z+.4,dz:1,on:true};
-    let done='';
-    for(let k=0;k<90*8 && !done;k++) {
-      if(follow) {
-        const v=new Vector3(g.x-ray.x,g.y-ray.y,g.z-ray.z).normalize();
-        const u=new Vector3(ray.dx,ray.dy,ray.dz).lerp(v,1-Math.exp(-4/90)).normalize();
-        ray.dx=u.x;ray.dy=u.y;ray.dz=u.z;
-      }
-      step(s,1/90,ray,name=>{if(name==='gulp'||name==='snap') done=name;});
-    }
-    if(done==='gulp') follow?followed++:held++;
+  function leave() {
+    pod.dispose();pod.dispose();tick();disposeGame(group);assert.ok(room.open);
   }
-  assert.ok(followed>=23,`followed ${followed}`);
-  assert.ok(held<=16,`held ${held}`);
-});
-
-test('ghosts stay inside the scanned room, also when it is turned, L-shaped or next to another room',()=>{
-  const turned=[[-2,-.4],[2,-.4],[2,3.4],[-2,3.4]].map(([x,z])=>[x*.91+z*.41,z*.91-x*.41]);
-  const shapes=[turned,[[-2.2,-.4],[2.2,-.4],[2.2,1.6],[.2,1.6],[.2,3.8],[-2.2,3.8]]];
-  const plane=points=>({semanticLabel:'floor',orientation:'horizontal',polygon:points.map(([x,z])=>({x,y:0,z}))});
-  const next=plane([[3,-.4],[6,-.4],[6,3],[3,3]]);
-  for(const points of shapes) {
-    const planes=[next,plane(points)],object3D=new Group();
-    const world={getSystem:()=>({queries:{planeEntities:{entities:planes.map(p=>({object3D,getValue:()=>p}))}}})};
-    const s=fresh(false,1.1),e=s.field.eye;
-    s.field=playfield(e,{scanned:true,x0:-2.6,x1:5,z1:3.9,floorY:-1.2,ceilY:1.28});
-    outline(s.field,world,new Matrix4());
-    const room=s.field.outline;
-    assert.equal(room.length,points.length);
-    let seen=0;
-    for(let i=0;i<90*70;i++) {
-      e.x=-.7+.5*Math.sin(i/200);e.z=1.4+.7*Math.sin(i/310);
-      step(s,1/90,{...idle,x:e.x,z:e.z+.3,dx:Math.sin(i/90),dz:Math.cos(i/90),on:true});
-      for(const g of s.ghosts) {
-        if(!g.live || g.exit || g.reel || g.age<2.2) continue;
-        seen++;
-        for(const [dx,dz] of [[g.r,0],[-g.r,0],[0,g.r],[0,-g.r]]) assert.ok(inside(room,g.x+dx,g.z+dz));
-        assert.ok(Math.hypot(g.x-e.x,g.y-e.y,g.z-e.z)-g.r>.45);
-      }
-    }
-    assert.ok(seen>5000);
-    outline(s.field,null,new Matrix4());
-    assert.equal(s.field.outline,null);
-  }
-});
-
-test('scanned walls get two knocks, a look back and a departure, and stale walls cancel',()=>{
-  for(const stale of [false,true]){
-    const s=scannedRound(), {world,plane,entities}=wallFixture();
-    const f=s.field, events=[];
-    plane.semanticLabel='window';
-    walls(f,world,new Matrix4());
-    assert.equal(f.walls.length,0);
-    plane.semanticLabel='wall';
-    walls(f,world,new Matrix4());
-    assert.equal(f.walls.length,1);
-    const record=(name,g)=>{if(name==='knock'||name==='puzzled') events.push([name,g.serial]);};
-    for(let i=0;i<900&&!events.length;i++) step(s,1/90,idle,record);
-    const g=s.ghosts.find(h=>h.knock>0);
-    assert.ok(g && g.wall);
-    assert.ok(Math.abs(g.z-3.61)<.01);
-    if(stale) entities.length=0;
-    walls(f,world,new Matrix4());
-    run(s,2.25,()=>idle,record);
-    assert.deepEqual(events.map(e=>e[0]),stale?['knock']:['knock','knock','puzzled']);
-    assert.equal(g.wall,null);
-    assert.notEqual(g.state,'wall');
-  }
-});
-
-test('moving through the scan spreads ghosts to both sides and behind, with no passive catches',()=>{
-  for(const hz of [72,90]){
-    const s=scannedRound(),f=s.field;
-    let left=false,right=false,rear=false;
-    for(let i=0;i<hz*42;i++) {
-      const t=i/hz;
-      f.eye.x=.68*Math.sin(t*.43);
-      f.eye.z=1.47+.5*Math.sin(t*.61);
-      step(s,1/hz,{...idle,on:true,dx:.004*Math.sin(t*16)});
-      for(const g of s.ghosts){
-        if(!g.live || g.exit || g.age<1.75) continue;
-        left ||= g.x<-1.2;
-        right ||= g.x>1.2;
-        rear ||= g.z>f.eye.z+.67;
-        assert.ok(g.x-g.r>=f.left-.001 && g.x+g.r<=f.right+.001);
-        assert.ok(g.z+g.r<=f.back+.001 && g.z>.14);
-        assert.ok(Math.hypot(g.x-f.eye.x,g.y-f.eye.y,g.z-f.eye.z)-g.r>.5);
-      }
-    }
-    assert.ok(left && right && rear);
-    assert.equal(s.count,0);
-  }
-});
-
-// Walk to the nearest ghost with a bounded turn rate, reaction delay and aiming
-// error. Speed 0 is a player who only turns on the spot.
-function simulate(seed,{walk,turn,react,error}) {
-  const s=fresh(false,1.3,seeded(seed)),e=s.field.eye,hz=72;
-  s.field=playfield(e,scanned);
-  let target,delay=0,yaw=0,pitch=0,wobble=0;
-  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  const ray={...idle,on:true};
-  for(let i=0;i<hz*600 && s.phase!=='finale';i++){
-    if(!target?.live || target.exit || target.reel || target.holding){
-      let closest=Infinity;target=null;
-      for(const g of s.ghosts) {
-        if(!g.live || g.exit || g.reel || g.holding || g.age<1.5) continue;
-        const d=Math.hypot(g.x-e.x,g.z-e.z);
-        if(d<closest) {target=g;closest=d;}
-      }
-      delay=react;
-    }
-    if(i%18===0) wobble=error*(2*s.deck.random()-1);
-    if(target && (delay-=1/hz)<=0) {
-      const dx=wrap(Math.atan2(target.x-ray.x,ray.z-target.z)+wobble-yaw);
-      const dy=Math.atan2(target.y-ray.y,Math.hypot(target.x-ray.x,target.z-ray.z))-pitch;
-      const k=Math.min(1,turn/hz/Math.max(.0001,Math.hypot(dx,dy)));
-      yaw+=k*dx;pitch+=k*dy;
-      const x=target.x-e.x,z=target.z-e.z,d=Math.hypot(x,z);
-      if(d>.85) {
-        e.x=Math.max(s.field.left+.15,Math.min(s.field.right-.15,e.x+x/d*walk/hz));
-        e.z=Math.max(.45,Math.min(s.field.back-.15,e.z+z/d*walk/hz));
-      }
-    }
-    s.field.look.x=Math.sin(yaw);s.field.look.z=-Math.cos(yaw);
-    ray.dx=Math.sin(yaw)*Math.cos(pitch);ray.dy=Math.sin(pitch);ray.dz=-Math.cos(yaw)*Math.cos(pitch);
-    ray.x=e.x+.38*Math.sin(yaw);ray.z=e.z-.38*Math.cos(yaw);ray.y=idle.y;
-    step(s,1/hz,ray);
-  }
-  assert.equal(s.phase,'finale');
-  return s;
+  return {pod,group,head,hand,room,tick,leave};
 }
-
-test('a slow player sees night two, a quick one goes further, and every round ends',()=>{
-  const mean=(player,runs)=>{
-    let night=0,count=0;
-    for(let seed=1;seed<=runs;seed++) {const s=simulate(seed,player);night+=s.night/runs;count+=s.count/runs;}
-    return {night,count};
-  };
-  const child=mean({walk:.9,turn:1.4,react:1.4,error:.14},4),quick=mean({walk:1.9,turn:4.5,react:.25,error:.02},3);
-  const still=mean({walk:0,turn:2.4,react:.5,error:.05},4);
-  console.log(JSON.stringify({child,quick,still}));
-  assert.ok(child.night>=2 && quick.night>=child.night+2);
-  assert.equal(still.night,1);
-});
-
-test('a parked gun catches at most three visitors in two minutes',()=>{
-  for(let seed=1;seed<=10;seed++) {
-    const s=fresh(false,1.24,seeded(seed));
-    run(s,120,()=>({...idle,z:.94,on:true}));
-    assert.equal(s.score,0);
-    assert.ok(s.count<=3,`seed ${seed}: ${s.count}`);
-  }
-});
-
-test('juice values, separate colour bands and overflow survive a pour',()=>{
-  const tank=load(),bottle=load();
-  for(const role of castList) {
-    const expected={Pudding:3,Skipper:3,Button:3,Bling:4,Rascal:2,Dusk:2,Shush:3,Gobble:3,Nibble:2};
-    assert.equal(role.juice,expected[role.name]??1);
-  }
-  for(let i=0;i<CAPACITY-1;i++) addJuice(tank,{kind:0,role:castList[0]});
-  addJuice(tank,{kind:GOLD,role:castList[GOLD]});
-  pour(tank,bottle);
-  assert.equal(bottle.units,CAPACITY);
-  assert.equal(bottle.kinds[CAPACITY-2],0);
-  assert.equal(bottle.kinds[CAPACITY-1],GOLD);
-  assert.equal(tank.units,3);
-  assert.deepEqual([...tank.kinds.slice(0,3)],[GOLD,GOLD,GOLD]);
-});
-
-function fill(s){
-  while(s.tank.units<CAPACITY) addJuice(s.tank,{kind:0,role:castList[0]});
-  launch(s);
-}
-
-test('a transfer scores on landing and catches carry on meanwhile',()=>{
-  const s=fresh(false);
-  run(s,2);
-  fill(s);
-  run(s,.8);
-  assert.equal(s.score,0);
-  addJuice(s.tank,{kind:1,role:castList[1]});
-  run(s,.1);
-  assert.equal(s.score,1);
-  assert.equal(s.tank.units,3);
+test('real gun drains before start, held squeeze and tracking recovery require release',()=>{
+  const {pod,hand,tick,leave}=rig();
+  hand.active=true;
+  const s=tick(195);
+  assert.equal(s.phase,'attract');
+  assert.ok(s.grid.wetArea<s.grid.area);
+  hand.active=false;tick();tick(5,false);
+  hand.active=true;tick();
+  assert.equal(s.phase,'attract');
+  hand.active=false;tick();hand.active=true;tick();
   assert.equal(s.phase,'play');
-  assert.equal(nextPlace(s).index,1);
-});
-
-test('the creeper moves only unseen, freezes when looked at, sips from the tank and can be caught',()=>{
-  const {s,g,e}=alone(CREEPER,2,{state:'creep',tip:0}),f=s.field,events=[];
-  const record=name=>events.push(name);
-  s.creepIn=s.splitIn=Infinity;
-  addJuice(s.tank,{kind:1,role:castList[1]});addJuice(s.tank,{kind:1,role:castList[1]});
-  f.look.x=0;f.look.z=1;
-  const z=g.z;
-  run(s,2,()=>idle,record);
-  assert.ok(Math.abs(g.z-z)<.02 && g.seen && g.act==='peekaboo');
-  assert.ok(!events.includes('tiptoe'));
-  f.look.z=-1;
-  run(s,.8,()=>idle,record);
-  assert.ok(g.z<z-.3 && !g.seen && events.includes('tiptoe'));
-  f.look.z=1;
-  run(s,.1);
-  const {x,z:stopped}=g;
-  run(s,1);
-  assert.ok(Math.hypot(g.x-x,g.z-stopped)<.02);
-  f.look.z=-1;
-  run(s,3,()=>idle,record);
-  assert.equal(events.filter(e=>e==='tickle').length,1);
-  assert.equal(s.tank.units,4);
-  // Seen and in reach it is caught like any other.
-  Object.assign(g,{state:'creep',x:0,y:.07,z:e.z+1,fright:0,notice:0,vx:0,vz:0});
-  f.look.z=1;
-  for(let i=0;i<90*6 && !s.count;i++) {
-    const v=new Vector3(g.x,g.y-.07,g.z-e.z-.4).normalize();
-    step(s,1/90,{...idle,z:e.z+.4,dx:v.x,dy:v.y,dz:v.z,on:true});
+  const snapshot=structuredClone(s.ghosts),time=s.time;
+  tick(90,false);
+  assert.equal(s.time,time);assert.deepEqual(s.ghosts,snapshot);
+  for(const y of [0,1]) {
+    hand.dir.set(1,y,0).normalize();tick(60);
+    const r=pod.state.ray;
+    assert.ok(Math.abs(Math.hypot(s.spot.x-r.x,s.spot.z-r.z)-1.1)<.001);
   }
-  assert.equal(s.count,1);
+  leave();
 });
 
-test('the splitter bursts into three catchable little ones, even in a busy room',()=>{
-  const s=scannedRound();
-  run(s,3);
-  s.night=3;s.creepIn=Infinity;s.splitIn=0;
-  for(let i=0;i<90*40 && !s.ghosts.some(g=>g.live && g.kind===SPLITTER);i++) {
-    step(s,1/90,idle);
-    // Somebody keeps catching the others.
-    if(i%200===0) {const g=s.ghosts.find(h=>h.live && h.kind!==SPLITTER);if(g) g.live=false;}
+test('bite on first frame, straw as the hole opens, no rumble over dry floor',()=>{
+  const {hand,tick,leave}=rig();
+  let pulses=0;
+  hand.buzz=()=>pulses++;
+  tick(200);hand.active=true;
+  const s=tick();
+  assert.ok(s.pull>.4 && pulses===1);
+  tick(32);
+  assert.ok(s.straw>.1);
+  const end=pulses;
+  tick(50);
+  assert.equal(pulses,end);
+  assert.ok(s.pull<.001 && !s.straw);
+  leave();
+});
+
+test('one cornered group reels through the rim on separate beats, then hands-free home and replay',()=>{
+  const {hand,tick,leave}=rig();
+  const s=tick(200),g=s.grid;
+  g.soup.fill(0);
+  const k=Math.floor(g.nz/2)*g.nx+Math.floor(g.nx/2);
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++) g.soup[k+j*g.nx+i]=1;
+  for(const w of s.ghosts) Object.assign(w,{x:.04,z:1.3,goal:false});
+  tick(8);
+  hand.active=true;
+  for(let i=0;i<120 && s.phase!=='gulped';i++) tick();
+  assert.equal(s.phase,'gulped');
+  hand.active=false;
+  const pops=[];
+  for(let i=0;i<150;i++) {
+    const n=s.inside;
+    tick();
+    if(s.inside>n) pops.push(i);
   }
-  const g=s.ghosts.find(h=>h.live && h.kind===SPLITTER);
-  assert.ok(g);
-  run(s,12);
-  assert.ok(s.ghosts.filter(h=>h.live).length<=3);
-  const events=[];
-  g.burst=true;s.splitIn=Infinity;
-  step(s,1/90,idle,name=>events.push(name));
-  assert.ok(events.includes('split'));
-  assert.equal(s.ghosts.filter(h=>h.live && h.kind===MORSEL).length,3);
-  assert.equal(s.count,0);
-  run(s,1);
-  for(const h of s.ghosts) if(h.live && h.kind===MORSEL) assert.ok(h.age>=h.readyAt && Number.isFinite(h.x));
+  assert.equal(pops.length,3);
+  assert.ok(pops[2]-pops[0]>=21 && pops[2]-pops[0]<=22);
+  assert.ok(!g.soup.some(Boolean));
+  tick(4);
+  assert.equal(s.phase,'home');
+  hand.active=true;tick(385);
+  assert.equal(s.phase,'attract');
+  assert.notEqual(s.grid,g);
+  hand.active=false;tick();hand.active=true;tick();
+  assert.equal(s.phase,'play');
+  leave();
 });
 
-test('shelf margins and the entire arc clear the player',()=>{
-  const arc=arcPath(),p=new Vector3();
-  for(const w of [.6,1.5,2.8]) for(const h of [.4,.9,1.8]) {
-    for(const b of shelf(w,h)){
-      assert.ok(Math.abs(b.x)+b.size/2<w/2-.04);
-      assert.ok(b.y+b.size*.3<-.15*h && b.z>b.size/2);
-      for(const eye of [new Vector3(0,.2,.62),new Vector3(-.6,0,1.4)]){
-        for(const from of [eye, new Vector3(.2,.13,.32), eye.clone().multiplyScalar(2).sub(b)]){
-          arc.begin(from,b,eye);
-          for(let i=0;i<=100;i++) assert.ok(arc.sample(p,i/100,eye).distanceTo(eye)>.374);
-        }
+// The brief’s pilots drive a tracked grip and head. Only read positions
+// from the pod. Nothing writes a suction spot or a catch.
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const players={
+  dreamy:{hand:.6,walk:.5,react:1.6,err:.25},
+  child:{hand:.9,walk:.7,react:1,err:.2},average:{hand:1.4,walk:1,react:.5,err:.1},
+  quick:{hand:2.2,walk:1.5,react:.25,err:.05},still:{hand:1.4,walk:0,react:.5,err:.1},
+};
+const rooms={small:[2,1.8],medium:[3,2.6],big:[3.6,2.8]};
+// plan 'trap' clears soup and goes for ghosts once cornered. 'chase' always aims at a ghost.
+function play(p,[W,D],plan,seed,scenario,verify=false) {
+  const r=rng(seed);
+  const sim=scenario??rig({scanned:true,x0:-W/2,x1:W/2,z0:.35,z1:.35+D},null,{},r);
+  const {hand,head,tick,room}=sim;
+  const eye=head.position;
+  eye.set(0,.25,.35+D*.6+room.glassZ);
+  hand.active=false;
+  let s;
+  for(let i=0;i<190;i++) {
+    s=tick();
+    if(verify) checkFloor(s);
+  }
+  const g=s.grid,ghosts=s.ghosts;
+  const spot={x:0,z:1};
+  hand.active=true;
+  let t=0,aim=null,wait=0,ox=0,oz=0;
+  while(t<180 && s.phase!=='gulped') {
+    const dt=1/60;t+=dt;wait-=dt;
+    if(wait<=0 || (aim && !('live' in aim) && !S.wet(g,aim.x,aim.z))) {
+      wait=p.react*(.6+.8*r());aim=null;
+      const open=ghosts.filter(w=>w.live && (plan==='chase' || w.state==='corner' || w.state==='flop'));
+      let best=Infinity;
+      if(open.length) {
+        for(const w of open) {const d=Math.hypot(w.x-spot.x,w.z-spot.z);if(d<best) {best=d;aim=w;}}
+      } else for(let k=0;k<g.soup.length;k++) {
+        if(g.soup[k]<=S.WET) continue;
+        const x=S.cellX(g,k),z=S.cellZ(g,k);
+        const d=Math.hypot(x-spot.x,z-spot.z)+.4*r()+.15*Math.hypot(x-eye.x,z-(eye.z-room.glassZ));
+        if(d<best) {best=d;aim={x,z};}
       }
+      if(aim) {ox=(r()-.5)*2*p.err;oz=(r()-.5)*2*p.err;}
     }
+    if(aim) {
+      let dx=aim.x+ox-spot.x,dz=aim.z+oz-spot.z,m=Math.min(1,p.hand*dt/(Math.hypot(dx,dz)||1));
+      spot.x+=dx*m;spot.z+=dz*m;
+      dx=aim.x-eye.x;dz=aim.z-(eye.z-room.glassZ);m=Math.hypot(dx,dz);
+      if(m>.8) {eye.x+=dx/m*p.walk*dt;eye.z+=dz/m*p.walk*dt;}
+    }
+    // Match the reference player's arm span. The rim still does its own
+    // independent clamp (also exercised with unrestricted horizontal rays).
+    let dx=spot.x-eye.x,dz=spot.z+room.glassZ-eye.z;
+    const length=Math.hypot(dx,dz);
+    if(length>S.TUNE.reach) {
+      dx*=S.TUNE.reach/length;dz*=S.TUNE.reach/length;
+      spot.x=eye.x+dx;spot.z=eye.z-room.glassZ+dz;
+    }
+    head.rotation.y=Math.atan2(-dx,-dz);
+    hand.x=eye.x;hand.z=eye.z;
+    hand.dir.set(dx,g.y-hand.y-.073,dz).normalize();
+    tick();
+    if(verify) checkFloor(s);
   }
-});
-
-test('best persists between sessions, including when access is blocked mid-round',()=>{
-  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
-  const storage=new Map();
-  try {
-    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
-      getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),
-    }});
-    save({score:6,best:0});
-    assert.equal(storage.get('playwall_ghost_gulp_run'),'6');
-    assert.equal(record(),6);
-    Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('blocked');}});
-    assert.equal(record(),0);
-    const s={score:7,best:6};
-    save(s);
-    assert.equal(s.best,7);
-  } finally {
-    if(old) Object.defineProperty(globalThis,'localStorage',old);
-    else delete globalThis.localStorage;
+  if(!scenario) sim.leave();
+  return t;
+}
+function checkFloor(s) {
+  const g=s.grid;
+  for(let k=0;k<g.soup.length;k++) {
+    if(!Number.isFinite(g.soup[k]) || (!g.floor[k] && g.soup[k])) assert.fail('unsafe cell '+k);
   }
-});
-
-function stealing(){
-  const s=fresh(false,1.24);
-  run(s,2);
-  for(let i=0;i<2;i++){fill(s);run(s,1);}
-  s.time=29.9;s.remaining=55;
-  run(s,.05);
-  assert.equal(s.thief,null);
-  run(s,1.7);
-  assert.ok(s.thief && s.thief.thief.full);
-  return s;
+  for(const w of s.ghosts) assert.equal(g.floor[S.cellAt(g,w.x,w.z)],1);
 }
 
-test('pulling pauses a thief and a rescue adds three units without dodging',()=>{
-  const s=stealing(),g=s.thief;
-  s.spawnIn=3;
-  for(const other of s.ghosts) if(other!==g) other.live=false;
-  run(s,.16,()=>aim(g,.88));
-  const tug=g.tug;
-  run(s,.36,()=>aim(g,.88));
-  assert.equal(g.tug,tug);
-  assert.ok(g.strain>0 && g.hooked);
-  run(s,1.3,()=>aim(g,.88));
-  assert.equal(s.thief,null);
-  assert.equal(s.score,2);
-  assert.equal(s.tank.units,3);
-});
-
-test('eight seconds of tugging frees catchable ghosts and the next transfer repairs the gap',()=>{
-  const s=stealing(),g=s.thief,b=g.thief;
-  s.spawnIn=20;
-  run(s,7.99-g.tug);
-  assert.equal(s.score,2);
-  run(s,.04);
-  assert.equal(s.thief,null);
-  assert.equal(s.score,1);
-  assert.equal(b.full,false);
-  assert.ok(s.ghosts.some(h=>h.live && h.reaction==='laugh' && h.age>=h.readyAt));
-  assert.ok(s.robbed);
-  fill(s);
-  assert.equal(s.target,b);
-  run(s,1);
-  assert.equal(s.score,2);
-  assert.ok(b.full);
-});
-
-test('the thief needs two bottles on the first night and leaves the last twelve seconds alone',()=>{
-  const s=fresh(false,1.24);
-  run(s,2);
-  fill(s);run(s,1);
-  s.time=31;s.remaining=50;
-  run(s,5);
-  assert.equal(s.thief,null);
-  fill(s);run(s,1);
-  s.remaining=20;
-  run(s,3);
-  assert.equal(s.thief,null);
-  s.remaining=50;
-  run(s,2);
-  assert.ok(s.thief);
-  s.remaining=11;
-  run(s,.1);
-  assert.equal(s.thief,null);
-  assert.equal(s.score,2);
-});
-
-test('a full load in the air saves the round, and replay needs a release and a new squeeze',()=>{
-  const s=fresh(false);
-  run(s,2);
-  fill(s);
-  s.remaining=.3;
-  addJuice(s.tank,{kind:1,role:castList[1]});
-  const held=()=>({...idle,on:true});
-  const events=[];
-  const record=name=>events.push(name);
-  run(s,.7,held,record);
-  assert.equal(s.phase,'play');
-  assert.equal(s.remaining,0);
-  run(s,.3,held,record);
-  assert.equal(s.score,1);
-  assert.ok(s.remaining>bonus(1)-1);
-  s.remaining=.1;
-  for(const g of s.ghosts) g.live=false;
-  run(s,1.5,held,record);
-  assert.equal(s.phase,'finale');
-  assert.equal(s.partial.units,3);
-  run(s,1,()=>idle,record);
-  run(s,5,held,record);
-  assert.equal(s.phase,'finale');
-  assert.equal(events.filter(e=>e==='uncork').length,1);
-  assert.equal(events.filter(e=>e==='cheer').length,1);
-  run(s,.4,()=>null);
-  run(s,.2,held);
-  assert.equal(s.phase,'finale');
-  run(s,.2);
-  run(s,.2,held);
-  assert.equal(s.phase,'opening');
-  assert.equal(s.score,0);
-  assert.equal(s.night,1);
-  assert.equal(s.remaining,START);
-  assert.ok(s.bottles.every(b=>!b.full && !b.units));
-});
-
-test('the finale opens the bottles on the shelf, rings each night once, and zero still celebrates',()=>{
-  for(const [score,open,rings] of [[0,0,0],[4,1,2],[6,0,2]]){
-    const s=fresh(false),events=[];
-    run(s,2);
-    for(let i=0;i<score;i++) {fill(s);run(s,(i%3===2)?TURN+1:.95);}
-    assert.equal(s.score,score);
-    for(const g of s.ghosts) g.live=false;
-    s.remaining=.01;
-    run(s,7,()=>idle,name=>events.push(name));
-    assert.equal(events.filter(e=>e==='uncork').length,open);
-    assert.equal(events.filter(e=>e==='toll').length,rings);
-    assert.ok(s.celebrated && s.ghosts.some(g=>g.live && g.state==='again'));
+test('seven runs per pace and strategy finish in range, stationary pilots time out',()=>{
+  for(const [room,pace,a,b] of [
+    ['medium','dreamy',137,35],['medium','child',56,21],['medium','average',33,20],
+    ['medium','quick',27,19],['medium','still',0,0],['big','child',80,23],['small','child',25,14],
+  ]) for(const [plan,ref] of [['trap',a],['chase',b]]) {
+    const times=Array.from({length:7},(_,i)=>play(players[pace],rooms[room],plan,i*13+5)).sort((a,b)=>a-b);
+    console.log(room,pace,plan,times.map(t=>t.toFixed(1)).join(' '));
+    if(ref) {
+      assert.ok(times[6]<180);
+      assert.ok(times[3]>=ref/2 && times[3]<=ref*2);
+    } else assert.ok(times[0]>=180);
   }
 });
 
-test('five exits restore the portal, release the tool and stop updates',()=>{
-  const head=new Group(),calls=[];
-  head.position.set(0,.18,1.24);
-  const room={glassZ:0,setPortal:v=>calls.push(v)};
-  const hand={...idle,id:'right',dir:new Vector3(0,0,-1),hand:true,shape:{curl:.89}};
-  for(let i=0;i<5;i++){
-    const group=new Group(),inst=game.create({group,head,room,PW:.6,PH:.4});
-    inst.update(.04,0,[],[hand]);
-    assert.equal(inst.state.ray.on,true);
-    const time=inst.state.round.time;
-    inst.dispose();inst.dispose();disposeGame(group);
-    inst.update(.04,0,[],[hand]);
-    assert.equal(inst.state.hand,null);
-    assert.equal(inst.state.ray,null);
-    assert.equal(inst.state.round.time,time);
+test('a gun locked on a swimmer never hooks it in a big puddle, and a parked gun cannot finish',()=>{
+  // Close pursuit may carve a small island around a ghost. Only that counts.
+  for(let seed=1;seed<=12;seed++) {
+  const sim=rig(box,null,{},rng(seed)),{hand,tick,head}=sim;
+  const s=tick(200),w=s.ghosts[0],g=s.grid;
+  hand.active=true;
+  for(let i=0;i<600 && w.live;i++) {
+    hand.x=head.position.x=w.x;
+    hand.z=w.z+sim.room.glassZ;
+    head.position.z=hand.z+.35;
+    const puddle=g.sizes[g.pool[S.cellAt(g,w.x,w.z)]];
+    tick();
+    assert.ok(w.live || puddle<S.TUNE.shallow,'hooked in '+puddle+' m²');
+    assert.ok(w.live || i>120);
   }
-  assert.deepEqual(calls,Array(5).fill([false,true]).flat());
+  sim.leave();
+  }
+  const parked=rig({scanned:true,x0:-1.5,x1:1.5,z0:.35,z1:2.95});
+  parked.tick(200);parked.hand.active=true;
+  assert.equal(parked.tick(10800).phase,'play');
+  parked.leave();
 });
 
-test('a gulp that began before time ran out still counts',()=>{
-  const s=fresh(false);
-  run(s,5);
-  const g=s.ghosts.find(h=>h.live);
-  while(s.tank.units<CAPACITY-1) addJuice(s.tank,{kind:0,role:castList[0]});
-  g.hooked=true;g.strain=1;g.reel=.2;
-  s.remaining=.005;
-  run(s,1.2);
-  assert.equal(s.score,1);
-  assert.equal(s.phase,'play');
+test('an 8 cm dry channel blocks swimmers even on long frames, no refill when afraid',()=>{
+  const sim=rig(),s=sim.tick(200),g=s.grid;
+  sim.hand.active=true;sim.tick();sim.hand.active=false;
+  for(let j=0;j<g.nz;j++) g.soup[j*g.nx+15]=0;
+  S.pools(g);
+  const dry=g.soup.slice();
+  for(const w of s.ghosts) Object.assign(w,{x:-.002,z:1.4,goal:true,tx:.5,tz:1.4,think:1,fear:2});
+  g.pace=1;
+  for(let i=0;i<10;i++) {
+    sim.pod.update(.1,0,[],[sim.hand]);
+    for(const w of s.ghosts) assert.ok(w.x<0);
+  }
+  assert.deepEqual(g.soup,dry);sim.leave();
+});
+
+test('an actual cut below 0.55 m² corners all three and one .45 s hold takes the pool, even as it splits',()=>{
+  const sim=rig(),{tick,hand}=sim,s=tick(200),g=s.grid;
+  // Two islands joined by a thin neck. Cut through the neck with the gun.
+  for(let k=0;k<g.floor.length;k++) {
+    const x=S.cellX(g,k),z=S.cellZ(g,k);
+    if(x<.23 && !(Math.abs(x+.42)<.33 && Math.abs(z-1.35)<.31) && Math.abs(z-1.35)>.032) g.soup[k]=0;
+  }
+  for(const w of s.ghosts) Object.assign(w,{x:-.48,z:1.35,goal:false});
+  tick(8);
+  assert.ok(s.ghosts.every(w=>w.state==='swim'));
+  hand.active=true;tick(28);
+  assert.ok(s.ghosts.every(w=>w.state==='corner'));
+  hand.active=false;tick(2);
+  // Put the trio within the nozzle's radius on the remaining rim.
+  hand.x=-.42;
+  for(const w of s.ghosts) Object.assign(w,{x:-.44,z:1.35,goal:false,hold:0});
+  tick(5);hand.active=true;
+  for(let i=0;i<180 && !s.caught;i++) {
+    const w=s.ghosts[0];
+    hand.x=w.x;hand.z=w.z+sim.room.glassZ;
+    tick();
+    if(i<26) assert.equal(s.caught,0);
+  }
+  assert.equal(s.caught,3);assert.equal(s.batch.length,3);
+  sim.leave();
+});
+
+test('refill never exceeds the integrated 60 percent budget, even when clearing stops',()=>{
+  const sim=rig(),{tick,hand}=sim,s=tick(200),g=s.grid;
+  let budget=0,returned=0;
+  const mass=()=>g.soup.reduce((a,b)=>a+b,0)*.0064;
+  let last=mass();
+  for(let i=0;i<1800;i++) {
+    hand.active=i<700;
+    hand.x=.85*Math.sin(i/77);hand.z=1.25+.65*Math.cos(i/130);
+    tick();
+    const total=mass();
+    returned+=total-last+s.flow/60;
+    last=total;budget+=.6*g.pace/60;
+    assert.ok(returned<=budget+.00001);
+  }
+  assert.ok(returned>.01);sim.leave();
+});
+
+test('full rounds in unscanned, L, turned, furnished and bounded rooms stay inside on every frame',async()=>{
+  for(const [space,world,extra,bounds] of [
+    [{},null,{}],[box,planes(L),{}],[box,planes(turned),{}],[box,null,table],
+    [box,planes(L),table,guard],
+  ]) {
+    if(bounds) Object.assign(world,{session:{async requestReferenceSpace(){return {boundsGeometry:bounds};}},
+      xrFrame:{getPose:()=>({transform:{matrix:identity.elements}})}});
+    const sim=rig(space,world,extra);
+    await Promise.resolve();
+    const t=play(players.average,rooms.medium,'chase',73,sim,true);
+    assert.ok(t<180);
+    const s=sim.pod.state.round;
+    if(bounds) assert.ok(s.grid.area<5);
+    sim.hand.active=false;
+    for(let i=0;i<335;i++) checkFloor(sim.tick());
+    assert.equal(s.phase,'attract');sim.leave();
+  }
+});
+
+test('home clearance also holds if a moving head intercepts the arc',()=>{
+  const s={launch:{x:.2,y:.07,z:1.6}},door={x:0,y:0,z:-.35};
+  const p=new Vector3(),head=new Vector3();
+  for(let kind=0;kind<3;kind++) for(let i=0;i<180;i++) {
+    s.time=i/60;
+    home(p,{kind},s,door,{x:0,y:5,z:0});
+    head.copy(p);head.z+=.18*Math.sin(i);
+    home(p,{kind},s,door,head);
+    assert.ok(p.distanceTo(head)>=.4);
+  }
+});
+
+// A counted destination for the real PositionalAudio graph. Simulated time
+// advances buffer endings so only the three beds should survive each flood.
+function countedListener() {
+  const connected=new Set(),running=new Set();
+  const param=()=>({setTargetAtTime(x){assert.ok(Number.isFinite(x));}});
+  function node() {
+    return {gain:param(),playbackRate:param(),setPosition(){},setOrientation(){},
+      connect(){connected.add(this);},
+      disconnect(dest){
+        if(dest && !connected.has(this)) throw Error('already disconnected');
+        connected.delete(this);
+      },
+      start(t=0){running.add(this);this.end=t+this.buffer.duration/this.playbackRate.value;},
+      stop(){running.delete(this);}};
+  }
+  const context={currentTime:0,createGain:node,createBufferSource:node,createPanner:node,
+    createBuffer(channels,n,rate){
+      const samples=new Float32Array(n);
+      return {duration:n/rate,getChannelData:()=>samples};
+    }};
+  function advance(dt) {
+    context.currentTime+=dt;
+    for(const source of running) if(!source.loop && source.end<context.currentTime) {
+      running.delete(source);source.onended?.();
+    }
+  }
+  return {context,connected,running,advance,getInput:()=>context};
+}
+function resources(group) {
+  const all=new Set();
+  group.traverse(o=>{
+    if(!o.geometry) return;
+    all.add(o.geometry);all.add(o.material);
+    if(o.material.map) all.add(o.material.map);
+    for(const u of Object.values(o.material.uniforms??{})) if(u.value?.isTexture) all.add(u.value);
+  });
+  return all;
+}
+test('three consecutive full rounds reuse meshes, maps and sound nodes and dispose cleanly',()=>{
+  const audio=countedListener(),sim=rig({},null,{},rng(83),()=>audio);
+  const initial=resources(sim.group);
+  let count;
+  for(let round=0;round<3;round++) {
+    assert.ok(play(players.average,rooms.medium,'chase',23+round,sim)<180);
+    sim.hand.active=false;
+    const s=sim.tick(336);
+    assert.equal(s.phase,'attract');
+    assert.deepEqual(resources(sim.group),initial);
+    count??=audio.connected.size;
+    assert.equal(audio.connected.size,count);assert.equal(audio.running.size,3);
+  }
+  console.log('stable resources',initial.size,'connected sound nodes',count);
+  for(const r of initial) r.addEventListener('dispose',()=>initial.delete(r));
+  sim.leave();
+  assert.equal(initial.size,0);
+  assert.equal(audio.connected.size,0);assert.equal(audio.running.size,0);
+});
+test('tracking loss holds the hunt and any gulp, the rest carries on, and every phase can be left',()=>{
+  for(const phase of ['attract','play','gulped','home']) {
+    const audio=countedListener(),sim=rig({},null,{},rng(4),()=>audio);
+    const s=sim.tick();
+    if(phase==='play') {sim.tick(185);sim.hand.active=true;sim.tick();}
+    if(phase==='gulped' || phase==='home') {
+      assert.ok(play(players.quick,rooms.medium,'chase',42,sim)<180);
+      sim.tick(phase==='home'?184:8);
+    }
+    assert.equal(s.phase,phase);
+    const time=s.time,holds=phase==='play' || s.ghosts.some(w=>w.reel);
+    assert.ok(phase!=='gulped' || holds);
+    sim.tick(60,false);
+    assert.equal(s.time===time,holds);assert.equal(sim.pod.state.ray,null);
+    sim.group.updateMatrixWorld(true);
+    sim.group.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
+    sim.leave();
+    assert.equal(audio.connected.size,0);assert.equal(audio.running.size,0);
+  }
+});
+
+test('soup floods in with no hand in sight, and calm ghosts spread out instead of clumping',()=>{
+  const sim=rig(box),s=sim.tick(240,false),g=s.grid;
+  assert.ok(g.wetArea>.98*g.area && s.ghosts.every(w=>w.live));
+  let apart=0;
+  for(let i=0;i<600;i++) {
+    sim.tick(1,false);
+    const [a,b,c]=s.ghosts,d=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+    apart+=Math.min(d(a,b),d(b,c),d(a,c))/600;
+  }
+  assert.ok(apart>.45,'closest pair '+apart);
+  assert.equal(s.phase,'attract');sim.hand.active=true;sim.tick();
+  assert.equal(s.phase,'attract');sim.leave();
+});
+
+test('a fresh trigger on the other open controller starts play even when ownership changes',()=>{
+  const {hand,pod,leave}=rig();
+  const left={...hand,id:'left',dir:new Vector3(0,0,-1)};
+  for(let i=0;i<190;i++) pod.update(1/60,0,[],[left,hand]);
+  assert.equal(pod.state.hand,'left');
+  hand.active=true;
+  pod.update(1/60,0,[],[left,hand]);
+  assert.equal(pod.state.hand,'right');
+  assert.equal(pod.state.round.phase,'play');
+  hand.active=false;
+  pod.update(1/60,0,[],[left,hand]);
+  assert.equal(pod.state.hand,'right');
+  leave();
+});
+
+test('the ceiling and horizon actually drain a fresh patch 1.1 metres beyond the rim',()=>{
+  for(const y of [0,1]) {
+    const {hand,tick,pod,leave}=rig();
+    hand.x=-1;hand.dir.set(1,y,0).normalize();
+    const s=tick(190);
+    hand.active=true;tick();
+    assert.ok(Math.abs(s.spot.x-pod.state.ray.x-1.1)<.001);
+    assert.ok(s.flow>.1);
+    tick(33);
+    assert.ok(!S.wet(s.grid,s.spot.x,s.spot.z));
+    leave();
+  }
+});
+
+test('the flood freezes the floor until the next round and waits out a fully obstructed room',()=>{
+  const furniture=[{label:'sofa',min:[-4,-1.4,-1],max:[4,0,5]}];
+  const sim=rig({},null,{furniture:()=>furniture});
+  const s=sim.tick(120);
+  assert.equal(s.grid.area,0);
+  assert.ok(s.ghosts.every(w=>!w.live));
+  furniture.length=0;sim.tick(90);
+  assert.ok(s.grid.area>4);
+  const grid=s.grid;
+  furniture.push(...table.furniture());
+  sim.tick(190);
+  assert.equal(s.grid,grid);assert.ok(s.grid.area>4);
+  sim.leave();
 });
