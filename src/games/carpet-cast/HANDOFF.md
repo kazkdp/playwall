@@ -5,6 +5,7 @@ Main wall, order 260. No tool or board.
 - The first update closes the hub portal. Keep one attached tree for prewarming and PlaySystem disposal.
 - Inspect __play().state for phase, elapsed, cycle, flood, opening, bowl, tracked, owner, carrying, fish, rescued, greeting and wave.
 - The default is a glass bowl and the original brass hole. The three rock pools are temporarily off.
+- Kas wants major Carpet Cast updates published after Tier 3 and CI unless a hold is requested. Verify the live build.
 - Passing useBowl=false to game.create restores the previous hand.js, bubble.js and tide.js interaction for comparison.
 
 ## Play
@@ -17,8 +18,8 @@ Main wall, order 260. No tool or board.
 - PlayWall supplies IWSDK hand shape and grip poses. TwoHandsGrabbable uses select and first-pointer translation.
 - Here each hand independently grips without a pinch. The mean motion of the tracked grips pays out the rope.
 - The empty bowl follows a short pickup. Lower 16 cm from rest to submerge it. Steer sideways to choose a swimmer.
-- After 190 ms submerged near a fish it swims over the lip in 810 ms. Gold chevrons signal lift.
-- Raise to the cradle. Reach inside with a cupped palm, a fresh grasp or a controller and take the fish.
+- After 190 ms submerged near a fish it swims over the lip in 810 ms. Gold chevrons signal lift. Released handles pulse to invite a new grip.
+- Raise to the cradle. Open the lifting hand palm-up in the bowl or reach inside with a fresh grasp or controller.
 - Move toward the bubbles on the tank. A 15–28 cm reach extends into the glass. Pulling back reverses it.
 - The parent greets each actual arrival. The third starts the 3.14 s reunion and sends a ripple to the brass rim.
 - The same bowl rescues 10–12 deep animals and the whale. The 8.6 s parade leads to replay.
@@ -37,9 +38,9 @@ Main wall, order 260. No tool or board.
 - Local +Z is nose. audio.js uses five positional buses. No new dependencies or render targets.
 
 ## Verification
-- Tier 2 passed 22/22 game tests and production build with the existing chunk size warning.
+- Tier 3 passed 724/724 repo tests including 22 game tests and the production build with the existing chunk size warning.
 - Tests cover shore clearance, both modes, gaps in tracking and scans, blocked arrivals, family, reef, whale and replay.
-- IWER Quest 3 passed two hands and two controllers through pickup, dip, lift, transfer and wall arrival.
+- IWER Quest 3 passed a one-hand fist-to-palm rescue, two hands and two controllers through wall arrival.
 - The isolated game used emulated XR joints with handShape, controller select and stepped simulation time.
 - Internal WebGL checks covered the rounded wave and loaded bowl. No physical Quest measurements yet.
 

@@ -439,7 +439,7 @@ function rig(z=1.62,context=room,space=area){
 }
 
 test('a grip on the glass is distinct from a fresh reach for the fish',()=>{
-  const {tick,b,lift,take,state:s}=rig();
+  const {tick,b,lift,state:s}=rig();
   const h={id:'left',hand:true,shape:{palm:b.p.clone(),curl:.01,normal:V(0,-1,0)}};
   tick(85,[h]);
   assert.equal(b.grips,0);
@@ -457,8 +457,12 @@ test('a grip on the glass is distinct from a fresh reach for the fish',()=>{
   lift([h],.17,80);
   assert.equal(b.stage,'raised');
   assert.equal(s.rescued,0);
-  h.shape.curl=.01;tick(4,[h]);
-  take(h);
+  // Turning a closed fist upward still holds the rim. Opening it in
+  // place should receive the fish without a retreat or second grasp.
+  h.shape.normal.y=1;tick(5,[h]);
+  assert.equal(b.stage,'raised');
+  h.shape.curl=.04;tick(4,[h]);
+  assert.equal(b.carrier,h.id);
   tick(60,[h]);
   assert.equal(b.stage,'palm');
   assert.equal(s.rescued,0);

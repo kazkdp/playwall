@@ -50,7 +50,10 @@ function rope(root,shared){
   mesh.frustumCulled=false;root.add(mesh);
   const axis=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
   const forward=new T.Vector3(0,0,1),up=new T.Vector3(0,1,0);
+  const prevFrom=new T.Vector3(),prevTo=new T.Vector3();
   return (from,to,sign)=>{
+    if(prevFrom.equals(from)&&prevTo.equals(to))return;
+    prevFrom.copy(from);prevTo.copy(to);
     const length=axis.subVectors(to,from).length();
     axis.normalize();
     a.crossVectors(axis,Math.abs(axis.z)<.92?forward:up).normalize();
@@ -89,7 +92,12 @@ function grip(root,shared){
   const cord=rope(root,shared),anchor=new T.Vector3();
   return (b,h)=>{
     knot.position.copy(h.p);
+    // Draw attention back to the handles after a mid-dip release.
+    const resume=!b.grips&&b.depth>.08&&!b.carrier;
+    const pulse=resume?.5+.5*Math.sin(shared.time.value*5):0;
+    knot.scale.setScalar(1+.12*pulse);
     band.color.setHex(h.held?0xffc052:h.near?0xf2ffdd:0x31e9ed);
+    if(resume)band.color.lerp(brass.color,pulse);
     anchor.copy(b.p);anchor.x+=h.sign*b.r*.84;anchor.y+=.65*b.r;
     cord(anchor,h.p,h.sign);
   };
@@ -135,7 +143,9 @@ function cue(root,shared){
   }));
   mark.renderOrder=7;root.add(mark);
   return b=>{
-    mark.visible=b.stage!=='palm'&&b.stage!=='boarding';
+    // At the bottom, stop asking for more downward travel.
+    mark.visible=b.stage!=='palm'&&b.stage!=='boarding'&&
+      (b.stage!=='lowering'||b.depth<.96);
     gesture.value=b.stage==='raised'?2:b.stage==='full'?1:-1;
     mark.position.lerpVectors(b.handles[0].p,b.handles[1].p,.5);
     mark.position.y+=.093;

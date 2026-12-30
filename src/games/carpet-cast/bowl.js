@@ -188,12 +188,11 @@ export function createBowl(cue){
       const handle=handles.find(g=>g.id===h.id);
       if(!handle||!valid(p,eye,s))continue;
       const cupped=h.hand&&h.shape?.normal?.y>.32;
-      // A fist already inside the rim at docking is still holding rope.
-      if(f.p.distanceTo(p)>.112||grip(h)<.17&&!cupped){
-        handle.canTake=true;
-        continue;
-      }
-      if(!handle.canTake||!cupped&&!(grip(h)>=.34))continue;
+      // Let a hand holding the rim open directly under the fish.
+      // A closed fist still on the rope must leave and reach back in.
+      const inside=f.p.distanceTo(p)<=.112;
+      if(!inside||grip(h)<.17)handle.canTake=true;
+      if(!inside||!handle.canTake||!cupped&&!(grip(h)>=.34))continue;
       goal.set(0,0,s.glass);
       start.copy(p);lastPalm.copy(p);b.tracked=true;source=h.hand;b.carrier=h.id;b.stage='palm';lost=0;
       move(f,'palm');cue('ready',f.p);h.buzz?.(.16,35);
