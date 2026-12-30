@@ -6,6 +6,7 @@ const urls={
   0:new URL('./clover.webp',import.meta.url).href,
   1:new URL('./lotus.webp',import.meta.url).href,
   2:new URL('./bluebells.webp',import.meta.url).href,
+  bough:new URL('./bough.webp',import.meta.url).href,
   brook:new URL('./upstream.webp',import.meta.url).href,
   grass:new URL('./grass.webp',import.meta.url).href,
   moss:new URL('./moss.webp',import.meta.url).href,
@@ -29,8 +30,8 @@ export function horizons(){
     }
     return cache.get(index);
   }
-  const art={mill:{value:null},brook:{value:null},grass:{value:null},moss:{value:null},bark:{value:null}};
-  const extras=['brook','grass','moss','bark'];
+  const art={bough:{value:null},mill:{value:null},brook:{value:null},grass:{value:null},moss:{value:null},bark:{value:null}};
+  const extras=['bough','brook','grass','moss','bark'];
   let firstLight;
   return {uniforms,art,update(s,scene){
     const {map,time,wind,villages}=s.world;
@@ -39,7 +40,7 @@ export function horizons(){
     art.ready=!!art.mill.value?.image;
     for(const key of extras){
       art[key].value=map===0?request(key):null;
-      if(!art[key].value?.image)art.ready=false;
+      if(key!=='bough' && !art[key].value?.image)art.ready=false;
     }
     const next=mapFor(nextLevel(s.level));
     if(next!==map)request(next);

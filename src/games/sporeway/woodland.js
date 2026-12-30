@@ -445,13 +445,15 @@ function portal(root,l,b,u,plants,minDock,art,perches){
       }`:''}
     }
   `;
-  dock.add(new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck)));
+  const frontDock=new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck));
+  dock.add(frontDock);
   const recess=group(interior),tree=new Clay();door(tree,x,b);
   const trunk=tree.mesh(recess,inner);
   const grove=group(interior,0,l.y,0);
   const verge=group(stage,0,l.y,0);
-  const {gate,planted,hill}=rootBank(grove,verge,recess,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
-  recess.add(new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test)));
+  const {gate,planted,hill,branch}=rootBank(grove,verge,recess,dock,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
+  const backDock=new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test));
+  recess.add(backDock);
   const panel=new Clay();
   for(let i=0;i<7;i++){
     const h=.103+.069*Math.sqrt(1-((i-3)/3.3)**2);
@@ -501,12 +503,16 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   const drift=b?null:petals(stage,interior,l,plant.flower,u,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    const painted=map===0 && art.ready;
+    const painted=map===0 && art.ready && (b || !!art.bough.value?.image);
     glenUniforms.wind.value=painted?plant.wind:s.world.wind;
     glen(painted,quality);
     if(fly)fly(s,painted,scene.mist);
     if(drift)drift(s,painted,quality,scene.mist);
     grove.visible=verge.visible=gate.visible=opening.visible=painted;
+    if(branch){
+      branch(painted,scene.departure-l.y);
+      frontDock.visible=backDock.visible=!painted;
+    }
     mask.visible=!painted;
     sillGeo.setDrawRange(0,painted?onRoots:sillGeo.index.count);
     frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
