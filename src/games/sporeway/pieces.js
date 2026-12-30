@@ -1,3 +1,4 @@
+import { transition } from './landscape.js';
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
@@ -223,15 +224,15 @@ export function construction(root,u){
       }
     }
   }
-  return s=>{
+  return (s,scene=transition(s))=>{
     if(track!==s.track) rebuild(s);
-    const k=ease((s.clock-readyTime(s.level)+.62)/.62);
+    const k=scene.timber*ease((s.clock-readyTime(s.level)+.62)/.62);
     stage.visible=k>.001;
     rack.scale.y=k;rack.position.y=s.layout.floor*(1-k);
     for(let i=0;i<models.length;i++){
       const p=track.pieces[i],m=models[i],e=p.slot??p.design;
       m.position.copy(p.pos);
-      m.position.y+=settle(p);
+      m.position.y+=settle(p)-.084*(1-scene.timber);
       m.scale.setScalar(k*p.scale);
       m.userData.focus=p.focus;
       m.userData.flex=0;

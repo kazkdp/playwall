@@ -4,6 +4,7 @@ import { group } from './craft.js';
 import { V,survey,furnitureInGlass,clamp,ease } from './layout.js';
 import { simulation,advance } from './simulation.js';
 import { construction } from './pieces.js';
+import { transition } from './landscape.js';
 import { woodland } from './woodland.js';
 import { travellers } from './travellers.js';
 import { bird } from './bird.js';
@@ -34,15 +35,16 @@ export default {
     function draw(dt){
       const s=state;
       quality=clamp(quality+(dt>.017?-.017:.004),.35,1);
-      uniforms.clock.value=s.clock;
+      const scene=transition(s);
+      uniforms.clock.value=s.world.time;
       uniforms.night.value+=((s.def.mood==='night'?1:s.def.mood==='rain'?.46:0)-uniforms.night.value)*dt*2;
       uniforms.harvest.value+=((s.def.mood==='autumn'?1:0)-uniforms.harvest.value)*dt*2;
       const progress=s.arrived/s.folk.length;
       const greeting=s.level===0?ease((s.clock-3.58)*3)*ease((4.65-s.clock)*2):0;
       const last=s.farewell?ease((s.clock-s.farewell)*2.2):0;
-      uniforms.welcome.value=.08+.21*greeting+.28*progress+.09*s.door+.55*last;
+      uniforms.welcome.value=.08+.21*greeting+(.28*progress+.09*s.door+.55*last)*ease((2.8-s.cheer)/1.85);
       s.detail=.155+.405*quality;
-      groves(s,quality);bridge(s);crowd(s);robin(s);fx.update(s,dt,quality);
+      groves.update(s,quality,scene);bridge(s,scene);crowd(s,scene);robin(s);fx.update(s,dt,quality);
     }
     draw(0);
     return {
@@ -59,7 +61,7 @@ export default {
       },
       dispose(){
         if(state.phase==='disposed')return;
-        playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();
+        playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
         root.removeFromParent();disposeGame(root);
       },
     };

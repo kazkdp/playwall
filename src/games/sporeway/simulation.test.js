@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group,Matrix4 } from 'three';
 import { V,survey,furnitureInGlass } from './layout.js';
+import { transition } from './landscape.js';
 import { levels } from './levels.js';
 import { compatible,connect,disconnect,sample,choose,mechanisms } from './track.js';
 import { simulation,advance,board,fall } from './simulation.js';
@@ -131,9 +132,12 @@ test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
 test('all authored crossings, assisted gap, relay and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
   // Bird calls also update the village greeters, who have no walker state.
-  const pose=travellers(new Group(),{});
+  const pose=travellers(new Group(),{}),s=create(),world=s.world;
   for(let i=0;i<levels.length;i++){
-    const s=create(i);build(s);
+    assert.equal(s.level,i);
+    assert.equal(world.map,Math.floor(i/5));
+    const village=world.villages[world.map],before=village.count;
+    build(s);
     for(let j=0;j<1400 && s.phase!=='celebrate';j++){
       if(s.def.relay && j===260){
         const p=s.track.pieces[0];disconnect(p);assert.ok(connect(p,s.track.edges[2]));
@@ -141,7 +145,24 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
       advance(s,.05);pose(s);
     }
     assert.equal(s.arrived,s.def.count,s.def.name);
+    assert.equal(village.count,before+s.arrived);
+    const time=world.time;
+    let dock=transition(s);
+    for(let j=0;j<300 && s.level===i;j++){
+      advance(s,1/90);pose(s);
+      const next=transition(s);
+      assert.ok(Math.abs(dock.departure-next.departure)<.005);
+      assert.ok(Math.abs(dock.destination-next.destination)<.005);
+      dock=next;
+    }
+    assert.equal(s.world,world);
+    assert.ok(world.time>time+3 && s.clock<.02);
+    assert.equal(s.arrived,0);
+    assert.equal(dock.mist>.99,(i+1)%5===0);
   }
+  assert.equal(s.level,7);
+  assert.equal(world.map,1);
+  assert.equal(world.villages[1].count,levels.slice(5,10).reduce((sum,l)=>sum+l.count,0));
 });
 test('a retired simulation stops moving and a fresh game owns independent state',()=>{
   const s=create();run(s,30);fall(s,s.folk[0]);s.phase='disposed';
@@ -308,4 +329,24 @@ test('the first crossing waits for a single load on the lip before stepping on',
   assert.ok(sample(e,.01,V()).y<e.start.y-.002);
   assert.equal(sample(e,.5,V()).y,e.center.y);
   run(s,25);assert.equal(a.edge,e);assert.equal(taps,1);
+});
+
+test('the stream crest clears both planked approaches at the lowest sockets',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const x of [-.15,.15]){
+    const l=survey(1.22,.75,V(x,-.21,.97),{floorY:-1.25,scanned:true,z1:3});
+    const root=new Group(),banks=woodland(root,l,{});
+    for(const [i,stage] of root.children.entries()){
+      const {position,part}=stage.getObjectByName('Stream bank').geometry.attributes;
+      const centre=(i?-1:1)*(l.x-l.sign*.116);
+      const sill=l.y+Math.min(...levels.map(level=>level.nodes.at(i?-1:0)[1]));
+      let highest=-Infinity;
+      for(let j=0;j<part.count;j++){
+        if(part.getX(j)!==6 || Math.abs(position.getX(j)-centre)>.36)continue;
+        if(position.getZ(j)>-(i?.55:1.03))highest=Math.max(highest,position.getY(j));
+      }
+      assert.ok(Number.isFinite(highest) && highest+.003<sill-.055);
+    }
+    banks.dispose();
+  }
 });

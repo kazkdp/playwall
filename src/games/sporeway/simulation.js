@@ -3,6 +3,7 @@ import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
+import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { visit } from './visitor.js';
 
 const ahead=V(),tmp=V(),target=V();
@@ -16,6 +17,10 @@ function actor(id,type,entry){
     px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
+  if(s.world.map!==mapFor(index)){
+    s.world.map=mapFor(index);
+    s.world.entered=s.world.time;
+  }
   const def=levels[index],track=graph(s.layout,def);
   const end=track.nodes.at(-1),begin=track.nodes[0];
   track.gap=track.edges.find(edge=>edge.kind==='hand');
@@ -31,7 +36,7 @@ export function start(s,index){
   for(const h of s.palms) h.held=null;
 }
 export function simulation(layout,emit=()=>{},index=0){
-  const s={layout,emit,palms:palms(),eye:layout.eye.clone(),residue:0};
+  const s={layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
   start(s,index);
   return s;
 }
@@ -303,7 +308,7 @@ function walk(s,a,dt){
   if(last && a.u>.12) s.door=1;
   if(a.u<.99999 || blocked) return;
   if(last){
-    mode(a,'done');s.arrived++;s.emit('hello',a.p,a.type);
+    mode(a,'done');s.arrived++;arrive(s.world,a.type);s.emit('hello',a.p,a.type);
     if(s.arrived===s.folk.length){s.phase='celebrate';s.emit('cheer',s.track.exit.start)}
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;
@@ -368,10 +373,12 @@ function updateActor(s,a,dt){
 }
 
 function tick(s,dt){
+  weather(s.world,dt);
   const old=s.clock;s.clock+=dt;
   if(s.phase==='celebrate'){
     s.cheer+=dt;
-    if(s.cheer>3.2) start(s,s.level===levels.length-1?7:s.level+1);
+    s.door=Math.max(0,s.door-dt*.66);
+    if(s.cheer>=celebration) start(s,nextLevel(s.level));
     return;
   }
   const delay=readyTime(s.level);

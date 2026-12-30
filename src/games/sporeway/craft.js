@@ -74,7 +74,7 @@ export class Clay {
 
 // One shader family for painted timber, fabric and velvet. Directional
 // lighting stays in model space so both groves have their own warm key.
-export function paint(uniforms,header='',motion='',surface='',options={}){
+export function paint(uniforms,header='',motion='',surface='',options={},fragmentHeader=''){
   return new ShaderMaterial({uniforms,vertexColors:true,side:DoubleSide,
     vertexShader:`
     precision highp float;
@@ -102,6 +102,7 @@ export function paint(uniforms,header='',motion='',surface='',options={}){
     varying vec3 pigment,norm,local,viewDir;
     varying float id;
     uniform float clock,night,harvest,welcome;
+    ${fragmentHeader}
     float hash(vec2 p){
       vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
       v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);

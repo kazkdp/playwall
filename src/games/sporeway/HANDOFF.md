@@ -1,10 +1,10 @@
 # Sporeway
 
-Main wall order 250, room game. Fallen Log pass based on 083d7d0. All assets are procedural.
+Main wall order 250, room game. Shared landscape pass follows 9d733f9. Keep publication subject to approval.
 The normal pull ring, passthrough and return belong to PlaySystem.
 
 ## Ownership
-- index.js is the only eager module. game.js owns the single room root, clock, cutout and sound buses.
+- index.js is the only eager module. game.js owns the single room root, cutout and sound buses.
 - The first audible and playable frame is gated by opened(). Hidden warm-up calls do nothing.
 - Layout is frozen at create. layout.js converts world furniture AABBs to glass space.
 - All simulation coordinates are metres from room.glassZ. Positive Z goes to the opposite bank.
@@ -22,7 +22,7 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
 - visitor.js owns bird timing, bird.js its articulation. Drops and tracking loss lead to dandelion return.
 - mushrooms.js sculpts in millimetres, +Z forward. travellers.js packs poses per instance. Foot phase comes from distance. Luggage motion and cap follow-through are visual.
-- craft.js builds indexed surfaces. woodland.js owns both groves and painted drums. effects.js owns bounded sparks and contact shades.
+- craft.js builds indexed surfaces. woodland.js owns both groves and masks. effects.js owns bounded sparks and contact shades.
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
 ## The Fallen Log
@@ -32,15 +32,20 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
 - The short hand bridge has single-file boarding and a rescue leaf after 16 seconds. An obstructed scan brings the grab closer but cannot guarantee clear space.
 
+## Shared landscapes
+- landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
+- Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
+- Each map remembers arrivals for this session. Its first arrival occasionally walks between cottages. villageWalk() locates both planks and passenger. Wind drives the mill, leaves, flags, pollen and ambient sound.
+- horizons.js shares a single current WebP across both views. Original generated landscapes are clover.webp, lotus.webp and bluebells.webp. Prefetch on the preceding crossing and dispose the cache on exit.
+- habitats.js shares one plant mesh per map across the two banks. Drop the distant layer first. Keep the central view open, including at child height. Cut the channel below the lowest socket on each bank.
+
 ## Checks
-- node --test src/games/sporeway/simulation.test.js passed 26/26. Includes compact clearance, tilted catch, dropout, grip changes, tap and all 15 crossings with pose updates. Bird calls used to crash non-walking greeters.
-- Isolated transforms over 270 wrist poses agreed within 0.001 mm of the modelled planes. All 300 sampled lower-aperture rays hit bank geometry through 78 degrees off-axis.
-- Two mono samples before the final sill, support and crowd detail adjustments measured 13 calls / 125,093 triangles and 16 / 184,015. Isolated disposal returned textures and geometries to zero.
-- Isolated plugin IWER with 25 WebXR joints and handShape passed a stationary pinch, 22 cm lift and release.
-- Full-wall IWER used dev controls to lock, enter and return. A stationary pinch held the floor log, a 20 cm rise seated it and release preserved it. No frame guard errors. CDN certificates blocked hand and controller GLBs, so the skin cutout remains unchecked.
-- npm run build passed with Zod annotation, IWSDK source map and chunk size warnings. No physical Quest verification.
+- node --test src/games/sporeway/simulation.test.js passed 27/27. Includes all 15 crossings in one session, returning to 8, a low sill clearance check and the previous grip regressions.
+- Isolated CPU scene updates kept the portals open and mill turning across 8,614 updates. 360 sampled dock approaches had at least 101 mm from water crest to deck top. 300 lower-aperture rays hit bank geometry.
+- Isolated mono WebGL sampled Clover Glen (17 calls, 163,453 triangles) and Bluebell Hollow (16, 134,481). All three textures loaded. Disposal returned geometries/textures to zero. Captures preceded final channel, perch and foliage fixes. Lotus Reach needs visual review.
+- npm run build passed with Zod annotation, IWSDK source map and chunk size warnings. No input change or IWER rerun. Prior pass cleared a wall lift but CDN errors blocked hand models. No physical Quest verification.
 
 ## Next on Quest 3
-1. Observe a child-height first attempt without prompting. Check reach, eye contact, call direction, tap and farewell.
-2. Join and release a second grip, briefly occlude a hand, roll a caught Scout and walk to the sill. Check skin occlusion, toe position and shadow.
-3. Inspect both portals from low and grazing views. Check stereo comfort, sustained frame time and repeated exits. Keep publication subject to approval.
+1. Watch the first changeover, then 5→6 and 10→11. Check for scale pops, blocked horizons, abrupt weather or a hitch on first use.
+2. Inspect the low entrances, mill and water from either side at both heights. Check hand occlusion, catch and toe-off.
+3. Check stereo comfort, sustained frame time and repeated exits. Trim distant detail first.

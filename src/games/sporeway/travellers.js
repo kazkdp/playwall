@@ -2,6 +2,7 @@ import { EqualStencilFunc,InstancedMesh,InstancedBufferAttribute,Object3D,Dynami
 import { mushroom } from './mushrooms.js';
 import { paint,Clay,TAU } from './craft.js';
 import { V,ease,clamp } from './layout.js';
+import { transition,villageWalk } from './landscape.js';
 import { orientFeet } from './hands.js';
 import { tapTime,testEnd,tapDepth,settle } from './track.js';
 import { species } from './levels.js';
@@ -124,10 +125,11 @@ export function travellers(root,uniforms){
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
+  const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
   function put(s,type,p,yaw,scale,a,idx){
     const near=a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.56:1);
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
-    const t=s.clock,f=t+idx*1.724,mode=a?.mode;
+    const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=mode==='fall'||mode==='return'||mode==='bird';
     const kind=a?.edge.kind,slide=kind==='spiral'||kind==='bank'||kind==='chute';
     const hop=mode==='flight',glide=hop&&type==='parasol';
@@ -154,7 +156,8 @@ export function travellers(root,uniforms){
     const nod=hero?.46*peek-gaze*ease((a.wait-.53)*3)*(1-ease(test/.28))+.43*probe:
       lookUp?-gaze:Math.sin(f*3)*.046-.29*notice;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
-    const waving=a?a.wave>0||carried && a.age<.85:(t-idx*.36+12)%5<.88;
+    const waving=a?a.wave>0||carried && a.age<.85:
+      (s.world.time-3.58-(idx-25)*.42+31)%15.5<.88;
     const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):glide?1.1:hop||dangle?1.86+.25*Math.sin(f*14):slide?.83:0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,-.14*(a?.squash||0)-(a?.charging>0?.12:0),lean);
     attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,lift,blink,
@@ -171,7 +174,7 @@ export function travellers(root,uniforms){
       dummy.updateMatrix();seeds.setMatrixAt(seeds.count++,dummy.matrix);
     }
   }
-  return s=>{
+  return (s,scene=transition(s))=>{
     for(const m of meshes) m.count=0;
     seeds.count=0;
     for(const a of s.folk){
@@ -179,11 +182,26 @@ export function travellers(root,uniforms){
       const k=ease((a.p.z+.71)*10)*(a.edge===s.track.exit?ease((1-a.u)*6):1);
       put(s,a.type,a.p,a.yaw,k*(.96+.065*Math.sin(a.seed)),a,a.id);
     }
-    const l=s.layout,end=s.track.exit.start;
+    const l=s.layout,end=s.track.exit.start,world=s.world;
+    // The first arrival can be spotted again on the rope walk between
+    // houses. Their trip takes its time and survives a new puzzle.
+    const village=world.villages[world.map];
+    const age=(world.time-village.arrivedAt)%43;
+    if(village.first && age>3 && age<16 && s.eye.z<l.depth){
+      const t=(age-3)/13;
+      villageWalk(-l.sign,t,point);
+      point.set(-point.x,point.y,l.depth-point.z);
+      neighbour.spec=species[village.first];
+      neighbour.speed=1.71/13;
+      neighbour.pace=1.71*t/neighbour.spec.stride;
+      neighbour.slope=(.263-.167*Math.PI*Math.cos(Math.PI*t))/1.71;
+      const k=ease(t*8)*ease((1-t)*8)*(1-scene.mist);
+      put(s,village.first,point,Math.atan2(l.sign*1.71,.12),k,neighbour,24);
+    }
     for(let i=0;i<3;i++){
-      const appear=ease((s.clock-(s.level===0?3.58:1.1)-i*.21)*4);
+      const appear=ease((world.time-3.58-i*.21)*4)*(1-scene.mist);
       if(!appear)continue;
-      point.set(end.x-l.sign*(.093+i*.076),end.y,end.z+.097);
+      point.set(end.x-l.sign*(.093+i*.076),scene.destination,end.z+.097);
       put(s,i===1?'ink':'red',point,Math.PI,appear,null,25+i);
     }
     for(const m of meshes){

@@ -53,7 +53,7 @@ export function effects(root){
     shade.setMatrixAt(shade.count++,o.matrix);
   }
   function update(s,dt,quality){
-    const l=s.layout,t=s.clock;
+    const l=s.layout,t=s.world.time;
     sparks.count=shade.count=0;
     for(const a of s.folk) if((a.mode==='walk'||a.hand||a.push) && a.p.z>=0 && a.p.z<=l.depth)
       shadow(a.p,(a.hand||a.push)?.036:.049,.038,a);
@@ -68,7 +68,7 @@ export function effects(root){
       }
       if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.wood?.005:.009)*ease(q.life*6),q.tint,.37);
     }
-    if(s.phase!=='opening'){
+    if(s.phase==='crossing'){
       for(const p of s.track.pieces)if(p.focus>.09 && (p.home||p.held)){
         for(let j=0;j<8;j++){
           const angle=t*2.8+j*2.4;
@@ -80,14 +80,14 @@ export function effects(root){
         if(e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
         let active=false,near=false;
         for(const p of s.track.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
-        if(!active && e.kind!=='hand' && t<7) continue;
+        if(!active && e.kind!=='hand' && s.clock<7) continue;
         for(let i=0;i<(near?18:active?10:4);i++){
           const p=i%2?e.start:e.end,a=t*2.7+i*2.4;
           dot(p.x+.049*Math.cos(a),p.y+.03+.022*Math.sin(i+t*4),p.z+.039*Math.sin(a),
             (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
         }
       }
-      if(t>6)for(const p of s.track.pieces)if(p.home){
+      if(s.clock>6)for(const p of s.track.pieces)if(p.home){
         const k=(t*.46)%1;
         const dest=p.design;
         v.lerpVectors(p.pos,k<.5?dest.start:dest.end,ease((k*2)%1));
@@ -96,13 +96,13 @@ export function effects(root){
       }
     }
     for(let i=0;i<52*quality;i++){
-      const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q),z=l.sill+l.span*((i*.618)%1);
+      const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q)+s.world.wind*.062*Math.sin(q*.86),z=l.sill+l.span*((i*.618)%1);
       const y=l.y+.117+.211*Math.sin(t*.35+i);
       if(s.def.mood==='rain')dot(x,l.y+.58-((i*.57+t*1.2)%1),z,.0015,0xa7d0f4,9);
       else dot(x,y,z,(s.def.mood==='night'?.0039:.00185)*(.61+.38*Math.sin(q*5)),s.def.mood==='night'?0x86fff0:0xffea8b);
     }
     // Warm pin lights follow the Guide, even on moving surfaces.
-    if(s.lit)for(const e of s.track.edges) if(e.piece && !e.roof){
+    if(s.lit && s.phase==='crossing')for(const e of s.track.edges) if(e.piece && !e.roof){
       for(let j=0;j<=8;j++){
         sample(e,j/8,v);
         const wave=Math.sin(j*.8-t*5);

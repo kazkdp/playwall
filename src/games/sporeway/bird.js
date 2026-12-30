@@ -48,7 +48,7 @@ export function bird(root,u){
   }
   return s=>{
     const b=s.bird;
-    post.visible=s.def.bird && b.mode!=='away' && !b.done;
+    post.visible=!!s.def.bird && b.mode!=='away' && !b.done;
     if(post.visible){
       post.position.copy(b.home);post.rotation.y=s.layout.sign<0?Math.PI:0;
       post.scale.setScalar(b.mode==='call'?ease(b.time*2):b.mode==='retreat'?1-ease(b.time):1);
