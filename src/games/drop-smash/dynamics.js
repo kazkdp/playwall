@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { clamp, colors, count, eggColors, far, landingY, layers, surface } from './layout.js';
+import { clamp, colors, count, eggColors, far, landingY, layers, near, surface } from './layout.js';
 import { matter, palettes, pieces, secondary } from './palette.js';
 import { wedges } from './fracture.js';
 import { capacity, physics, tick } from './physics.js';
@@ -31,7 +31,11 @@ export const race={knock:.12,blow:.06};
 export const pace=1.05, top=2.1;
 // The mess stays until the player washes it. These are the most pieces and
 // whole survivors kept at full detail. Past that the oldest melt away.
-export const keep={litter:320,whole:10}, fade=.5, washSpeed=3.2;
+export const keep={litter:170,whole:10}, fade=.5, washSpeed=3.2;
+// Broken glass goes by itself, the colourful mess stays for the wash. Seconds
+// a piece lies there: lids go first, then the big necks and bases, then the
+// shards. On the landing glass stays twice as long.
+const lingers={closure:[.8,1.4],neck:[4,6],base:[4,6]}, shardLingers=[8,14];
 
 // Havok supplies the outward normal of this body. Positive relative
 // speed along it means closing. A static surface has no incoming motion.
@@ -90,8 +94,11 @@ export function simulation(L,play=mute,random=Math.random) {
   // A broken piece that has come to rest gives its solver body back and lies
   // there as scenery, so a whole load of bottles can stay smashed.
   function bake(b){
+    const {part}=b.m, low=-b.p.z>near?2:1;
+    const end=b.expires<Infinity||!part?b.expires
+      :s.clock+between(...lingers[part.name]??shardLingers)*(part.name==='closure'?1:low);
     if(b.p.y>landingY-.5&&b.p.z<0)s.litter.push({type:b.type,m:b.m,color:b.color,stained:b.stained,part:b.part,parent:b.parent,fade:b.fade,
-      end:b.expires,slide:0,p:b.p.clone(),q:b.q.clone()});
+      end,slide:0,p:b.p.clone(),q:b.q.clone()});
     retire(b);
   }
   // A bottle coming through knocks a few of them loose again.
@@ -99,7 +106,7 @@ export function simulation(L,play=mute,random=Math.random) {
     let woken=0;
     for(let i=s.litter.length-1;i>=0&&woken<3;i--){
       const a=s.litter[i];
-      if(a.end<Infinity||a.p.distanceToSquared(b.hit)>.024)continue;
+      if(a.slide||a.end<s.clock+1||a.p.distanceToSquared(b.hit)>.024)continue;
       const c=spawn(a.type,a.p.x,a.p.y+.004,a.p.z,a.color,true);
       if(!c)return;
       s.litter.splice(i,1);woken++;
@@ -180,7 +187,7 @@ export function simulation(L,play=mute,random=Math.random) {
       s.slimes.wash(d);s.party.wash(d);
       for(const b of pool)if(b.live&&(b.piece||b.whole)&&-b.p.z<d)b.expires=Math.min(b.expires,s.clock+fade+.2);
     }
-    for(const a of s.litter)if(a.end===Infinity&&-a.p.z<d){a.end=s.clock+.25+.35*random();a.slide=between(.9,1.6);}
+    for(const a of s.litter)if(!a.slide&&-a.p.z<d){a.end=s.clock+.25+.35*random();a.slide=between(.9,1.6);}
     if(w.d>far+.4)w.end=s.clock+2.4;
   }
   // Keep the pile inside what the headset can draw. Paint costs nothing
@@ -188,10 +195,14 @@ export function simulation(L,play=mute,random=Math.random) {
   function housekeep(){
     tidy=s.clock+.25;
     let extra=-Math.round(keep.litter*(.35+.65*s.budget));
-    for(const a of s.litter)if(a.end===Infinity)extra++;
-    for(let i=0,n=0;i<s.litter.length&&n<Math.min(8,extra);i++)
-      if(s.litter[i].end===Infinity){s.litter[i].end=s.clock+fade;n++;}
-    if(s.budget<.75)for(const a of piles)a.trim(a.spec.limit*s.budget*.7);
+    const soon=s.clock+fade;
+    for(const a of s.litter)if(a.end>soon)extra++;
+    // Glass before fruit, the oldest first.
+    for(const glass of [true,false])for(let i=0,n=0;i<s.litter.length&&n<Math.min(8,extra);i++){
+      const a=s.litter[i];
+      if(a.end>soon&&!!a.m.part===glass){a.end=soon;n++;extra--;}
+    }
+    if(s.budget<.55)for(const a of piles)a.trim(a.spec.limit*s.budget*.7);
     let whole=-keep.whole,first=null;
     for(const b of pool)if(b.live&&b.whole&&b.expires===Infinity){whole++;if(!first||b.serial<first.serial)first=b;}
     if(whole>0)first.expires=s.clock+fade;
@@ -331,6 +342,8 @@ export function simulation(L,play=mute,random=Math.random) {
     const key=pieces[b.m.shape][index],{part}=matter[key];
     const a=spawn(key,b.p.x,b.p.y,b.p.z,part.color??(b.m.rainbow?layers[index%4]:b.color),true);
     if(!a)return;
+    // A lid that keeps rolling does not get to stay either.
+    if(part.name==='closure')a.expires=s.clock+between(2.6,3.4);
     a.part=index;a.parent=b.type;a.stained=b.m.ml>0&&!b.m.slime||b.type==='gold-bottle';a.q.copy(b.q);
     point.copy(part.pivot).applyQuaternion(b.q);
     a.p.add(point);

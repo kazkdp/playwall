@@ -58,10 +58,10 @@ export default {
     const bodies=objectView(root,court,s), liquids=fluidsView(court,s,world?.renderer), shade=shades(root,s);
     s.spray=gpuSpray(court,s);
     const slime=slimeView(court,s), paper=confettiView(root,court,s);
-    const timing=frameWindow();
+    const timing=frameWindow(), goods=[...input.rack,...input.spares];
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
-      fixtures();shade(input.rack);bodies(input.rack);liquids.draw();slime();paper();s.spray.update();
+      fixtures();shade(goods);bodies(goods);liquids.draw();slime();paper();s.spray.update();
     }
     draw();
     // Prewarm traverses synchronously. No geometry or shaders are created

@@ -10,7 +10,7 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 ## Layout contract (`layout.js`)
 - Split 50/50: rack from x = -unit to 0, opening from 0 to +unit. `L.size` is the ONE scale for rack, hand, ledge and flight. Never add a second scale.
 - Staircase space: x across, +Y up, -Z down the flight, metres. Read `L.steps`, `L.landing`, `count`. The first tread lies a full rise below the ledge, or the tilt (`L.angle`, cap .52) lifts it above.
-- `L.front` is the ledge depth (.4 m on the wall). `stock` pairs with `L.slots`, three a shelf, twelve at most. `L.handles.wash` is the only button, on the middle post, held for .3 s so that brushing it does nothing.
+- `L.front` is the ledge depth (.4 m on the wall). `shelves` says what stands where and how wide it is; `stock` and `L.slots` follow from it. The top shelf is five paint bottles, one per colour, each refilled in its own colour. `L.spares` are empty bottles at the back, only to look at (Kas: fuller shelves). `L.handles.wash` is the only button, on the middle post, held for .3 s so that brushing it does nothing.
 - Mask: stencil 0x80, order -90. Everything in the flight uses `pane`.
 
 ## What can be dropped (`palette.js`)
@@ -18,10 +18,10 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - Kas 2026-12-30: the jars looked alike, so every filling must look, move and sound different. One marble jar and one sweets jar only. Balls hop, ducks float in the paint, coins roll on edge and lie down, slime (`slime.js`, a chain of 14 weights along the stairs) oozes down in about 25 s.
 - `packing.js` pours the grains in one by one. What is drawn in the jar is what spills. Kas: the base must look full from below.
 
-- Golden bottle: the paint bottle on the rack turns gold after 7 items, then every 11 to 17 (`golden` in `controls.js`). It always bursts, into confetti on the stairs and in the room (`confetti.js`). Let go in the room, it comes back.
+- Golden bottle: the paint bottle on the rack (the middle one) turns gold after 7 items, then every 11 to 17 (`golden` in `controls.js`). It always bursts, into confetti on the stairs and in the room (`confetti.js`). Let go in the room, it comes back.
 
 ## Cupboard (`machinery.js`, `joinery.js`, `shade.js`)
-- Dark walnut, pale oak edges and ledge, lamp strips under the shelves, no spare stock behind. Light is worked out in the shader. `shade.js` lays soft, slightly coloured shade under everything on the shelves and ledge.
+- Dark walnut, pale oak edges and ledge, lamp strips under the shelves. Light is worked out in the shader. `shade.js` lays soft, slightly coloured shade under everything on the shelves and ledge.
 
 ## Hands (`controls.js`)
 - One thing in each hand, also two of a kind. A second hand on a held thing joins in and the line between the hands steers it. Either hand may let go, it drops when both have.
@@ -33,26 +33,26 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 ## Down the stairs (`dynamics.js`, `physics.js`)
 - Havok, private world, 120 Hz, static boxes only. `steady()` takes a bite of speed on each knock (`pace`, `top` 2.1 m/s). A stuck prop is tipped on. Drawing is interpolated and never written back.
 - Each prop is born with a `fate`: the step where the next firm knock breaks it. About 6% arrive whole. Glass and melons do not go at once: `shatter()` pins them where they struck for `race` seconds while the cracks (`b.raced`, `fissure` in `objects.js`) run round, then `rupture()`. Pieces nearest the blow fly, the far side drops.
-- Pieces that come to rest give their body back and become `s.litter`. A passing bottle wakes a few. Past `keep.litter`, or when frames run late, the oldest melt away. Paint is never cleared for speed.
+- Pieces that come to rest give their body back and become `s.litter`. A passing bottle wakes a few. Kas 2026-12-30: glass clutters, so it goes first and by itself: lids about 1 s after they rest, necks and bases 5 s, shards and grit 8 to 22 s (`lingers`), twice as long on the landing. Paint, fillings, slime, fruit and confetti stay for the wash. Past `keep.litter` the oldest glass goes sooner.
 - `wash()` runs water down the flight and clears everything on it. The ledge and falling props are spared.
 
 ## Speed (`optics.js`)
 - Loose fillings and glass chips keep one place each in their batch and are written again only when `fresh` is set. Anything that moves or recolours one must set it, or it stays on screen where it was. Paint rows work the same way (`film.touched`). Piles at rest skip their solver.
 
 ## Paint (`film.js`, `film-view.js`)
-- A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
+- A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), drawn as a few streaks and specks, never a full cover (`smearFinish`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
 - The landing is a shallow dish (`pool`, `bed`) the film fills. `swirl.js` moves the colours on top of it in a small texture on the graphics chip, one pass a frame before the picture, carried by a flow that never repeats. `film.push` is how hard it moves (paint arriving drives it, 0 at rest skips the pass), `film.splats` are direct hits. Without a renderer the pool shows the plain film colours.
 
 ## Sound (`audio.js`)
-- 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Drips follow the flow over the edges and stop with it. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
+- 28 voices, short hits only, NO loops (Kas 2026-12-29). Jars rattle on every knock. Running paint is silent: Kas had the drips taken out. Further down is duller with more echo. Only the marble ticks are synthesised (Kas likes them). Sources in `sfx/SOURCES.md`.
 
 ## Quest rules
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (35 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
+- `node --test tests/drop-smash.test.js` (35 tests), then `npm run build`. Kas on Quest 2026-12-30: "It's good". Claude cannot hear the sound.
 
 ## Next
-1. Kas on Quest: the four new fillings and their sounds, how often gold turns up, the smooth swirl, frame rate with a full ledge.
+1. Kas on Quest: fuller shelves (are the closer jars easy to grab?), glass that clears itself, paint streaks.
 2. Pitched 2026-12-30, not picked yet: a garden that reacts, bigger sound for big sweeps, painty hands.
 3. Offered, not chosen: a bell for survivors, slow motion on the big jug.

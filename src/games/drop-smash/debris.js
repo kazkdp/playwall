@@ -114,12 +114,12 @@ export function debrisField(s) {
       else s.spray?.burst(p,color,mist,s.clock,.7+.3*E);
     }
     if(b.material==='glass')s.spray?.burst(p,0xf2fbff,Math.round(28*detail),s.clock,.6);
-    // Glass grit skips on down with the pieces and stays until it is washed.
+    // Glass grit skips on down with the pieces and is gone soon after them.
     const thick=type==='egg'||type==='gold-bottle', grit=Math.round((type==='egg'?13:jug?42:28)*detail);
     for(let i=0;i<grit;i++){
       const a=random()*tau,u=between(.15,1)*(.6+.4*E)*(type==='egg'?.55:1);
       v.set(Math.cos(a)*u,between(.2,1.5)*(.5+.5*E),Math.sin(a)*u+.6*b.incoming.z);
-      shards.emit(p,v,between(.004,.013),thick?color:wet&&i%2?color:0xe2f2f4,1e6,thick?1:0);
+      shards.emit(p,v,between(.004,.013),thick?color:wet&&i%2?color:0xe2f2f4,between(12,22),thick?1:0);
     }
   }
   // A whole prop that lands in wet paint throws some of it on.

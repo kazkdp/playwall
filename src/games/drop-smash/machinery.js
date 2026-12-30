@@ -1,11 +1,9 @@
 import * as T from 'three';
 import { batch, finish } from './stage.js';
-import { perShelf, shelf, slope } from './layout.js';
+import { shelf, slope } from './layout.js';
 
 // Boards are tinted white: the timber pictures carry the colour.
 const white=0xffffff, shaded=0xb9b0a8, walnut=10, upright=11, oak=12, glow=14, steel=0xc9d0d4;
-// The cupboard is shallow, with nothing behind the front row, so that every
-// item stands alone against the dark back.
 // Its cheeks stop short of the front row, so that hands come in from the side
 // and never hide the wash button.
 const back=-.17, nose=.291, cheek=.055, board=.024;
@@ -30,7 +28,7 @@ function cabinet(root,L,wood){
   plank(white,0,height+.004,nose-.004,2*half,.04,.02,oak+.9,.003);
   plank(white,0,height-.0035,nose-.045,2*half-.1,.005,.012,glow);
   plank(shaded,0,-.052,back/2+nose/2-.03,2*half-.036,.056,depth-.06,walnut+.77);
-  const cell=2*half/perShelf;
+  const cell=2*half/3;
   frame.finish(rack,wood.material({half:half-.018,back,nose:nose-.016,pitch:shelf,cell})).name='Walnut cupboard';
 }
 

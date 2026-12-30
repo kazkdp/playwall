@@ -41,7 +41,7 @@ above 7 kHz are shelved down so that breaks have weight without harshness.
 
 Every shatter also has a knock_1 body and a short synthesised thump.
 
-## Real recordings for fillings, eggs and drips, 2026-12-29
+## Real recordings for fillings and eggs, 2026-12-29
 
 All CC0, checked on their OpenGameArt pages. Cut, pitched, band-limited and
 levelled to match the synthesised sounds they replace.
@@ -58,7 +58,6 @@ levelled to match the synthesised sounds they replace.
 | shake_1–3 | K dice-shake 1–3, layered at three pitches |
 | rattle_1–3 | Single taps cut from clink_4–8 |
 | egg_1–3 | I with a drip from W |
-| drip, drip_2–5 | W, single drops |
 
 ## Ducks, balls, coins, slime and the golden bottle, 2026-12-30
 
