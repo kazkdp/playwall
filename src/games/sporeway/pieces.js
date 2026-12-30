@@ -1,6 +1,6 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
-import { sample,settle,readyTime } from './track.js';
+import { sample,settle,readyTime,tapDepth } from './track.js';
 
 const bark=0x79422a,wood=0xefaf61,gold=0xffca65,rope=0xdfac63;
 function fungus(g,z){
@@ -108,12 +108,14 @@ function deck(g,e){
     });
     if(log){
       for(const dir of [-1,1]){
-        const x=dir*.036;
+        const x=dir*(.028+.009*rand());
         const z=p.z+Math.sign(p.z)*.00045;
-        g.cord([V(x,-.077,z),V(x*.92,-.064,z),V(x*.57,-.059,z),V(x*.4,-.043,z)],[.002,.0016,.00086,.00014],0x753b1c,4);
+        g.cord([V(x,-.077,z),V(x*.92,-.064,z),V(x*(.37+rand()*.42),-.059,z),V(x*.4,-.052+.016*rand(),z)],[.002,.0016,.00086,.00014],0x753b1c,4);
       }
     }
-    const band=sides[j?j-1:1].slice();
+    const band=sides[j?j-1:1].map(q=>q.clone());
+    // Sink the bindings flush into the worn tread.
+    if(log)for(const q of band)q.y-=.0038*(1-ease((Math.abs(q.x)-.031)/.022));
     band.push(band[0]);g.tag=0;g.cord(band,.0037,rope,6);
     if(log){
       for(const q of band)q.z+=j?-.008:.008;
@@ -148,6 +150,7 @@ function buildPiece(parent,e,material){
   const model=g.mesh(root,material);
   // Share one program and upload the per-timber load before each draw.
   model.onBeforeRender=()=>{
+    material.uniforms.tap.value=e.kind==='log'?tapDepth*e.pulse:0;
     material.uniforms.flex.value=root.userData.flex??0;
     material.uniforms.span.value=e.end.z-e.start.z;
     material.uniforms.focus.value=root.userData.focus??0;
@@ -157,7 +160,7 @@ function buildPiece(parent,e,material){
 }
 const motion=`
   float along=clamp(.5+p.z/max(span,.001),0.,1.);
-  p.y-=flex*sin(along*3.14159265);
+  p.y-=flex*sin(along*3.14159265)+tap*(1.-smoothstep(.021,.076,p.z+.5*span));
   pigment+=vec3(.22,.103,.019)*focus*(.63+.19*sin(clock*5.+p.z*11.)+.18*cos(p.x*42.));
   if(part==3.)p.y+=.0023*sin(clock*5.+p.z*18.);
 `;
@@ -179,16 +182,16 @@ const grain=`
     c*=.91+.16*hash(floor(local.xy*1920.+vec2(local.z*133.,0.)));
   }
   if(id>1.5&&id<2.5){
-    vec2 v=local.xy+vec2(.007,.044);
+    vec2 v=local.xy+vec2(.007+.006*sign(local.z),.044);
     float a=atan(v.y,v.x);
     float r=length(v)*(1.+.023*sin(a*5.)+.043*sin(a*3.));
-    float ring=sin(r*947.+sin(193.*r)+.19*sin(a*9.));
+    float ring=sin(r*947.+sin(193.*r)+.19*sin(a*9.)+.42*sin(316.*r+a*4.));
     c*=.95-.36*pow(.5+.5*ring,4.)-.28*exp(-r*85.);
   }
 `;
 export function construction(root,u){
-  const mat=paint({...u,span:{value:1},flex:{value:0},focus:{value:0}},
-    'uniform float span,flex,focus;',motion,grain);
+  const mat=paint({...u,tap:{value:0},span:{value:1},flex:{value:0},focus:{value:0}},
+    'uniform float span,flex,focus,tap;',motion,grain);
   const still=paint(u);
   let track,stage,models,flag,reed,rack;
   function rebuild(s){

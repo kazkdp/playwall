@@ -1,6 +1,7 @@
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
+import { orientFeet,palmPoint } from './hands.js';
 import { compatible,sample } from './track.js';
 
 export function effects(root){
@@ -16,6 +17,8 @@ export function effects(root){
   for(const mesh of [sparks,shade]){
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(DynamicDrawUsage);root.add(mesh);
   }
+  // The passthrough hand cutout clears earlier transparent draws at 998.
+  shade.renderOrder=999;
   const pool=Array.from({length:52},()=>({p:V(),vel:V(),life:0}));
   let index=0;
   function emit(name,p){
@@ -40,16 +43,20 @@ export function effects(root){
     o.rotation.set(0,0,stretch>1?0:x*32);o.updateMatrix();
     sparks.setColorAt(sparks.count,color.set(col));sparks.setMatrixAt(sparks.count++,o.matrix);
   }
-  function shadow(p,w,d,tilt=0,yaw=0){
-    o.position.copy(p);o.position.y+=.002;
-    o.rotation.set(-Math.PI/2-tilt,yaw,0,'YXZ');o.scale.set(w,d,1);o.updateMatrix();
+  function shadow(p,w,d,a){
+    const h=a?.hand??a?.push;
+    orientFeet(o,a,a?.yaw??0);
+    o.position.copy(p);
+    if(h && a.age<a.boardTime)palmPoint(h,a.px,a.pz,o.position);
+    o.translateY(h?.0007:.0014);
+    o.rotateX(-Math.PI/2);o.scale.set(w,d,1);o.updateMatrix();
     shade.setMatrixAt(shade.count++,o.matrix);
   }
   function update(s,dt,quality){
     const l=s.layout,t=s.clock;
     sparks.count=shade.count=0;
-    for(const a of s.folk) if((a.mode==='walk'||a.mode==='palm') && a.p.z>=0 && a.p.z<=l.depth)
-      shadow(a.p,.061,.048,a.slope,a.yaw);
+    for(const a of s.folk) if((a.mode==='walk'||a.hand||a.push) && a.p.z>=0 && a.p.z<=l.depth)
+      shadow(a.p,(a.hand||a.push)?.036:.049,.038,a);
     for(const p of s.track.pieces) if(p.home && p.base.y<l.floor+.12 && s.clock>3.8)
       shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
     if(s.bird.mode!=='away'&&!s.bird.done)shadow(v.set(l.x,l.y+.007,s.bird.p.z),.23,.145);

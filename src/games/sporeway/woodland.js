@@ -146,6 +146,13 @@ function forest(g,b,sign){
     g.vertex(x,bed(x,z),z,b&&d<.29?0x397e79:d<.24?0xb79149:d<.46?0x8aab35:0x416f32,
       .44+.37*rand()+.15*Math.cos(x*9+z*3));
   },false);
+  // Match the terrain's front row exactly. This dark cut bank remains
+  // behind the spill and the gaps between stones on oblique sight lines.
+  g.tag=7;
+  g.grid(48,1,(u,v)=>{
+    const x=(u-.5)*8;
+    g.vertex(x,bed(x,-.022)-2.5*v,-.022-.016*v,0x48382c,.82-.57*v);
+  },false);
   // Close the cross-section at the aperture, including the river spill.
   // Cover the full height visible from above the sill at grazing angles.
   for(let j=0;j<21;j++){
@@ -157,18 +164,19 @@ function forest(g,b,sign){
     g.tag=1;
     g.bean(x,y-.012,-.127,r*.81,.041,r*.76,j%2?0x759832:0x436f2e,7,4,.18);
   }
+  const bank=(z,u)=>path(z)+(u-.5)*(.34+.071*Math.sin(z*5));
   if(b){
     g.tag=6;
-    g.grid(16,7,(u,v)=>{
-      const x=path(-.023)+(u-.5)*.341;
-      g.vertex(x,bed(x,-.023)+.024-1.31*v,-.023-.014*Math.sin(v*Math.PI),0x45a8a2,
-        (.71+.15*Math.sin(32*u))*(1-.73*v));
+    g.grid(8,7,(u,v)=>{
+      const x=bank(-.023,u);
+      g.vertex(x,bed(x,-.023)+.024-1.31*v,-.023+.021*Math.sin(v*Math.PI),0x397f79,
+        (.64+.14*Math.sin(19*u))*(1-.85*v));
     },false);
   }
   g.tag=b?6:5;
   g.grid(8,48,(u,v)=>{
-    const z=-.023-v*4.14,x=path(z)+(u-.5)*(.34+.071*Math.sin(z*5));
-    g.vertex(x,bed(x,z)+.024,z,b?0x49aeae:0xe2ad57,.47+.56*Math.sin(Math.PI*u)+rand()*.11);
+    const z=-.023-v*4.14,x=bank(z,u);
+    g.vertex(x,bed(x,z)+.024,z,b?0x418e8c:0xe2ad57,.47+.56*Math.sin(Math.PI*u)+rand()*.11);
   },false);
   if(b){
     g.tag=6;
@@ -191,18 +199,28 @@ function forest(g,b,sign){
   const X=m*(b?-.14:-.72),Y=b?-.047:.063,Z=b?-1.14:-1.51;
   bough(g,X,-.58,Z-.28,.226,rand);
   cottage(g,X,Y,Z,b);
+  // Root footings descend through the bed under the elevated houses.
+  function footing(x,y,z){
+    g.cord([V(x,y-.026,z),V(x,y-.31,z-.06),V(x,-.82,z-.09)],[.128,.092,.18],0x603d28,10);
+  }
+  footing(X,Y,Z);
   bough(g,m*.98,-.43,-1.92,.314,rand);
-  if(b)cottage(g,m*.96,.216,-1.67,true);
+  if(b){cottage(g,m*.96,.216,-1.67,true);footing(m*.96,.216,-1.67)}
   else {
     // The old hollow tree forks over the path on the departure side.
     g.cord([V(m*.86,-.37,-1.72),V(m*.716,.39,-1.68),V(m*.25,.56,-1.51),V(-m*.39,.76,-1.64)],
       [.18,.152,.104,.032],0x653e26,11);
-    for(let j=0;j<4;j++)lamp(g,m*(.73-j*.075),-.092+j*.014,-1.46,.8);
+    for(let j=0;j<4;j++){
+      const x=m*(.73-j*.075),y=-.092+j*.014;
+      g.cord([V(x,-.64,-1.46),V(x,y+.004,-1.46)],.012,wood);
+      lamp(g,x,y,-1.46,.8);
+    }
   }
   const lines=[[],[]];
   for(let i=0;i<=18;i++){
     const t=i/18,x=X+(m*.99-X)*t,z=Z+.17+(-1.41-Z-.17)*t,y=Y+((b?.216:.018)-Y)*t-.167*Math.sin(t*Math.PI);
     board(g,x,y,z,Math.abs(m*.99-X)/18-.003,.175,.023);
+    if(i===5||i===14)g.cord([V(x,y-.012,z),V(x,-.72,z-.04)],[.031,.061],wood,7);
     for(let j=0;j<2;j++){
       const p=V(x,y+.077,z+(j?.079:-.079));lines[j].push(p);
       if(!(i%3))g.cord([V(x,y-.034,p.z),p],.008,wood,5);
@@ -215,7 +233,7 @@ function forest(g,b,sign){
 function canopyDetail(g,b){
   const rand=random(b?82:23);
   g.tag=1;
-  for(let i=0;i<33;i++){
+  for(let i=0;i<24;i++){
     const x=(rand()-.5)*5,z=-.65-3.54*rand(),y=.59+rand()*.47;
     const w=.14+rand()*.32;
     g.bean(x,y,z,w,.146,w,i%2?0x517b33:0x86a437,7,4,.3);
@@ -228,7 +246,7 @@ function canopyDetail(g,b){
 function landing(g,b,l){
   const x=b?-l.x:l.x,side=Math.sign(x);
   for(let j=0;j<(b?6:12);j++){
-    board(g,x-side*.116,-.002,l.sill-.043-j*.085,.491+.014*Math.sin(j*7),.084,.055);
+    board(g,x-side*.116,0,l.sill-.043-j*.085,.491+.014*Math.sin(j*7),.084,.055);
   }
   for(const sign of [-1,1]){
     const rail=x-side*.116+sign*.221;
@@ -243,10 +261,16 @@ function landing(g,b,l){
     }
     g.cord(line,.004,rope);
   }
+  g.cord([V(x-side*.116-.158,-.153,.036),V(x-side*.116+.158,-.153,.036)],.034,wood,9);
   for(let i=0;i<2;i++){
     const x0=x-side*.116+(i-.5)*.28;
-    g.cord([V(x0,-.048,.158),V(x0,-.068,-.46)],.042,wood,10);
-    g.cord([V(x0,-.053,.13),V(x0,-.29,-.1)],[.024,.036],wood);
+    const lip=l.sill-.05;
+    g.cord([V(x0,-.057,lip),V(x0,-.068,b?-.29:-.79)],.042,wood,10);
+    // Return the braces into a transverse beam in front of the stencil
+    // plane, so their ends remain joined even from the back of the bank.
+    g.cord([V(x0,-.053,lip),V(x0,-.158,.036)],[.024,.032],wood);
+    g.cord([V(x0,-.158,.036),V(x0,-.064,.036)],.037,wood,8);
+    g.cord([V(x0,-.064,-.1),V(x0,-.84,-.1)],[.047,.083],0x633923,9);
   }
 }
 function door(g,x,b){
@@ -256,10 +280,10 @@ function door(g,x,b){
   for(let j=-1;j<=1;j+=2){
     g.cord([V(x,.41,z-.17),V(x+.16*j,.17,z-.03),V(x+.22*j,-.015,z+.04),V(x+.35*j,-.09,z+.077)],
       [.115,.074,.06,.018],wood,10);
-    for(let k=0;k<6;k++)g.leaf(x+j*.176,.118,z+.062,k*1.7,.069,.019,.084,0x699438);
+    for(let k=0;k<6;k++)g.leaf(x+j*.176,.118,z+.062,j*(.55+.34*k),.059,.016,.069,0x699438);
   }
   for(let i=0;i<9;i++){
-    g.tag=1;g.bean(x+(i-4)*.049,.248+.044*Math.cos(i*.85),z-.01,.064,.056,.079,i%2?0x7d9f31:0x68943c,9,6,.12);
+    g.tag=1;g.bean(x+(i-4)*.049,.293-.004*(i-4)**2+.017*Math.cos(i*.85),z-.01,.061,.041,.067,i%2?0x7d9f31:0x68943c,9,6,.12);
     g.tag=0;
   }
   g.bean(x,.046,z+.046,.104,.153,.017,0x231a23,18);
@@ -273,6 +297,7 @@ function door(g,x,b){
   }
   for(const sign of [-1,1]){
     const X=x+sign*.161;
+    g.cord([V(X,.064,z+.042),V(X,.073,z+.104)],.013,wood,7);
     lamp(g,X,.074,z+.1);
     for(let i=0;i<4;i++){
       const Z=z+.137+.031*i;
@@ -365,11 +390,12 @@ function portal(root,l,b,u){
       c+=vec3(.138,.113,.021)*pow(lightPatch,3.)*(1.-night);
     }
     if(tag==6.){
-      float wave=sin(local.z*111.+local.x*34.+local.y*87.+clock*6.+sin(local.x*49.+clock*2.));
-      c+=vec3(.18,.25,.26)*smoothstep(.85,1.,wave)*lightPatch;
-      c*=.76+.22*lightPatch;
+      float wave=sin(local.z*73.+local.x*31.+local.y*65.+clock*3.+sin(local.x*42.+clock));
+      float fleck=smoothstep(.61,.96,lightPatch)*smoothstep(.8,1.,wave);
+      c=c*(.68+.19*lightPatch)+vec3(.056,.091,.087)*fleck;
     }
-    if(tag==2.) c=pigment*(.96+welcome*1.23+.094*sin(clock*4.+local.x*12.));
+    if(tag==2.) c=pigment*(.81+welcome*1.46+.064*sin(clock*3.+local.x*12.));
+    ${b?'':'c*=mix(vec3(.69,.75,.81),vec3(1.),smoothstep(-.62,.02,local.z));'}
     float fog=smoothstep(1.4,6.6,-local.z);
     c=mix(c,mix(vec3(.58,.76,.55),vec3(.045,.13,.22),night),fog*.87);
   `;

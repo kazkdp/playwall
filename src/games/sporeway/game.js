@@ -25,7 +25,7 @@ export default {
     const audioBus=audio(audioOut),mask=cutout(world),fx=effects(root);
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
-      if(event==='snap')for(const a of state.folk)
+      if(state.level && event==='snap')for(const a of state.folk)
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
     });
     const groves=woodland(root,layout,uniforms),bridge=construction(root,uniforms);
@@ -37,7 +37,10 @@ export default {
       uniforms.clock.value=s.clock;
       uniforms.night.value+=((s.def.mood==='night'?1:s.def.mood==='rain'?.46:0)-uniforms.night.value)*dt*2;
       uniforms.harvest.value+=((s.def.mood==='autumn'?1:0)-uniforms.harvest.value)*dt*2;
-      uniforms.welcome.value=.08+.92*ease(s.arrived*.22+s.door*.34+(s.lit?.55:0));
+      const progress=s.arrived/s.folk.length;
+      const greeting=s.level===0?ease((s.clock-3.58)*3)*ease((4.65-s.clock)*2):0;
+      const last=s.farewell?ease((s.clock-s.farewell)*2.2):0;
+      uniforms.welcome.value=.08+.21*greeting+.28*progress+.09*s.door+.55*last;
       s.detail=.155+.405*quality;
       groves(s,quality);bridge(s);crowd(s);robin(s);fx.update(s,dt,quality);
     }

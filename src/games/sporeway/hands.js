@@ -12,7 +12,7 @@ export function palms(){
 // stage frame. The palm frame has its long axis from wrist to fingertips.
 export function read(h,hands,touches,z,dt){
   let input,tip;
-  for(const v of hands) if(v.id===h.id) input=v;
+  for(const v of hands) if(v.id===h.id && (!v.hand || v.shape)) input=v;
   for(const v of touches) if(v.id===h.id) tip=v;
   h.prev.copy(h.p);h.prevN.copy(h.n);
   h.seen=!!input;
@@ -25,9 +25,12 @@ export function read(h,hands,touches,z,dt){
   const s=input.shape,p=s?.palm??input;
   h.p.set(p.x,p.y,p.z-z);
   h.jumped=h.lost<=.14 && h.p.distanceTo(h.prev)>.32;
-  const reset=h.lost>.14||h.jumped;
+  const resumed=h.lost>0 && h.lost<=.14;
+  const reset=h.lost>0||h.jumped;
   // Rebase a discontinuous grip instead of launching the timber.
-  if(h.jumped && h.held){h.offset.subVectors(h.held.pos,h.p);h.origin.copy(h.p);h.travel=0;h.assisted=false}
+  if((h.jumped||resumed) && h.held){
+    h.held.recover=true;
+  }
   if(reset){h.prev.copy(h.p);h.velocity.setScalar(0);h.acc.setScalar(0)}
   const v=delta.subVectors(h.p,h.prev).multiplyScalar(1/Math.max(dt,.005)).clampLength(0,2);
   h.acc.subVectors(v,h.velocity).multiplyScalar(1/Math.max(dt,.005)).clampLength(0,6);
@@ -92,6 +95,12 @@ function reach(sim,p,h){
   }
   return d;
 }
+// Preserve the unconstrained target through grip changes. Feeding the
+// attracted position back into the grip would apply the magnet twice.
+function rebase(h,p){
+  h.offset.subVectors(p.aim,h.p);
+  h.origin.copy(h.p);h.travel=h.lift=0;
+}
 function grab(sim,h){
   let picked,best=.208;
   for(const p of sim.track.pieces){
@@ -103,12 +112,13 @@ function grab(sim,h){
   const p=picked;
   if(p.slot) disconnect(p);
   h.held=p;p.held|=h.bit;
-  h.offset.subVectors(p.pos,h.p);
+  if(p.held===h.bit){
+    p.aim.copy(p.pos);p.intended=p.paired=p.recover=false;
+    p.yaw=p.rotation;p.pitch=p.tilt;
+  }
+  rebase(h,p);
   h.assisted=p.home && best>=.12 || p.held!==h.bit && h.offset.y<-.24;
-  h.lift=0;
-  if(p.held===h.bit)p.intended=false;
   h.buzz?.(.08,18);
-  h.origin.copy(h.p);h.travel=0;
   p.returning=p.home=false;
   sim.emit('rustle',p.pos);
 }
@@ -132,9 +142,14 @@ export function construct(sim,dt){
   for(const h of palms){
     if(h.press && !h.held && !h.locked) grab(sim,h);
     if(h.held && !h.grip){
-      const p=h.held; release(h);
+      const p=h.held;
+      // Loss is only a safe release when the wood already supports the route.
+      if(!h.seen && p.held===h.bit && !p.support)p.near=null;
+      release(h);
       const other=palms[h.bit===1?1:0];
-      if(other.held===p){other.offset.subVectors(p.pos,other.p);other.assisted=false}
+      if(other.held===p){
+        rebase(other,p);p.paired=false;
+      }
     }
   }
   for(const p of track.pieces){
@@ -147,15 +162,34 @@ export function construct(sim,dt){
     for(const h of palms) if(h.held===p) {if(first) second=h;else first=h}
     if(first){
       const h=first;
+      // Hold the last pose through short losses, including temporary support.
+      if(!h.seen || second && !second.seen){
+        if(p.support)p.support.temporary=p;
+        continue;
+      }
+      if(p.recover){
+        rebase(h,p);
+        if(second)rebase(second,p);
+        p.paired=p.recover=false;
+      }
       const target=follow(h,p,dt);
-      let yaw=p.intended?0:p.rotation,pitch=0;
       if(second){
         target.lerp(follow(second,p,dt),.5);
         const d=delta.subVectors(second.p,h.p);
-        if(d.z<0) d.negate();
-        yaw=d.length()>.085?Math.atan2(d.x,d.z):p.rotation;
-        pitch=-Math.atan2(d.y,Math.hypot(d.x,d.z));
+        const span=Math.hypot(d.x,d.z);
+        const az=Math.atan2(d.x,d.z),el=-Math.atan2(d.y,span);
+        // Steer by the change since joining, even across the atan2 seam.
+        if(p.paired && span>.075){
+          const turn=az-p.az;
+          p.yaw=clamp(p.yaw+Math.atan2(Math.sin(turn),Math.cos(turn)),-Math.PI,Math.PI);
+          p.pitch=clamp(p.pitch+el-p.el,-1.2,1.2);
+        }
+        p.az=az;p.el=el;p.paired=span>.075;
+      }else if(p.rest && p.intended){
+        p.yaw=0;p.pitch=0;
       }
+      p.aim.copy(target);
+      let yaw=p.yaw,pitch=p.pitch;
       let near=null,distance=Infinity;
       for(const e of track.edges) if(compatible(p,e)){
         const d=target.distanceTo(e.center)-(e===p.near?.095:0);
@@ -169,18 +203,23 @@ export function construct(sim,dt){
         const k=clamp(1-distance/(tolerance+.1),0,1);
         target.lerp(near.center,layout.unsafe?.93:.42+.58*k);yaw*=1-k;pitch*=1-k;
       }
-      p.near=near;
+      p.near=near;p.support=null;
       const blend=1-Math.exp(-dt*15);
       p.pos.lerp(target,blend);p.pos.y=Math.max(layout.floor+.106,p.pos.y);
       p.rotation+=(yaw-p.rotation)*blend;p.tilt+=(pitch-p.tilt)*blend;
-      if(near && p.scale>.98 && p.pos.distanceTo(near.center)<.072 && Math.abs(p.rotation)<.17 && Math.abs(p.tilt)<.15){
-        near.temporary=p;
-        if(p.pos.distanceTo(near.center)<.037 && h.travel>.085 && !second){
-          h.locked=true;h.buzz?.(.22,42);release(h);
-        }
+      // The long log can be centred while either end is still off the sill.
+      const seated=p.kind==='log'? .009 : .072;
+      const angle=p.kind==='log'? .012 : .15;
+      if(near && p.scale>.98 && p.pos.distanceTo(near.center)<seated && Math.abs(p.rotation)<angle && Math.abs(p.tilt)<angle){
+        near.temporary=p;p.support=near;
+      }
+      if(near && !second && h.travel>.085 && p.scale>.98 && p.pos.distanceTo(near.center)<.037 &&
+          Math.abs(p.rotation)<.17 && Math.abs(p.tilt)<.15){
+        h.locked=true;h.buzz?.(.22,42);release(h);
       }
     }
     if(!p.held){
+      p.support=null;
       if(p.intended && p.near && p.pos.distanceTo(p.near.center)<.19 && Math.abs(p.rotation)<.45 && Math.abs(p.tilt)<.4 && connect(p,p.near)){
         p.cool=.36;sim.emit('snap',p.pos);
       } else {
@@ -191,4 +230,14 @@ export function construct(sim,dt){
       }
     }
   }
+}
+
+// Align local +Y with the surface before turning about that normal.
+// Both the instanced soles and their contact patch use this same frame.
+export function orientFeet(object,a,yaw){
+  const h=a?.hand??a?.push;
+  if(h){
+    object.quaternion.setFromUnitVectors(up,h.n);
+    object.rotateY(yaw);
+  }else object.rotation.set(-Math.asin(a?.slope||0),yaw,0,'YXZ');
 }

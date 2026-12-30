@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Matrix4 } from 'three';
+import { Group,Matrix4 } from 'three';
 import { V,survey,furnitureInGlass } from './layout.js';
 import { levels } from './levels.js';
 import { compatible,connect,disconnect,sample,choose,mechanisms } from './track.js';
 import { simulation,advance,board,fall } from './simulation.js';
+import { travellers } from './travellers.js';
 import { sheltered } from './visitor.js';
 import { catches,read } from './hands.js';
 
@@ -129,13 +130,15 @@ test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
 });
 test('all authored crossings, assisted gap, relay and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
+  // Bird calls also update the village greeters, who have no walker state.
+  const pose=travellers(new Group(),{});
   for(let i=0;i<levels.length;i++){
     const s=create(i);build(s);
     for(let j=0;j<1400 && s.phase!=='celebrate';j++){
       if(s.def.relay && j===260){
         const p=s.track.pieces[0];disconnect(p);assert.ok(connect(p,s.track.edges[2]));
       }
-      advance(s,.05);
+      advance(s,.05);pose(s);
     }
     assert.equal(s.arrived,s.def.count,s.def.name);
   }
@@ -253,4 +256,56 @@ test('staged timber fits the rack and lifting eases from the visible size',()=>{
   const grip=hand(V(loc.z,loc.y,-loc.x).add(p.base),true);
   run(s,1,[grip]);assert.ok(p.held);assert.equal(p.scale,p.restScale);
   grip.shape.palm.y+=.092;run(s,1,[grip]);assert.ok(p.scale>p.restScale&&p.scale<1);
+});
+
+test('a low lift steers relative to the joined grips and holds through a missing wrist',()=>{
+  const s=create(),p=s.track.pieces[0];run(s,205);
+  const left=p.base.clone().add(V(-.06,.04,-.035)),right=p.base.clone().add(V(.07,.06,.025));
+  const frame=(...input)=>advance(s,1/90,input);
+  for(let i=0;i<50;i++){frame(hand(left,true));left.y+=.002}
+  const pair=()=>frame(hand(left,true),hand(right,true,'right'));
+  for(let i=0;i<25;i++)pair();
+  assert.equal(p.held,3);assert.ok(Math.abs(p.rotation)+Math.abs(p.tilt)<1e-6);
+  for(let i=0;i<28;i++){right.z+=.002;pair()}
+  assert.ok(p.rotation<-.16);
+  frame(hand(left,true),hand(right,false,'right'));
+  const before=p.pos.clone(),yaw=p.rotation;
+  for(let i=0;i<9;i++)frame({id:'left',hand:true,active:true,shape:null});
+  assert.equal(p.held,1);assert.equal(p.rotation,yaw);assert.ok(p.pos.equals(before));
+  left.y+=.14;
+  frame(hand(left,true));
+  assert.ok(p.pos.distanceTo(before)<.005 && Math.abs(p.rotation-yaw)<.02 && !p.near);
+});
+
+test('a catch stays in the rolled palm plane until a reachable sill and a planted toe-off',()=>{
+  const s=create(),a=s.folk[0],h=s.palms[0],p=s.track.exit.start.clone().add(V(0,-.017,-.22));
+  const n=V(0,1,0),frame=()=>advance(s,1/90,[hand(p,false,'left',n)]);
+  a.p.copy(p).add(V(.012,.023,0));fall(s,a);a.lock=0;
+  frame();assert.equal(a.hand,h);
+  for(let i=0;i<40;i++)frame();
+  const x=a.px,z=a.pz;
+  for(let i=0;i<90;i++){
+    const t=Math.sin(i*Math.PI/90);
+    n.set(.5*t,1,-.24*t).normalize();p.x+=.001*Math.sin(i*.21);
+    frame();
+    assert.equal(a.hand,h);
+    assert.equal(a.px,x);assert.equal(a.pz,z);
+    assert.ok(Math.abs(a.p.clone().sub(p).dot(n)-.017)<1e-6);
+  }
+  for(let i=0;i<100 && !a.push;i++){p.z+=.002;frame()}
+  assert.equal(a.push,h);
+  const before=a.p.clone();p.x+=.004;frame();
+  assert.ok(Math.abs(a.p.x-before.x-.004)<1e-6);
+  run(s,130,[hand(p)]);assert.equal(a.mode,'done');
+});
+
+test('the first crossing waits for a single load on the lip before stepping on',()=>{
+  let taps=0;
+  const s=create(0,name=>{if(name==='test')taps++}),a=s.folk[0],e=s.track.edges[0];
+  run(s,220);build(s);
+  for(let i=0;i<90 && !taps;i++)advance(s,1/90);
+  assert.equal(taps,1);assert.equal(a.edge,s.track.entry);
+  assert.ok(sample(e,.01,V()).y<e.start.y-.002);
+  assert.equal(sample(e,.5,V()).y,e.center.y);
+  run(s,25);assert.equal(a.edge,e);assert.equal(taps,1);
 });

@@ -5,6 +5,7 @@ const mix=(x,y,t)=>x+(y-x)*t;
 
 // Precompute an arc-length table, including the descending helix. Rendering,
 // walking, grasp tests and landing all query the same centre line.
+export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
   const {x,y,sign,span,sill}=layout;
@@ -39,7 +40,7 @@ export function graph(layout,level) {
     const base=edge.center.clone();
     const floor=level.edges.length===1 && !layout.raised;
     base.set(layout.stageX, floor?layout.floor+.107:y-.255,layout.depth/2);
-    pieces.push({kind:edge.kind,design:edge,base,pos:base.clone(),rotation:0,tilt:0,slot:null,
+    pieces.push({kind:edge.kind,design:edge,base,pos:base.clone(),aim:base.clone(),rotation:0,tilt:0,slot:null,
       near:null,held:0,settle:0,returning:false,home:true,cool:0});
   }
   for(let i=0;i<pieces.length;i++){
@@ -63,11 +64,17 @@ export function graph(layout,level) {
   return {nodes,edges,pieces,last:nodes.length-1};
 }
 
+// The vertex shader flexes along local Z, which differs from distance
+// travelled on an arch, a swapped board or a helix.
+function flex(edge,out){
+  const along=clamp((out.z-edge.start.z)/(edge.end.z-edge.start.z),0,1);
+  out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*along)*edge.load;
+}
 export function sample(edge,u,out,dynamic=true){
   const shape=edge.piece?.design??edge.temporary?.design;
   if(dynamic && shape && shape!==edge){
     sample(shape,u,out,false).sub(shape.center).add(edge.center);
-    out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*u)*edge.load;
+    flex(edge,out);
     return out;
   }
   const d=(edge.arc??edge.length)*clamp(u,0,1);
@@ -75,10 +82,11 @@ export function sample(edge,u,out,dynamic=true){
   while(r-l>1){const m=(r+l)>>1;if(edge.dist[m]<d) l=m;else r=m}
   out.lerpVectors(edge.points[l],edge.points[r],(d-edge.dist[l])/(edge.dist[r]-edge.dist[l]));
   if(dynamic) {
+    if(edge.kind==='log')out.y-=tapDepth*edge.pulse*(1-ease(((out.z-edge.start.z)-.021)/.055));
     if(edge.kind==='flower') out.y=mix(edge.start.y,edge.end.y,edge.amount);
     if(edge.kind==='seesaw') out.y=mix(edge.start.y,edge.end.y,u*edge.amount);
     if(edge.kind==='spring') out.y-=.014*edge.pulse*ease((u-.65)/.28);
-    if(edge.piece||edge.temporary) out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*u)*edge.load;
+    if(edge.piece||edge.temporary)flex(edge,out);
   }
   return out;
 }
