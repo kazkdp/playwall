@@ -1,7 +1,8 @@
-import { TAU } from './craft.js';
+import { TAU,random } from './craft.js';
 import { V,clamp,ease } from './layout.js';
+import { gust } from './landscape.js';
 
-export const BARK=3,MOSS=4,HOLLOW=5,BLADE=6;
+export const BARK=3,MOSS=4,HOLLOW=5,BLADE=6,CLOVER=7;
 export const oak=0xe3c4a3;
 const {sin,cos,PI}=Math;
 
@@ -88,7 +89,7 @@ function sprout(g,p,r){
   g.lathe(p.x,p.y+r,p.z,[[0,0],[0,.76*r],[.13*r,r],[.45*r,.88*r],[.69*r,.5*r],[.75*r,0]],0xe99724,10,.06);
 }
 
-function pasture(g,l,h,x,home,rand){
+function pasture(g,l,h,x,home,rand,plant){
   const side=Math.sign(x),w=l.radius;
   const ground=(X,Z)=>V(X,h.bed(X,Z),Z);
   // Pull the roots into the knoll, out of the travel lane. Both the
@@ -140,6 +141,8 @@ function pasture(g,l,h,x,home,rand){
   leaf(g,a,-side*.39,.18,.42,0x4b9935);
   if(!home){
     const bud=a.clone().add(V(side*.114,.46,.062));
+    plant.flower.copy(bud);
+    plant.flower.y+=l.y;
     g.cord([a,a.clone().add(V(.04*side,.314,.02)),bud],[.007,.005,.004],0x86a530,6);
     for(let i=0;i<14;i++){
       const phi=i*TAU/14;
@@ -153,14 +156,36 @@ function pasture(g,l,h,x,home,rand){
   }
 }
 
+// Golden seed heads catch the low sun just beyond the rim. Keep
+// the motion pinned to the stem bases and the heads on the last ring.
+function seedHeads(g,p,dir,rand){
+  const gold=0xf4bc43;
+  for(let i=0;i<5;i++){
+    const k=.119+rand()*.131;
+    const base=p.clone().add(V(.019*dir*i,0,.004*i));
+    const tip=base.clone().add(V(dir*(.012+.09*rand()),k,.024));
+    const bend=base.clone().lerp(tip,.54);
+    bend.x-=dir*.031;
+    const first=g.parts.length;
+    g.tag=CLOVER;
+    g.cord([base,bend,tip],[.0025,.0018,.0013],0x99ad43,4);
+    for(let j=first;j<g.parts.length;j++)g.parts[j]+=.105*Math.floor((j-first)/4);
+    g.tag=CLOVER+.21;
+    g.bean(tip.x,tip.y+.008,tip.z,.005,.013,.005,gold,6,4,.07);
+    g.bean(tip.x,tip.y+.019,tip.z,.003,.005,.003,0xffe795,5,3);
+  }
+  g.tag=0;
+}
+
 // A small footprint beyond the stencil. Side clusters stay below the
 // boards even in compact rooms and leave the centre of the room clear.
-function fringe(g,l,h,x,home,rand){
+function fringe(g,l,h,x,home,rand,plant){
   const side=Math.sign(x),w=l.radius;
   for(const dir of [-1,1]){
     const X=dir*w*.83,Z=h.border(X)*.25;
     const p=V(X,h.bed(X,Z)-.017,Z);
     fern(g,p,rand()*TAU,dir===side?.137:.196,9);
+    if(dir===(home?side:-side))seedHeads(g,p,dir,random(home?476:861));
     for(let i=0;i<6;i++){
       const Y=X-dir*i*.049,d=h.border(Y)*(.22+rand()*.4);
       const r=.021+.038*rand();
@@ -185,12 +210,15 @@ function fringe(g,l,h,x,home,rand){
   g.cord(root,radii,oak,9);
   // A clover leaning out across the room-side corner. Keep its tip
   // well outside the path of even the shortest loose log.
-  const k=Math.min(1,l.sill/.175),angle=home?.6:.16;
-  const foot=V(-side*w*.93,h.floor+.009,.031*k);
-  const tip=foot.clone().add(V(-side*.082*k,(home?.206:.265)*k,.074*k));
-  g.tag=BLADE;
+  const {k,foot,tip}=plant,angle=home?.6:.16;
+  g.tag=CLOVER;
+  const first=g.parts.length;
   g.cord([foot,foot.clone().add(V(-side*.06,.117,.004).multiplyScalar(k)),tip],
     [.006*k,.005*k,.003*k],0x689329,7);
+  // Encode a bend weight in the fractional part of the tag. Keep the
+  // root still, flex the middle ring, carry the entire leaf at the tip.
+  for(let i=first;i<g.parts.length;i++)g.parts[i]+=[0,.11,.4][Math.floor((i-first)/7)];
+  g.tag=CLOVER+.4;
   for(let i=0;i<3;i++){
     const phi=angle+TAU*i/3;
     g.grid(8,10,(u,t)=>{
@@ -199,8 +227,9 @@ function fringe(g,l,h,x,home,rand){
       const d=r*t,f=wave*.048*k*sin(PI*t)**.57;
       const dx=cos(phi)*d+sin(phi)*f,dz=sin(phi)*d-cos(phi)*f;
       const y=.023*k*sin(t*PI)+Math.abs(f)*.28-dz*.53;
-      g.vertex(tip.x+dx,tip.y+y,tip.z+dz*.83,0x94c82e,
-        .61+.43*t+.32*(wave===0)+.09*cos(42*t+wave*4));
+      const vein=.21*Math.exp(-(((t-.42+.24*Math.abs(wave))/.079)**2));
+      g.vertex(tip.x+dx,tip.y+y,tip.z+dz*.83,wave===0?0xadc744:0x8ec231,
+        .47+.52*t+vein+.29*(wave===0)+.081*cos(42*t+wave*4));
     },false);
   }
   g.tag=0;
@@ -213,11 +242,29 @@ function fringe(g,l,h,x,home,rand){
   }
 }
 
-export function forestFloor(inside,outside,l,x,home,rand){
+// The nod drives the stem in its local space and the insect in room
+// space. The far bank has the same half-turn as the portal.
+export function clover(l,home){
+  const dir=home?-1:1,side=dir*l.sign,k=Math.min(1,l.sill/.175);
+  const foot=V(-side*l.radius*.93,l.floor-l.y+.009,.031*k);
+  const tip=foot.clone().add(V(-side*.082*k,(home?.206:.265)*k,.074*k));
+  const contact=V(),nod=V();
+  return {foot,tip,k,contact,nod,flower:V(),rest:{value:0},wind:0,update(time){
+    const t=time-(home?1.1:0);
+    this.wind=gust(t);
+    const flex=(.005+.024*this.wind)*k;
+    nod.set(dir*sin(t*2.1),-.37+.35*cos(t*2.2),dir*.42*sin(t*2.8)).multiplyScalar(flex);
+    contact.copy(tip).add(nod);
+    contact.y+=l.y;
+    if(home){contact.x*=-1;contact.z=l.depth-contact.z}
+  }};
+}
+
+export function forestFloor(inside,outside,l,x,home,rand,plant){
   const hill=hillside(l,x,home);
   soil(inside,l,hill,false);
   soil(outside,l,hill,true);
-  pasture(inside,l,hill,x,home,rand);
+  pasture(inside,l,hill,x,home,rand,plant);
   // Bark uses red for value and blue for moss coverage. Bake contact
   // with the actual ground here, so growth follows the fluted roots.
   for(let i=0;i<inside.pos.length;i+=3){
@@ -228,5 +275,6 @@ export function forestFloor(inside,outside,l,x,home,rand){
       inside.colors[i+2]=ease((hill.bed(X,Z)-inside.pos[i+1]+.135+.038*sin(32*X+Z*13))/.164);
     }
   }
-  fringe(outside,l,hill,x,home,rand);
+  fringe(outside,l,hill,x,home,rand,plant);
+  return hill;
 }

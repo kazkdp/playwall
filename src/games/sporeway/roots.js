@@ -1,6 +1,7 @@
 import { Clay,TAU,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { BARK,MOSS,HOLLOW,BLADE,oak,forestFloor } from './forest.js';
+import { dapple } from './glen-light.js';
+import { BARK,MOSS,HOLLOW,BLADE,CLOVER,oak,forestFloor } from './forest.js';
 
 const {sin,cos,PI}=Math;
 
@@ -145,8 +146,9 @@ function groveDetails(g,x,z,side,home,rand,lamp,windowpane){
 }
 // Shaded paint and contact light in local coordinates, shared across
 // the threshold. Stencilling applies only behind the opening.
-function patina(u,art,test,x,side,planted=false){
-  return paint({...u,bark:art.bark,moss:art.moss},'uniform float wind;',`
+function patina(u,art,test,x,side,planted=false,home=false){
+  return paint({...u,bark:art.bark,moss:art.moss},'uniform float wind; uniform vec3 nod;',`
+    if(part>=${CLOVER}.)p+=nod*((part-${CLOVER}.)*2.5);
     if(part==${BLADE}.){
       float a=clock*1.2+p.x*2.3+p.z;
       p.x+=(.003+.009*wind)*sin(a);
@@ -155,7 +157,7 @@ function patina(u,art,test,x,side,planted=false){
   `,`
     float tag=floor(id+.5);
     float shade=.5+.5*sin(local.x*9.+sin(local.y*14.+local.z*9.)+local.y*7.+clock*.16);
-    float sun=max(0.,dot(n,normalize(vec3(${-side}. ,1.4,.6))));
+    float sun=max(0.,dot(n,normalize(vec3(${-side}.,1.4,.6))));
     vec3 dusk=mix(vec3(1.),vec3(.47,.64,.86),night);
     if(tag==${BARK}.){
       vec3 p=local*vec3(1.03,.94,1.03);
@@ -169,7 +171,9 @@ function patina(u,art,test,x,side,planted=false){
       c=chestnut*pigment.r*(.47+.54*sun+.34*shade)*dusk;
       c+=vec3(.017,.026,.023)*(1.-sun)+vec3(.055,.035,.003)*rim;
       ${planted?`
-      vec3 growth=texture2D(moss,p.xy+vec2(.46,-.43)*p.z).rgb;
+      vec3 frontMoss=texture2D(moss,p.xy*1.58).rgb;
+      vec3 sideMoss=texture2D(moss,p.zy*1.58).rgb;
+      vec3 growth=mix(frontMoss,sideMoss,smoothstep(.32,.82,abs(n.x)));
       float cover=smoothstep(.11,.86,pigment.b+growth.g*.23);
       c=mix(c,growth*vec3(.45,.63,.74)*(.62+.45*sun)*dusk,cover);
       `:''}
@@ -185,21 +189,39 @@ function patina(u,art,test,x,side,planted=false){
       c=bed*pigment*bounce*(.48+.58*sun+.37*shade)*(1.-.46*shelter)*dusk;
       c+=vec3(.004,.025,.019)*(1.-sun);
     }
-    if(tag==${BLADE}.)c=mix(c,pigment*(.89+.38*shade)*dusk,.54);
+    if(tag>=${BLADE}.)c=mix(c,pigment*(.89+.38*shade)*dusk,.54);
+    if(tag==${CLOVER}.){
+      vec2 shadeAt=(local.xz-leaf.xz)*vec2(29.,44.);
+      c*=1.-.53*rest*(1.-smoothstep(.03,1.,dot(shadeAt,shadeAt)));
+    }
     if(tag==${HOLLOW}.)c=pigment;
+    if(tag!=2. && tag!=${HOLLOW}.){
+      float patchLight=sunlight(local.xz,clock,wind);
+      c*=.91+.33*patchLight;
+      c+=vec3(.074,.054,.009)*patchLight*max(0.,n.y)*(1.-night);
+    }
+    ${planted && home?`
+      // The two windows and lamp spill amber light onto nearby bark.
+      vec3 lightPos=local-vec3(${x.toFixed(5)},.332,-.164);
+      lightPos.x=abs(lightPos.x)-.109;
+      float panes=max(0.,1.-length(lightPos)*6.9);
+      vec3 torch=local-vec3(${(x-side*.223).toFixed(5)},.151,-.087);
+      float lamp=max(0.,1.-length(torch)*4.6);
+      c+=vec3(.66,.198,.021)*(panes*panes+lamp*lamp)*(.33+.61*welcome);
+    `:''}
     if(tag==2.)c=pigment*(.92+welcome*1.36+village*.25+.04*sin(clock*3.));
     c*=mix(vec3(1.),vec3(1.08,.91,.72),harvest);
     c=mix(c,vec3(.58,.69,.71),veil);
-  `,test,'uniform sampler2D bark,moss; uniform float village,veil;');
+  `,test,'uniform sampler2D bark,moss; uniform float village,veil,wind,rest; uniform vec3 leaf;'+dapple);
 }
 
-export function rootBank(grove,verge,recess,l,x,home,u,test,art,lamp,windowpane){
+export function rootBank(grove,verge,recess,l,x,home,u,test,art,lamp,windowpane,plant){
   const side=Math.sign(x),z=home?-.184:-.706;
   const rand=random(home?701:921);
   const inside=new Clay(),outside=new Clay(),lift=new Clay();
   trunk(inside,x,z,side,home,l.floor-l.y);
   groveDetails(inside,x,z,side,home,rand,lamp,windowpane);
-  forestFloor(inside,outside,l,x,home,rand);
+  const hill=forestFloor(inside,outside,l,x,home,rand,plant);
   entrance(lift,x,z,home);
   for(const dir of [-1,1]){
     const X=x-side*.116+dir*.14,Z=-.129;
@@ -207,10 +229,10 @@ export function rootBank(grove,verge,recess,l,x,home,u,test,art,lamp,windowpane)
     lift.cord([V(X,-.061,Z),V(X,-.327,Z)],[.039,.034],0x73472d,9);
     for(const y of [-.13,-.142])lift.cord([V(X,y,Z),V(X,y+.009,Z)],.041,0xdeb67c,9);
   }
-  const planted=inside.mesh(grove,patina(u,art,test,x,side,true));
+  const planted=inside.mesh(grove,patina(u,art,test,x,side,true,home));
   planted.name='Planted bank';
   outside.mesh(verge,patina(u,art,{},x,side)).name='Room moss';
   const gate=lift.mesh(recess,patina(u,art,test,x,side));
   gate.name=home?'Lantern tree':'Root hollow';
-  return {gate,planted};
+  return {gate,planted,hill};
 }

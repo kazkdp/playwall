@@ -24,12 +24,15 @@ export function arrive(world,type){
   }
   village.count++;
 }
+export function gust(time){
+  const phase=time%18;
+  return ease((phase-7)/2.3)*ease((13-phase)/3);
+}
 export function weather(world,dt){
   world.time+=dt;
   // A slow pulse passes through the valley. Integrate the mill's speed
   // instead of multiplying a changing speed by the whole session time.
-  const phase=world.time%18;
-  world.wind=ease((phase-7)/2.3)*ease((13-phase)/3);
+  world.wind=gust(world.time);
   world.rotor+=dt*(.5+.58*world.wind);
 }
 
