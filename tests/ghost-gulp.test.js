@@ -394,7 +394,7 @@ test('three consecutive full rounds reuse meshes, maps and sound nodes and dispo
   assert.equal(initial.size,0);
   assert.equal(audio.connected.size,0);assert.equal(audio.running.size,0);
 });
-test('tracking loss and leaving in each phase freeze play and preserve finite transforms',()=>{
+test('tracking loss holds the hunt and any gulp, the rest carries on, and every phase can be left',()=>{
   for(const phase of ['attract','play','gulped','home']) {
     const audio=countedListener(),sim=rig({},null,{},rng(4),()=>audio);
     const s=sim.tick();
@@ -404,14 +404,29 @@ test('tracking loss and leaving in each phase freeze play and preserve finite tr
       sim.tick(phase==='home'?184:8);
     }
     assert.equal(s.phase,phase);
-    const time=s.time;
-    sim.tick(90,false);
-    assert.equal(s.time,time);assert.equal(sim.pod.state.ray,null);
+    const time=s.time,holds=phase==='play' || s.ghosts.some(w=>w.reel);
+    assert.ok(phase!=='gulped' || holds);
+    sim.tick(60,false);
+    assert.equal(s.time===time,holds);assert.equal(sim.pod.state.ray,null);
     sim.group.updateMatrixWorld(true);
     sim.group.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
     sim.leave();
     assert.equal(audio.connected.size,0);assert.equal(audio.running.size,0);
   }
+});
+
+test('soup floods in with no hand in sight, and calm ghosts spread out instead of clumping',()=>{
+  const sim=rig(box),s=sim.tick(240,false),g=s.grid;
+  assert.ok(g.wetArea>.98*g.area && s.ghosts.every(w=>w.live));
+  let apart=0;
+  for(let i=0;i<600;i++) {
+    sim.tick(1,false);
+    const [a,b,c]=s.ghosts,d=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+    apart+=Math.min(d(a,b),d(b,c),d(a,c))/600;
+  }
+  assert.ok(apart>.45,'closest pair '+apart);
+  assert.equal(s.phase,'attract');sim.hand.active=true;sim.tick();
+  assert.equal(s.phase,'attract');sim.leave();
 });
 
 test('a fresh trigger on the other open controller starts play even when ownership changes',()=>{

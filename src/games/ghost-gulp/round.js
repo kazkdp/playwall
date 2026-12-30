@@ -3,6 +3,20 @@ import { aim, finish, queue, reel } from './suction.js';
 import { clamp } from './math.js';
 import { CELL } from './floor.js';
 
+// Walking order alone spreads as a diamond. Allow diagonal steps until it
+// settles into a round puddle, with a slightly ragged front.
+function round(g,q,n) {
+  const {arrival:a,floor,nx}=g;
+  for(let pass=0;pass<12;pass++) for(let i=0;i<n;i++) {
+    const k=q[pass%2?n-1-i:i],col=k%nx;
+    for(let dz=-1;dz<=1;dz++) for(let dx=-1;dx<=1;dx++) {
+      if(col+dx<0 || col+dx>=nx || !floor[k+dx+dz*nx]) continue;
+      a[k]=Math.min(a[k],a[k+dx+dz*nx]+Math.hypot(dx,dz));
+    }
+  }
+  for(let i=0;i<n;i++) a[q[i]]=Math.max(1,a[q[i]]+.9*Math.sin(cellX(g,q[i])*9)+.8*Math.sin(cellZ(g,q[i])*11));
+}
+
 function flood(s) {
   const g=s.grid=newSoup(s.floor());
   s.lastPop=s.kick=s.jam=s.inside=0;s.draining=false;
@@ -27,7 +41,9 @@ function flood(s) {
     if(k%g.nx<g.nx-1) visit(k+1,d);
     visit(k-g.nx,d);visit(k+g.nx,d);
   }
-  const end=g.arrival[q[n-1]];
+  round(g,q,n);
+  let end=1;
+  for(let i=0;i<n;i++) end=Math.max(end,g.arrival[q[i]]);
   for(let i=0;i<n;i++) g.arrival[q[i]]=.42+2.36*g.arrival[q[i]]/end;
   for(const w of s.ghosts) {
     const k=nearestCell(g,g.x0+g.nx*CELL*(.25+.25*w.kind),g.z0+g.nz*CELL*(.3+.4*s.random()),g.floor);
@@ -43,12 +59,18 @@ export function newRound(floor,random=Math.random) {
 }
 
 export function step(s,dt,ray,event) {
-  if(!ray) {s.armed=false;s.flow=0;return;}
   const g=s.grid;
+  if(!ray) {
+    // A hand out of sight holds the hunt and any gulp under way. The soup
+    // itself keeps moving, and floods and flights home carry on.
+    s.armed=false;s.flow=0;
+    if(s.ghosts.some(w=>w.reel)) return;
+    if(s.phase==='play') {s.elapsed+=dt;return;}
+  } else aim(s.spot,ray,g.y);
   s.elapsed+=dt;s.time+=dt;
-  aim(s.spot,ray,g.y);
   if(!g.area) {if(s.time>3) flood(s);return;}
-  const spot=ray.on?s.spot:null;
+  const spot=ray?.on?s.spot:null;
+  if(ray && s.phase!=='home') {s.launch.x=ray.x;s.launch.y=ray.y;s.launch.z=ray.z;}
   s.flow=0;
   reel(s,dt,event);
   if(s.phase==='home') {
@@ -61,7 +83,6 @@ export function step(s,dt,ray,event) {
     finish(s,dt);
     if(s.time>=2.5) {
       s.phase='home';s.time=0;s.kick=1;
-      s.launch.x=ray.x;s.launch.y=ray.y;s.launch.z=ray.z;
       event?.('burp');
     }
     return;
@@ -74,8 +95,8 @@ export function step(s,dt,ray,event) {
       }
       for(const w of s.ghosts) if(s.time>=w.spawn) w.live=true;
     }
-    if(s.time>=3 && s.armed && ray.on) {s.phase='play';s.time=0;}
-    s.armed=!ray.pressed;
+    if(s.time>=3 && s.armed && ray?.on) {s.phase='play';s.time=0;}
+    s.armed=!!ray && !ray.pressed;
   }
   s.flow=slurp(g,spot,dt,s.elapsed)/Math.max(.001,dt);
   if((s.label-=dt)<=0) {

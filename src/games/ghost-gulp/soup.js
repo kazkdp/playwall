@@ -1,5 +1,5 @@
-// GHOST SOUP rules, checked with simulated players (see simulate.mjs).
-// Reference for docs/briefs/ghost-soup/BRIEF.md. No three.js, no DOM.
+// GHOST SOUP rules, checked with simulated players (see the test).
+// No three.js, no DOM.
 // Metres. x right, z out of the wall into the room. The floor is a grid.
 import { CELL } from './floor.js';
 export const WET=.35;
@@ -164,8 +164,12 @@ export function swim(g,w,friends,spot,dt,random) {
       let v=random()*.25;
       if(spot) v+=1.6*Math.min(1.1,Math.hypot(x-spot.x,z-spot.z));
       for(let q=0;q<6;q++) if(wet(g,x+.2*Math.cos(q*1.047),z+.2*Math.sin(q*1.047))) v+=.09;
-      // Ghosts huddle, which is what makes the big gulp at the end likely.
-      for(const f of friends) if(f!==w && f.live) v-=.3*Math.min(1.5,Math.hypot(x-f.x,z-f.z));
+      // Calm ghosts keep apart. Frightened ones huddle, and all of them do
+      // once the soup runs low, which makes the big gulp at the end likely.
+      for(const f of friends) if(f!==w && f.live) {
+        const d=Math.hypot(x-f.x,z-f.z);
+        v-=w.fear || small || g.wetArea<.7*g.area?.3*Math.min(1.5,d):1.2*Math.max(0,.8-d);
+      }
       if(v>best) {best=v;w.goal=true;w.tx=x;w.tz=z;}
     }
   }
