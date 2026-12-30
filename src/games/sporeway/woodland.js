@@ -225,8 +225,12 @@ function landing(g,b,l){
 }
 function door(g,x,b){
   const z=b?-.24:-.76;
+  const trunk=g.pos.length;
   g.cord([V(x,-.23,z-.23),V(x,.165,z-.2),V(x-.061,.54,z-.22),V(x+.24,1.2,z-.45)],
     [.326,.255,.208,.156],b?0x8b4628:0x68412b,17);
+  // Cut a flat seat behind the arch. The flared foot of the trunk
+  // otherwise breaks through the hollow just above the threshold.
+  for(let i=trunk+2;i<g.pos.length;i+=3)g.pos[i]=Math.min(g.pos[i],z+.028);
   for(let j=-1;j<=1;j+=2){
     g.cord([V(x,.41,z-.17),V(x+.16*j,.17,z-.03),V(x+.22*j,-.015,z+.04),V(x+.35*j,-.09,z+.077)],
       [.115,.074,.06,.018],wood,10);
@@ -249,15 +253,12 @@ function door(g,x,b){
     const X=x+sign*.161;
     g.cord([V(X,.064,z+.042),V(X,.073,z+.104)],.013,wood,7);
     lamp(g,X,.074,z+.1);
-    for(let i=0;i<4;i++){
-      const Z=z+.137+.031*i;
-      g.bean(X+sign*.026,.001,Z,.056,.025,.042,0x587933,7,4,.21);
-      for(let j=0;j<3;j++)g.leaf(X+sign*.034,.023,Z,sign*(.61+j*.65),.033,.01,.024,0x8dad42);
-      if(i%2){
-        g.cord([V(X,.01,Z),V(X,.052,Z)],.002,0x467237,4);
-        g.bean(X,.054,Z,.011,.008,.011,i===1?0xffc033:0xfff5cb,7,4);
-      }
-    }
+    // Grow the flowers from the flanking roots, clear of the planks.
+    const root=x+sign*.208;
+    g.bean(root,.061,z+.052,.045,.028,.036,0x587933,8,5,.14);
+    for(let j=0;j<4;j++)g.leaf(root,.075,z+.069,sign*(.61+j*.55),.033,.01,.027,0x8dad42);
+    g.cord([V(root,.074,z+.071),V(root,.112,z+.084)],.002,0x467237,4);
+    g.bean(root,.113,z+.084,.011,.008,.011,sign<0?0xffc033:0xfff5cb,7,4);
     if(b)windowpane(g,x+sign*.103,.306,z+.041,.041);
   }
   if(b){

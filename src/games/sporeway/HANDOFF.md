@@ -1,6 +1,6 @@
 # Sporeway
 
-Main wall order 250, room game. Shared landscape pass follows 9d733f9. Keep publication subject to approval.
+Main wall order 250, room game. Shared landscape and Scout pass follows #272.
 The normal pull ring, passthrough and return belong to PlaySystem.
 
 ## Ownership
@@ -40,10 +40,12 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - habitats.js shares one plant mesh per map across the two banks. Drop the distant layer first. Keep the central view open, including at child height. Cut the channel below the lowest socket on each bank.
 
 ## Checks
+- Release checks passed on main base b5c5475. npm test 702/702 and npm run build with existing Zod annotation, IWSDK source map and chunk size warnings.
 - node --test src/games/sporeway/simulation.test.js passed 27/27. Includes all 15 crossings in one session, returning to 8, a low sill clearance check and the previous grip regressions.
 - Isolated CPU scene updates kept the portals open and mill turning across 8,614 updates. 360 sampled dock approaches had at least 101 mm from water crest to deck top. 300 lower-aperture rays hit bank geometry.
-- Isolated mono WebGL sampled Clover Glen (17 calls, 163,453 triangles) and Bluebell Hollow (16, 134,481). All three textures loaded. Disposal returned geometries/textures to zero. Captures preceded final channel, perch and foliage fixes. Lotus Reach needs visual review.
-- npm run build passed with Zod annotation, IWSDK source map and chunk size warnings. No input change or IWER rerun. Prior pass cleared a wall lift but CDN errors blocked hand models. No physical Quest verification.
+- Isolated mono WebGL sampled Clover Glen (16 calls, 148,745 triangles) and Lotus Reach (13, 121,883). Earlier Bluebell Hollow sample (16, 134,481) preceded channel and perch fixes. All three paintings loaded. Disposal returned geometries/textures to zero.
+- After capture, moved flowers to roots and flattened the trunk behind each arch. Trunk hits fell from 528 to 0 in 2,712 doorway rays across both layout signs.
+- Full-wall IWER with dev controls held the log at rest on a stationary pinch, seated it with a 20 cm lift and returned to the locked menu. CDN certificate errors blocked hand meshes. Subsequent scenery edits only. No physical Quest verification.
 
 ## Next on Quest 3
 1. Watch the first changeover, then 5→6 and 10→11. Check for scale pops, blocked horizons, abrupt weather or a hitch on first use.
