@@ -277,10 +277,10 @@ export function vacuum(parent,cast,base,glassZ) {
   const tank=collector(frame,cast,metal);
   const pos=vec(),dir=vec(),up=vec(0,1,0),mat=new Matrix4(),rotation=new Quaternion();
   const aim={x:0,y:0,z:0,dx:0,dy:0,dz:0,on:false};
-  let side=null,spin=0,nextPulse=0;
+  let side=null,spin=0;
   function track(h,dt,t,s) {
-    dial.x=Math.min(40,Math.ceil(40*s.tank.units/CAPACITY));
-    dial.y=clamp(1-(s.elapsed-s.last)*4)+s.pressure*.72;
+    dial.x=Math.min(40,Math.ceil(40*s.fill));
+    dial.y=s.kick+s.flow;
     frame.visible=!!h;
     if(!h) {side=null;spin=0;aim.on=false;return null;}
     pos.copy(h.shape?.palm??h);
@@ -295,23 +295,18 @@ export function vacuum(parent,cast,base,glassZ) {
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
     aim.pressed=!!squeezed(h);
     const on=aim.pressed && (s.phase==='attract' || s.phase==='play');
-    spin+=((on?1+.37*s.pressure:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
+    spin+=((on?1+.37*s.flow:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
     dial.w=s.jam>.02?s.jam:-recoil;
     frame.position.x+=spin*.0009*Math.sin(t*131);
     dial.z=spin;
     fan.rotation.z+=dt*(1+spin*(33-s.jam*25));
-    // A hooked ghost tugs the nozzle a little way after it.
-    const g=s.focus;
-    if(on && g?.hooked && g.heave>0)
-      frame.position.addScaledVector(dir.subVectors(g,frame.position).normalize(),.008*g.heave);
     dir.set(0,0,-1).applyQuaternion(frame.quaternion);
     frame.position.addScaledVector(dir,-.011*recoil);
     pos.copy(frame.position).addScaledVector(dir,.216-.014*s.jam-.008*recoil);
     aim.x=pos.x;aim.y=pos.y;aim.z=pos.z;
     aim.dx=dir.x;aim.dy=dir.y;aim.dz=dir.z;aim.on=on;
-    if(on && t>nextPulse) {h.buzz?.(.045+.105*s.load+(g?.hooked?.3*g.heave:0),55);nextPulse=t+.102;}
     return aim;
   }
   const vecZero=vec();
