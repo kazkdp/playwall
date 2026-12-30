@@ -1,3 +1,6 @@
+import { estate } from './estate.js';
+import { troupe } from './spirits.js';
+import { waterfall } from './fall.js';
 import { surface } from './surface.js';
 import { airflow } from './effects.js';
 import { orchestra } from './audio.js';
@@ -29,12 +32,15 @@ export default {
       }
     }
     view();
+    const house=estate(glass,cast,base,PW,PH,eye);
+    const fall=waterfall(glass,base,house.doors[0]),ghosts=troupe(glass,cast,base);
     const bounds=boundaryReader(world);
     const floor=()=>playfield(eye,space?.(),world,room,inverse,bounds(inverse));
     const tool=vacuum(glass,cast,base,room.glassZ);
     const state={round:null,hand:null,ray:null};
     const soup=surface(glass,base),effects=airflow(glass,base);
     let disposed=false,audio;
+    function event(name,w) {audio?.event(name,w,state.round);}
     return {
       state,hidesControllers:true,
       update(delta,t,touches,hands=empty) {
@@ -46,7 +52,9 @@ export default {
         if(state.hand!==hand?.id) s.armed=false;
         state.hand=hand?.id??null;
         const ray=state.ray=tool.track(hand,dt,s.elapsed,s);
-        step(s,dt,ray);
+        step(s,dt,ray,event);
+        house.update(s,s.elapsed,dt);
+        fall(s);ghosts.update(s,eye,ray);
         swallow(s,dt,ray,hand);
         tool.tank.move(s,dt);
         soup(s);effects(s,ray);

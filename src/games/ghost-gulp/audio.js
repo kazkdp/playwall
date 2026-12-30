@@ -23,7 +23,23 @@ export function orchestra(parent,listener) {
     speakers.push({emitter});
     return {emitter,bus};
   }
-  const vacuum=speaker();
+  const vacuum=speaker(),voice=speaker();
+  function play(bus,key,rate,delay=0) {
+    if(active.size>=12) return;
+    const source=ctx.createBufferSource();
+    source.buffer=bank[key];source.playbackRate.value=rate;
+    source.connect(bus);active.add(source);
+    source.onended=()=>{active.delete(source);source.disconnect();};
+    source.start(ctx.currentTime+delay);
+  }
+  const chorus=gain(voice.bus,.12);
+  function event(name,w,s) {
+    if(name==='laugh') {
+      voice.emitter.position.set(w.x,s.grid.y+.16,w.z);
+      const pitch=w.kind===1?.83:w.kind===0?1.23:1;
+      play(chorus,'ha',pitch);play(chorus,'ha',pitch*1.22,.14);
+    }
+  }
   function bed(key) {
     const source=ctx.createBufferSource(),out=gain(vacuum.bus);
     source.buffer=bank[key];source.loop=true;
@@ -42,11 +58,13 @@ export function orchestra(parent,listener) {
     straw(.34*s.straw,.87+.34*s.straw);
   }
   function dispose() {
+    for(const source of active) {source.onended=null;source.stop();source.disconnect();}
+    active.clear();
     for(const source of loops) {source.stop();source.disconnect();}
     for(const node of nodes) node.disconnect();
     for(const {emitter} of speakers) {
       emitter.disconnect();emitter.gain.disconnect();emitter.removeFromParent();
     }
   }
-  return {update,dispose};
+  return {event,update,dispose};
 }

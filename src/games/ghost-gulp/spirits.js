@@ -1,6 +1,7 @@
 import { Mesh, Quaternion, Vector4 } from '@iwsdk/core';
 import { TAU, turn, vec, lacquer } from './craft.js';
 import { castList, colors, GOLD, LIMIT } from './cast.js';
+import { puppetPose, hug } from './flight.js';
 import { smooth } from './math.js';
 const ink=0x201333, milk=0xfff6e3, gold=0xffb738;
 
@@ -390,10 +391,10 @@ const surface=`
   }`;
 
 export function troupe(parent,cast,base) {
-  const masked=sculpture(cast,2,true);
-  const bodies=colors.map((_,k)=>sculpture(cast,k));
+
+  const bodies=colors.slice(0,3).map((_,k)=>sculpture(cast,k));
   const inverse=new Quaternion(), local=vec();
-  function puppet(group) {
+  function puppet(group,k) {
     const pose=new Vector4(),face=new Vector4(1,1,1,0),lip=vec();
     const act=new Vector4();
     const expression=new Vector4(),intake=new Vector4(),gesture=new Vector4();
@@ -402,134 +403,46 @@ export function troupe(parent,cast,base) {
       act:{value:act},gesture:{value:gesture},intake:{value:intake},expression:{value:expression},bend:{value:bend},leftPost:{value:left},rightPost:{value:right}},
       {motion,surface,cross:true,varyings:'varying vec2 pattern; uniform vec4 expression;'});
     mat.vertexShader='uniform vec4 bend,leftPost,rightPost,intake,gesture,act;\n'+mat.vertexShader;
-    const mesh=new Mesh(bodies[0],mat);
+    const mesh=new Mesh(bodies[k],mat);
     mesh.frustumCulled=false;
     mesh.visible=false;
     group.add(mesh);
-    function animate(k,t,id,tug=0,reel=0,g=null) {
-      mesh.visible=true;
-      mesh.geometry=g?.thief?masked:bodies[k];
-      const a=t*4.2+id;
-      const beat=g?.beat||0, gag=g?.act;
-      const weight=smooth(beat/.16)*(1-smooth((beat-.84)/.16));
-      const nap=gag==='nap'?weight:0, peek=gag==='peekaboo'?weight:0;
-      const feint=gag==='surrender', sneeze=gag==='sneeze';
-      const windup=sneeze?weight*(1-smooth((beat-.56)/.06)):0;
-      const surprise=feint||sneeze?smooth((beat-.57)/.06)*weight:0;
-      const panic=g?.holding?smooth(g.reach):0;
-      act.set(g?.strain||0,feint?weight*(1-smooth((beat-.5)/.12)):0,
-        nap*(.71-.32*Math.cos(beat*12.56)),castList[k].width);
-      pose.set(t,tug,reel,id);
-      const blink=smooth((Math.cos(a*.53)-.981)*62)*(1-tug);
-      const coy=g?.state==='tease'||g?.state==='inspect'||g?.state==='creep';
-      const startled=Math.min(1,tug+panic+surprise+(g?.escape||0)*2);
-      const glance=Math.tanh(3*Math.sin(.61*a))*.107;
-      const laugh=g?.reaction==='laugh',song=(g?.singing||0)>0;
-      const alarm=g?.reaction==='gasp' || g?.strain>0;
-      const down=smooth((g?.strain||0)*6)*(1-smooth(((g?.strain||0)-.48)*5));
-      expression.set(glance*(1-tug)+.164*(g?.looking||0),.046*Math.cos(a)-.19*down+.118*(g?.lookY||0),
-        alarm?.92:coy?.5*(1+Math.sin(a)):0,coy?smooth((Math.sin(a)-.83)*6)*(1-tug):0);
-      const flap=Math.abs(Math.sin(a*(song?4.8:2.62)));
-      face.set((1-.94*blink+.33*startled)*(laugh?.31:1),
-        (song||laugh?.44+.89*flap:.74+.26*Math.sin(a*2.02)+.59*startled),
-        1+.14*Math.cos(a)-.24*tug,k===1?.32:0);
-      if(g?.wall && g.knock>1.22) {
-        expression.z=1;
-        face.x=1.27;face.y=.89;face.z=.65;
-      }
-      face.x*=1-.92*Math.max(nap,windup);
-      face.y*=1-.47*nap+.39*panic+.36*surprise;
-      face.w+=windup*.28;
-      const cover=k===0 && !g?.helper?smooth((tug-.38)*2)*(1-smooth(reel*2)):0;
-      const tongue=feint?surprise:k===2 && (coy||laugh||tug>.1)?1-smooth(reel*3):0;
-      gesture.set(Math.max(cover,peek),peek,0,tongue);
-      if(peek) expression.w=peek;
+    function animate(s,w,demo) {
+      const t=s.elapsed,a=t*4.2+k,corner=w.state==='corner',flop=w.state==='flop';
+      const blink=smooth((Math.cos(a*.53)-.981)*62);
+      const laugh=w.splash>.15;
+      pose.set(t,0,0,k);
+      act.set(0,0,0,castList[k].width);
+      expression.set((corner?.28:.13)*Math.sin(a*(corner?4:.7)),flop?-.26:.064*Math.cos(a),
+        corner?1:flop?.6:0,demo*smooth((Math.sin(a)-.83)*6));
+      face.set((1-.95*Math.max(blink,smooth(w.dive*3)))*(laugh?.32:corner?1.27:1),
+        laugh?1+.6*Math.cos(32*t):flop?.42:.78+.27*Math.sin(a*2.02),
+        1+.14*Math.cos(a),k===1?.32:0);
+      gesture.set(flop?.64:0,0,0,k===2 && (corner || laugh)?1:0);
+      bend.set(0,0,-demo,0);
+      left.w=right.w=0;
+      if(demo) right.set(1.49,.36,.57,demo);
     }
     return {mesh,animate,lip,bend,left,right,intake};
   }
-  const actors=Array.from({length:LIMIT},()=>puppet(parent));
-  function pin(v,g,post,weight) {
-    local.set(post.x,post.y,post.z+.064).sub(g).applyQuaternion(inverse).divideScalar(g.r);
-    v.set(local.x,local.y,local.z,weight);
-  }
-  function clasp(a,g,other,helper) {
-    const lead=helper.holding;
-    const hand=g.x<other.x?a.right:a.left;
-    local.lerpVectors(g,other,.5);
-    local.y+=(g.r+other.r)*.06+.015*Math.sin(lead.age*23);
-    local.z+=.024;
-    local.sub(g).applyQuaternion(inverse).divideScalar(g.r);
-    const reach=smooth(helper.reach)*(1-smooth((lead.reel-.07)/.29));
-    hand.set(local.x,local.y,local.z,reach);
-  }
-  function update(state,eye,ray) {
-    for(let i=0;i<LIMIT;i++) {
-      const g=state.ghosts[i], a=actors[i], m=a.mesh;
-      if(!g.live || g.r<.0001) {m.visible=false; continue;}
-      const t=g.age,angle=g.serial*2.4+state.elapsed*8;
-      m.position.set(g.x,g.y,g.z);
-      m.scale.setScalar(g.r);
-      const yaw=Math.atan2(eye.x-g.x,eye.z-g.z);
-      m.rotation.set(-Math.atan2(eye.y-g.y,Math.max(.25,Math.hypot(eye.x-g.x,eye.z-g.z)))*.72,
-        yaw+.14*Math.sin(3*t)+g.looking*.29,
-        .14*Math.sin(4*t+g.serial)+g.tension*.15*Math.cos(33*t)-.24*Math.max(-2,Math.min(2,g.vx)),'YXZ');
-      if(g.wall || g.escape) {
-        const goal=g.wall?.point;
-        const turn=Math.atan2((goal?.x??g.tx)-g.x,(goal?.z??g.tz)-g.z)-yaw;
-        const weight=g.wall?1-smooth((g.knock-1.04)/.43):smooth(g.escape/.48);
-        m.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*weight;
-        if(g.wall && g.knock>1.04) m.rotation.z+=.44*(1-weight);
-      }
-      if(g.state==='puff') {
-        // Out of breath: slumped forward and heaving.
-        m.rotation.x+=.34;
-        m.scale.y*=1+.1*Math.sin(t*15);
-      }
-      if(g.act) {
-        const u=g.beat, w=smooth(u/.16)*(1-smooth((u-.84)/.16));
-        switch(g.act) {
-          case 'bat': m.rotation.z+=Math.PI*w;break;
-          case 'bow': m.rotation.x+=1.02*w;m.rotation.y+=.44*Math.sin(u*6.28)*w;break;
-          case 'nap': m.rotation.z+=.37*w;break;
-          case 'surrender': m.rotation.z+=.21*w*Math.sin(u*25);break;
-          case 'sneeze': m.rotation.x+=w*(-.45+1.3*smooth((u-.56)/.07));break;
-          case 'peekaboo': m.rotation.z+=.31*w*Math.sin(u*10);break;
-        }
-      }
-      if(g.holding) m.rotation.z+=g.looking*g.reach*(.29+.078*Math.sin(t*26));
-      a.animate(g.kind,t,g.serial,g.tension,g.reel,g);
-      a.bend.set(g.whip,g.orbit,0,angle);
+  const actors=bodies.map((_,k)=>puppet(parent,k));
+  function update(s,eye,ray) {
+    for(const w of s.ghosts) {
+      const a=actors[w.kind],m=a.mesh;
+      if(!w.live) {m.visible=false;continue;}
+      const demo=puppetPose(s,w,m,eye);
+      a.animate(s,w,demo);
+    }
+    for(const w of s.ghosts) if(w.live && w.state==='corner') {
+      const a=actors[w.kind],m=a.mesh;
       inverse.copy(m.quaternion).invert();
-      {
-        a.left.w=a.right.w=0;
-        if((state.phase==='attract' || g.state==='again') && !g.tension && !g.reel) {
-          a.bend.z=-1;
-          a.right.set(1.49,.36,.57,1);
-        }
-        if(g.wall && g.knock>0 && g.knock<1.22) {
-          const beat=Math.min(Math.abs(g.knock-.46),Math.abs(g.knock-.92));
-          const reach=smooth(g.knock/.28)*(1-smooth((g.knock-.98)/.24));
-          local.copy(g.wall.point).sub(g).applyQuaternion(inverse).divideScalar(g.r);
-          local.multiplyScalar(1-.48*smooth(beat/.19));
-          a.right.set(local.x,local.y,local.z,reach);
-        }
-        if(g.thief && g.age>1 && !g.exit) {
-          const hand=g.side===1?a.left:a.right;
-          pin(hand,g,g.thief,smooth((g.age-1)/.38)*(1-smooth(g.strain*2)));
-          hand.y+=.12*Math.sin(g.age*21);
-        }
-        if(g.holding) clasp(a,g,g.holding,g);
-        if(g.helper) clasp(a,g,g.helper,g.helper);
-      }
-      if(ray && (g.tension || g.reel)){
-        a.lip.copy(ray).sub(m.position).applyQuaternion(inverse).divideScalar(g.r);
-        local.set(ray.dx,ray.dy,ray.dz).applyQuaternion(inverse);
-        a.intake.set(local.x,local.y,local.z,.079/g.r);
+      for(const f of s.ghosts) if(hug(s,w,f)) {
+        local.lerpVectors(m.position,actors[f.kind].mesh.position,.5)
+          .sub(m.position).applyQuaternion(inverse).divideScalar(m.scale.x||1);
+        const hand=local.x>0?a.right:a.left;
+        hand.set(local.x,local.y,local.z+.78,w.rise);
       }
     }
   }
-  return {update,dispose(){
-    masked.dispose();
-    for(const geo of bodies) geo.dispose();
-  }};
+  return {update};
 }

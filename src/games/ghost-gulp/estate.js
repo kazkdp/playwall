@@ -10,7 +10,7 @@ import { clamp, smooth } from './math.js';
 
 const ink=0x19153a, slate=0x35325e, eaves=0x7867a7, trim=0xc57854;
 const mustard=0xffbe47, cream=0xffed93, wine=0x793954;
-const themes=rooms.map(room=>room.name);
+
 const bays=[
   [0,-.025,-.327,.061],[-.245,.106,-.409,.043],[.237,.018,-.415,.044],
   [-.245,-.102,-.409,.044],[.237,-.146,-.415,.041],
@@ -313,57 +313,6 @@ function charms(parent,night,cast) {
   };
 }
 
-function clockwork(parent,cast,night) {
-  const face=cast();
-  face.tube(ink,0,.154,-.316,.077,.034,.077,24,Math.PI/2);
-  face.gloss=.6;
-  face.ring(0xd59250,0,.154,-.292,.047,.0017);
-  face.tube(0x2b3865,0,.154,-.297,.045,.012,.045,24,Math.PI/2);
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8;
-    face.shard(i%2?0x82618c:trim,.022*Math.sin(a),.154+.022*Math.cos(a),-.29,
-      .006,i%2?.014:.022,.003,0,0,-a);
-  }
-  face.ring(trim,0,.154,-.293,.072,.006);
-  face.light=1;
-  for(let i=0;i<40;i++) {
-    const a=i*TAU/40;
-    face.tag=i+1;
-    face.box(i%5?0xffde94:0x7dffe6,.059*Math.sin(a),.154+.059*Math.cos(a),-.291,.004,i%5?.008:.018,.004,0,0,-a);
-  }
-  face.tag=0;
-  face.oval(mustard,0,.154,-.281,.009,.009,.007,8);
-  const timer=lacquer({...night.uniforms,pose:{value:new Vector4(40,0,0,0)}},{motion:`
-    if(part>0.) {
-      if(part>pose.x) paint*=.09;
-
-    }`});
-  face.mount(parent,timer);
-  const hand=cast();
-  hand.light=1;
-  hand.nugget(cream,0,.022,0,.006,.033,.004);
-  const needle=hand.mount(parent,night);
-  needle.position.set(0,.154,-.285);
-  const lights=[];
-  for(let i=0;i<3;i++) {
-    const lamp=cast();
-    lamp.light=1;
-    lamp.oval(i===2?0x64ffe6:0xffb94f,0,0,0,.024,.024,.015,12);
-    lamp.ring(ink,0,0,0,.025,.003);
-    const l=lamp.mount(parent,night);
-    l.position.set((i-1)*.064,-.131,-.253);
-    lights.push(l);
-  }
-  return (s,t)=>{
-    timer.uniforms.pose.value.x=Math.ceil(40*s.progress);
-    needle.rotation.z=-TAU*s.progress;
-    for(let i=0;i<3;i++){
-      const on=s.phase==='opening' ? i>=3-s.beat : s.phase==='play';
-      lights[i].scale.setScalar(on?1.17+.13*Math.cos(t*11+i):.37);
-    }
-  };
-}
-
 export function estate(parent,cast,base,w,h,eye) {
   mask(parent,w,h);
   const inside=new Group();
@@ -455,7 +404,7 @@ export function estate(parent,cast,base,w,h,eye) {
   steam.material.forceSinglePass=true;
   poolsOfLight(inside,cast,night);
   const weather=charms(inside,night,cast);
-  const updateClock=clockwork(inside,cast,night);
+
   const doorsMat=lacquer({...base,hinges:{value:hinges},face:{value:tint},pose:{value:pulse}},{motion:`
     if(finish.z>.9) paint=(paint*.71+face.rgb*.53)*(1.+pose.y);
     vec4 h=hinges[int(abs(part)) - 1];
@@ -479,21 +428,21 @@ export function estate(parent,cast,base,w,h,eye) {
       stencilFuncMask:128,stencilWriteMask:0});
   });
   const nextColor=new Color();
+  let theme=0,previous;
   return {doors,update(s,t,dt){
-    const reveal=s.phase==='play' && s.time<1.15;
-    hue.lerp(nextColor.set(s.room.color),1-Math.exp(-dt*4));
+    const reveal=(s.phase==='attract' && s.time<3) || s.phase==='home';
+    if(previous!==s.grid) {previous=s.grid;theme=(theme+1)%rooms.length;}
+    hue.lerp(nextColor.set(rooms[theme].color),1-Math.exp(-dt*4));
     tint.set(hue.r,hue.g,hue.b,0);
-    const theme=themes.indexOf(s.room.name);
+
     theatre(s,theme);
     familiar.rotation.y=.29*Math.sin(t*1.82);
     weather(theme);
     pulse.set(pulse.x+((reveal?1.97:0)-pulse.x)*(1-Math.exp(-dt*11)),
       reveal?.73:.06*Math.sin(t*3)+.73*smooth((Math.sin(t*.64)-.97)*34),0,theme);
-    updateClock(s,t);
+
     for(let i=0;i<hinges.length;i++) {
-      let open=reveal?1:0;
-      for(const g of s.ghosts) if(g.live && g.door===i)
-        open=Math.max(open,smooth(g.age/.21)*(1-smooth((g.age-1.05)/.36)),smooth(g.exit*3));
+      const open=reveal && i===0?1:0;
       const a=hinges[i];
       a.w+=(open*2.39-a.w)*(1-Math.exp(-dt*19));
     }

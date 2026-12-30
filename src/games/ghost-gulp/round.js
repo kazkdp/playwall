@@ -27,7 +27,7 @@ function flood(s) {
   for(let i=0;i<n;i++) g.arrival[q[i]]=.42+2.36*g.arrival[q[i]]/end;
   for(const w of s.ghosts) {
     const k=nearestCell(g,g.x0+g.nx*CELL*(.25+.25*w.kind),g.z0+g.nz*CELL*(.3+.4*s.random()),g.floor);
-    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0});
+    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0,dive:0,rise:0,laugh:0});
   }
 }
 
@@ -76,6 +76,11 @@ export function step(s,dt,ray,event) {
     const x=w.x,z=w.z;
     if(s.phase==='play') leak(g,w,s.ghosts,dt,s.time,s.random);
     const caught=swim(g,w,s.ghosts,spot,dt,s.random);
+    w.dive+=((w.state==='dive'?1:0)-w.dive)*(1-Math.exp(-dt*18));
+    w.rise+=((w.state==='corner'?1:0)-w.rise)*(1-Math.exp(-dt*14));
+    if(w.splash===.45 && s.elapsed>w.laugh) {
+      w.laugh=s.elapsed+2.6;event?.('laugh',w);
+    }
     w.vx=(w.x-x)/Math.max(dt,.001);w.vz=(w.z-z)/Math.max(dt,.001);
     if(s.phase==='attract') w.hold=0;
     else if(caught) {

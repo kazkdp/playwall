@@ -7,7 +7,8 @@ import { clamp } from './math.js';
 // represents dry floor. The exact same contour shapes the mesh and its lip.
 const field= `
   uniform sampler2D depths;
-  uniform vec4 grid, bite;
+  uniform vec4 grid, bite, swim[3], drift[3];
+  varying vec3 wake;
   uniform float clock;
   varying vec2 at;
   const float wet=${WET};
@@ -39,6 +40,18 @@ const vertexShader=field+`
     float lift=bite.z*(.19*exp(-r*r*87.)-.042*exp(-160.*(r-.18)*(r-.18)));
     float bob=.004*sin(4.*clock+at.y*13.)+.003*cos(12.*at.x-clock*3.);
     float height=edge*(.1+bob+lift)+lip*(.029+.018*data.g*sin(clock*30.));
+    wake=vec3(0.);
+    for(int i=0;i<3;i++){
+      vec2 delta=at-swim[i].xy;
+      vec2 dir=drift[i].xy;
+      float along=-dot(dir,delta),side=abs(dot(vec2(dir.y,-dir.x),delta));
+      float bump=exp(-dot(delta,delta)*49.);
+      float trail=max(0.,1.-abs(side-.57*along-.065)*22.)*
+        smoothstep(-.07,.1,along)*(1.-smoothstep(.12,.49,along));
+      float ripple=sin(39.*length(delta)-15.*clock)*drift[i].z*exp(-dot(delta,delta)*6.);
+      wake[i]=swim[i].w*(bump+.56*trail+.19*ripple);
+      height+=swim[i].w*(bump*swim[i].z+.022*trail+.019*ripple);
+    }
     gl_Position=projectionMatrix*modelViewMatrix*vec4(at.x,height,at.y,1.);
   }`;
 
@@ -49,11 +62,25 @@ const fragmentShader=field+`
     float d=depth(data,at);
     float aa=max(.005,fwidth(d));
     float cover=smoothstep(wet-aa,wet+aa,d);
+    float foam=max(wake.x,max(wake.y,wake.z));
+    cover=max(cover,smoothstep(.07,.56,foam));
     if(cover<.001 && data.g<.01) discard;
     vec2 p=at*4.;
     p+=.58*vec2(sin(p.y*1.25+.61*clock+sin(p.x)),cos(p.x+.39*clock));
     float tint=.5+.5*sin(p.x+.6*sin(2.*p.y)+p.y+.4*clock);
     vec3 c=mix(vec3(.15,.046,.59),vec3(.006,.76,.69),tint);
+    float ribbon=sin(2.*p.x+1.4*p.y+.8*clock+sin(p.y));
+    c=mix(c,vec3(1.,.22,.55),.38*smoothstep(.48,1.,ribbon));
+    c=mix(c,vec3(.27,1.,.84),.47*smoothstep(.72,.97,-ribbon));
+    c+=mat3(.24,.85,.68, .98,.23,.4, .57,.31,1.)*wake;
+    c+=vec3(.53,.85,1.)*smoothstep(.22,.55,foam);
+    vec2 cell=at*6.;
+    float h=hash(floor(cell));
+    vec2 ring=fract(cell)-.5+.22*vec2(cos(clock*.78+h*78.),sin(clock*.57+h*43.));
+    float radius=.035+.077*h;
+    float bubble=1.-smoothstep(.003,.017,abs(length(ring)-radius));
+    float glint=1.-smoothstep(.009,.026,length(ring+vec2(.48,.65)*radius));
+    c+=(.29*bubble+.73*glint)*smoothstep(.37,.65,h)*(.63+.36*sin(clock*2.+94.*h));
     float lip=1.-smoothstep(.36,.75,d);
     c=mix(c,vec3(.52,1.,.97),lip*.87);
     c+=vec3(.67,.68,.8)*(1.-smoothstep(.02,.067,abs(d-.49)));
@@ -72,8 +99,9 @@ export function surface(parent,base) {
   const depths=new DataTexture(pixels,width,height);
   depths.minFilter=depths.magFilter=LinearFilter;
   const grid=new Vector4(),bite=new Vector4();
+  const swim=Array.from({length:3},()=>new Vector4()),drift=swim.map(()=>new Vector4());
   const material=new ShaderMaterial({transparent:true,vertexShader,fragmentShader,
-    uniforms:{clock:base.clock,grid:{value:grid},bite:{value:bite},depths:{value:depths}}});
+    uniforms:{swim:{value:swim},drift:{value:drift},clock:base.clock,grid:{value:grid},bite:{value:bite},depths:{value:depths}}});
   const geometry=new BufferGeometry(),limit=Math.floor(10/(CELL*CELL));
   const xyz=new BufferAttribute(new Float32Array(limit*27),3);
   const index=new BufferAttribute(new Uint16Array(limit*24),1);
@@ -101,6 +129,11 @@ export function surface(parent,base) {
   return s=>{
     const g=s.grid;
     if(g!==previous) bind(g);
+    for(const w of s.ghosts) {
+      const speed=Math.hypot(w.vx,w.vz)||1;
+      swim[w.kind].set(w.x,w.z,.052+.046*w.dive,w.live && w.state!=='flop'?1:0);
+      drift[w.kind].set(w.vx/speed,w.vz/speed,w.splash*2,0);
+    }
     bite.set(s.spot.x,s.spot.z,s.pull,0);
     for(let j=0,k=0;j<g.nz;j++) {
       let p=4*((j+2)*width+2);
