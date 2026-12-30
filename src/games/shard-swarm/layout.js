@@ -3,7 +3,10 @@
 export const R = 1.12;
 export const HEIGHT = 2.40;
 export const DOOR = 1.54;
-export const ENTRY = 1.72;
+// The plane of the original PlayWall is exactly ENTRY from the pad.
+// Head position is only ever a measurement in this coordinate frame.
+export const ENTRY = 1.50;
+export const FRONT_DEPTH = ENTRY + R;
 export const PAD = .48;
 export const MOUTHS = [
   { id: 'front', yaw: 0,          color: 0x53eaff, kind: 'tunnel' },
@@ -42,31 +45,32 @@ export function intersects(a,b,half,near,far) {
 export const blocksRoute = (a,b) => intersects(a,b,1.02,-1.02,1.02)
   || intersects(a,b,.62,.95,ENTRY+.08);
 
-// Advance only by continuous head movement through the open doorway. No
-// teleporting through the side panels or earning damage on the walk in/out.
+// Require crossing the *fixed wall* before the pad can arm. Walking away,
+// looking around, or losing a frame can never move the destination.
 export function passage() {
   const s = { phase:'outside', entered:false, open:0, fighting:false, warning:0 };
-  let lastZ=ENTRY;
-  function reset() {
-    lastZ=ENTRY;
-    Object.assign(s,{phase:'outside',entered:false,open:0,fighting:false,warning:0});
+  let lastZ=null;
+  function interrupt() {
+    lastZ=null;
+    s.entered=s.fighting=false;
+    s.phase='clear';
+    s.warning=0;
   }
   function step(x,z,dt) {
     const side=Math.abs(x), edge=Math.max(side,Math.abs(z));
-    const inDoor = side < DOOR/2-.13;
-    if (z>=R) s.entered=false;
-    else if (lastZ>=R && inDoor) s.entered=true;
+    const inDoor=side<DOOR/2-.12;
+    if (z>=ENTRY) s.entered=false;
+    else if (lastZ!==null && lastZ>=ENTRY && inDoor) s.entered=true;
     lastZ=z;
-    const offRoute = !inDoor || z < -.56 || (!s.entered && z<R);
-    const atPad = s.entered && edge <= (s.fighting ? PAD : PAD-.1);
-    s.warning = Math.max(0, Math.min(1,(edge-.28)/.18));
-    if (offRoute) s.phase='clear';
-    else if (!s.entered) s.phase='outside';
+    const atPad=edge<=(s.fighting ? PAD : PAD-.07);
+    if (z>=ENTRY) s.phase='outside';
+    else if (!inDoor || z<-.60 || !s.entered) s.phase='clear';
     else if (!atPad) s.phase='walk';
     else s.phase='centre';
+    s.warning=s.entered && z<.52 ? Math.max(0,Math.min(1,(edge-.28)/.18)) : 0;
     if (s.phase==='centre') s.open=Math.min(1,s.open+dt/1.18);
     s.fighting=s.phase==='centre' && s.open>=1;
     return s;
   }
-  return {s,step,reset};
+  return {s,step,interrupt};
 }

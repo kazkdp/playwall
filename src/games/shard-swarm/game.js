@@ -1,7 +1,7 @@
 // One physical junction, one game clock and independent mouth-local combat frames.
 import { Matrix4, Vector3 } from 'three';
 import { createChamber } from './chamber.js';
-import { R, HEIGHT, aimLane } from './layout.js';
+import { R, HEIGHT, FRONT_DEPTH, aimLane } from './layout.js';
 import {
   ZONES,
   ZONE_DURATION,
@@ -98,20 +98,21 @@ function samplePalmVelocityZ(tracker, now) {
 }
 
 export default {
-  create({ PW: width, group, room, world = null, head = null, listener = null }) {
-    const chamber = createChamber({group, room, world, head, width});
+  create({ PW: width, PH: height, group, space, world = null, head = null, listener = null }) {
+    const chamber = createChamber({group, space, world, head, width, height});
     const PW = 2*R / 1.16, PH = HEIGHT / 1.14;
     const studioEnv = createStudioEnvMap(world?.renderer ?? null);
     const audio = createCrystalAudio({parent: chamber.root, getListener: listener});
-    const lanes = chamber.sockets.map(({socket,content,def},i)=>{
+    const lanes = chamber.sockets.map(({socket,content,free,def},i)=>{
       socket.updateMatrix();
-      const options = {PW, PH, group:content, free:content, occludedParent:content,
+      const options = {PW, PH, group:content, free, occludedParent:free,
+        entrance:i===0 ? {width,height,y:chamber.wallY-HEIGHT/2,depth:FRONT_DEPTH} : null,
         envMap:studioEnv.texture, primary:i===0, tint:def.color};
       const tunnel = createTunnelStage(options);
       const vfx = createCrystalVfx({...options, PW:2*R, PH:HEIGHT,
         onFloorTinkle: (x,y,z)=>audio.playFloorTinkle(x,y,z)});
       const obstacles = createObstacleDirector(options);
-      const charge = createCharge(content);
+      const charge = createCharge(free);
       const lane = {socket,tunnel,vfx,obstacles,charge,def,events:null,
         fromPad:new Matrix4().copy(socket.matrix).invert(),hands:[]};
       lane.events=makeEvents(lane);
@@ -174,8 +175,9 @@ export default {
     let liveTunnelSpeed = 0.75;
     let learnedShoot = false;
 
-    // Start calmly waiting for the player to touch or shoot the Start Prism (zero auto-play!)
-    front.obstacles.spawnMenuPrism(false, ZONES[0].accent);
+    // A single, non-damaging crawler waits in the original PlayWall tunnel.
+    // No input, health drain or wave scheduling is required to reveal it.
+    front.obstacles.spawnGuard();
 
     function startNewRun(originX = 0, originY = 0, originZ = 0.34) {
       cancelCharge();
@@ -286,7 +288,7 @@ export default {
       // Generous crystal / switch / gate magnetism
       computeMagnetAim(originX, originY, originZ, dx, dy, dz, obstacles.magnetTargets, _aimOut, {
         maxAngleCos: 0.68,
-        blend: mega ? 0.72 : 0.80,
+        blend: chamber.pose.wall ? .94 : mega ? 0.72 : 0.80,
         maxDist: 19.5, intercept: obstacles.intercept,
         orbSpeed: mega ? MEGA_SPEED : blast ? ORB_SPEED*1.1 : ORB_SPEED,
       });
@@ -397,7 +399,7 @@ export default {
         const dir=h.shape?.normal ?? h.dir;
         if (!dir || (h.hand && !palm)) continue;
         normal.copy(dir).transformDirection(chamber.toPad);
-        const index = aimLane(normal.x,normal.z,tr.lane);
+        const index = aimLane(normal.x,normal.z,tr.lane,chamber.pose.wall ? 1 : lanes.length);
         if(index<0) continue;
         if(tr.lane!==index) clearHistory(tr);
         tr.lane=index;
@@ -577,6 +579,10 @@ export default {
         },
 
         onCrystalHit(c, fromRoom = false) {
+          if(c.guard && !chamber.pose.unlocked) {
+            chamber.pose.unlocked=true;
+            startNewRun(c.x,c.y,c.z);
+          }
           const prevOrbs = state.orbCount;
           state.crystalsSmashed++;
           state.totalHits++;
@@ -658,7 +664,10 @@ export default {
     let playingLast=false, lastOpen=0;
     function update(rawDt, t, _touches, hands=[]) {
       const dt = Math.min(0.05, Math.max(0.001, rawDt));
-      const pose=chamber.update(dt,t,hands);
+      const pose=chamber.update(dt,t);
+      // Give the player the entire approach, regardless of headset warm-up.
+      if(state.phase==='ready' && chamber.unfolding()) return;
+      front.tunnel.setEntrance(pose.wall);
       const {obstacles,tunnel,vfx,events}=front;
       if(pose.open>0 && !lastOpen) {
         for (let i=1;i<lanes.length;i++) {
@@ -678,6 +687,9 @@ export default {
         playingLast=false;
         for(const lane of lanes) {
           lane.tunnel.setHud(false);
+          lane.vfx.setAimLock(false);
+          // Let the opening hit finish shattering while the wave clock waits.
+          lane.vfx.update(dt,t,{floorY:-HEIGHT/2,accentColor:lane.tunnel.liveAccent,tunnelSpeed:0});
           lane.tunnel.update(dt,t,{phase:state.phase,zoneIndex:state.zoneIndex,shootHintAlpha:0});
         }
         return;
@@ -705,7 +717,7 @@ export default {
       const gateSlow = state.gateSlowMoTimer > 0 ? Math.min(1, state.gateSlowMoTimer / 0.35) : 0;
       const slowMoMix = Math.max(goldenSlow, gateSlow);
 
-      let targetSpeed = 0.75;
+      let targetSpeed = 2.25;
       if (state.phase === 'playing') {
         state.skillTier = computeSkillTier(
           state.crystalsSmashed,
@@ -793,7 +805,7 @@ export default {
       // A shared cadence preserves the original pressure as new mouths open.
       // Alternating packs overlap in transit, but the player's energy is shared.
       if(state.phase==='playing' && (nextWave-=dt)<=0) {
-        const index=wave%lanes.length, lane=lanes[index];
+        const index=pose.wall ? 0 : wave%lanes.length, lane=lanes[index];
         lane.obstacles.spawn(state.skillTier,wave++);
         state.lanes[index].waves++;
         nextWave=Math.max(.85,1.95-state.skillTier*.15)+(1-state.comfort)*.55;
@@ -801,7 +813,7 @@ export default {
         audio.playGlassCrack(0,0,-.3);
       }
       const vfxDt = gateSlow > .05 ? dt*(1-gateSlow*.55) : dt;
-      for(let i=0;i<lanes.length;i++){
+      for(let i=0;i<(pose.wall ? 1 : lanes.length);i++){
         const lane=lanes[i];
         const {obstacles,tunnel,vfx,events}=lane;
         soundAt(lane);
@@ -813,7 +825,7 @@ export default {
           damageFlash:state.damageFlashTimer,refillFlash:state.refillFlashTimer,
           isNewRecord:state.isNewRecord,shootHintAlpha:i===0?shootHintAlpha:0,orbs:vfx.orbs,
         });
-        obstacles.update(dt,simTime,{speed:tunnelSpeed,events});
+        obstacles.update(dt,simTime,{speed:tunnelSpeed,events,wall:pose.wall});
         vfx.update(vfxDt,simTime,{floorY:-HEIGHT/2,accentColor:tunnel.liveAccent,tunnelSpeed});
         for(let j=0;j<vfx.orbs.length;j++) {
           const o=vfx.orbs[j];

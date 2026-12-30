@@ -562,7 +562,7 @@ export function createCrystalVfx({ PW, PH, free, occludedParent = null, envMap =
       o.ry += o.vry * dt;
       o.rz += o.vrz * dt;
 
-      if (o.age >= o.life || o.z < -22.0 || o.z > 4.0) {
+      if (o.age >= o.life || o.z < -22.0 || o.z > 12.0) {
         o.active = false;
         orbCoreMesh.setMatrixAt(i, _zeroMat);
         orbTrailMesh.setMatrixAt(i, _zeroMat);
