@@ -41,7 +41,13 @@ export function sound(root,listener){
     }
     switch(event){
       case 'open':sweep(180,375,1,.036,0,true);sweep(105,332,.7,.047);sweep(527,980,1,.022,.16);break;
-      case 'spill':sweep(330,2300,1.88,.102,0,true);sweep(1630,296,1.31,.084,1.25,true);break;
+      case 'spill':
+        // A rolling impact at the sill, then the softer hiss of the ebb.
+        sweep(330,2300,1.88,.102,0,true);
+        sweep(540,160,1.82,.145,.74,true);
+        sweep(2550,720,1.84,.082,1.46,true);
+        sweep(1580,260,1.77,.058,3.23,true);
+        break;
       case 'miss':sweep(430,870,.17,.021,0,true);break;
       case 'plop':sweep(622,157,.19,.07);sweep(350,910,.127,.035,.09);break;
       case 'ready':sweep(214,781,.155,.087);sweep(520,296,.23,.061,.1);break;

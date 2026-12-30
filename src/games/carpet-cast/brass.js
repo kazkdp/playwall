@@ -64,7 +64,11 @@ export function porthole(shared){
         c+=vec3(1.,.82,.43)*(shine*.72+.43*band)*brass;
         c+=vec3(.042,.11,.11)*pow(1.-max(0.,dot(V,N)),3.);
         float wet=1.-smoothstep(-.07,.017,p.y);
-        c+=vec3(.033,.42,.41)*wet*lightAt(p).x;
+        vec3 caustic=lightAt(p);
+        c+=vec3(.033,.42,.41)*wet*caustic.x;
+        float enamel=(1.-brass)*smoothstep(.999,1.006,length(p.xz));
+        c+=vec3(.02,.55,.52)*enamel*(.22+caustic.x);
+        c+=vec3(.62,.42,.18)*brass*caustic.x*(.19+.58*band);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,

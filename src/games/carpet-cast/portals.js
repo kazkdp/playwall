@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { porthole } from './brass.js';
-import { sunlight } from './water.js';
+import { sunlight, swellMap } from './water.js';
 
 const BIT=0x80;
 export const masked = {stencilWrite:true,stencilWriteMask:0,stencilFuncMask:BIT,
@@ -56,6 +56,7 @@ export const fragmentSpace = `
   }`;
 
 export function uniforms(s) {
-  return {water:{value:sunlight()},stage:{value:new T.Matrix4()},hole:{value:new T.Vector4()},
+  return {water:{value:sunlight()},slopes:{value:swellMap()},touch:{value:new T.Vector4()},
+    stage:{value:new T.Matrix4()},hole:{value:new T.Vector4()},
     pane:{value:new T.Vector3(s.width*.5-.004,s.height*.5-.004,s.glass)},time:{value:0}};
 }

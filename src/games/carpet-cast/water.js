@@ -1,5 +1,6 @@
 // One tile for both oceans, the surface, skin light and metal reflections.
 // Bake cell boundaries once. No fragment loops, frame buffers or lighting passes.
+import { clamp } from './placement.js';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
 
 export function sunlight(){
@@ -41,6 +42,32 @@ export function sunlight(){
   return map;
 }
 
+// Tileable ocean slopes. Bake a small spectrum of crossed travelling waves
+// once. Two moving samples give per-eye reflections without a scene capture.
+export function swellMap(){
+  const n=128,data=new Uint8Array(n*n*4),cos=new Float32Array(n);
+  for(let i=0;i<n;i++)cos[i]=Math.cos(2*Math.PI*i/n);
+  const waves=[[1,3],[-3,2],[4,1],[2,-5],[5,4],[-4,7],[1,8],[-9,3],[7,-8],
+    [10,6],[-6,12],[5,15],[14,-3],[17,7],[-13,15],[4,22],[-19,9],[23,-8]];
+  for(let y=0,k=0;y<n;y++)for(let x=0;x<n;x++){
+    let a=0,b=0,h=0;
+    for(let i=0;i<waves.length;i++){
+      const [u,v]=waves[i],p=u*x+v*y+i*i*13;
+      const tilt=cos[p&127]/(5+i);
+      a+=u*tilt;b+=v*tilt;h+=cos[(p-32)&127]/(5+i);
+    }
+    data[k++]=255*clamp(.5+a*.114);
+    data[k++]=255*clamp(.5+b*.114);
+    data[k++]=255*clamp(.5+h);
+    data[k++]=255;
+  }
+  const map=new DataTexture(data,n,n);
+  map.wrapS=map.wrapT=RepeatWrapping;
+  map.magFilter=LinearFilter;map.minFilter=LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+}
+
 export const lightField=`
   uniform sampler2D water;
   uniform float time;
@@ -52,10 +79,35 @@ export const lightField=`
   }
 `;
 
+// Stage-space ripples and glints shared by the pools and brass opening.
+// The scoop only disturbs light. It never moves the catch surface or fish.
+export const highlights=lightField+`
+  uniform sampler2D slopes;
+  uniform vec4 touch;
+  varying vec3 localP,eyeP;
+  vec3 sheen(float scale){
+    vec2 q=localP.xz*scale;
+    vec3 a=texture2D(slopes,q+vec2(.022,-.054)*time).rgb-.5;
+    vec2 b=texture2D(slopes,q.yx*1.86+vec2(-.071,.024)*time+.06*a.xy).rg-.5;
+    vec2 offset=localP.xz-touch.xy;
+    float d=length(offset)/max(.01,touch.z);
+    float wave=sin(11.*d-6.*time)*touch.w*(1.-smoothstep(.46,2.45,d));
+    vec2 tilt=.41*a.xy+.18*b.yx+.11*wave*offset/(.012+length(offset));
+    vec3 N=normalize(vec3(tilt.x,1.,tilt.y));
+    vec3 V=normalize(eyeP-localP),R=reflect(-V,N);
+    float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
+    float sun=max(0.,dot(R,normalize(vec3(-.31,.73,-.61))));
+    float flash=pow(sun,110.)+.32*pow(sun,21.);
+    float sky=smoothstep(.45,.94,R.y)*smoothstep(.02,.45,a.z+.12);
+    return vec3(fresnel+.13*sky,flash,.13*wave*wave);
+  }
+`;
+
 // Sky lives behind the geometry. Squeeze the underside of the waves
 // towards the horizon and fan streaks away from a warm patch of sunlight.
 export const horizon=lightField+`
   varying vec3 point;
+  uniform sampler2D slopes;
   uniform float basin;
   void main(){
     vec3 ray=normalize(point);
@@ -65,7 +117,9 @@ export const horizon=lightField+`
       float mist=texture2D(water,ray.xz*.32+.004*time).b;
       float drift=texture2D(water,vec2(ray.x+.47*ray.z,time*.009)*1.6).g;
       col=mix(vec3(.001,.009,.062),vec3(.002,.124,.32),mist*mist);
-      col+=vec3(.0,.095,.12)*drift*drift*smoothstep(-.54,.18,ray.z);
+      float glow=1.-smoothstep(.0,.78,length(ray.xz-vec2(-.29,-.47)));
+      col+=vec3(.0,.112,.22)*drift*drift*smoothstep(-.54,.18,ray.z);
+      col+=vec3(.002,.13,.26)*glow*(.28+.72*mist);
     }else{
       float h=axis.y+.14;
       float s=(axis.x+.24)/max(.44,1.08-axis.y);
@@ -77,14 +131,20 @@ export const horizon=lightField+`
       col=mix(col,vec3(.062,.83,.87),sun*.8);
       float veil=.55*waves.g+.31*ribbon+.14*waves.r;
       col+=vec3(.39,.87,.78)*pow(veil,3.)*glow*(.55+sun);
-      float cap=smoothstep(.197,.5,h+waves.g*.053);
+      // Foreshorten the underside of the surface into the distance.
+      vec2 roof=vec2(axis.x,.24)/max(.094,h+.019*waves.g);
+      vec3 swell=texture2D(slopes,roof*.52+vec2(.016,.051)*time).rgb-.5;
+      float cap=smoothstep(.125,.385,h+waves.g*.053+.046*swell.z);
       vec2 uv=vec2(axis.x*.73+time*.009, .39/max(.16,h)+.012*time);
       vec3 sky=texture2D(water,uv).rgb;
-      col+=cap*vec3(.31,.62,.51)*(.17+sky.r*.73+sky.b*sky.g);
+      float silver=smoothstep(.04,.37,swell.y+.36*sky.r+.17*swell.z);
+      col=mix(col,vec3(.004,.26,.56),cap*(.36-.28*sun));
+      col+=cap*vec3(.51,.72,.63)*(.03+sky.r*.38+silver*(.38+sun));
       col+=vec3(.47,.46,.27)*sun*sun;
       // Fine, drifting shafts below the broad light path.
       float beam=texture2D(water,vec2(s*2.98,.38+.006*time)).g;
-      col+=vec3(.12,.33,.36)*glow*beam*beam;
+      float scatter=smoothstep(.32,.86,beam+.29*waves.r);
+      col+=vec3(.21,.52,.45)*glow*(.09+.65*scatter)*(.4+sun);
     }
     gl_FragColor=vec4(col,1.);
     #include <colorspace_fragment>
@@ -141,7 +201,12 @@ export const rockFragment=lightField+`
     }
     vec3 shade=mix(vec3(.25,.40,.66),vec3(1.12,1.09,.94),sun);
     c*=shade*(.72+.55*pattern.z);
-    c+=vec3(.31,.63,.60)*pattern.x*sun*sun*(.16+.89*c);
+    c+=vec3(.42,.79,.73)*pattern.x*sun*sun*(.21+.94*c);
+    // Broken sunlight falls across the sand and the canyon shelves.
+    float band=texture2D(water,vec2((point.x+.33*point.y)*.53+.013*time,
+      point.z*.18-.016*time)).g;
+    c*=.76+.56*smoothstep(.24,.71,band);
+    c+=vec3(.028,.155,.18)*smoothstep(.57,.86,band)*sun;
     if(basin>.5&&surface.x<.5)c*=mix(vec3(.53,.62,.85),vec3(.13,.25,.45),smoothstep(.32,2.2,d));
     float depth=basin>.5?3.95:6.7;
     float fog=smoothstep(.12,depth,d);

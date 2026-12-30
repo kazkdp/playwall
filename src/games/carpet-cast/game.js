@@ -19,7 +19,8 @@ export default {
     const audio=sound(root,listener),fx=effects(play,shared),bubble=scoop(play,shared),pools=tide(play,shared);
     const sim=rescue(play,shared,(event,p,kind)=>{
       audio.play(event,p,kind);
-      if(['miss','plop','parade','breach'].includes(event))fx.pop(event==='parade'?hole:p,hole,event);
+      if(event==='parade'&&state.phase==='reunion')fx.pop(p,hole,'family');
+      else if(['miss','plop','parade','breach'].includes(event))fx.pop(event==='parade'?hole:p,hole,event);
     });
     const {state,hand}=sim;
     let scan,hole,time=0,nextScan=0,disposed=false,started=false,cycle=0;
@@ -27,7 +28,10 @@ export default {
       if(disposed || !(dt>0))return;
       dt=Math.min(dt,.065);
       group.worldToLocal(head.getWorldPosition(eye));
-      if(!finite(eye))return;
+      if(!finite(eye)){
+        state.tracked=hand.tracked=false;state.ready=null;
+        return;
+      }
       if(!started){room.setPortal?.(false);started=true;}
       time+=dt;
       if(time>=nextScan){
@@ -46,20 +50,23 @@ export default {
       root.visible=true;
       shared.stage.value.copy(root.matrixWorld).invert();
       shared.time.value=time;
-      if(!hole){hand.tracked=false;disk.visible=play.visible=false;state.opening=null;return;}
+      if(!hole){
+        state.tracked=hand.tracked=false;state.ready=null;
+        disk.visible=play.visible=false;state.opening=null;return;
+      }
       play.visible=true;
       sim.step(dt,hands,scan,hole,eye);
       if(cycle!==state.cycle){cycle=state.cycle;place(hole,cycle);}
       const {phase,elapsed}=state;
-      const growth=phase==='spill'?ease((elapsed-1.14)/.76):1;
-      const compact=state.pools[0].compact&&['spill','shallows'].includes(phase);
-      const size=hole.r*growth*(compact?.32:1);
+      const growth=phase==='spill'?ease((elapsed-(state.flood?2.84:1.14))/.86):1;
+      const compact=state.pools[0].compact;
+      const size=hole.r*growth*(compact?.32+.68*ease(state.wave*2):1);
       disk.visible=size>.001;
       disk.scale.setScalar(size);
       shared.hole.value.set(hole.x,hole.y,hole.z,size);
       pools(scan,state,sim.fish);
       bubble(sim,dt);
-      fx.update(hole,dt,time,sim.fish,state);
+      fx.update(hole,dt,time,sim,scan);
     }
     return {update,state,dispose(){
       if(disposed)return;
