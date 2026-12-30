@@ -1,0 +1,92 @@
+# Mirrors main into Google Docs (Drive folder PlayWall-Live) so other AI tools
+# can read the live code. The work is in scripts/sync-drive-docs.mjs.
+# Needs the repo secrets DRIVE_SYNC_URL and DRIVE_SYNC_SECRET; without them it does nothing.
+#
+# Merges made by auto-merge.yml use the workflow token, and GitHub starts no
+# `push` workflow for those, so this also runs when auto-merge finishes.
+#
+# Each finished sync saves its commit as the artifact "drive-synced", and the
+# next one compares main with that commit rather than with github.event.before.
+# So a run that failed, or that GitHub dropped from the queue, is caught up by
+# the next one. With no saved commit it does a full sync.
+name: Sync Google Docs
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ['Auto-merge Claude pull requests']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      full_sync:
+        description: Rebuild every doc, not only the changed ones
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sync:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    # On the job, not the workflow: a run that the `if` above skips must not
+    # push a waiting sync out of the queue.
+    concurrency:
+      group: sync-drive-docs
+      cancel-in-progress: false
+    steps:
+      # The newest main, also when this run waited or is a re-run.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Find the last synced commit
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$REPO/actions/artifacts?name=drive-synced&per_page=100" --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          sha=
+          if [ -n "$run" ]; then
+            gh run download "$run" --repo "$REPO" --name drive-synced --dir "$RUNNER_TEMP/last"
+            sha=$(tr -cd '0-9a-f' < "$RUNNER_TEMP/last/commit.txt")
+          fi
+          echo "Last synced commit: ${sha:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Sync the docs
+        id: sync
+        env:
+          DRIVE_SYNC_URL: ${{ secrets.DRIVE_SYNC_URL }}
+          DRIVE_SYNC_SECRET: ${{ secrets.DRIVE_SYNC_SECRET }}
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ inputs.full_sync }}
+          LAST: ${{ steps.last.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_run ] && [ "$LAST" = "$(git rev-parse HEAD)" ]; then
+            echo "main is already synced."
+            exit 0
+          fi
+          args=(--base "$LAST")
+          if [ "$FULL" = true ]; then args+=(--full); fi
+          node scripts/sync-drive-docs.mjs "${args[@]}"
+      - name: Note the synced commit
+        if: steps.sync.outputs.synced
+        env:
+          SHA: ${{ steps.sync.outputs.synced }}
+        run: echo "$SHA" > "$RUNNER_TEMP/commit.txt"
+      - name: Save it for the next sync
+        if: steps.sync.outputs.synced
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-synced
+          path: ${{ runner.temp }}/commit.txt
+          overwrite: true
