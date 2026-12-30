@@ -1,4 +1,6 @@
-import { TUNE } from './soup.js';
+import { clamp, smooth } from './math.js';
+import { CELL } from './floor.js';
+import { TUNE, cellX, cellZ } from './soup.js';
 
 // Ray starts at the moving brass rim, in glass coordinates.
 export function aim(p,ray,y) {
@@ -8,8 +10,6 @@ export function aim(p,ray,y) {
   p.x=ray.x+p.dx*range;p.z=ray.z+p.dz*range;
 }
 
-import { clamp, smooth } from './math.js';
-import { cellX, cellZ } from './soup.js';
 
 // All members are credited together. Queue the actual swallows so the
 // slow cheek compression and the note at release never overlap a second pop.
@@ -18,7 +18,7 @@ export function queue(s) {
     const w=s.batch[i];
     s.lastPop=w.popAt=Math.max(s.elapsed+.57,s.lastPop+.18);
     w.index=i;w.triple=s.batch.length===3 && i===2;
-    w.reel=.001;w.popped=false;
+    w.reel=.001;
   }
 }
 
@@ -33,7 +33,7 @@ export function reel(s,dt,event) {
     if(previous<.54 && w.reel>=.54) event?.('jam',w);
     s.jam=Math.max(s.jam,smooth((w.reel-.49)*12)*(1-smooth((w.reel-.71)*9)));
     if(left<=0) {
-      w.reel=0;w.popped=true;s.kick=1;s.inside++;
+      w.reel=0;s.kick=1;s.inside++;
       event?.('pop',w);
     }
   }
@@ -60,6 +60,6 @@ export function finish(s,dt) {
     g.soup[k]=Math.min(was,1-smooth((fraction-.8*g.arrival[k])*5));
     taken+=was-g.soup[k];
   }
-  s.flow=clamp(taken*.0064/Math.max(.001,dt),0,.42);
+  s.flow=clamp(taken*CELL*CELL/Math.max(.001,dt),0,.42);
   s.fill+=(1-s.fill)*fraction;
 }

@@ -1,11 +1,11 @@
 import { Mesh, Quaternion, Vector4 } from '@iwsdk/core';
 import { TAU, turn, vec, lacquer } from './craft.js';
-import { castList, colors, GOLD, LIMIT } from './cast.js';
+import { castList, colors } from './cast.js';
 import { puppetPose, hug, home } from './flight.js';
 import { smooth } from './math.js';
 const ink=0x201333, milk=0xfff6e3, gold=0xffb738;
 
-function sculpture(cast,k,masked=false) {
+function sculpture(cast,k) {
   const b=cast(), color=colors[k];
   const {width:fat,height:tall,mouth:mw,costume}=castList[k];
   const profile=[[.018,-1.42],[.32,-1.3],[.63,-1.12],[.84,-.97],[.95,-.85],
@@ -73,11 +73,6 @@ function sculpture(cast,k,masked=false) {
     }
     if(costume==='fin') for(let i=0;i<2;i++)
       b.line(i?0x2c73e2:0x7af6ff,s*.62,.31-i*.33,.02,s*1.22,.88-i*.55,-.75,.185,.012);
-    if(masked) {
-      b.oval(ink,s*.352,.144,.766,.387,.33,.109,12,0,s*.41,s*.22);
-      b.line(ink,s*.56,.17,.653,s*.974,.331,.04,.125,.092,8);
-      b.line(ink,0,.18,.87,s*.23,.18,.843,.086,.072);
-    }
     const eyeX=s*.36*fat;
     const tilt=k===2?s*.22:k===0?-s*.16:0;
     b.tag=4;
@@ -110,22 +105,7 @@ function sculpture(cast,k,masked=false) {
   b.gloss=k===2?1:0;
   b.oval(ink,0,-.254,.834,mw,.195,.087,16);
   b.light=0; b.gloss=.12;
-  if(castList[k].flight==='bounce') {
-    // A growing sleep bubble with two specular glints.
-    b.tag=15;b.light=.82;
-    b.ring(0x9ffaff,0,0,0,.41,.033);
-    b.oval(milk,-.19,.19,0,.092,.051,.043,8,0,0,.67);
-    b.oval(milk,-.26,.045,0,.038,.038,.036,6);
-    b.light=0;
-  }
-  if(castList[k].flight==='tease'){
-    // Fold the white flag into the palm when the bluff is over.
-    b.tag=16;
-    b.line(gold,0,-.21,0,0,1.04,0,.035);
-    b.oval(gold,0,1.05,0,.076,.076,.076,8);
-    b.light=.54;
-    for(let j=0;j<7;j++) b.box(milk,.077+j*.145,.671,0,.151,.56,.047);
-    b.light=0;
+  if(castList[k].flight==='tease') {
     b.tag=10;
     b.oval(0xff6689,0,-.39,.925,.122,.18,.052,10);
     b.line(0xb12755,0,-.31,.971,0,-.464,.977,.009,.003);
@@ -151,26 +131,6 @@ function sculpture(cast,k,masked=false) {
       b.nugget(milk,0,-.697,.822,.104,.129,.093);
     }
   }
-  if(costume==='hood') {
-    // A night cap that flops over, for tiptoeing about.
-    b.tube(0x2c2a78,0,.86,-.04,.74,.3,.56,14,-.12);
-    b.ring(0xfff0b8,0,.72,-.02,.755,.075,Math.PI/2-.12);
-    b.line(0x2c2a78,0,.95,-.08,.42,1.42,-.2,.52,.2,10);
-    b.line(0x2c2a78,.42,1.42,-.2,.9,1.2,-.1,.21,.05,8);
-    b.oval(0xfff0b8,.95,1.11,-.08,.15,.15,.15,8);
-    for(let i=0;i<5;i++) b.nugget(0xffd45e,.55*Math.sin(i*1.3-1),.92,.52*Math.cos(i*1.3-1),.05,.05,.03);
-  }
-  if(costume==='brood') {
-    // Its three little ones already peep out on top.
-    for(let i=0;i<3;i++) {
-      const x=(i-1)*.5,y=.98+.13*(i===1),z=.12;
-      b.oval(0xff8be0,x,y,z,.29,.33,.27,10);
-      for(const s of [-1,1]) {
-        b.oval(ink,x+s*.1,y+.08,z+.245,.05,.075,.04,6);
-        b.oval(milk,x+s*.1+.015,y+.11,z+.28,.018,.022,.012,6);
-      }
-    }
-  }
   if(costume==='flower') {
     for(let i=0;i<6;i++) {
       const a=TAU*i/6;
@@ -189,7 +149,7 @@ function sculpture(cast,k,masked=false) {
     for(const side of [-1,1])
       b.oval(side<0?0x1cc781:0x89f332,.276*side,1.37,0,.362,.134,.103,10,0,0,side*.45);
   }
-  if(k===GOLD) {
+  if(costume==='crown') {
     b.tag=3;
     b.gloss=.75;
     b.tube(0x8d264b,0,1.086,0,.435,.213,.44,16);
@@ -235,16 +195,8 @@ const motion=`
   }
   if(part==10.) {
     p.y+=.036*sin(a*3.);
-    p.z-=.34*(1.-gesture.w);
+    p.z-=.34*(1.-gesture.y);
     p.x+=.064*sin(a*2.);
-  }
-  if(part==15.) {
-    p=p*act.z+vec3(.24+.24*act.z,-.25-.18*act.z,1.02);
-  }
-  vec3 flagHand=vec3(1.16,.19,.39);
-  if(part==16.) {
-    p.y+=p.x*.095*sin(4.*a-p.x*3.);
-    p=flagHand+act.y*p;
   }
   if(part==2. || part==14.){
     float hand=sign(p.x);
@@ -256,8 +208,6 @@ const motion=`
     p.x+=hand*.83;
 
     p=mix(p,mitten*.79+vec3(hand*.34,.12,1.01),gesture.x);
-    if(hand<0.) p.y-=.63*gesture.y*smoothstep(.08,.78,sin(a*2.));
-    if(hand>0.) p=mix(p,flagHand+mitten,act.y);
     if(part==14.) {
       vec3 socket=vec3(hand*.68*finish.z,-.124,.09);
       vec3 axis=normalize(p-socket);
@@ -307,11 +257,11 @@ const motion=`
     if(reel>.28){
       vec3 axis=intake.xyz;
       vec3 cheek=p-lip;
-      float width=min(1.,intake.w);
-      vec3 rest=unpulled*width;
+      float size=min(1.,intake.w);
+      vec3 rest=unpulled*size;
       rest-=axis*dot(axis,rest)*.56;
-      rest+=axis*(.44*width);
-      rest.x+=width*.046*sin(15.*a);
+      rest+=axis*(.44*size);
+      rest.x+=size*.046*sin(15.*a);
       float jam=smoothstep(.28,.55,reel)*(1.-smoothstep(.68,.9,reel));
       p=lip+mix(cheek,rest*(1.-swallow),jam*(1.-strand));
     }
@@ -324,7 +274,7 @@ const motion=`
     if(grip.w>0.){
       vec3 joined=grip.xyz;
       if(part==2.) {
-        vec3 palm=position-vec3(side*1.22*act.w,-.443,.182);
+        vec3 palm=position-vec3(side*1.22*width,-.443,.182);
         if(bend.z<0.) {
           // Raise the mitten, spread the fingertips, then fold them into the palm.
           float closed=smoothstep(-.54,.54,sin(3.7*clock));
@@ -336,7 +286,7 @@ const motion=`
         joined+=palm;
         paint+=vec3(.38,.21,.067)*grip.w;
       } else {
-        vec3 shoulder=vec3(side*.69*act.w,-.13,.06);
+        vec3 shoulder=vec3(side*.69*width,-.13,.06);
         shoulder+=lip*tug*.09;
         vec3 elbow=vec3(0.,-.32,.13);
         float k=position.y;
@@ -396,13 +346,13 @@ export function troupe(parent,cast,base) {
   const inverse=new Quaternion(), local=vec();
   function puppet(group,k) {
     const pose=new Vector4(),face=new Vector4(1,1,1,0),lip=vec();
-    const act=new Vector4();
+
     const expression=new Vector4(),intake=new Vector4(),gesture=new Vector4();
     const bend=new Vector4(),left=new Vector4(),right=new Vector4();
     const mat=lacquer({...base,pose:{value:pose},face:{value:face},lip:{value:lip},
-      act:{value:act},gesture:{value:gesture},intake:{value:intake},expression:{value:expression},bend:{value:bend},leftPost:{value:left},rightPost:{value:right}},
+      width:{value:castList[k].width},gesture:{value:gesture},intake:{value:intake},expression:{value:expression},bend:{value:bend},leftPost:{value:left},rightPost:{value:right}},
       {motion,surface,cross:true,varyings:'varying vec2 pattern; uniform vec4 expression;'});
-    mat.vertexShader='uniform vec4 bend,leftPost,rightPost,intake,gesture,act;\n'+mat.vertexShader;
+    mat.vertexShader='uniform float width; uniform vec4 bend,leftPost,rightPost,intake,gesture;\n'+mat.vertexShader;
     const mesh=new Mesh(bodies[k],mat);
     mesh.frustumCulled=false;
     mesh.visible=false;
@@ -412,13 +362,13 @@ export function troupe(parent,cast,base) {
       const blink=smooth((Math.cos(a*.53)-.981)*62);
       const laugh=w.splash>.15 || s.phase==='home';
       pose.set(t,smooth(w.reel*3),w.reel,k);
-      act.set(0,0,0,castList[k].width);
+
       expression.set((corner?.28:.13)*Math.sin(a*(corner?4:.7)),flop?-.26:.064*Math.cos(a),
         corner?1:flop?.6:0,demo*smooth((Math.sin(a)-.83)*6));
       face.set((1-.95*Math.max(blink,smooth(w.dive*3)))*(laugh?.32:corner?1.27:1),
         laugh?1+.6*Math.cos(32*t):flop?.42:.78+.27*Math.sin(a*2.02),
         1+.14*Math.cos(a),k===1?.32:0);
-      gesture.set(flop?.64:0,0,0,k===2 && (corner || laugh)?1:0);
+      gesture.set(flop?.64:0,k===2 && (corner || laugh)?1:0,0,0);
       bend.set(0,0,-demo,0);
       left.w=right.w=0;
       if(demo) right.set(1.49,.36,.57,demo);

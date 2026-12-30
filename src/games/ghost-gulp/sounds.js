@@ -21,8 +21,6 @@ export function instruments(ctx) {
     bank[name]=buffer;
   }
   const sin=Math.sin, exp=Math.exp;
-  // Different overtone decay rates give the celesta a little hammer,
-  // the bell a beating rim and the plucked bass a short wooden thunk.
   function struck(name,f,duration,modes,attack){
     make(name,duration,t=>{
       let x=0;
@@ -32,14 +30,6 @@ export function instruments(ctx) {
     },attack);
   }
   struck('box',440,1.26,[[1,4,1],[2.004,6,.27],[3.04,16,.25],[5.19,39,.16]]);
-  struck('bell',880,1.74,[[1,2.4,1],[1.004,2.6,.44],[2.67,4,.25],[4.06,11,.14]]);
-  struck('pluck',110,.55,[[1,8,1],[2,11,.58],[3,14,.21],[4.98,25,.17]]);
-  struck('latch',430,.105,[[1,53,1],[1.83,41,.51],[3.91,71,.66]],.001);
-  struck('glass',1100,.48,[[1,11,1],[1.51,15,.43],[2.83,24,.11]]);
-  make('organ',.65,(t,u)=>{
-    const a=TAU*220*t+.032*sin(t*32);
-    return (sin(a)+.42*sin(2*a)+.19*sin(3*a))*sin(Math.PI*u)**1.6;
-  });
   function slide(name,duration,curve,timbre,attack){
     let phase=0;
     make(name,duration,(t,u)=>{
@@ -49,32 +39,18 @@ export function instruments(ctx) {
   }
   slide('pop',.19,(t,u)=>96+1140*exp(-((u-.24)**2)/.019),
     (a,t,u)=>(sin(a)+.32*sin(2*a))*exp(-3*u),.001);
-  slide('thump',.32,t=>49+118*exp(-32*t),(a,t)=>sin(a)*exp(-15*t));
   slide('jam',.21,(t,u)=>220+230*u+32*sin(t*141),
     (a,t,u)=>(sin(a)+.19*sin(a*3))*sin(Math.PI*u));
-  slide('raspberry',.41,(t,u)=>151-65*u+24*sin(153*t),
-    (a,t,u)=>(sin(a)+.5*sin(a*3)+.31*sin(a*6))*(.55+.45*sin(153*t))*sin(Math.PI*u));
   slide('belch',.37,(t,u)=>78+45*sin(4.5*u)+9*sin(128*t)+4*rng(),
     (a,t,u)=>(sin(a)+.55*sin(a*2)+.38*sin(a*4))*sin(Math.PI*u)*(.71+.29*sin(108*t)));
   // Formant-like harmonic envelopes. Sweep from rounded oo to open ah
   // to keep the chatter speech-like without any recorded dialogue.
-  for(const [key,base,end,bend,duration] of [
-    ['oo',366,236,155,.257],['ha',405,308,53,.134],['eep',325,738,133,.31],
-    ['mrr',155,107,46,.45],['ah',330,330,0,.27],['gulp',410,99,-47,.22],
-  ]) {
-    slide(key,duration,(t,u)=>base+(end-base)*u+bend*sin(Math.PI*u)+6*sin(t*42),
+  slide('ha',.134,(t,u)=>405-97*u+53*sin(Math.PI*u)+6*sin(t*42),
       (a,t,u)=>{
         const open=sin(Math.PI*u);
         return open*(sin(a)+(.23+.38*open)*sin(2*a)+.19*sin(3*a)+
           .13*open*sin(4*a)+.06*sin(6*a))*(1+.08*sin(96*t));
       },.009);
-  }
-  let low=0;
-  make('steam',.37,(t,u)=>{
-    const n=rng()*2-1;
-    low+=.27*(n-low);
-    return (n-low)*exp(-6*u);
-  });
   // A mouthful of resonators. Tiny bubbles chirp upwards as they
   // collapse. Near empty, draw air in broken, lower, glottal bursts.
   for(const bottom of [false,true]) {

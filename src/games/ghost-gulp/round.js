@@ -9,7 +9,10 @@ function flood(s) {
   s.phase='attract';s.time=s.fill=s.flow=s.caught=0;
   s.label=s.pull=s.straw=s.tail=s.pulse=0;s.armed=false;
   const start=nearestCell(g,0,0,g.floor);
-  if(start<0) return; // No place to play. Never put a visitor on furniture.
+  if(start<0) {
+    for(const w of s.ghosts) Object.assign(w,newSwimmer(0,0),{live:false,reel:0,vx:0,vz:0,dive:0});
+    return;
+  } // No place to play. Never put a visitor on furniture.
   g.source=start;
   // Spread from the doorstep around obstacles in walking order.
   const q=g.stack;
@@ -28,7 +31,7 @@ function flood(s) {
   for(let i=0;i<n;i++) g.arrival[q[i]]=.42+2.36*g.arrival[q[i]]/end;
   for(const w of s.ghosts) {
     const k=nearestCell(g,g.x0+g.nx*CELL*(.25+.25*w.kind),g.z0+g.nz*CELL*(.3+.4*s.random()),g.floor);
-    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0,dive:0,rise:0,laugh:0,reel:0,popped:false});
+    Object.assign(w,newSwimmer(cellX(g,k),cellZ(g,k)),{live:false,spawn:g.arrival[k]+.15,vx:0,vz:0,dive:0,rise:0,laugh:0,reel:0});
   }
 }
 
