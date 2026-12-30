@@ -397,12 +397,13 @@ test('the glen entrances clear the walking lane and close behind it',async()=>{
     s.world.time=s.clock=5;
     banks.update(s,1,transition(s));root.updateMatrixWorld(true);
     for(const [b,stage] of root.children.entries()){
-      const tree=stage.getObjectByName(b?'Lantern tree':'Root hollow');
+      const scenery=b?['Lantern tree']:['Root hollow','Meadow ledge','Fallen branch'];
+      const meshes=scenery.map(name=>stage.getObjectByName(name));
       const p=b?s.track.exit.start:s.track.entry.end;
       const dir=V(0,0,-1).transformDirection(stage.matrixWorld);
       for(const dx of [-.035,0,.035])for(const h of [.004,.045,.087]){
         const eye=p.clone().add(V(dx,h,0));
-        const hit=new Raycaster(eye,dir).intersectObject(tree)[0];
+        const hit=new Raycaster(eye,dir).intersectObjects(meshes)[0];
         const depth=hit.distance-l.sill-(b?.184:.706);
         assert.ok(depth>.18 && depth<.22);
       }

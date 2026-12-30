@@ -92,28 +92,30 @@ function sprout(g,p,r){
 function pasture(g,l,h,x,home,rand,plant){
   const side=Math.sign(x),w=l.radius;
   const ground=(X,Z)=>V(X,h.bed(X,Z),Z);
-  // Pull the roots into the knoll, out of the travel lane. Both the
-  // arch and this bank stay put while the little landing moves.
-  for(const dir of [-1,1]){
-    const root=[],radii=[];
-    for(let i=0;i<=12;i++){
-      const t=i/12;
-      const X=x+dir*(.179+.37*t+.047*sin(9*t));
-      const Z=-.092-(home?.202:.731)*(1-t);
-      const y=h.bed(X,Z);
-      root.push(V(X,y+(.02-y)*(1-ease(t*1.85))-.025*t,Z));
-      radii.push(.012+.082*(1-t)+.018*sin(t*PI));
+  if(home){
+    // Pull the roots into the knoll, out of the travel lane. Both the
+    // arch and this bank stay put while the little landing moves.
+    for(const dir of [-1,1]){
+      const root=[],radii=[];
+      for(let i=0;i<=12;i++){
+        const t=i/12;
+        const X=x+dir*(.179+.37*t+.047*sin(9*t));
+        const Z=-.092-.202*(1-t);
+        const y=h.bed(X,Z);
+        root.push(V(X,y+(.02-y)*(1-ease(t*1.85))-.025*t,Z));
+        radii.push(.012+.082*(1-t)+.018*sin(t*PI));
+      }
+      g.tag=BARK;g.cord(root,radii,oak,10);
     }
-    g.tag=BARK;g.cord(root,radii,oak,10);
-  }
-  // Two rooted posts meet the sleeves under the moving platform.
-  for(const dir of [-1,1]){
-    const X=x-side*.116+dir*.14,Z=-.129;
-    const top=home?-.192:-.074;
-    const p=ground(X+dir*.106,Z-.025);
-    g.tag=BARK;
-    g.cord([p,V(X+dir*.018,top-.229,Z-.016),V(X,top-.1,Z),V(X,top,Z)],
-      [.083,.051,.043,.041],oak,9);
+    // Two rooted posts meet the sleeves under the moving platform.
+    for(const dir of [-1,1]){
+      const X=x-side*.116+dir*.14,Z=-.129;
+      const top=-.192;
+      const p=ground(X+dir*.106,Z-.025);
+      g.tag=BARK;
+      g.cord([p,V(X+dir*.018,top-.229,Z-.016),V(X,top-.1,Z),V(X,top,Z)],
+        [.083,.051,.043,.041],oak,9);
+    }
   }
   for(let j=0;j<28;j++){
     const X=(rand()-.5)*2.38*w,Z=-.1-rand()*(h.far-.18);

@@ -63,9 +63,15 @@ function add(parent,name,g,material){
 // Cover a full half-sphere behind the aperture. Project the original
 // paintings from the fixed survey point. Outside the picture there is
 // an independent angular UV set, with no folded or mirrored edge texels.
-function valley(parent,l,sign,u,test){
+// Keep enough headroom for the low arch when the locked wall is below eye level.
+const crown=l=>Math.max(l.height+.064,l.y+.65);
+
+function valley(parent,l,sign,u,test,arrival){
   const distance=clamp(l.depth*.5,.68,1.1),eye=l.eye.y;
   const w=l.radius*2.36,h=l.height*2.3;
+  const high=crown(l)+.09,low=Math.min(l.y-.65,-.55);
+  // The brook bends towards the clear side of the bank. Reflect the
+  // composition with the surveyed lane so the wood never masks the bend.
   const radius=Math.max(3.2,2*l.radius,2*(l.height+Math.abs(eye)));
   // Invert the existing composition, including its extra head/foot room.
   const row=y=>{
@@ -85,7 +91,8 @@ function valley(parent,l,sign,u,test){
     const x=r*Math.sin(lon),y=radius*Math.sin(lat),d=r*Math.cos(lon)+.000001;
     const k=distance/(distance+d);
     sideUV.push(s,1-t);
-    return [sign*x,eye+y,-d,.5+x*k/w,row(eye+y*k)];
+    return [sign*x,eye+y,-d,.5+(arrival?1:-1)*x*k/w,
+      arrival?row(eye+y*k):(high-eye-y*k)/(high-low)];
   });
   terrain.setAttribute('grassUV',new Float32BufferAttribute(sideUV,2));
   add(parent,'Grass valley',terrain,ink(u,test,`
@@ -98,6 +105,7 @@ function valley(parent,l,sign,u,test){
     // The mill and the wheel are entirely in the painting. Keep
     // moving reflections in the water below the mill.
     float wet=smoothstep(.715,.87,q.y)*smoothstep(.02,.25,c.b);
+    ${arrival?'':'wet*=1.-smoothstep(.06,.19,abs(q.x-.62));'}
     float ripple=sin(q.y*183.-clock*3.1+sin(q.x*52.+clock*.4)*1.6);
     c+=wet*vec3(.31,.25,.11)*smoothstep(.58,1.,ripple);
     c=mix(grass*.83,c*vec3(.88,.93,.94),centre);
@@ -198,21 +206,23 @@ function canopy(parent,edge,u,arrival){
       beads.push([pos.getX(i),pos.getY(i),pos.getZ(i)+r*.35,r,j/86]);
     }
   }
-  // Free ends peel away from the silhouette and curl into the room.
-  // The root of each strip overlaps the rolled rim throughout the gust.
-  const curls=sheet(6,19,(s,t,j)=>{
-    const side=j%2?1:-1,outer=j>=2;
-    const tall=arrival===(side>0);
-    const start=outer?18:(tall?13:11);
-    const p=edge[side>0?start:80-start];
-    const a=t*(outer?1.92:2.32);
-    const length=outer?.142:tall?.251:.199;
-    const f=(s*2-1)*(outer?.015:.026)*Math.pow(1-t,.62);
-    const outward=length*(1-Math.cos(a))*.55;
-    return [p.x+side*(outward+f*Math.cos(a)),p.y+length*Math.sin(a)-f*Math.sin(a),
-      .009+.131*t*t+.09*t-.24*Math.abs(f),s,.25+.75*t];
-  },4);
-  add(parent,'Curled tips',curls,blade);
+  if(arrival){
+    // Free ends peel away from the silhouette and curl into the room.
+    // The root of each strip overlaps the rolled rim throughout the gust.
+    const curls=sheet(6,19,(s,t,j)=>{
+      const side=j%2?1:-1,outer=j>=2;
+      const tall=side>0;
+      const start=outer?18:(tall?13:11);
+      const p=edge[side>0?start:80-start];
+      const a=t*(outer?1.92:2.32);
+      const length=outer?.142:tall?.251:.199;
+      const f=(s*2-1)*(outer?.015:.026)*Math.pow(1-t,.62);
+      const outward=length*(1-Math.cos(a))*.55;
+      return [p.x+side*(outward+f*Math.cos(a)),p.y+length*Math.sin(a)-f*Math.sin(a),
+        .009+.131*t*t+.09*t-.24*Math.abs(f),s,.25+.75*t];
+    },4);
+    add(parent,'Curled tips',curls,blade);
+  }
   // Opaque, view-dependent glints and reflected grass. No scene readback.
   const drops=new SphereGeometry(1,14,10);
   drops.setAttribute('along',new InstancedBufferAttribute(new Float32Array(beads.map(b=>b[4])),1));
@@ -269,7 +279,7 @@ export function clearing(l,b){
     const t=clamp((j-20)/19,0,1);
     const w=l.radius*(1+.018*Math.sin(7*angle*side)+.024*Math.sin(t*8+side)*t);
     const x=j===40?0:side*w*Math.pow(Math.sin(angle),b?.68:.42);
-    const y=j>=20?l.floor*t:(l.height+.064)*Math.pow(Math.cos(angle),.54)*(1+.021*Math.sin(9*angle*side));
+    const y=j>=20?l.floor*t:(b?l.height+.064:crown(l))*Math.pow(Math.cos(angle),.54)*(1+.021*Math.sin(9*angle*side));
     edge.push(V(x,y,0));
   }
   return edge;
@@ -277,7 +287,7 @@ export function clearing(l,b){
 
 export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
-  valley(inside,l,side,{...u,page:b?art.mill:art.brook,sides:art.grass},test);
+  valley(inside,l,side,{...u,page:b?art.mill:art.brook,sides:art.grass},test,b);
   thicket(inside,l,u,test);
   // A dome can surround the camera's frustum even when its entire
   // aperture is behind the player. Cull to the visible opening.
