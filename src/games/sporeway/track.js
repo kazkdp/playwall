@@ -5,6 +5,7 @@ const mix=(x,y,t)=>x+(y-x)*t;
 
 // Precompute an arc-length table, including the descending helix. Rendering,
 // walking, grasp tests and landing all query the same centre line.
+export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
   const {x,y,sign,span,sill}=layout;
   const nodes=level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
@@ -27,7 +28,7 @@ export function graph(layout,level) {
       if(i) dist.push(dist[i-1]+v.distanceTo(points[i-1]));
     }
     const length=dist[steps];
-    return {id,kind,a,b,start,end,center,points,dist,length,width:kind==='log'?.128:.112,
+    return {id,kind,a,b,start,end,center,points,dist,length,arc:length,width:kind==='log'?.128:.112,
       entry:points[1].clone().sub(start).normalize(),exit:end.clone().sub(points[steps-1]).normalize(),
       piece:null,amount:0,velocity:0,load:0,pulse:0,lit:false,
       gap:kind==='air'||kind==='hand',roof:kind==='canopy'};
@@ -43,9 +44,17 @@ export function graph(layout,level) {
   }
   for(let i=0;i<pieces.length;i++){
     const p=pieces[i];
+    p.scale=p.restScale=1;
+    p.focus=0;
     if(pieces.length>1){
-      p.base.z+=((i%3)-(Math.min(pieces.length,3)-1)*.5)*Math.min(.31,span*.27);
-      p.base.y-=Math.floor(i/3)*.16;
+      // Fit transverse timber to a cradle by its extents, never arc length.
+      const pitch=Math.min(.31,layout.depth*.26);
+      const row=Math.floor(i/3),count=Math.min(3,pieces.length-row*3);
+      const width=Math.max(...p.design.points.map(v=>Math.abs(v.x-x)))+.07;
+      p.restScale=p.scale=Math.min(1,.66/(p.design.end.z-p.design.start.z),pitch*.48/width);
+      p.base.z+=((i%3)-(count-1)*.5)*pitch;
+      p.base.y=Math.max(layout.floor+.15,y-.225-row*.275);
+      p.base.x-=row*sign*.21;
       p.rotation=Math.PI*.5;
     }
     p.rest=p.rotation;
@@ -55,7 +64,13 @@ export function graph(layout,level) {
 }
 
 export function sample(edge,u,out,dynamic=true){
-  const d=edge.length*clamp(u,0,1);
+  const shape=edge.piece?.design??edge.temporary?.design;
+  if(dynamic && shape && shape!==edge){
+    sample(shape,u,out,false).sub(shape.center).add(edge.center);
+    out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*u)*edge.load;
+    return out;
+  }
+  const d=(edge.arc??edge.length)*clamp(u,0,1);
   let l=0,r=steps;
   while(r-l>1){const m=(r+l)>>1;if(edge.dist[m]<d) l=m;else r=m}
   out.lerpVectors(edge.points[l],edge.points[r],(d-edge.dist[l])/(edge.dist[r]-edge.dist[l]));
@@ -63,23 +78,27 @@ export function sample(edge,u,out,dynamic=true){
     if(edge.kind==='flower') out.y=mix(edge.start.y,edge.end.y,edge.amount);
     if(edge.kind==='seesaw') out.y=mix(edge.start.y,edge.end.y,u*edge.amount);
     if(edge.kind==='spring') out.y-=.014*edge.pulse*ease((u-.65)/.28);
-    if(edge.piece) out.y+=settle(edge.piece)-.008*Math.sin(Math.PI*u)*edge.load;
+    if(edge.piece||edge.temporary) out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*u)*edge.load;
   }
   return out;
 }
 export function settle(p){return .018*Math.sin(p.settle*22)*p.settle}
+const wood=new Set(['split','curve','arch','ramp']);
 export function compatible(p,e){
-  return !e.gap && !e.piece && (p.design===e ||
-    p.kind==='split' && e.kind==='split' && Math.abs(p.design.length-e.length)<.004);
+  if(!e||e.gap||e.piece)return false;
+  if(p.design===e)return true;
+  return wood.has(p.kind)&&wood.has(e.kind)&&
+    Math.abs((p.design.end.z-p.design.start.z)-(e.end.z-e.start.z))<.005 &&
+    Math.abs((p.design.end.y-p.design.start.y)-(e.end.y-e.start.y))<.005;
 }
 export function connect(p,e) {
   if(!compatible(p,e)||p.slot) return false;
-  e.piece=p;p.slot=e;p.near=null;p.returning=p.home=false;
-  p.pos.copy(e.center);p.rotation=p.tilt=0;p.settle=.48;
+  e.piece=p;e.length=p.design.arc;p.slot=e;p.near=null;p.returning=p.home=false;
+  p.scale=1;p.pos.copy(e.center);p.rotation=p.tilt=0;p.settle=.48;
   return true;
 }
 export function disconnect(p){
-  if(p.slot) {p.slot.piece=null;p.slot=null}
+  if(p.slot) {p.slot.length=p.slot.arc;p.slot.piece=null;p.slot=null}
   p.settle=0;
 }
 

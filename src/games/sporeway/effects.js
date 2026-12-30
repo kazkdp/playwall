@@ -20,12 +20,18 @@ export function effects(root){
   let index=0;
   function emit(name,p){
     if(name!=='snap'&&name!=='cheer'&&name!=='rustle'&&name!=='palm') return;
-    const count=name==='cheer'?44:name==='palm'?4:13;
+    const count=name==='cheer'?44:name==='palm'?4:name==='snap'?23:13;
     for(let i=0;i<count;i++){
       const q=pool[index++%pool.length];
       q.p.copy(p);q.life=.56+Math.random()*.38;
       q.vel.set(Math.random()-.5,Math.random()*.58+.13,Math.random()-.5).multiplyScalar(count>20?1:.58);
-      q.tint=i%3?0xffc33a:0x8ec842;
+      q.wood=name==='snap'||name==='rustle';
+      q.bounced=false;
+      if(q.wood){
+        q.p.z+=(Math.random()-.5)*.32;
+        q.vel.x*=1.3;q.p.y+=.012;
+      }
+      q.tint=q.wood?[0x78992b,0xe5a24c,0xfbd083,0xaac54d][i%4]:i%3?0xffc33a:0x8ec842;
     }
   }
   function dot(x,y,z,r,col,stretch=1){
@@ -49,9 +55,20 @@ export function effects(root){
     if(s.bird.mode!=='away'&&!s.bird.done)shadow(v.set(l.x,l.y+.007,s.bird.p.z),.23,.145);
     for(const q of pool) if(q.life>0){
       q.life-=dt;q.vel.y-=dt*.83;q.p.addScaledVector(q.vel,dt);
-      if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,.009*ease(q.life*6),q.tint,.37);
+      if(q.wood && !q.bounced && q.vel.y<0 && (q.p.y<=l.floor+.004 ||
+        Math.abs(q.p.x-l.x)<.06 && Math.abs(q.p.y-l.y)<.008)){
+        q.vel.y*=-.44;q.vel.x*=.78;q.bounced=true;
+      }
+      if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.wood?.005:.009)*ease(q.life*6),q.tint,.37);
     }
     if(s.phase!=='opening'){
+      for(const p of s.track.pieces)if(p.focus>.09 && (p.home||p.held)){
+        for(let j=0;j<8;j++){
+          const angle=t*2.8+j*2.4;
+          dot(p.pos.x+.068*Math.sin(angle),p.pos.y+.05+.026*Math.cos(angle*1.44),
+            p.pos.z+Math.cos(angle)*.126,.0037*p.focus,0xffda75);
+        }
+      }
       for(const e of s.track.edges){
         if(e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
         let active=false,near=false;

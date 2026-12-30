@@ -1,6 +1,6 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
-import { sample,settle } from './track.js';
+import { sample,settle,readyTime } from './track.js';
 
 const bark=0x79422a,wood=0xefaf61,gold=0xffca65,rope=0xdfac63;
 function fungus(g,z){
@@ -24,10 +24,37 @@ function canopy(g,e){
     g.leaf(p.x+.092,p.y+.186,p.z,-Math.PI/2,.23,.08,-.04,i%2?0x8ab538:0x56a049);
   }
 }
+// Broken branch collars, shelf fungi, fern rosettes and draped moss.
+// Leave long quiet stretches of grain between colonies.
+function colonies(g,len,rand){
+  for(const side of [-1,1]){
+    for(let j=0;j<4;j++){
+      const z=(j*.217-.36+rand()*.087)*len,branch=j===(side>0?1:2);
+      const x=side*.059;
+      if(branch){
+        const end=V(x*1.72,-.009,z+.04);
+        g.cord([V(x*.69,-.04,z),V(x*1.29,-.03,z+.018),end],[.03,.021,.014],bark,11);
+        g.cord([end,end.clone().add(V(.002*side,.001,.002))],[.013,0],honeyCut,11);
+        g.cord([V(x*1.3,-.032,z+.017),V(x*1.49,-.014,z),V(x*1.48,.012,z-.016)],[.006,.004,.0002],bark);
+        for(let i=0;i<3;i++)g.leaf(x*1.47,.006,z-.014,i*2,.036,.011,.019,0x89b550);
+      }
+      for(let k=0;k<7;k++){
+        const u=(k-3)*.018,w=.007+rand()*.013,y=-.019+.011*Math.cos(u*42);
+        g.bean(x+side*rand()*.004,y,z+u,w,.007+rand()*.01,w*1.61,k%3?0x658635:0x95b743,7,4,.24);
+        if(rand()<.44)g.leaf(x,y+.006,z+u,side*(.66+rand()*1.76),.018+w,.007,.009+rand()*.016,0xafc748);
+      }
+      if(!branch && j%2)for(let k=0;k<3;k++){
+        const r=.012-k*.002;
+        g.lathe(x*1.07,-.03-k*.013,z+.012*k,[[0,.004],[.003,r,r,0xffdb96],[.006,r],[.011,.001]],0xc97436,10,.12);
+      }
+    }
+  }
+}
+const honeyCut=0xffce87;
 function deck(g,e){
   const {kind,length,center}=e,log=kind==='log',slide=['chute','bank','spiral'].includes(kind);
   const rand=random(871),r=e.width/2;
-  const rows=Math.ceil(length*30),n=24;
+  const rows=Math.ceil(length*(log?48:30)),n=log?56:24;
   const sides=[],lines=[[],[]];
   for(let j=0;j<=rows;j++){
     const v=j/rows;
@@ -40,18 +67,19 @@ function deck(g,e){
     const ring=[];
     for(let i=0;i<n;i++){
       const a=i/n*TAU,c=Math.cos(a),s=Math.sin(a);
-      const k=1+.034*Math.sin(i*7+v*5)+rand()*.023;
-      const x=r*s*k;
+      const k=1+.034*Math.sin(i*7+v*5)+rand()*.023+
+        (log?.039*Math.sin(17*a+2*Math.sin(v*9+a))+.034*Math.sin(6*a+v*7):0);
+      const x=-r*s*k+(log?.004*Math.sin(7*v)*Math.sin(v*Math.PI):0);
       // Split, worn walking surface over an unsawn half-round of bark.
       const y=c>.42?(slide?.047*(s**4):-.003*s*s):(c-.42)*(log?.067:.038)*k;
       ring.push(p.clone().addScaledVector(right,x).addScaledVector(up,y));
     }
     sides.push(ring);
-    for(let f=0;f<2;f++) lines[f].push(ring[f?20:4]);
-    if(j%2===0 && rand()>.26){
+    for(let f=0;f<2;f++) lines[f].push(ring[f?n-4:4]);
+    if(!log && j%2===0 && rand()>.26){
       const side=rand()>.5?1:-1;
       const q=p.clone().addScaledVector(right,r*side);
-      if(log||kind==='split'){
+      if(kind==='split'){
         for(let i=0;i<3;i++) g.bean(q.x,q.y-.022+rand()*.011,q.z+rand()*.048,.016,.009+rand()*.014,.026,i%2?0x709730:0x93b13a,7,4,.17);
         if(rand()>.67) for(let i=0;i<5;i++) g.leaf(q.x,q.y-.018,q.z,side*1.54+rand()-.5,.054,.013,rand()*.047,0x79ab38);
       }else if(!slide){
@@ -60,22 +88,37 @@ function deck(g,e){
       }
     }
   }
+  if(log)colonies(g,length,rand);
   g.tag=1;
   g.grid(n,rows,(u,v,i,j)=>{
     const q=sides[j][i],top=Math.cos(u*TAU)>.42;
-    g.vertex(q.x,q.y,q.z,top?wood:i%2?bark:0x925739,top?.98:rand()*.32+.55);
+    const lip=Math.abs(Math.cos(u*TAU)-.42)<.096;
+    const flake=Math.sin(i*3.16+Math.sin(v*12))+.46*Math.cos(v*19-i);
+    g.vertex(q.x,q.y,q.z,lip?honeyCut:top?wood:flake>.24?0x995533:0x673520,
+      top?.86+.11*Math.cos(v*16+i*.22):.66+rand()*.16+.16*flake);
   });
   for(let j of [0,rows]){
     const p=sample(e,j/rows,V(),false).sub(center);
     if(kind==='seesaw') p.y=0;
     p.y-=.026;
     g.tag=2;
-    g.grid(n,10,(u,v,i,k)=>{
+    g.grid(n,log?4:10,(u,v,i,k)=>{
       const q=sides[j][i].clone().lerp(p,v);
-      g.vertex(q.x,q.y,q.z,k%2?0xc07a3b:wood);
+      g.vertex(q.x,q.y,q.z,log?honeyCut:k%2?0xc07a3b:wood);
     });
+    if(log){
+      for(const dir of [-1,1]){
+        const x=dir*.036;
+        const z=p.z+Math.sign(p.z)*.00045;
+        g.cord([V(x,-.077,z),V(x*.92,-.064,z),V(x*.57,-.059,z),V(x*.4,-.043,z)],[.002,.0016,.00086,.00014],0x753b1c,4);
+      }
+    }
     const band=sides[j?j-1:1].slice();
-    band.push(band[0]);g.tag=0;g.cord(band,.0046,rope,6);
+    band.push(band[0]);g.tag=0;g.cord(band,.0037,rope,6);
+    if(log){
+      for(const q of band)q.z+=j?-.008:.008;
+      g.cord(band,.0036,0xbc8140,6);
+    }
   }
   if(slide) for(const l of lines)g.cord(l,.0085,0x9b532f,7);
   if(kind==='arch'||kind==='curve'){
@@ -102,24 +145,51 @@ function buildPiece(parent,e,material){
     g.cord([V(-.086,-.022,0),V(.086,-.022,0)],.019,0x9d672e,10);
     g.bean(0,-.074,-e.length*.39,.049,.048,.05,0x965126,12);
   }
-  g.mesh(root,material);return root;
+  const model=g.mesh(root,material);
+  // Share one program and upload the per-timber load before each draw.
+  model.onBeforeRender=()=>{
+    material.uniforms.flex.value=root.userData.flex??0;
+    material.uniforms.span.value=e.end.z-e.start.z;
+    material.uniforms.focus.value=root.userData.focus??0;
+    material.uniformsNeedUpdate=true;
+  };
+  return root;
 }
 const motion=`
+  float along=clamp(.5+p.z/max(span,.001),0.,1.);
+  p.y-=flex*sin(along*3.14159265);
+  pigment+=vec3(.22,.103,.019)*focus*(.63+.19*sin(clock*5.+p.z*11.)+.18*cos(p.x*42.));
   if(part==3.)p.y+=.0023*sin(clock*5.+p.z*18.);
 `;
 const grain=`
   if(id>.5&&id<1.5){
-    float x=local.x*1540.+local.y*286.+4.*sin(local.z*12.+local.x*18.);
-    vec2 knot=vec2(local.x*.88+.013,mod(local.z+.12,.32)*.41-.06);
-    float d=length(knot);
-    float streak=sin(x*.29+sin(x*.1)+local.z*9.+sin(d*280.)*exp(-d*69.)*12.);
-    float grain=sin(x+streak*6.);
-    c*=.98+.075*grain+.092*streak-.38*exp(-d*190.);
-    c*=.93+.12*hash(floor(local.xz*vec2(1900.,300.)));
+    vec2 q=local.xy+vec2(.0,.03);
+    float z=local.z;
+    float knot=length(vec2(local.x-.018,.48*(z-.223)));
+    float swirl=sin(knot*407.)*exp(-knot*54.);
+    float line=local.x*410.+local.y*96.+1.8*sin(z*11.+local.x*17.)+swirl*8.;
+    float streak=sin(line+sin(line*.26)+z*7.3);
+    float fine=sin(line*4.+streak*2.);
+    float top=.98+.062*fine+.13*streak-.41*exp(-knot*122.);
+    float angle=atan(q.y,q.x);
+    float rib=angle*29.+2.3*sin(z*9.+angle*4.)+sin(z*23.+angle*6.);
+    float crease=pow(.5+.5*cos(rib),6.);
+    float bark=.99-.46*crease+.106*sin(rib*3.5)+.09*sin(rib*7.+z*57.);
+    c*=mix(bark,top,smoothstep(-.011,-.001,local.y));
+    c*=.91+.16*hash(floor(local.xy*1920.+vec2(local.z*133.,0.)));
+  }
+  if(id>1.5&&id<2.5){
+    vec2 v=local.xy+vec2(.007,.044);
+    float a=atan(v.y,v.x);
+    float r=length(v)*(1.+.023*sin(a*5.)+.043*sin(a*3.));
+    float ring=sin(r*947.+sin(193.*r)+.19*sin(a*9.));
+    c*=.95-.36*pow(.5+.5*ring,4.)-.28*exp(-r*85.);
   }
 `;
 export function construction(root,u){
-  const mat=paint(u,'',motion,grain);
+  const mat=paint({...u,span:{value:1},flex:{value:0},focus:{value:0}},
+    'uniform float span,flex,focus;',motion,grain);
+  const still=paint(u);
   let track,stage,models,flag,reed,rack;
   function rebuild(s){
     if(stage){
@@ -134,37 +204,37 @@ export function construction(root,u){
       const {x,y,z}=p.base;
       if(y<l.floor+.12) continue;
       // Short, broad, fluted stumps support the pieces at grab height.
-      const h=y-l.floor-.074;
+      const h=y-l.floor-(p.kind==='log'?.093:.053)*p.restScale;
       g.lathe(x,l.floor,z,[[0,.119],[.08,.084],[h*.83,.047],[h-.04,.066],[h,.089],[h,0]],bark,12,.065);
       for(let i=0;i<8;i++)g.leaf(x,y-.118,z,i*.79,.095,.026,.042,i%2?0x538d3d:0x71982f);
     }
-    rack=g.mesh(stage,mat);
+    rack=g.mesh(stage,still);
     for(const e of track.edges){
       if(e.kind==='hand'){
         const m=new Clay();m.leaf(0,0,-e.length/2,0,e.length,.082,0,0x7dc243);
-        reed=m.mesh(stage,mat);reed.position.copy(e.center);
+        reed=m.mesh(stage,still);reed.position.copy(e.center);
       }
       if(e.kind==='gate'){
         const m=new Clay();m.leaf(0,0,0,-Math.PI/2,.133,.057,0,0xdf6029);
-        flag=m.mesh(stage,mat);flag.position.copy(e.end).add(V(.068,.096,-.025));
+        flag=m.mesh(stage,still);flag.position.copy(e.end).add(V(.068,.096,-.025));
       }
     }
   }
   return s=>{
     if(track!==s.track) rebuild(s);
-    const k=ease((s.clock-(s.level===0?3.62:.43))/.62);
+    const k=ease((s.clock-readyTime(s.level)+.62)/.62);
     stage.visible=k>.001;
     rack.scale.y=k;rack.position.y=s.layout.floor*(1-k);
     for(let i=0;i<models.length;i++){
       const p=track.pieces[i],m=models[i],e=p.slot??p.design;
       m.position.copy(p.pos);
       m.position.y+=settle(p);
-      if(p.home && s.clock>6)m.position.y+=.012*ease(Math.sin(s.clock*1.6)*1.6);
-      m.scale.setScalar(k);
-      if(p.home && models.length>1)m.scale.multiplyScalar(Math.min(1,.47/e.length));
+      m.scale.setScalar(k*p.scale);
+      m.userData.focus=p.focus;
+      m.userData.flex=0;
       m.rotation.set(p.tilt,p.rotation,0,'YXZ');
       if(e.piece||e.temporary){
-        m.position.y-=.005*e.load;
+        m.userData.flex=.008*e.load;
         if(e.kind==='seesaw'){
           m.rotation.x=Math.atan2(e.start.y-e.end.y,e.end.z-e.start.z)*e.amount;
           m.position.y+=(e.start.y-e.center.y)*(1-e.amount);

@@ -4,6 +4,12 @@ import { V,ease } from './layout.js';
 export function bird(root,u){
   const mat=paint(u),body=group(root),head=group(body,0,.055,.041);
   const cinnamon=0xb45228,teal=0x345865,blue=0x436e78,ivory=0xffdb99;
+  const post=group(root),branch=new Clay();
+  branch.cord([V(-.19,-.29,0),V(-.068,-.229,0),V(0,-.124,-.005),V(0,-.083,0)],
+    [.032,.026,.017,.014],0x774223,9);
+  branch.cord([V(0,-.09,-.088),V(0,-.087,0),V(0,-.084,.087)],[.011,.018,.012],0x875332,9);
+  for(let i=0;i<5;i++)branch.leaf(0,-.087,i%2?.065:-.071,i*2.4,.058,.016,.017,0x769634);
+  branch.mesh(post,mat);
   const trunk=new Clay();
   trunk.lathe(0,0,0,[[-.055,0],[-.05,.03,.048,ivory],[-.028,.057,.07,ivory],
     [.004,.064,.075,cinnamon],[.032,.06,.069,cinnamon],[.057,.042,.052],[.064,0]],teal,20,.015);
@@ -42,13 +48,24 @@ export function bird(root,u){
   }
   return s=>{
     const b=s.bird;
+    post.visible=s.def.bird && b.mode!=='away' && !b.done;
+    if(post.visible){
+      post.position.copy(b.home);post.rotation.y=s.layout.sign<0?Math.PI:0;
+      post.scale.setScalar(b.mode==='call'?ease(b.time*2):b.mode==='retreat'?1-ease(b.time):1);
+    }
     body.visible=b.mode!=='away'&&!b.done;
     if(!body.visible)return;
     const t=s.clock,rest=b.mode==='study',leaving=b.mode==='retreat';
-    body.position.copy(b.p);body.position.y+=.007*Math.sin(t*19);
+    body.position.copy(b.p);body.position.y+=rest?-.009*Math.exp(-b.time*6)*Math.sin(b.time*16):.007*Math.sin(t*19);
     body.rotation.set(.14*Math.sin(t*7),s.layout.sign*(leaving?1.42:-1.37),.12*Math.cos(t*5));
     body.scale.setScalar(leaving?1-ease((b.time-.67)*2):ease((t-1)*2));
     head.rotation.set(rest?.23*Math.sin(t*5):-.07,.28*Math.sin(t*4),rest?.48*Math.sin(t*6):leaving?-.31:.06);
+    if(rest && b.victim){
+      const p=b.victim.p;
+      head.rotation.y=Math.atan2((p.z-b.p.z)*-s.layout.sign,Math.abs(p.x-b.p.x))*.67;
+      head.rotation.x=.36+.12*Math.sin(t*9);
+      body.rotation.x=body.rotation.z=0;
+    }
     tail.rotation.x=.28*Math.sin(t*11-.6);
     for(let i=0;i<2;i++){
       eyes[i].scale.y=leaving?.35:.97+.1*Math.sin(t*4);

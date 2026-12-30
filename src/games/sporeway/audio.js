@@ -6,6 +6,7 @@ import { Matrix4, Vector3 } from 'three';
 const sounds={
   moss:[.065,305,.62,.72,.075,0],step:[.079,617,.47,.28,.095,0],
   rustle:[.38,850,.63,.97,.14,1],snap:[.32,197,.69,.36,.48,3],
+  test:[.185,325,.81,.21,.21,2],timber:[.3,119,.92,.075,.23,2],
   creak:[.24,385,.61,.32,.15,1],seesaw:[.39,284,1.49,.38,.14,1],
   chime:[.47,1712,1.17,.04,.095,1],slide:[.59,749,.42,.72,.14,1],
   bounce:[.32,201,4.3,.13,.25,2],land:[.12,271,.6,.42,.14,1],
@@ -18,6 +19,7 @@ const sounds={
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
   const sr=24000,buf=ctx.createBuffer(1,sr*duration,sr),d=buf.getChannelData(0);
+  const wooden=/^(snap|test|timber|step)$/.test(name);
   const voice=/hello|surprise|shoo|call|bird|cheer|insect/.test(name);
   let angle=0,low=0,high=0;
   for(let i=0;i<d.length;i++){
@@ -29,7 +31,9 @@ function sound(ctx,name,[duration,base,ratio,noise]){
     const tap=.68*Math.sin(angle)+.27*Math.sin(angle*2.013)+.19*Math.sin(angle*3.21)*Math.exp(-6*k);
     const env=voice?Math.sin(k*Math.PI)**.73*(.64+.35*Math.cos(t*34)):
       Math.min(1,i/72)*Math.exp(-k*(noise>.7?3:6))*(1-k);
-    d[i]=env*((1-noise)*tap+noise*(high-low))*(name==='wing'?.55+.45*Math.cos(t*52):1);
+    // A dry attack, then the hollow body and a much shorter edge knock.
+    const grain=wooden?(.46*(high-low)*Math.exp(-39*k)+.27*Math.sin(angle*2.73)*Math.exp(-9*k)):0;
+    d[i]=grain*Math.min(1,i/14)+env*((1-noise)*tap+noise*(high-low))*(name==='wing'?.55+.45*Math.cos(t*52):1);
   }
   return buf;
 }
@@ -74,14 +78,14 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=(type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:1)*(.9+Math.random()*.2)*mul;
+    const rate=(type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;
     src.buffer=buffers[name];src.playbackRate.value=rate;src.connect(slot.gain);src.start(now+delay);
-    if(name==='snap'){play('creak',point,'',.09);play('rustle',point,'',.17)}
+    if(name==='snap'){play('timber',point,'',.034);play('creak',point,'',.09);play('rustle',point,'',.17)}
     if(name==='cheer'){play('hello',point,'brown',.085);play('chime',point,'',.27)}
-    if(name==='palm')play('hello',point,'',.17);
+    if(name==='palm')play('hello',point,type,.17);
     if(name==='step'&&Math.random()<.075)play('rustle',point,'',.04,1.8);
   }
   function update(s,root,head){

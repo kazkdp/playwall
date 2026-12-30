@@ -5,7 +5,7 @@ import { V,ease,clamp } from './layout.js';
 import { species } from './levels.js';
 
 const head=`
-attribute vec4 stepPose, gesture, balance;
+attribute vec4 stepPose, gesture, balance, gait;
 mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 `;
 const pose=`
@@ -15,33 +15,53 @@ const pose=`
   float side=1.-mod(part,2.)*2.;
   float swing=sin(stride)*moving;
   if(part==1.||part==2.){
-    p.z-=side*swing*6.6;
-    p.y+=max(0.,cos(stride)*side)*moving*5.;
+    // Distance phase: a half-cycle of stationary world-space support
+    // followed by a softer toe-off, swing and heel strike.
+    float t=fract(stride/6.2831853+part*.5);
+    float air=max(0.,2.*t-1.);
+    float roll=sin(air*3.14159265);
+    float travel=t<.5?.25-t:smoothstep(0.,1.,air)*.5-.25;
+    float probe=step(1.5,part)*gait.w;
+    p.yz=turn(-.21*sin(air*6.283185)*moving-gait.y*.52)*(p.yz-vec2(3.,0.))+vec2(3.,0.);
+    p.z+=moving*travel*gait.x+probe*12.;
+    p.y+=roll*moving*5.4+max(-3.,gait.y*p.z)+probe*2.7;
     p.z+=sit*11.;
     p.y+=sit*1.;
   }else{
     if(part==3.||part==4.){
       float lift=side<0.?max(wave,arms):arms;
-      p.yz=turn(-swing*.66*side-.49*sit)*(p.yz-vec2(27.,0.))+vec2(27.,0.);
+      p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(27.,0.))+vec2(27.,0.);
       vec2 pivot=vec2(side*12.,27.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
     }
-    if(part==5.||part==8.||part==10.){
-      p.xy=turn(.042*swing+.025*sin(phase*2.)+.12*tilt)*(p.xy-vec2(0.,48.))+vec2(0.,48.);
+    if(part==5.||part==8.||part==10.||part==11.){
+      p.x*=1.+.066*gait.z;
+      p.y+=max(0.,p.y-50.)*.091*gait.z;
+      p.y+=.071*p.z;
+      if(part==5. && pigment.r>pigment.g*2.){
+        pigment*=vec3(1.+.134*gait.z,1.+.34*gait.z,1.-.26*gait.z);
+      }
+      if(part==11.)pigment*=.937+.063*gait.z;
+      p.xz=turn(1.87*gait.z)*p.xz;
+      p.xy=turn(.065*gait.z+.042*swing+.025*sin(phase*2.)+.12*tilt)*(p.xy-vec2(0.,48.))+vec2(0.,48.);
       p.y+=sin(stride*2.-.7)*moving*1.25+sin(phase*2.)*.42;
     }
     if(part==6.){
+      p.xy=turn(.051*moving*sin(stride-.83))*(p.xy-vec2(0.,28.))+vec2(0.,28.);
       p.z-=1.35*moving*cos(stride*2.)+1.6*arms;
       p.y+=1.55*moving*sin(stride*2.-1.2)+arms;
       p.x+=2.2*tilt;
-      pigment*=.93+.16*sin(phase*.28);
+      pigment*=.95+.19*gait.z;
     }
-    if(part==7.) p.y=39.+(p.y-39.)*blink;
-    float neck=smoothstep(29.,34.,p.y);
+    if(part==7.){
+      p.y=39.+(p.y-39.)*blink;
+      p.x-=look*.84;
+    }
+    float neck=part==6.?0.:smoothstep(29.,34.,p.y);
     p.yz=turn(nod*neck*.74)*(p.yz-vec2(32.,0.))+vec2(32.,0.);
     p.xz=turn(look*neck)*p.xz;
     p.y*=1.+bounce+.012*sin(phase*2.2);
-    p.y+=abs(swing)*2.4-sit*4.8;
+    p.y+=swing*swing*2.05-sit*4.8;
     p.x+=1.6*swing;
     p.xy=turn(tilt*.16)*p.xy;
     p.yz=turn(lean)*p.yz;
@@ -49,12 +69,24 @@ const pose=`
 `;
 const finish=`
   float tag=floor(id+.5);
-  float fibre=hash(floor(vec2((local.x+local.z*.28)*5.,local.y*.16)));
-  c*=.951+.098*fibre;
-  if(tag==7.||tag==10.) c=pigment*vec3(1.3,1.29,1.18);
-  if(tag==9.) c+=vec3(.014,.012,.018);
+  float fibre=hash(floor(vec2((local.x+local.z*.28)*3.3+sin(local.y*.29),local.y*.23)));
+  if(tag<5.) {
+    c*=.95+.08*fibre+.023*sin(local.x*6.1+local.z*1.3+sin(local.y*.42));
+    c*=1.-.36*smoothstep(38.,49.,local.y);
+    if(tag==0.)c*=.81+.19*smoothstep(5.,14.,local.y);
+    if(tag==1.||tag==2.)c*=.77+.23*smoothstep(0.,4.,local.y);
+    c+=.036*rim*vec3(1.,.53,.16);
+  }
+  if(tag==6.)c*=.87+.13*fibre+.04*sin(local.y*12.);
+  if(tag==7.||tag==10.) c=pigment*vec3(1.21,1.19,1.12);
+  if(tag==9.){
+    vec2 eye=(vec2(abs(local.x)-5.2,local.y-39.))*vec2(.42,.31);
+    c+=vec3(.20,.11,.045)*exp(-dot(eye,eye)*1.25);
+    c+=vec3(.055,.065,.085)*smoothstep(37.,46.,local.y);
+  }
   if(tag==5.){
-    c+=.13*pow(max(0.,dot(n,normalize(vec3(-.42,.72,.54)))),12.);
+    c*=.97+.04*fibre+.047*sin(local.z*.71+sin(local.x*.62));
+    c+=vec3(.22,.15,.105)*pow(max(0.,dot(n,normalize(vec3(-.45,.75,.5)))),14.);
     if(pigment.b>pigment.r) c+=pigment*.52;
   }
 `;
@@ -84,38 +116,41 @@ export function travellers(root,uniforms){
   for(const name in species){
     batches[name]=[false,true,false].map((close,layer)=>{
       const geo=mushroom(name,close);
-      for(const a of ['stepPose','gesture','balance'])
+      for(const a of ['stepPose','gesture','balance','gait'])
         geo.setAttribute(a,new InstancedBufferAttribute(new Float32Array(28*4),4).setUsage(DynamicDrawUsage));
       const b=batch(root,geo,layer===2?behind:mat,28);meshes.push(b);return b;
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
   function put(s,type,p,yaw,scale,a,idx){
-    const near=a?.hand || p.distanceToSquared(s.eye)<.56;
+    const near=a?.hand || p.distanceToSquared(s.eye)<s.detail;
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=t+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=mode==='fall'||mode==='return'||mode==='bird';
     const kind=a?.edge.kind,slide=kind==='spiral'||kind==='bank'||kind==='chute';
     const hop=mode==='flight',glide=hop&&type==='parasol';
     const hero=idx===0&&waiting,final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call';
-    const sitting=slide||type==='brown'&&waiting;
-    const pace=a?a.pace*TAU:f*4,run=a?(!slide && mode==='walk'?Math.min(1,a.speed/.2):dangle?1:0):0;
-    const turn=lookUp||waiting && idx%3===2;
+    const sitting=slide||waiting&&(type==='brown'||idx%5===4&&a.wait>2);
+    const probe=a?.test?Math.sin(a.test*Math.PI/.81):0;
+    const peek=hero?ease(a.wait*3)*ease((1.17-a.wait)*3):0;
+    const pace=a?a.pace*TAU:f*4,run=a?(!slide && (mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
+    const turn=!carried&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
-    if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(carried?a.age*4:final?(1.28-a.bye)*4:a.wait*2);
+    if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(final?(1.28-a.bye)*4:hero?(a.wait-.69)*2:a.wait*2);
     dummy.position.copy(p);
-    if(a && a.wave>0 && !final) dummy.position.y+=.029*Math.abs(Math.sin(a.wave*10));
+    if(a && a.wave>0 && !final && !hero) dummy.position.y+=.029*Math.abs(Math.sin(a.wave*10));
     dummy.rotation.set(0,yaw,0);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
-    const tilt=carried?clamp(a.hand.acc.x*.15-a.hand.n.x,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
-    const lean=(a?.lean||0)+(hero?.13:0)-(slide?.18:0)-(a?.slope||0)*.31;
+    const tilt=carried?clamp(a.balance-a.hand.n.x,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
+    const lean=(a?.lean||0)+(.21*peek+.14*probe)-(slide?.18:0)-(a?.slope||0)*.31;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
     const waving=!a||a.wave>0||waiting && idx%4===1||carried && a.age<.85;
-    const lift=carried||glide?1.1:hop||dangle?1.86+.25*Math.sin(f*14):slide?.83:0;
+    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):glide?1.1:hop||dangle?1.86+.25*Math.sin(f*14):slide?.83:0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,-.14*(a?.squash||0)-(a?.charging>0?.12:0),lean);
     attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7?1.28:0,lift,blink,
-      lookUp?-.4:hero?.25:Math.sin(f*3)*.046);
-    attr.balance.setXYZW(i,f,sitting?1:0,waiting?.41*Math.sin(f*1.8):.07*Math.sin(f*2),tilt);
+      lookUp?-.37:hero?.47*peek-.29+.53*probe:Math.sin(f*3)*.046);
+    attr.gait.setXYZW(i,(a?.spec.stride??.05)*1000/Math.max(.7,scale),a?.slope||0,Math.sin(idx*5.13),probe);
+    attr.balance.setXYZW(i,f,sitting?1:0,hero?.29*Math.sin(f*1.24):waiting?.41*Math.sin(f*1.8):.07*Math.sin(f*2),tilt);
     if((mode==='fall'&&a.age>.21)||mode==='return'){
       const k=mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
@@ -139,7 +174,7 @@ export function travellers(root,uniforms){
       m.visible=!!m.count;if(!m.count) continue;
       m.instanceMatrix.needsUpdate=true;
       const attr=m.geometry.attributes;
-      attr.stepPose.needsUpdate=attr.gesture.needsUpdate=attr.balance.needsUpdate=true;
+      attr.stepPose.needsUpdate=attr.gesture.needsUpdate=attr.balance.needsUpdate=attr.gait.needsUpdate=true;
     }
     seeds.visible=!!seeds.count;seeds.instanceMatrix.needsUpdate=true;
   };

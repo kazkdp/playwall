@@ -31,13 +31,26 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
     if(rank>score) {best={x,sign,depth,y:deck,unsafe};score=rank}
   }
   if(!best) best={x:flank*side,sign:side,depth:Math.max(.85,reach),y,unsafe:true};
+  // When both long lanes are obstructed, try a shorter clear pocket.
+  // In a fully occupied scan keep the reach on the player's side.
+  if(best.unsafe){
+    const depth=Math.max(.46,Math.min(.86,reach));
+    best={...best,depth};
+    outer: for(const d of [depth,.7,.54]) for(const sign of [side,-side]){
+      if(d>depth)continue;
+      const x=flank*sign;
+      if(boxes.every(b=>!overlaps(b,x,0,d,.18)||b.max.y<y-.16||b.min.y>y+.37)){
+        best={x,y,sign,depth:d,compact:true,unsafe:false};break outer;
+      }
+    }
+  }
   const {x,sign,depth}=best;
   const sill=Math.min(.21,depth*.14),span=depth-2*sill;
-  const stageX=x-sign*.16;
-  const raised=best.unsafe || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17));
+  const stageX=best.unsafe?clamp(eye.x,-.18,.18):x-sign*.16;
+  const raised=best.unsafe || best.compact || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17) && b.min.y<best.y);
   // A low wall or a child looking up at a tall one gets a root growing
   // down from the opening, without moving the registered wall.
   return {...best,w,h,sill,span,floor,stageX,raised,glassZ,eye:eye.clone(),
     radius:Math.max(w*.5,flank+.16), height:Math.max(h*.5,Math.abs(best.y)+.17),
-    assist:!room.scanned || best.unsafe};
+    assist:!room.scanned || best.unsafe || !!best.compact};
 }

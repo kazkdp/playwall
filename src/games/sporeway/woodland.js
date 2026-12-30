@@ -22,7 +22,7 @@ function distancePainting(seed){
   const rand=random(seed),canvas=document.createElement('canvas');
   canvas.width=1536;canvas.height=768;
   const g=canvas.getContext('2d'),sky=g.createRadialGradient(803,275,6,768,410,520);
-  sky.addColorStop(0,'#fffee2');sky.addColorStop(.45,'#d5e5b5');sky.addColorStop(1,'#5c9982');
+  sky.addColorStop(0,'#fffbd2');sky.addColorStop(.43,seed===17?'#bbe6ee':'#dcf2a1');sky.addColorStop(1,'#537f86');
   g.fillStyle=sky;g.fillRect(0,0,1536,768);
   for(let l=0;l<4;l++){
     g.globalAlpha=.13+l*.043;
@@ -44,6 +44,16 @@ function distancePainting(seed){
     const x=500+rand()*590;g.globalAlpha=rand()*.085;g.fillStyle='#fff8c3';
     g.beginPath();g.moveTo(x,0);g.lineTo(x+14,0);g.lineTo(x-227,768);g.lineTo(x-366,768);g.fill();
   }
+  // Painted canopy silhouettes leave a band of sunlight between trunks.
+  for(let i=0;i<145;i++){
+    const x=rand()*1536,y=219+82*rand()+34*Math.cos(x*.026),w=16+rand()*59;
+    for(let j=0;j<30;j++){
+      const a=rand()*TAU,d=w*Math.sqrt(rand());
+      g.globalAlpha=.20+rand()*.32;
+      g.fillStyle=['#216460','#188066','#86b947','#e0df63'][Math.floor(rand()*4)];
+      g.beginPath();g.ellipse(x+Math.cos(a)*d,y+Math.sin(a)*d*.61,rand()*9+2,rand()*5+1,a,0,TAU);g.fill();
+    }
+  }
   const t=new CanvasTexture(canvas);t.colorSpace=SRGBColorSpace;return t;
 }
 function bough(g,x,y,z,r,rand){
@@ -60,81 +70,170 @@ function lamp(g,x,y,z,k=1){
   g.lathe(x,y,z,[[0,0],[.01*k,.021*k],[.013*k,.012*k],[.043*k,.011*k],[.046*k,.023*k],[.057*k,0]],0x633930,6);
   g.tag=2;g.bean(x,y+.027*k,z,.022*k,.018*k,.022*k,0xffba50,7,4);g.tag=0;
 }
-function house(g,x,y,z,b){
-  g.lathe(x,y,z,[[-.06,0],[-.045,.34],[0,.36],[0,0]],wood,16);
-  g.lathe(x,y,z,[[0,.218],[.295,.22],[.31,0]],b?0xffd793:0xd79154,12);
-  for(let j=0;j<4;j++){
-    const r=.31-j*.066;
-    g.lathe(x,y+.276+j*.06,z,[[0,0],[0,r],[.026,r],[.097,r-.1]],b?0xab4932:0x387c71,13,.056);
-  }
-  board(g,x+.112,y+.56,z-.074,.056,.08,.17);
-  board(g,x,y+.16,z+.22,.09,.028,.16);
-  for(const side of [-1,1]){
-    const X=x+side*.151;
-    g.bean(X,y+.166,z+.155,.057,.068,.028,wood);
-    g.tag=2;g.bean(X,y+.166,z+.174,.044,.057,.024,0xffc35d);g.tag=0;
-    g.cord([V(X,y+.11,z+.199),V(X,y+.22,z+.199)],.005,wood);
-    g.cord([V(X-.046,y+.166,z+.199),V(X+.046,y+.166,z+.199)],.005,wood);
-  }
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8,X=x+.33*Math.sin(a),Z=z+.33*Math.cos(a);
-    g.cord([V(X,y,Z),V(X,y+.11,Z)],.013,wood);
-    g.cord([V(X,y+.09,Z),V(x+.325*Math.sin(a+.39),y+.06,z+.325*Math.cos(a+.39)),
-      V(x+.33*Math.sin(a+.785),y+.09,z+.33*Math.cos(a+.785))],.005,rope);
+function windowpane(g,x,y,z,r){
+  g.bean(x,y,z,r,r,.015,0x512924,12,5);
+  g.tag=2;g.bean(x,y,z+.012,r*.8,r*.8,.011,0xffbe52,12,5);g.tag=0;
+  for(let i=0;i<2;i++){
+    const dx=i?r:0,dy=i?0:r;
+    g.cord([V(x-dx,y-dy,z+.023),V(x+dx,y+dy,z+.023)],r*.082,wood,5);
   }
 }
-function forest(g,b){
-  const rand=random(b?53:169);
-  for(let i=0;i<12;i++) {
-    const x=(rand()-.5)*9,z=-2.6-rand()*3;
-    bough(g,x,-.55,z,.13+rand()*.36,rand);
+function cottage(g,x,y,z,village){
+  const timber=0x693b27,wall=village?0xffdf9f:0xf9ae5f;
+  g.lathe(x,y,z,[[-.068,.19,.22,timber],[-.026,.397,.34],[0,.39,.34],[0,0]],wood,19,.03);
+  const front=z+.18;
+  board(g,x,y+.278,z,.446,.36,.278);
+  // Ochre plaster, inset gable and oak truss.
+  g.grid(1,2,(u,v)=>g.vertex(x+(u-.5)*.444*(v<=.5?1:0),y+v*.536,front+.002,wall),false);
+  for(const side of [-1,1]){
+    const X=x+side*.204;
+    g.cord([V(X,y,front),V(X,y+.263,front),V(x,y+.502,front)],[.014,.019,.016],timber);
+    g.cord([V(X,y+.14,front),V(x+side*.075,y+.271,front)],.012,timber);
+    windowpane(g,x+.132*side,y+.128,front,.05);
+    g.cord([V(X,y-.02,z+.136),V(x,y-.37,z-.07)],[.036,.054],timber);
+    for(let j=0;j<5;j++)for(let i=0;i<7;i++){
+      const base=(j-.12)*.062;
+      g.grid(3,2,(u,v)=>{
+        const d=base+.101*v-.012*Math.sin(Math.PI*u)*(1-v);
+        g.vertex(x+side*(.306-d),y+.248+d*.9+.04*(d/.35)**3-.011*v,
+          z-.254+(i+u)*.074,(village?[0xb33f22,0xd9532b,0x983121]:[0x225959,0x36827a,0x216b6a])[(i+2*j)%3],
+          .6+v*.31+.2*Math.sin(u*Math.PI));
+      },false);
+    }
+    g.cord([V(x+side*.329,y+.223,z+.27),V(x+side*.149,y+.367,z+.27),V(x,y+.565,z+.27)],[.018,.019,.022],timber);
   }
-  g.tag=1;
-  g.grid(44,25,(u,v)=>{
-    const x=(u-.5)*15,z=-.04-v*8;
-    const y=-.39+.105*Math.cos(x*3+z)+.055*Math.sin(6*z+3*x);
-    g.vertex(x,y,z,0x67923a,.65+.34*rand());
-  },false);
-  g.tag=0;
-  for(let i=0;i<48;i++){
-    const x=rand()*3-1.5,z=-.24-rand()*.93,y=-.38+.055*Math.sin(i);
-    g.bean(x,y-.049,z,.19,.114,.143,i%2?0x685745:0x897354,8,5,.17);
-    g.tag=1;
-    g.bean(x,y+.043,z,.16,.063,.126,i%2?0x759938:0x507430,8,5,.13);
-    for(let j=0;j<5;j++)g.leaf(x,y+.081,z,j*2.4,.088,.022,.02+rand()*.108,0x86ae34);
-    g.tag=0;
+  g.cord([V(x-.248,y+.27,front),V(x+.248,y+.27,front)],.015,timber);
+  g.cord([V(x,y+.554,z-.267),V(x,y+.554,z+.277)],.024,timber);
+  board(g,x+.13,y+.582,z-.071,.059,.085,.206);
+  board(g,x+.13,y+.598,z-.071,.076,.101,.03);
+  windowpane(g,x,y+.367,front,.057);
+  g.bean(x,y+.096,front+.023,.07,.108,.018,timber);
+  board(g,x,y+.107,front+.023,.139,.036,.115);
+  g.bean(x+.037,y+.077,front+.047,.012,.012,.012,0xffc450);
+  for(let i=0;i<=8;i++){
+    const a=(i-4)*.405,X=x+.37*Math.sin(a),Z=z+.324*Math.cos(a);
+    g.cord([V(X,y,Z),V(X,y+.091,Z)],.009,timber);
+    if(i<8)g.cord([V(X,y+.073,Z),V(x+.37*Math.sin(a+.2),y+.049,z+.324*Math.cos(a+.2)),
+      V(x+.37*Math.sin(a+.405),y+.073,z+.324*Math.cos(a+.405))],.004,rope,4);
+    if(i===2||i===6)lamp(g,X,y+.085,Z,.78);
   }
-  bough(g,-.83,-.32,-1.43,.235,rand);bough(g,.91,-.42,-1.73,.32,rand);
-  house(g,-.69,b?.11:.34,-1.08,b);house(g,.76,b?.39:.15,-1.4,b);
-  const ropes=[[],[],[]];
-  for(let i=0;i<=15;i++){
-    const t=i/15,x=t*1.45-.69,z=-.92-.26*t,y=(b?.11+.28*t:.34-.19*t)-.166*Math.sin(t*Math.PI);
-    board(g,x,y,z,.099,.19,.027);
-    for(let j=0;j<3;j++){
-      const p=V(x,y+(j===2?.54:.083),z+(j===0?.09:-.09));ropes[j].push(p);
-      if(i%3===0 && j<2) g.cord([V(x,y,p.z),p],.008,wood,5);
-      if(j===2){
-        g.tag=3;g.grid(1,1,(u,v)=>g.vertex(x+.076*(u-.5)*v,y+.43+.11*v,z,
-          [0xe34932,0xfabc33,0x239384][i%3]),false);g.tag=0;
-      }
+}
+function garland(g,from,to,height){
+  const line=[];
+  for(let i=0;i<=16;i++){
+    const t=i/16,p=from.clone().lerp(to,t);p.y-=height*Math.sin(t*Math.PI);line.push(p);
+    if(i%2 && i<16){
+      g.tag=3;
+      g.grid(1,2,(u,v)=>g.vertex(p.x+.089*(u-.5)*v,p.y-.105*(1-v),p.z,
+        [0xdc472d,0xffad2e,0x31a79b,0xffde87][i>>1&3]),false);
+      g.tag=0;
     }
   }
-  for(const l of ropes) g.cord(l,.005,rope,5);
-  for(let i=0;i<75;i++){
-    const x=(rand()-.5)*6,z=-.68-rand()*3.4;
-    g.tag=1;g.bean(x,-.25-rand()*.26,z,.23+rand()*.24,.24,.31,i%2?0x80a13b:0x457444,8,5,.18);
-    g.tag=0;
+  g.cord(line,.003,rope,4);
+}
+function forest(g,b,sign){
+  const rand=random(b?53:169),m=sign;
+  // Keep the sight line across the valley clear at child eye height.
+  for(let i=0;i<9;i++){
+    const x=(i%2?1:-1)*(1.1+rand()*3.6);
+    bough(g,x,-.81,-2.42-rand()*3.5,.12+rand()*.285,rand);
+  }
+  const path=z=>m*(.38+.41*Math.sin(z*2.46));
+  const bed=(x,z)=>-.344+.043*Math.sin(x*6+z*2.5)+.033*Math.cos(z*4.2)+.085*Math.abs(x)+.093*Math.sin(z*.88);
+  g.tag=5;
+  g.grid(48,32,(u,v)=>{
+    const x=(u-.5)*8,z=-.022-v*5.8,d=Math.abs(x-path(z));
+    g.vertex(x,bed(x,z),z,b&&d<.29?0x397e79:d<.24?0xb79149:d<.46?0x8aab35:0x416f32,
+      .44+.37*rand()+.15*Math.cos(x*9+z*3));
+  },false);
+  // Close the cross-section at the aperture, including the river spill.
+  // Cover the full height visible from above the sill at grazing angles.
+  for(let j=0;j<21;j++){
+    const x=(j-10)*.103,y=bed(x,-.022),r=.095+rand()*.052;
+    if(b && Math.abs(x-path(-.022))<.155)continue;
+    g.tag=7;
+    g.lathe(x,y,-.141,[[-1.3,.06],[-.41,r*.74],[-.126,r],[-.042,r*.93],[.014,r*.68],[.015,0]],
+      [0x5b5149,0x726349,0x685448][j%3],7,.087);
+    g.tag=1;
+    g.bean(x,y-.012,-.127,r*.81,.041,r*.76,j%2?0x759832:0x436f2e,7,4,.18);
+  }
+  if(b){
+    g.tag=6;
+    g.grid(16,7,(u,v)=>{
+      const x=path(-.023)+(u-.5)*.341;
+      g.vertex(x,bed(x,-.023)+.024-1.31*v,-.023-.014*Math.sin(v*Math.PI),0x45a8a2,
+        (.71+.15*Math.sin(32*u))*(1-.73*v));
+    },false);
+  }
+  g.tag=b?6:5;
+  g.grid(8,48,(u,v)=>{
+    const z=-.023-v*4.14,x=path(z)+(u-.5)*(.34+.071*Math.sin(z*5));
+    g.vertex(x,bed(x,z)+.024,z,b?0x49aeae:0xe2ad57,.47+.56*Math.sin(Math.PI*u)+rand()*.11);
+  },false);
+  if(b){
+    g.tag=6;
+    g.grid(14,7,(u,v)=>{
+      const x=m*(.32+u*.37),z=-2.57+.14*(1-v)**3;
+      g.vertex(x,-.532+v*.64,z,u<.2?0x55ada8:0xa1e8db,.62+rand()*.37);
+    },false);
+    for(let i=0;i<12;i++)g.bean(m*(.3+i*.035),-.422,-2.41,.04+rand()*.06,.043,.073,0xd8ffed,6,4);
+  }
+  for(let i=0;i<65;i++){
+    const z=-.43-rand()*3.22,x=path(z)+(i%2?1:-1)*(.24+rand()*.88),y=bed(x,z);
+    if(Math.abs(x-m*.43)<.31 && z>-.95)continue;
+    const r=.055+rand()*.177;
+    g.tag=7;g.bean(x,y,z,r,r*.86,r*.86,i%2?0x746951:0x554735,7,4,.23);
+    g.tag=1;
+    g.bean(x,y+r*.54,z,r*.97,r*.52,r*.91,i%2?0x719b37:0x4d7939,7,4,.24);
+    if(z>-1.6)for(let j=0;j<5;j++)g.leaf(x,y+r*.88,z,j*2.4,.075,.023,.02+rand()*.087,j%2?0xb6cf45:0x79af37);
+  }
+  g.tag=0;
+  const X=m*(b?-.14:-.72),Y=b?-.047:.063,Z=b?-1.14:-1.51;
+  bough(g,X,-.58,Z-.28,.226,rand);
+  cottage(g,X,Y,Z,b);
+  bough(g,m*.98,-.43,-1.92,.314,rand);
+  if(b)cottage(g,m*.96,.216,-1.67,true);
+  else {
+    // The old hollow tree forks over the path on the departure side.
+    g.cord([V(m*.86,-.37,-1.72),V(m*.716,.39,-1.68),V(m*.25,.56,-1.51),V(-m*.39,.76,-1.64)],
+      [.18,.152,.104,.032],0x653e26,11);
+    for(let j=0;j<4;j++)lamp(g,m*(.73-j*.075),-.092+j*.014,-1.46,.8);
+  }
+  const lines=[[],[]];
+  for(let i=0;i<=18;i++){
+    const t=i/18,x=X+(m*.99-X)*t,z=Z+.17+(-1.41-Z-.17)*t,y=Y+((b?.216:.018)-Y)*t-.167*Math.sin(t*Math.PI);
+    board(g,x,y,z,Math.abs(m*.99-X)/18-.003,.175,.023);
+    for(let j=0;j<2;j++){
+      const p=V(x,y+.077,z+(j?.079:-.079));lines[j].push(p);
+      if(!(i%3))g.cord([V(x,y-.034,p.z),p],.008,wood,5);
+    }
+  }
+  for(const line of lines)g.cord(line,.004,rope,4);
+  garland(g,V(X,Y+.43,Z+.24),V(m*.96,b?.61:.47,-1.42),.158);
+  if(b)garland(g,V(X,.38,Z+.19),V(-m*1.21,.52,-1.04),.136);
+}
+function canopyDetail(g,b){
+  const rand=random(b?82:23);
+  g.tag=1;
+  for(let i=0;i<33;i++){
+    const x=(rand()-.5)*5,z=-.65-3.54*rand(),y=.59+rand()*.47;
+    const w=.14+rand()*.32;
+    g.bean(x,y,z,w,.146,w,i%2?0x517b33:0x86a437,7,4,.3);
+    for(let j=0;j<13;j++){
+      const a=j*2.4;
+      g.leaf(x+.8*w*Math.sin(a),y-.097,z+.8*w*Math.cos(a),a,.106,.046,-.06-rand()*.04,j%2?0x668f32:0xb1c944);
+    }
   }
 }
 function landing(g,b,l){
   const x=b?-l.x:l.x,side=Math.sign(x);
-  for(let j=0;j<12;j++){
+  for(let j=0;j<(b?6:12);j++){
     board(g,x-side*.116,-.002,l.sill-.043-j*.085,.491+.014*Math.sin(j*7),.084,.055);
   }
   for(const sign of [-1,1]){
     const rail=x-side*.116+sign*.221;
     const line=[];
-    for(let k=0;k<=8;k++){
+    for(let k=0;k<=(b?4:8);k++){
       const z=l.sill-.02-.086*k;
       if(k%2===0) {
         g.cord([V(rail,-.09,z),V(rail,.096,z)],[.016,.012],wood);
@@ -172,7 +271,33 @@ function door(g,x,b){
     }
     g.cord(arch,j?.034:.021,b?0xd68c47:wood,9);
   }
-  for(const sign of [-1,1]) lamp(g,x+sign*.144,.082,z+.094);
+  for(const sign of [-1,1]){
+    const X=x+sign*.161;
+    lamp(g,X,.074,z+.1);
+    for(let i=0;i<4;i++){
+      const Z=z+.137+.031*i;
+      g.bean(X+sign*.026,.001,Z,.056,.025,.042,0x587933,7,4,.21);
+      for(let j=0;j<3;j++)g.leaf(X+sign*.034,.023,Z,sign*(.61+j*.65),.033,.01,.024,0x8dad42);
+      if(i%2){
+        g.cord([V(X,.01,Z),V(X,.052,Z)],.002,0x467237,4);
+        g.bean(X,.054,Z,.011,.008,.011,i===1?0xffc033:0xfff5cb,7,4);
+      }
+    }
+    if(b)windowpane(g,x+sign*.103,.306,z+.041,.041);
+  }
+  if(b){
+    for(let j=0;j<3;j++){
+      const r=.26-.048*j;
+      g.lathe(x-.036,.37+j*.046,z-.196,[[0,r-.02],[.009,r],[.065,r-.076]],j%2?0xa23922:0xbf4424,19,.054);
+    }
+  }else{
+    for(let i=0;i<8;i++){
+      const a=i*.42;
+      g.cord([V(x+.175*Math.cos(a),.216*Math.sin(a),z+.045),
+        V(x+.196*Math.cos(a),.253*Math.sin(a),z+.084),V(x+.222*Math.cos(a),.289*Math.sin(a),z+.009)],
+        [.018,.029,.042],i%2?0x83522e:0x775034,8);
+    }
+  }
 }
 function trim(g,l,edge,seed){
   const rand=random(seed);
@@ -219,6 +344,7 @@ function portal(root,l,b,u){
       p.x+=.009*sin(clock*1.7+p.x*8.+p.y*13.)*min(1.,abs(p.y));
       pigment=mix(pigment,pigment.grb*vec3(1.9,.98,.51),harvest);
     }
+    if(part==6.)p.y+=.004*sin(p.z*29.+clock*3.+p.x*14.);
     if(part==4.){
       float phase=fract((p.y-.755)*2.64+clock*.39);
       p.y+=.22*phase;
@@ -229,16 +355,28 @@ function portal(root,l,b,u){
   const frag=`
     float tag=floor(id+.5);
     if(tag==0.) {
-      float grain=local.x*242.+8.*sin(local.z*14.+local.y*1.4)+sin(local.x*55.+local.y*12.);
-      c*=.91+.058*sin(grain)+.06*sin(.38*grain)+.066*hash(floor(local.xy*420.));
+      float angle=local.x*72.+local.z*46.+4.*sin(local.y*5.+local.x*9.+local.z*3.)+sin(local.z*17.-local.y*12.);
+      float furrow=pow(.5+.5*sin(angle+sin(angle*.28)+sin(local.y*12.)),5.);
+      c*=.915-.29*furrow+.068*sin(angle*4.)+.113*hash(floor(local.xy*365.+local.z*92.));
     }
-    if(tag==1.) c*=.84+.12*sin(local.x*16.+sin(local.z*21.))+.13*hash(floor(local.xz*170.));
-    if(tag==2.) c=pigment*(.26+welcome*1.8+.12*sin(clock*4.+local.x*12.));
+    float lightPatch=.5+.5*sin(local.x*12.+local.z*7.+sin(local.x*32.+local.y*19.)+sin(local.z*19.+clock*.33));
+    if(tag==1.||tag==5.||tag==7.){
+      c*=.65+.32*lightPatch+.19*hash(floor(local.xz*190.));
+      c+=vec3(.138,.113,.021)*pow(lightPatch,3.)*(1.-night);
+    }
+    if(tag==6.){
+      float wave=sin(local.z*111.+local.x*34.+local.y*87.+clock*6.+sin(local.x*49.+clock*2.));
+      c+=vec3(.18,.25,.26)*smoothstep(.85,1.,wave)*lightPatch;
+      c*=.76+.22*lightPatch;
+    }
+    if(tag==2.) c=pigment*(.96+welcome*1.23+.094*sin(clock*4.+local.x*12.));
     float fog=smoothstep(1.4,6.6,-local.z);
     c=mix(c,mix(vec3(.58,.76,.55),vec3(.045,.13,.22),night),fog*.87);
   `;
   const inner=paint(u,'',vert,frag,test),outer=paint(u,'',vert,frag);
-  const back=new Clay();forest(back,b);const backMesh=back.mesh(interior,inner);
+  const back=new Clay();forest(back,b,Math.sign(x));const backMesh=back.mesh(interior,inner);
+  const leaves=new Clay();canopyDetail(leaves,b);
+  const canopy=leaves.mesh(interior,inner);
   const surround=new Clay();trim(surround,l,edge,b?15:48);surround.mesh(stage,outer);
   const dock=group(stage),sill=new Clay();landing(sill,b,l);
   // Split at the physical aperture. Recessed boards, including their
@@ -248,22 +386,27 @@ function portal(root,l,b,u){
   const recess=group(interior),tree=new Clay();door(tree,x,b);tree.mesh(recess,inner);
   recess.add(new Mesh(sillGeo,paint(u,'',vert,'if(local.z>=0.) discard;'+frag,test)));
   const panel=new Clay();
-  board(panel,.09,.144,0,.174,.02,.151);
-  for(let i=0;i<5;i++) board(panel,.019+i*.036,.139,.011,.031,.009,.139);
-  const hinge=group(recess,x-.09,0,-.114);
+  for(let i=0;i<7;i++){
+    const h=.103+.069*Math.sqrt(1-((i-3)/3.3)**2);
+    board(panel,.013+i*.026,h,.011,.025,.025,h);
+  }
+  board(panel,.09,.061,.027,.172,.012,.015);
+  panel.bean(.147,.079,.036,.011,.011,.009,0xffbd52,9,5);
+  const hinge=group(recess,x-.09,0,-.144);
   if(b) panel.mesh(hinge,inner);
   const smoke=new Clay();
   smoke.tag=4;
-  for(let i=0;i<5;i++) smoke.bean(.872,.79+i*.073,-1.474,.035,.033,.033,0xffecd6,7,5,.17);
+  for(let i=0;i<5;i++) smoke.bean(-.14*Math.sign(x)+.13,.56+i*.073,-1.211,.035,.033,.033,0xffecd6,7,5,.17);
   const chimney=smoke.mesh(interior,inner);
-  const rotor=group(interior,-.69,.51,-.812);
+  const rotor=group(interior,-.14*Math.sign(x)-.237,.261,-.847);
   if(b){
     const blades=new Clay();
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
-      blades.grid(1,3,(u,v)=>blades.vertex(.28*v*Math.cos(a)-u*.067*Math.sin(a),.28*v*Math.sin(a)+u*.067*Math.cos(a),.003*u,0xffebbc),false);
-      blades.cord([V(),V(.29*Math.cos(a),.29*Math.sin(a),0)],.009,wood);
+      blades.grid(1,3,(u,v)=>blades.vertex((.067+.152*v)*Math.cos(a)-u*.052*Math.sin(a),(.067+.152*v)*Math.sin(a)+u*.052*Math.cos(a),.003*u,0xffebbc),false);
+      blades.cord([V(),V(.227*Math.cos(a),.227*Math.sin(a),0)],.009,wood);
     }
+    blades.cord([V(0,0,-.27),V(0,0,0)],.017,wood,8);
     blades.bean(0,0,.016,.04,.04,.032,honey);
     blades.mesh(rotor,inner);
   }
@@ -275,7 +418,8 @@ function portal(root,l,b,u){
   backMesh.geometry.boundingSphere=aperture.clone();
   sky.geometry.boundingSphere=aperture.clone();
   const tint=new Color();
-  return s=>{
+  return (s,quality)=>{
+    canopy.visible=quality>.51;
     const height=b?s.track.exit.start.y:s.track.entry.end.y;
     dock.position.y=recess.position.y=height;
     const k=ease((s.clock-(b?(s.level===0?3.06:.2):0))/.78);
@@ -291,5 +435,5 @@ function portal(root,l,b,u){
 }
 export function woodland(root,layout,u){
   const a=portal(root,layout,false,u),b=portal(root,layout,true,u);
-  return s=>{a(s);b(s)};
+  return (s,q)=>{a(s,q);b(s,q)};
 }
