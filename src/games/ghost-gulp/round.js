@@ -6,7 +6,7 @@ import { CELL } from './floor.js';
 function flood(s) {
   const g=s.grid=newSoup(s.floor());
   s.phase='attract';s.time=s.fill=s.flow=s.caught=0;
-  s.label=0;s.armed=false;
+  s.label=s.pull=s.straw=s.tail=s.pulse=0;s.armed=false;
   const start=nearestCell(g,0,0,g.floor);
   if(start<0) return; // No place to play. Never put a visitor on furniture.
   g.source=start;
@@ -45,6 +45,7 @@ export function step(s,dt,ray,event) {
   aim(s.spot,ray,g.y);
   if(!g.area) {if(s.time>3) flood(s);return;}
   const spot=ray.on?s.spot:null;
+  s.flow=0;
   if(s.phase==='home') {
     if(s.time>=3) flood(s);
     return;

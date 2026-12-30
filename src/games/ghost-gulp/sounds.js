@@ -75,6 +75,35 @@ export function instruments(ctx) {
     low+=.27*(n-low);
     return (n-low)*exp(-6*u);
   });
-  make('wind',1.67,()=>rng()*2-1);
+  // A mouthful of resonators. Tiny bubbles chirp upwards as they
+  // collapse. Near empty, draw air in broken, lower, glottal bursts.
+  for(const bottom of [false,true]) {
+    const duration=bottom?1.93:3.79;
+    const bubbles=Array.from({length:bottom?5:12},()=>({phase:0,age:1}));
+    let air=0,body=0;
+    make(bottom?'straw':'wet',duration,(t,u)=>{
+      const flutter=.5+.5*sin(49*t+2*sin(23*t)+sin(14*t));
+      const gate=bottom?.06+.94*flutter**2:.69+.31*flutter;
+      let sum=0;
+      for(const b of bubbles) {
+        if(b.age>.08 && rng()<(bottom?8:13)/rate) {
+          b.age=b.phase=0;
+          b.pitch=(bottom?92:140)+(bottom?320:940)*rng()**2;
+          b.damp=28+b.pitch*.055;
+        }
+        if(b.age<.10) {
+          b.phase+=TAU*b.pitch*(1+6*b.age)/rate;
+          sum+=(sin(b.phase)+.19*sin(2*b.phase))*exp(-b.age*b.damp);
+          b.age+=1/rate;
+        }
+      }
+      air+=.29*(rng()*2-1-air);
+      body+=.065*(air-body);
+      const throat=sin(TAU*114*t+2.9*sin(48*t)+sin(17*t));
+      return gate*(sum+1.25*(air-body)+throat*(bottom?.56:.15))*clamp((1-u)*55);
+    });
+  }
+  let hiss=0;
+  make('wind',1.67,()=>hiss+=.12*(rng()*2-1-hiss));
   return bank;
 }

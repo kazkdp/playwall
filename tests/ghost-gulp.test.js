@@ -91,3 +91,19 @@ test('real gun drains before start, held squeeze and tracking recovery require r
   }
   leave();
 });
+
+test('bite on first frame, straw as the hole opens, no rumble over dry floor',()=>{
+  const {hand,tick,leave}=rig();
+  let pulses=0;
+  hand.buzz=()=>pulses++;
+  tick(200);hand.active=true;
+  const s=tick();
+  assert.ok(s.pull>.4 && pulses===1);
+  tick(32);
+  assert.ok(s.straw>.1);
+  const end=pulses;
+  tick(50);
+  assert.equal(pulses,end);
+  assert.ok(s.pull<.001 && !s.straw);
+  leave();
+});

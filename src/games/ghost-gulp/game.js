@@ -1,3 +1,7 @@
+import { surface } from './surface.js';
+import { airflow } from './effects.js';
+import { orchestra } from './audio.js';
+import { swallow } from './score.js';
 import { Group, Matrix4 } from '@iwsdk/core';
 import { foundry, vec } from './craft.js';
 import { owner, vacuum } from './vacuum.js';
@@ -29,7 +33,8 @@ export default {
     const floor=()=>playfield(eye,space?.(),world,room,inverse,bounds(inverse));
     const tool=vacuum(glass,cast,base,room.glassZ);
     const state={round:null,hand:null,ray:null};
-    let disposed=false;
+    const soup=surface(glass,base),effects=airflow(glass,base);
+    let disposed=false,audio;
     return {
       state,hidesControllers:true,
       update(delta,t,touches,hands=empty) {
@@ -42,12 +47,17 @@ export default {
         state.hand=hand?.id??null;
         const ray=state.ray=tool.track(hand,dt,s.elapsed,s);
         step(s,dt,ray);
+        swallow(s,dt,ray,hand);
+        tool.tank.move(s,dt);
+        soup(s);effects(s,ray);
+        if(!audio && listener) audio=orchestra(glass,listener());
+        audio?.update(s,ray);
         base.clock.value=s.elapsed;
       },
       dispose() {
         if(disposed) return;
         disposed=true;
-        tool.tank.dispose();
+        audio?.dispose();
         state.hand=state.ray=null;
         room.setPortal(true);
         // PlaySystem frees attached geometry, maps and materials on removal.

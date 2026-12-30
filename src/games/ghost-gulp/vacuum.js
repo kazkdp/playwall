@@ -1,6 +1,6 @@
 import { Group, Matrix4, Quaternion, Vector4 } from '@iwsdk/core';
 import { lacquer, TAU, turn, vec } from './craft.js';
-import { CAPACITY, liquid } from './juice.js';
+import { liquid } from './juice.js';
 import { clamp, smooth } from './math.js';
 
 const teal=0x07908a, jade=0x40e0bd, deep=0x06555d, gold=0xfbb451, patina=0xac5627;
@@ -217,11 +217,11 @@ function collector(frame,cast,metal) {
   cap.box(gold,0,-.004,.095,.012,.015,.005);
   const lid=cap.mount(frame,metal);
   lid.position.set(0,.153,-.055);
-  const juice=liquid(frame,cast,metal.uniforms,1);
+  const juice=liquid(frame,cast,metal.uniforms);
   const last=vec(),speed=vec(),drift=vec(),impulse=vec(),inv=new Quaternion();
   let moving=false,vx=0,vz=0;
   function move(s,dt) {
-    lid.rotation.x=-1.66*(s.target?smooth(s.travel*12)*(1-smooth((s.travel-.4)*7)):0);
+    lid.rotation.x=-.06*s.pull;
     const tilt=juice.pose;
     if(frame.visible && moving && dt>0){
       drift.subVectors(frame.position,last).divideScalar(dt).clampLength(0,1.5);
@@ -234,9 +234,9 @@ function collector(frame,cast,metal) {
       tilt.y=clamp(tilt.y+vz*dt,-.15,.15);
     } else {speed.set(0,0,0);vx=vz=tilt.x=tilt.y=0;}
     moving=frame.visible;last.copy(frame.position);
-    juice.set(0,s.tank,0,.074,-.014,.043,.064);
+    juice.set(s);
   }
-  return {move,dispose:juice.dispose};
+  return {move};
 }
 
 const finite=p=>p && Number.isFinite(p.x+p.y+p.z);
@@ -280,7 +280,7 @@ export function vacuum(parent,cast,base,glassZ) {
   let side=null,spin=0;
   function track(h,dt,t,s) {
     dial.x=Math.min(40,Math.ceil(40*s.fill));
-    dial.y=s.kick+s.flow;
+    dial.y=s.kick+s.pull*.5;
     frame.visible=!!h;
     if(!h) {side=null;spin=0;aim.on=false;return null;}
     pos.copy(h.shape?.palm??h);
@@ -295,7 +295,7 @@ export function vacuum(parent,cast,base,glassZ) {
     frame.position.lerp(pos,snap?1:1-Math.exp(-dt*48));
     aim.pressed=!!squeezed(h);
     const on=aim.pressed && (s.phase==='attract' || s.phase==='play');
-    spin+=((on?1+.37*s.flow:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
+    spin+=((on?1+.37*s.pull:0)-spin)*(1-Math.exp(-dt*(on?8:4)));
     // Keep the ray and rendered rim registered through bellows motion.
     const recoil=s.kick*Math.sin((1-s.kick)*Math.PI);
     dial.w=s.jam>.02?s.jam:-recoil;
@@ -303,7 +303,9 @@ export function vacuum(parent,cast,base,glassZ) {
     dial.z=spin;
     fan.rotation.z+=dt*(1+spin*(33-s.jam*25));
     dir.set(0,0,-1).applyQuaternion(frame.quaternion);
-    frame.position.addScaledVector(dir,-.011*recoil);
+    const swell=1+s.pull*(.035+.012*Math.sin(t*23));
+    frame.scale.set(swell,swell,1);
+    frame.position.addScaledVector(dir,.009*s.pull-.011*recoil);
     pos.copy(frame.position).addScaledVector(dir,.216-.014*s.jam-.008*recoil);
     aim.x=pos.x;aim.y=pos.y;aim.z=pos.z;
     aim.dx=dir.x;aim.dy=dir.y;aim.dz=dir.z;aim.on=on;
