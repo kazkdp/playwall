@@ -1,6 +1,6 @@
 # Carpet Cast · Tropical Ocean Rescue
 
-Main wall, order 250, slot 20 of 25 at fc92b88. No tool or board.
+Main wall, order 260, slot 21 of 25 against 49936e6. No tool or board.
 - index.js supplies the small animated diorama and SDK plane iterator. game.js owns the lazy room game.
 - create builds one attached tree for PlayWall prewarming. First update shuts the little hex and starts sound.
 - dispose stops private sound nodes. PlaySystem removes the tree and calls disposeGame on its meshes, shader maps and instances.

@@ -34,7 +34,7 @@ function fry(g,w,h){
 }
 
 export default {
-  id: 'carpet-cast', title: 'Carpet Cast', order: 250, color: 0x28dfce, room: true,
+  id: 'carpet-cast', title: 'Carpet Cast', order: 260, color: 0x28dfce, room: true,
   icon(g, w, h) { sea(g,w,h);g.save();g.translate(w*.04,h*.26);fry(g,w*.72,h*.57);g.restore(); },
   preview: {
     back:sea,
