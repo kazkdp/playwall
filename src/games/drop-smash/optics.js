@@ -147,7 +147,7 @@ function sphere(){
   return g;
 }
 
-export function fluidsView(court,s){
+export function fluidsView(court,s,renderer){
   const {L,fx,marbles,sweets}=s, batches=[];
   const lone=(g,m,n,label,order)=>instances(court,g,m,n,label,order);
   function make(g,m,n,label,order){
@@ -173,7 +173,7 @@ export function fluidsView(court,s){
   const shards=lone(flake,opaque(`
     if(data.x>.5)c=tint*(.62+.4*max(light,0.))+.09*gloss;
     else c+=vec3(3.8*pow(max(0.,dot(R,key)),96.)+.36*step(.94,abs(R.x)));`),capacities.shards,'Glass grit');
-  const film=filmView(court,s);
+  const film=filmView(court,s,renderer);
   // A soft dark patch under anything close to a surface. Strength falls
   // with size and height, so grit and shards never leave black discs.
   const patch=wet('',`
@@ -261,12 +261,12 @@ export function fluidsView(court,s){
     buttons.set(i,pos,spin,r,r*sweet.flat,r,dyed(sweets,i));
     if(h<.05&&i%2===0)contact(pos.set(x,y,z),g,r*1.15,Math.max(0,h),.36,sweetShade,i);else sweetShade.hide(i);
   });
-  return ()=>{
+  function draw(){
     for(const a of batches)a.m.count=0;
     walls();
     for(let i=0;i<capacities.drops;i++)if(fx.drops.life[i]>0)particle(fx.drops,drops,i,drops.m.count++);
     chips([shards]);marblePile([beads,beadShade]);sweetPile([buttons,sweetShade]);
-    film();
+    film.draw();
     for(const a of s.litter){
       const {x,y,z}=a.m.part?.size??a.m.pivot??unitSize, wide=Math.max(x,y,z)/2;
       const g=surface(L,-a.p.z);
@@ -286,5 +286,6 @@ export function fluidsView(court,s){
     }
     shadow.m.count=Math.min(shadow.m.count,most);
     for(const a of batches)a.finish();
-  };
+  }
+  return {draw,dispose:film.dispose};
 }
