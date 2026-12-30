@@ -1,6 +1,6 @@
 # Development log: before 15 December 2026
 
-Moved from `docs/DEVELOPMENT.md` on 2026-12-30, unchanged. History only: don't read it to learn how things work now. Not synced to Google Docs.
+Moved from `docs/DEVELOPMENT.md` on 2026-12-30, unchanged. History only: don't read it to learn how things work now.
 
 ## Before 0.4 (summary)
 Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR inside the SDK World: a fixed test wall, then move/rotate/resize handles, snap to detected walls, lock with a five-second hold to unlock, and a saved spatial anchor. Several real-headset input failures led to a custom pinch fallback and then to the SDK grab/poke components. Lessons that still apply: a locked wall must fail closed (hide, never relocate) when tracking or anchor restore fails; prefer SDK interaction components over custom input; and verify on Quest, not only in the emulator. The full log and code are in Git history before commit 6361ca4.
