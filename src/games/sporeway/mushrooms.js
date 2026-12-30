@@ -2,7 +2,8 @@ import { Clay,TAU,random } from './craft.js';
 import { V } from './layout.js';
 
 // Sculpt in millimetres, toes on zero, face along +Z. Tags 1/2 feet,
-// 3/4 sleeves, 5 pileus, 6 luggage, 7 eyes, 8 gills, 9 visor, 10 pinpoints.
+// 3/4 sleeves, 5 pileus, 6 luggage, 7 eyes, 8 gills, 9 visor, 10 pinpoints,
+// 11 raised spots, 12 straps fixed to the stem.
 const ivory=0xffebc9,oak=0x854727,cream=0xfff2d9;
 const hats={
   red:[24.6,20.5,0xd92c1d,0xf44727,0x92231b],
@@ -81,18 +82,17 @@ function pack(g,type,w,col,close){
   g.tag=6;
   g.lathe(0,12,-w-4,[[0,5,3],[1,9,5],[4,11,6],[17,11,6],[20,9,5],[21,2,1]],leather,14,.02);
   for(const side of [-1,1]){
-    const x=side*w*.74;
-    // Wide, flat shoulder straps. The lower run curls around the belly
-    // to the pack, staying outside the widest part of the stem.
-    const path=[[w*.75,14,-w*.78],[w,12,-2],[w*.95,13,w*.43],
-      [w*.77,16,w*.74],[w*.74,19,w*.755],[w*.74,23,w*.67],
-      [w*.74,27,w*.544],[w*.75,30,w*.47],[w*.81,32,1],[w*.79,32,-w*.53],[w*.65,30,-w]];
+    // Follow the stem's changing girth in polar coordinates. The lower
+    // loop winds around the belly, the upper run turns over the shoulder.
+    g.tag=12;
+    const path=[[14,2.57,1.09],[12,1.99,1.08],[12,1.41,1.08],[13,.96,1.07],
+      [16,.73,1.05],[19,.72,1.02],[23,.72,.96],[28,.72,.84],[31,.86,.87],
+      [32,1.29,.94],[32,1.85,.96],[31,2.38,1.06],[29,2.63,1.22]];
     g.grid(close?10:6,path.length-1,(u,v,i,j)=>{
-      const [dx,y,z]=path[j],a=TAU*u;
-      const roll=j<4?(4-j)*.59:0;
-      const wide=2.08*Math.sin(a),thick=.96*Math.cos(a);
-      g.vertex(side*(dx+wide*Math.cos(roll)+thick*Math.sin(roll)),y,
-        z+thick*Math.cos(roll)-wide*Math.sin(roll),leather,.85+.13*Math.cos(a));
+      const [y,angle,k]=path[j],a=TAU*u,roll=j<5?(5-j)*.314:j>7?(7-j)*.314:0;
+      const wide=1.76*Math.sin(a),r=w*k+.58+.76*Math.cos(a);
+      const theta=angle+wide*Math.cos(roll)/r;
+      g.vertex(side*r*Math.sin(theta),y+wide*Math.sin(roll),r*Math.cos(theta),leather,.85+.13*Math.cos(a));
     });
     if(side<0){
       const start=g.index.length-(close?10:6)*(path.length-1)*6;
@@ -100,14 +100,28 @@ function pack(g,type,w,col,close){
         const k=g.index[j];g.index[j]=g.index[j+1];g.index[j+1]=k;
       }
     }
+    const strap=(y,across=0)=>{
+      const k=y<23?.96+.015*(23-y):.96-.024*(y-23);
+      const r=w*k+1.47,t=.72+across/r;
+      return V(side*r*Math.sin(t),y,r*Math.cos(t));
+    };
     if(close){
-      const z=w*.69+1.31;
-      g.cord([V(x-1.82,21,z),V(x-1.82,24.7,z),V(x+1.82,24.7,z-.26),V(x+1.82,21,z),V(x-1.82,21,z)],.4,0xe9b264);
-      g.cord([V(x,21,z+.18),V(x,23,z+.18)],.32,0xffce72);
-      for(let i=0;i<4;i++)g.bean(x,19.4-1.45*i,w*.755+.96-i*.15,.34,.35,.22,0x683b26,5,3);
-      for(let i=0;i<6;i++)g.bean(x+side*1.08,25+i,w*.61+.84-i*.47,.14,.32,.15,cream,4,3);
-    }else g.bean(x,23,w*.7,1.94,1.53,1.3,0xe7b86d,6,4);
+      g.cord([strap(21,-1.8),strap(24.7,-1.8),strap(24.7,1.8),strap(21,1.8),strap(21,-1.8)],.4,0xe9b264);
+      g.cord([strap(21),strap(23)],.32,0xffce72);
+      for(let i=0;i<4;i++){
+        const p=strap(19.4-1.25*i);
+        g.bean(p.x,p.y,p.z,.34,.35,.24,0x683b26,5,3);
+      }
+      for(let i=0;i<5;i++){
+        const p=strap(25+i*.76,1.06);
+        g.bean(p.x,p.y,p.z,.17,.26,.16,cream,4,3);
+      }
+    }else{
+      const p=strap(23);
+      g.bean(p.x,23,p.z,1.7,1.53,1.3,0xe7b86d,6,4);
+    }
   }
+  g.tag=6;
   if(basket){
     for(let j=0;j<8;j++) g.lathe(0,15+j*2,-w-4,[[0,10.8,6],[1,11.45,6.55],[2,10.8,6]],j%2?leather:0x986035,14);
     for(let i=-2;i<=2;i++) g.cord([V(i*3,13,-w-9),V(i*3,27,-w-11),V(i*3,35,-w-9)],.54,oak,4);

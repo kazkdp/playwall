@@ -1,11 +1,13 @@
+import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
-import { graph,choose,readyTime,mechanisms,sample,supported } from './track.js';
+import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
+import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { visit } from './visitor.js';
 
 const ahead=V(),tmp=V(),target=V();
-const foot=V();
+const foot=V(),rim=V(),rotation=new Euler();
 const empty=[];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
@@ -15,6 +17,10 @@ function actor(id,type,entry){
     px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
+  if(s.world.map!==mapFor(index)){
+    s.world.map=mapFor(index);
+    s.world.entered=s.world.time;
+  }
   const def=levels[index],track=graph(s.layout,def);
   const end=track.nodes.at(-1),begin=track.nodes[0];
   track.gap=track.edges.find(edge=>edge.kind==='hand');
@@ -26,23 +32,25 @@ export function start(s,index){
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],entry));
   const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
   Object.assign(s,{def,level:index,track,folk,bird,clock:0,gate:null,gateCool:0,arrived:0,
-    phase:'opening',cheer:0,nextHint:7,door:0,lit:false});
+    phase:'opening',cheer:0,nextHint:7,farewell:0,door:0,lit:false});
   for(const h of s.palms) h.held=null;
 }
 export function simulation(layout,emit=()=>{},index=0){
-  const s={layout,emit,palms:palms(),eye:layout.eye.clone(),residue:0};
+  const s={layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
   start(s,index);
   return s;
 }
 function place(e,u,out){
   if(e.kind==='entry'||e.kind==='exit') return out.lerpVectors(e.start,e.end,u);
   sample(e,u,out);
-  if(e.temporary && !e.piece) out.add(e.temporary.pos).sub(e.center);
+  const held=e.temporary;
+  if(held && !e.piece) out.sub(e.center).multiplyScalar(held.scale)
+    .applyEuler(rotation.set(held.tilt,held.rotation,0,'YXZ')).add(held.pos);
   return out;
 }
 function mode(a,name){a.mode=name;a.age=0;a.wait=0}
 export function fall(s,a){
-  mode(a,'fall');a.from.copy(a.p);a.lock=.12;a.speed=0;a.hand=null;a.failures++;
+  a.push=null;mode(a,'fall');a.from.copy(a.p);a.lock=.12;a.speed=0;a.hand=null;a.failures++;
   s.emit('surprise',a.p);
 }
 function land(s,a,e,u){
@@ -71,6 +79,7 @@ export function board(s,a,h){
     if(cost<best && clearPalm(s,a,h,u,v)){best=cost;a.px=u;a.pz=v;if(!cost)break}
   }
   if(!Number.isFinite(best))return false;
+  a.push=a.destination=null;a.test=0;a.tapped=false;
   a.hand=h;a.speed=0;a.from.copy(a.p);a.squash=.65;a.slide=0;a.balance=0;
   a.boardTime=clamp(a.p.distanceTo(palmPoint(h,a.px,a.pz,target))/.32,.085,.29);
   mode(a,'palm');s.emit('palm',h.p,a.type);
@@ -112,26 +121,37 @@ function stepOff(s,a,dt){
       }
     }
   }
-  if(!edge) return false;
+  if(!edge){a.destination=null;return false}
   place(edge,u,tmp);
+  // A pass near the bank isn't an invitation to walk out onto the fingers.
+  // Check the remaining step from the rim before taking the first stride.
+  const h=a.hand;
+  foot.subVectors(tmp,h.p);
+  palmPoint(h,clamp(foot.dot(h.side),-.042,.042),clamp(foot.dot(h.forward),-.058,.069),rim);
+  const reach=edge===track.exit?.075:.148;
+  if(rim.distanceTo(tmp)>reach){a.destination=null;return false}
+  if(a.destination!==edge){a.destination=edge;a.dwell=0}
+  a.dwell+=dt;
+  if(a.dwell<.1)return true;
   if(!approach(s,a,tmp,dt))return true;
   if(a.p.distanceTo(tmp)>.153)return false;
-  a.from.copy(a.p);a.edge=edge;a.u=u;a.hand=null;
+  a.from.copy(a.p);a.edge=edge;a.u=u;a.push=h;a.hand=null;
   a.duration=clamp(a.p.distanceTo(tmp)/.31,.17,.5);
   mode(a,'transfer');return true;
 }
 function carry(s,a,dt){
   const h=a.hand;
   if(h.lost>.14 || h.grip || h.jumped){fall(s,a);return}
-  if(!h.seen) return;
   a.speed=0;
+  if(!h.seen) return;
   if(h.n.y<.69)a.slide+=dt*(1-h.n.y)*.39;
   else a.slide=Math.max(0,a.slide-dt*.07);
   if(a.slide>.081 || h.n.y<.14){fall(s,a);return}
   const accel=h.acc.dot(h.side);
   a.balance+=(clamp(-accel*.11,-.8,.8)-a.balance)*dt*10;
   a.lean+=(clamp(-h.acc.dot(h.forward)*.041,-.21,.21)-a.lean)*dt*9;
-  a.slope=h.forward.y;
+  a.slope=0;
+  if(a.age>=a.boardTime)palmPoint(h,a.px,a.pz,a.p);
   let stepping=false;
   if(a.age>.34){
     stepping=stepOff(s,a,dt);
@@ -145,13 +165,10 @@ function carry(s,a,dt){
   }
   if(!stepping && a.age>.29){
     face(a,s.eye.x-a.p.x,s.eye.z-a.p.z,dt*.48);
-    const dx=a.balance*dt*.052,x=clamp(a.px+dx,-.042,.042);
-    if(Math.abs(a.balance)>.22 && clearPalm(s,a,h,x,a.pz)){
-      a.pace+=Math.abs(x-a.px)/a.spec.stride;a.px=x;a.speed=.084;
-    }
   }
   palmPoint(h,a.px,a.pz,target);
-  target.x+=h.n.x*a.slide;target.z+=h.n.z*a.slide;target.y-=a.slide*(1-h.n.y*h.n.y);
+  // Gravity projected into the tangent plane. Acceleration only affects lean.
+  target.addScaledVector(h.n,a.slide*h.n.y);target.y-=a.slide;
   const t=Math.min(1,a.age/a.boardTime);
   a.p.lerpVectors(a.from,target,ease(t));
   if(t<1){
@@ -233,16 +250,22 @@ function walk(s,a,dt){
     else blocked=true;
   }
   if(last && s.arrived===s.folk.length-1 && a.u>.49 && !a.farewell){
-    if(!a.bye){a.bye=1.28;a.wave=1.28;s.emit('hello',a.p)}
+    if(!a.bye){a.bye=1.28;a.wave=1.28;s.farewell=s.clock;s.emit('hello',a.p)}
     a.bye-=dt;blocked=true;if(a.bye<=0) a.farewell=true;
   }
   if(s.level===0 && e===s.track.entry){
     // Let the scout discover the drop, then draw the party to the lip.
     if(a.id && s.clock<.79+a.id*.073)blocked=true;
+    // Leave room for the planted foot behind the deck bevel.
+    if(!a.id && !next && left<.011)blocked=true;
     if(!a.id && next && left<.012 && !a.tested){
       a.test+=dt;
-      if(a.test>=.52 && !a.tapped){a.tapped=true;s.emit('test',a.p);next.pulse=.72}
-      if(a.test<.81)blocked=true;
+      if(a.test>=tapTime && !a.tapped){
+        a.tapped=true;next.pulse=1;s.emit('test',next.start);
+        for(const b of s.folk)if(b.id && b.mode==='walk' && b.wait>.05)
+          b.cheerAt=s.clock+.09+b.id*.157;
+      }
+      if(a.test<testEnd)blocked=true;
       else {a.tested=true;a.test=0}
     }
     if(!next){a.test=0;a.tapped=false}
@@ -275,7 +298,7 @@ function walk(s,a,dt){
     a.p.x+=x*ease((1-a.u)*13);
     ahead.x+=x*ease((1-a.u-.023)*13);
   }
-  if(next && left<.035) place(next,.035,ahead);
+  if(next && left<.035 && !a.test) place(next,.035,ahead);
   ahead.sub(a.p);
   if(ahead.lengthSq()>1e-9){
     const turn=Math.atan2(ahead.x,ahead.z)-a.yaw;
@@ -285,7 +308,7 @@ function walk(s,a,dt){
   if(last && a.u>.12) s.door=1;
   if(a.u<.99999 || blocked) return;
   if(last){
-    mode(a,'done');s.arrived++;s.emit('hello',a.p,a.type);
+    mode(a,'done');s.arrived++;arrive(s.world,a.type);s.emit('hello',a.p,a.type);
     if(s.arrived===s.folk.length){s.phase='celebrate';s.emit('cheer',s.track.exit.start)}
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;
@@ -297,7 +320,7 @@ function walk(s,a,dt){
 function updateActor(s,a,dt){
   if(a.mode==='done'||a.mode==='bird') return;
   if(a.cheerAt && s.clock>=a.cheerAt){
-    a.cheerAt=0;a.wave=.49+.11*Math.sin(a.seed);
+    a.cheerAt=0;a.notice=s.clock;if(a.id%3===1||s.level)a.wave=.49+.11*Math.sin(a.seed);
   }
   a.age+=dt;a.squash*=Math.exp(-dt*10);a.wave=Math.max(0,a.wave-dt);a.lock-=dt;
   a.prev.copy(a.p);
@@ -308,10 +331,17 @@ function updateActor(s,a,dt){
     case 'return': {
       const r=a.mode==='return',t=clamp(a.age/(r?1.55:a.duration),0,1);
       place(a.edge,a.u,target);
-      a.p.lerpVectors(a.from,target,ease(t));
-      a.p.y+=(r?.25:.019)*Math.sin(Math.PI*t);
+      // Keep the rear foot on the moving palm through toe-off. Once
+      // airborne, withdrawing that hand cannot drag the traveller back.
+      if(a.push){
+        if(t>.24 || !a.push.open || a.push.jumped)a.push=null;
+        else palmPoint(a.push,a.px,a.pz,a.from);
+      }
+      const step=r?t:clamp((t-.24)/.76,0,1);
+      a.p.lerpVectors(a.from,target,ease(step));
+      a.p.y+=(r?.25:Math.min(.019,a.from.distanceTo(target)*.17))*Math.sin(Math.PI*step);
       if(!r){
-        a.speed=Math.min(.24,a.p.distanceTo(a.prev)/dt);
+        a.speed=a.push?0:Math.min(.24,a.p.distanceTo(a.prev)/dt);
         a.pace+=a.speed*dt/a.spec.stride;
       }
       if(t===1 && free(s,a,a.p)) land(s,a,a.edge,a.u);
@@ -343,17 +373,20 @@ function updateActor(s,a,dt){
 }
 
 function tick(s,dt){
+  weather(s.world,dt);
   const old=s.clock;s.clock+=dt;
   if(s.phase==='celebrate'){
     s.cheer+=dt;
-    if(s.cheer>3.2) start(s,s.level===levels.length-1?7:s.level+1);
+    s.door=Math.max(0,s.door-dt*.66);
+    if(s.cheer>=celebration) start(s,nextLevel(s.level));
     return;
   }
   const delay=readyTime(s.level);
-  if(!s.level && old<2.58 && s.clock>=2.58 && s.folk[0].wait>0){
-    s.folk[0].wave=.79;s.emit('hello',s.folk[0].p);
+  if(!s.level && old<2.91 && s.clock>=2.91 && s.folk[0].wait>0){
+    s.folk[0].wave=.59;s.emit('hello',s.folk[0].p);
   }
-  if(old<delay-.94 && s.clock>=delay-.94) s.emit('call',s.track.exit.start);
+  const call=delay-(s.level===0?.66:.94);
+  if(old<call && s.clock>=call) s.emit('call',s.track.exit.start);
   if(s.clock>delay){
     s.phase='crossing';
     construct(s,dt);

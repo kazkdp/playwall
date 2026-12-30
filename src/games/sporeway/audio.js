@@ -95,8 +95,10 @@ export function audio(output){
     for(let i=0;i<2;i++){
       const l=loops[i];
       move(l.pan,i?s.track.exit.start:s.track.entry.end);
-      l.gain.gain.value=(i&&s.phase==='opening'?0:.052+.013*Math.sin(s.clock+i))*(s.def.mood==='rain'?1.46:.81);
-      l.filter.frequency.value=(i?1030:460)+91*Math.sin(s.clock*.63);
+      const breeze=.052+.013*Math.sin(s.world.time+i)+.016*s.world.wind;
+      const level=i&&s.world.time<3.58?0:breeze*(s.def.mood==='rain'?1.46:.81);
+      l.gain.gain.setTargetAtTime(level,ctx.currentTime,.21);
+      l.filter.frequency.value=(i?1030:460)+91*Math.sin(s.world.time*.63);
     }
     if(ctx.currentTime>next){
       next=ctx.currentTime+2+Math.random()*4;

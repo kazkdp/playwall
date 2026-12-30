@@ -1,10 +1,10 @@
 # Sporeway
 
-Main wall order 250, room game. Craft pass rebased on eeb47b8. All assets are procedural.
+Main wall order 250, room game. Shared landscape and Scout pass follows #272.
 The normal pull ring, passthrough and return belong to PlaySystem.
 
 ## Ownership
-- index.js is the only eager module. game.js owns the single room root, clock, cutout and sound buses.
+- index.js is the only eager module. game.js owns the single room root, cutout and sound buses.
 - The first audible and playable frame is gated by opened(). Hidden warm-up calls do nothing.
 - Layout is frozen at create. layout.js converts world furniture AABBs to glass space.
 - All simulation coordinates are metres from room.glassZ. Positive Z goes to the opposite bank.
@@ -22,30 +22,32 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
 - visitor.js owns bird timing, bird.js its articulation. Drops and tracking loss lead to dandelion return.
 - mushrooms.js sculpts in millimetres, +Z forward. travellers.js packs poses per instance. Foot phase comes from distance. Luggage motion and cap follow-through are visual.
-- craft.js builds indexed surfaces. woodland.js owns both groves and painted drums. effects.js owns bounded sparks and contact shades.
+- craft.js builds indexed surfaces. woodland.js owns both groves and masks. effects.js owns bounded sparks and contact shades.
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
-## First crossing and assistance
-- Wait for readyTime() in track.js. A grip below that time is ignored. Remote assistance starts with a real rise, never a stationary pinch. A two-hand hold can support the procession temporarily.
-- Grip sampling and rendering share the rack scale. Compatible boards use the placed piece's arc. When editing the flex profile keep sample() and pieces.js in sync.
-- Passengers occupy local palm coordinates and walk towards a nearby exit. The short hand bridge has single-file boarding and a rescue leaf after 16 seconds of inactivity.
-- In a completely obstructed scan the visual crossing shrinks and the grab moves towards the player. This cannot guarantee a clear physical area.
-- The first Scout taps the log before committing. Avoid synchronising or speeding up the rest of the queue.
+## The Fallen Log
+- The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s.
+- A remote pinch needs a real rise. Grip changes preserve the target before attraction. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
+- Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer.
+- track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
+- The short hand bridge has single-file boarding and a rescue leaf after 16 seconds. An obstructed scan brings the grab closer but cannot guarantee clear space.
+
+## Shared landscapes
+- landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
+- Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
+- Each map remembers arrivals for this session. Its first arrival occasionally walks between cottages. villageWalk() locates both planks and passenger. Wind drives the mill, leaves, flags, pollen and ambient sound.
+- horizons.js shares a single current WebP across both views. Original generated landscapes are clover.webp, lotus.webp and bluebells.webp. Prefetch on the preceding crossing and dispose the cache on exit.
+- habitats.js shares one plant mesh per map across the two banks. Drop the distant layer first. Keep the central view open, including at child height. Cut the channel below the lowest socket on each bank.
 
 ## Checks
-- Run node --test src/games/sporeway/simulation.test.js and npm run build from the repository root.
-- No physical Quest run. Check small-hand reach and pinch hysteresis, palm occlusion, furniture margins, stereo edges, audio balance, sustained frame time and repeated exits on hardware.
-- Craft pass 23/23 pod tests passed including path, hand and compact-layout clearance checks.
-- IWER injected by the IWSDK plugin passed the isolated gesture check using 25 WebXR joint poses, the PlayWall handShape reader and this simulation. Pinching kept the log on the floor. Lifting connected the log and release preserved it.
-- Full-wall emulator launches timed out loading modules. No end-to-end emulator verification of this revision.
-- Two isolated mono WebGL samples during the pass measured 14 calls / 151,783 triangles at Scout height and 16 / 138,829 looking at the village. Disposal returned renderer counts to zero textures and geometries. Samples preceded the last edits to straps, cap variation and bank edges.
-- Production build passed. Vite warned about Zod annotations, IWSDK source maps and large chunks.
+- Release checks passed on main base b5c5475. npm test 702/702 and npm run build with existing Zod annotation, IWSDK source map and chunk size warnings.
+- node --test src/games/sporeway/simulation.test.js passed 27/27. Includes all 15 crossings in one session, returning to 8, a low sill clearance check and the previous grip regressions.
+- Isolated CPU scene updates kept the portals open and mill turning across 8,614 updates. 360 sampled dock approaches had at least 101 mm from water crest to deck top. 300 lower-aperture rays hit bank geometry.
+- Isolated mono WebGL sampled Clover Glen (16 calls, 148,745 triangles) and Lotus Reach (13, 121,883). Earlier Bluebell Hollow sample (16, 134,481) preceded channel and perch fixes. All three paintings loaded. Disposal returned geometries/textures to zero.
+- After capture, moved flowers to roots and flattened the trunk behind each arch. Trunk hits fell from 528 to 0 in 2,712 doorway rays across both layout signs.
+- Full-wall IWER with dev controls held the log at rest on a stationary pinch, seated it with a 20 cm lift and returned to the locked menu. CDN certificate errors blocked hand meshes. Subsequent scenery edits only. No physical Quest verification.
 
-## Next chat · The Fallen Log
-Continue Sporeway from current origin/main. Read AGENTS.md and this handoff. Work only in src/games/sporeway/ on a fresh branch. Implement and test a focused first-level polish pass. Preserve wall order 250, the locked wall, passthrough, quiet pacing and every existing route. Leave publication for explicit approval.
-
-1. Prioritise hand contact. Try a low one-hand lift, add and release the other hand, then interrupt tracking briefly. Check for a jump in yaw or grip offset and for unintended snaps. Let a Scout board a tilted palm, turn the wrist slowly and approach the far sill. Keep the supporting foot and its shadow on the palm through the last step. Add regression tests for reproduced failures.
-2. Polish the Scout's performance. From above and beside the bridge, check both eyes stay readable under the brim, straps sit against the body, planted feet hold and the lead toe tap visibly meets the bark. Align the creak and a small local flex with contact. Keep the followers' reactions staggered and the last wave legible.
-3. Finish the room illusion. Check both portals from a child's height, at grazing angles and on the way back. Look for daylight below the stream, clipping foliage, detached supports and competing highlights. Use warm lanterns and the final arrival to guide attention. Keep distant detail within the headset budget.
-
-Use available Quest feedback first. If hardware is unavailable, implement the strongest reproducible fixes, state what remains unverified and give a short headset checklist. Follow repository test tiers and report measured results. Avoid new levels, menus and unrelated refactors.
+## Next on Quest 3
+1. Watch the first changeover, then 5→6 and 10→11. Check for scale pops, blocked horizons, abrupt weather or a hitch on first use.
+2. Inspect the low entrances, mill and water from either side at both heights. Check hand occlusion, catch and toe-off.
+3. Check stereo comfort, sustained frame time and repeated exits. Trim distant detail first.
