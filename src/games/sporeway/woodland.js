@@ -456,11 +456,11 @@ function portal(root,l,b,u,plants,minDock,art){
   backMesh.geometry.boundingSphere=aperture.clone();
   sky.geometry.boundingSphere=aperture.clone();
   const glen=meadow(stage,interior,l,edge,x,b,u,test,art);
-  return (s,scene)=>{
+  return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
     const painted=map===0 && !!(art.mill.value?.image && art.brook.value?.image &&
       art.hut.value?.image && art.moss.value?.image);
-    glen(painted,scene,turn);
+    glen(painted,scene,turn,quality);
     frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
     for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
@@ -484,6 +484,6 @@ export function woodland(root,layout,uniforms){
     skies.update(s,scene);
     const geo=plants[s.world.map-1];
     if(geo)geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
-    a(s,scene);b(s,scene);
+    a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};
 }

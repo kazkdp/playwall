@@ -1,6 +1,7 @@
-import { BufferGeometry, CircleGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three';
+import { BufferGeometry, CircleGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
+  InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp,ease } from './layout.js';
-import { group } from './craft.js';
+import { group,random } from './craft.js';
 
 // UVs use the artist's top-left origin. Share grid vertices so the near
 // bank, the stream bed and the canopy meet even when seen from the side.
@@ -21,13 +22,14 @@ function sheet(cols,rows,sample){
   return g;
 }
 
-function ink(uniforms,test,fragment,vertex=''){
+function ink(uniforms,test,fragment,vertex='',declarations=''){
   return new ShaderMaterial({
     ...test,side:DoubleSide,uniforms,
     vertexShader:`
       varying vec2 st;
       varying float level;
       uniform float clock,wind;
+      ${declarations}
       void main(){
         st=uv;level=0.;
         vec3 p=position;
@@ -110,21 +112,31 @@ function valley(parent,l,sign,arrival,u,test){
   `,`level=(modelMatrix*vec4(p,0.)).y/length(vec2(modelMatrix[0].y,modelMatrix[1].y));`));
 }
 
-// Ribbed folded blades that follow the opening. Their central crease and
-// their roots stay in place while a gust bends the exposed tips.
-function canopy(parent,edge,u){
+// Sample the same bend at a blade vertex and at a bead's attachment
+// point. The bead rides the surface without stretching in the gust.
+const breeze=`
+  vec3 bend(float x,float t){
+    float a=clock*1.2+x*3.;
+    return (.004+.011*wind)*t*t*vec3(sin(a),.48*cos(a*.72),.65*sin(a*.83));
+  }`;
+
+function canopy(parent,edge,u,arrival){
   const blade=ink(u,{},`
     float vein=abs(q.x-.5)*2.;
     float fibres=73.*q.x+1.3*sin(9.*q.y)+.58*sin(31.*q.x+q.y*6.);
     float grain=.1*sin(fibres)+.047*sin(fibres*2.7)+.039*sin(4.3*fibres+q.y*36.);
     float sun=smoothstep(.1,.91,q.y)+.11*sin(q.y*18.);
     c=mix(vec3(.007,.072,.039),vec3(.33,.58,.028),sun);
-    float dapple=sin(q.y*37.+sin(q.x*5.+q.y*16.)+sin(q.y*17.));
+    float dapple=sin(q.y*37.+sin(q.x*5.+q.y*16.)+sin(q.y*17.)+level);
     c*=.48+grain+.51*q.x+.12*dapple+.18*sin(7.*q.x+q.y*11.);
     c+=vec3(.27,.21,.017)*sun*smoothstep(.45,1.,dapple)*(.33+q.x);
     c+=vec3(.46,.42,.041)*(.48+.52*sun)*
       (.48*(1.-smoothstep(.01,.085,vein))+.88*smoothstep(.91,1.,vein));
-  `,`p.x+=sin(clock*1.2+position.x*3.)*(.004+.011*wind)*(1.-st.y)*(1.-st.y);`);
+  `,`
+    p+=bend(p.x,1.-st.y);
+    level=(.21+.62*wind)*sin(.59*clock+p.x*3.);
+  `,breeze);
+  const beads=[];
   for(const side of [-1,1]){
     const points=side<0?edge:edge.slice().reverse();
     const curve=t=>{
@@ -143,12 +155,62 @@ function canopy(parent,edge,u){
       while(dist[i]<d)i++;
       return path[i-1].clone().lerp(path[i],(d-dist[i-1])/(dist[i]-dist[i-1]));
     };
-    add(parent,'Bent grass',sheet(8,86,(s,t)=>{
+    const grass=sheet(8,86,(s,t)=>{
       const p=at(t),v=at(t+.018).sub(at(t-.018)).normalize();
       const w=(s*2-1)*(.043+.017*Math.sin(11*t+side))*ease(t/.18)*(1-ease((t-.69)/.31));
       return [p.x+v.y*w*side,p.y-v.x*w*side,.032+.009*Math.sin(8*t)+side*.017-.24*Math.abs(w),s,t];
-    }),blade);
+    });
+    add(parent,'Bent grass',grass,blade);
+    const row=side===(arrival?1:-1)?58:43;
+    for(const [j,column,r] of [[row,4,.015],[row+1,6,.0065],[row-4,3,.004]]){
+      const pos=grass.attributes.position,i=j*9+column;
+      beads.push([pos.getX(i),pos.getY(i),pos.getZ(i)+r*.35,r,j/86]);
+    }
   }
+  // Opaque, view-dependent glints and reflected grass. No scene readback.
+  const drops=new SphereGeometry(1,14,10);
+  drops.setAttribute('along',new InstancedBufferAttribute(new Float32Array(beads.map(b=>b[4])),1));
+  const dew=new InstancedMesh(drops,ink(u,{},`
+    float shine=pow(max(0.,1.-length(st-vec2(-.32,.48))),9.);
+    float lens=smoothstep(-.28,.61,-st.y);
+    c=mix(vec3(.012,.079,.066),vec3(.52,.73,.12),lens);
+    c+=vec3(.58,.78,.72)*(level*.81+smoothstep(.16,.85,st.y)*.68);
+    c+=vec3(2.6,2.3,1.6)*shine;
+  `,`
+    p=(instanceMatrix*vec4(p,1.)).xyz+bend(instanceMatrix[3].x,along);
+    vec3 n=normalize(normalMatrix*normal);
+    vec3 eye=normalize(-(modelViewMatrix*vec4(p,1.)).xyz);
+    level=pow(1.-clamp(dot(n,eye),0.,1.),2.);
+    st=n.xy-.54*eye.xy;
+  `,breeze+'attribute float along;'),beads.length);
+  const matrix=new Matrix4();
+  beads.forEach(([x,y,z,r],i)=>dew.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(x,y,z)));
+  dew.name='Dew';parent.add(dew);
+}
+
+// A small number of seeds on the far side of the glass. Use real depth
+// and the bank stencil so none can stray into the hand or walking lane.
+function pollen(parent,l,u,test,arrival){
+  const rand=random(arrival?82:427);
+  const seeds=new InstancedMesh(new IcosahedronGeometry(1),ink(u,test,`
+    c=vec3(1.,.81,.32)*level;
+  `,`
+    vec3 origin=instanceMatrix[3].xyz;
+    float seed=origin.x*17.+origin.z*4.;
+    float phase=seed+clock*(.34+.09*sin(seed));
+    float lit=.5+.5*sin(phase*1.71);
+    level=.53+.64*lit;
+    p=origin+mat3(instanceMatrix)*p*smoothstep(.02,.73,lit);
+    p+=vec3(.085*sin(phase)+wind*.075,.059*sin(phase*1.4),.048*cos(phase));
+  `),18);
+  const matrix=new Matrix4();
+  for(let i=0;i<seeds.count;i++){
+    const r=.0016+.0024*rand();
+    seeds.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(
+      (rand()-.5)*l.radius*2.5,(rand()-.28)*l.height*1.6,-.38-rand()*.94));
+  }
+  seeds.name='Drifting pollen';parent.add(seeds);
+  return seeds;
 }
 
 const cutout=`
@@ -160,7 +222,8 @@ const cutout=`
 export function meadow(stage,interior,l,edge,x,b,u,test,art){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
   const wheel=valley(inside,l,side,b,{...u,page:b?art.mill:art.brook},test);
-  canopy(rim,edge,u);
+  canopy(rim,edge,u,b);
+  const seeds=pollen(inside,l,u,test,b);
   const moss={...u,page:art.moss};
   add(rim,'Mossy lip',sheet(40,6,(a,t)=>{
     const p=a*2-1;
@@ -192,12 +255,22 @@ export function meadow(stage,interior,l,edge,x,b,u,test,art){
     const drop=ease((t-.56)/.24);
     const y=-.162+(.63-t)*.63-.68*dx*dx-(l.height+.46)*drop;
     return [dx*(1-.13*drop),y,-.007-.55*dx*dx+.039*Math.sin(t*3.)];
-  }),ink(moss,test,cutout+`
-    c*=1.-.82*smoothstep(.54,.79,q.y);
-  `));
-  return (active,scene,turn)=>{
+  }),ink(moss,test,`
+    vec4 tuft=texture2D(page,st);
+    if(tuft.a<.48)discard;
+    // The roots extend down much farther than the painted moss. Keep
+    // the brush strokes at their original scale as the bank falls away.
+    float dx=(q.x-.5)*1.08;
+    float depth=max(0.,-level-.16-.68*dx*dx);
+    float fold=.64+.10*sin(depth*16.);
+    vec3 root=texture2D(page,vec2(q.x,1.-fold)).rgb;
+    c=mix(tuft.rgb,root,smoothstep(.55,.61,q.y))*
+      (1.-.92*smoothstep(.53,.66,q.y));
+  `,`level=p.y;`));
+  return (active,scene,turn,quality)=>{
     inside.visible=rim.visible=active;
     if(!active)return;
+    seeds.visible=quality>.51;
     cottage.position.y=b?scene.destination:scene.departure;
     if(wheel)wheel.rotation.z=-turn*.55;
   };
