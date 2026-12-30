@@ -1,18 +1,19 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fillLevel, volumeTable, surfaceVertex, surfaceFragment, layerGLSL } from './slosh.js';
-import { glassFinish, capFinish, glazeFinish, melonFinish, smearFinish } from './finishes.js';
+import { glassFinish, capFinish, melonFinish, smearFinish } from './finishes.js';
 import { clamp, containmentGLSL, eggColors } from './layout.js';
 import { wedges, wedgeGeometry, lathe } from './fracture.js';
 import { instances, wet as material } from './optics.js';
-import { profiles, mugProfile, closures, partGeometry } from './remains.js';
+import { profiles, closures, partGeometry } from './remains.js';
 import { loads, packed } from './grains.js';
+import { looks, packed15 } from './fillings.js';
 import { matter, pieces } from './palette.js';
 
 // The glass profile turns inward at the lip. Only the outer run forms
 // the volume lookup and free-surface clipping boundary.
 const interiors=Object.fromEntries(Object.entries(profiles).map(([shape,path])=>[shape,path.slice(0,-3)]));
-// Sweets lie at every angle in the jar.
+// The fillings lie at every angle in the jar.
 const lean=Array.from({length:23},(_,i)=>new T.Quaternion().setFromEuler(new T.Euler(i*1.7,i*2.9,i*.8)));
 const lie=lean.map(()=>new T.Quaternion());
 function trayGeometry(){
@@ -49,19 +50,11 @@ const fissure=`
     }
   }`;
 
-// Five bits a channel fit in one float without rounding on the way across a
-// triangle. Square root spends them where the eye does.
-const packing=new T.Color();
-function packed15(hex){
-  packing.set(hex);
-  const five=v=>Math.round(31*Math.sqrt(clamp(v)));
-  return five(packing.r)*1024+five(packing.g)*32+five(packing.b);
-}
 // What shines through the thick glass at the rim: the paint, or a mix of what
 // is packed inside.
 const glows=new Map();
 function glowOf({m,color}){
-  const key=m.rainbow?0xd8ecf4:m.ml?color:m.load==='marble'?0xc58ad0:0xffa08a;
+  const key=m.rainbow?0xd8ecf4:m.ml?color:{marble:0xc58ad0,sweet:0xffa08a,ball:0x9fd4ff,duck:0xffd76a,coin:0xffc04a}[m.load]??color;
   let v=glows.get(key);
   if(v===undefined)glows.set(key,v=packed15(key));
   return v;
@@ -98,7 +91,7 @@ function models(parent,L,{coatColor}) {
       float h=1.-params.x, w=inversesqrt(h);
       p=w*p+(h-w)*dot(p,axis)*axis;
       localNormal=normal/w+(1./h-1./w)*dot(normal,axis)*axis;`,
-      'c+=vec3(.17*gloss);alpha=mix(.72+.26*fres,.3+.5*fres+.4*gloss,extra.x);'+smearFinish,.89,inside,true),60,6);
+      'c+=vec3(.17*gloss);alpha=.72+.26*fres;'+smearFinish,.89,inside,true),60,6);
   const melon=batch(new T.SphereGeometry(1,24,16),'Watermelon',
     wet('',melonFinish+`
       if(data.w>0.){
@@ -106,15 +99,11 @@ function models(parent,L,{coatColor}) {
         c*=1.-.62*(1.-smoothstep(.03,.08+data.w,d));
         if(d<data.w && abs(sin(17.*(p.y-data.y)+.21*sin(24.*a)))<.085)c=vec3(.66,.06,.03);
       }`+smearFinish,1,inside));
-  const grain={
-    marble:batch(new T.IcosahedronGeometry(1,1),'Packed beads',
-      wet('','if(abs(p.y+.26*p.x)<.14)c=mix(c,vec3(1.),.81);',1,inside),2600),
-    sweet:batch(new T.SphereGeometry(1,8,5),'Packed sweets',wet('','c+=.1*gloss;',1,inside),2600),
-  };
+  const room={marble:900,sweet:900,ball:90,duck:200,coin:700};
+  const grain=Object.fromEntries(Object.entries(looks).map(([name,look])=>[name,
+    batch(look.geometry(),'Packed '+name,wet(look.vertex??'',look.shade,1,inside,false,look.functions),room[name])]));
   const egg=batch(new T.SphereGeometry(1,16,12),'Eggs',wet('p.xz*=1.-.13*p.y;','c=tint*(.66+.42*max(0.,light))+.16*gloss;'+smearFinish,1,inside),80);
   const tray=batch(trayGeometry(),'Egg tray',wet('','c=tint*(.6+.45*max(0.,light));',1,inside),8);
-  const mug=batch(lathe(mugProfile,sides),'Porcelain',
-    wet('',glazeFinish+smearFinish+fissure,1,inside,true));
   const broken={};
   if(inside){
     const facet='attribute float facet;';
@@ -123,12 +112,10 @@ function models(parent,L,{coatColor}) {
     const shell=wet('data.x=facet;',`
       c=mix(vec3(.80,.90,.92),tint,.8*data.y)*(.66+.34*max(0.,light))+.8*gloss+.3*data.x;
       alpha=clamp(.2+.56*data.y+.55*fres+.5*gloss+.42*data.x,0.,.96);`,.48,true,true,facet);
-    const glaze=wet('data.x=facet;',`
-      c=mix(tint,vec3(.96,.88,.73),data.x*.4)*(.63+.48*max(0.,light))+.15*gloss;`,1,true,true,facet);
     const lid=wet('data.x=facet;',`
       c*=1.-.24*data.x;`,1,true,true,facet);
     for(const keys of Object.values(pieces))for(const key of keys){
-      const part=matter[key].part, mat=part.material==='glass'?shell:part.material==='ceramic'?glaze:lid;
+      const part=matter[key].part, mat=part.material==='glass'?shell:lid;
       broken[key]=batch(partGeometry(part),key,mat,48,mat===shell?7:0);
     }
   }
@@ -140,16 +127,12 @@ function models(parent,L,{coatColor}) {
   const spot=new T.Vector3(), local=new T.Vector3(), inverse=new T.Quaternion();
   let q;
   function offset(x,y,z){return spot.set(x,y,z).applyQuaternion(q).add(center);}
-  // Marbles and sweets inside a vessel, in the places they will spill from.
+  // What is inside a vessel, in the places it will spill from.
   function contents(spec,m,scale,b){
-    const at=packed(spec,m), size=spec.r*scale, depth=b.squash||0, into=grain[spec.name];
+    const at=packed(spec,m), size=(spec.size??spec.r)*scale, into=grain[spec.name];
     for(let i=0,j=0;j<at.length;i++,j+=3){
       offset(at[j]*scale,at[j+1]*scale,at[j+2]*scale);
-      // A balloon flattened on one side pushes its filling the same way.
-      if(depth)spot.addScaledVector(b.compression,-depth*local.subVectors(spot,center).dot(b.compression));
-      const hue=m.ml&&i%3?b.color:spec.colors[i%spec.colors.length];
-      if(spec.flat===1)into.put(spot,q,size,size,size,hue);
-      else into.put(spot,lie[i%lie.length].multiplyQuaternions(q,lean[i%lean.length]),size,size*spec.flat,size,hue);
+      into.put(spot,lie[i%lie.length].multiplyQuaternions(q,lean[i%lean.length]),size,size*spec.flat,size,spec.colors[i%spec.colors.length],i*1.7);
     }
   }
   function draw(b,scale=1) {
@@ -162,8 +145,8 @@ function models(parent,L,{coatColor}) {
     if(damage)local.set(b.crack.x/m.r,b.crack.y/m.half,b.crack.z/m.r);
     const smear=b.coat?clamp(b.coat[0]/22):0, dye=smear>.01?packed15(coatColor(b.coat)):0;
     if(glass[shape]){
-      const paint=type==='paint-bottle';
-      glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,paint?1:0,smear,dye,glowOf(b));
+      const paint=shape==='paint-bottle', gold=type==='gold-bottle';
+      glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,gold?2:paint?1:0,smear,dye,glowOf(b));
       if(m.ml && r>0){
         const fill=liquid[shape];
         // Transform the plane into the nonuniformly scaled bottle frame.
@@ -172,15 +155,14 @@ function models(parent,L,{coatColor}) {
         local.x*=radius;local.y*=height;local.z*=radius;local.normalize();
         const level=fillLevel(fill.levels,local.y,b.fill), energy=b.ripple||0;
         fill.put(center,q,radius,height,radius,color,local.x,local.y,local.z,level,
-          .026+energy*.078*Math.sin(b.phase||0),b.film||0,m.rainbow?1:0);
+          .026+energy*.078*Math.sin(b.phase||0),b.film||0,m.slime?2:m.rainbow?1:0);
       }
       const [neck,stopper]=closures[shape];
-      const finish=shape==='jug'?1:paint?2:shape==='marble-jar'?3:0;
+      const finish=gold?4:shape==='jug'?1:paint?2:shape==='marble-jar'?3:0;
       cap.put(offset(0,h,0),q,r*neck,h*.069,r*neck,stopper,finish);
       if(shape==='jug')handle.put(offset(.79*r,h*.6,0),q,r*.418,h*.28,r*.33,0x97e4ef);
       if(spec)contents(spec,m,scale,b);
     }else if(shape==='balloon'){
-      if(spec)contents(spec,m,scale,b);
       // Flatten against the struck face even when the knot is sideways.
       // Expand both tangent axes to keep the enclosed volume constant.
       const depth=b.squash||0, spread=1/Math.sqrt(1-depth);
@@ -189,14 +171,11 @@ function models(parent,L,{coatColor}) {
         center.addScaledVector(b.compression,r*depth);
         local.copy(b.compression).applyQuaternion(inverse.copy(q).invert());
       }
-      globe.put(center,q,r,r,r,color,depth,local.x,local.y,local.z,spec?1:0,smear,dye);
+      globe.put(center,q,r,r,r,color,depth,local.x,local.y,local.z,0,smear,dye);
       const shift=(1-depth-spread)*local.y;
       local.multiplyScalar(shift);local.y+=spread;
       cap.put(offset(local.x*r,local.y*r,local.z*r),q,r*.091,r*.12,r*.091,color);
       handle.put(offset(local.x*r,(local.y+.105)*r,local.z*r),q,r*.12,r*.092,r*.11,color);
-    }else if(type==='mug'){
-      mug.put(center,q,r,h,r,color,local.x,local.y,local.z,damage,0,smear,dye);
-      handle.put(offset(r*1.09,h*.12,0),q,r*.484,h*.57,r*.52,color);
     }else if(type==='egg')egg.put(center,q,r,h,r,color,0,0,0,0,0,smear,dye);
     else if(type==='eggs'){
       const size=scale;

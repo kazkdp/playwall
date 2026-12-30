@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { Grabbed, GrabSystem, OneHandGrabbable, PokeInteractable, Pressed } from '@iwsdk/core';
 import { clamp, colors, stock } from './layout.js';
-import { matter, rainbow } from './palette.js';
+import { matter, palettes } from './palette.js';
 import { slosh } from './slosh.js';
 
-const sides=['left','right'];
+const sides=['left','right'], vertical=new T.Vector3(0,1,0), spot=new T.Vector3();
 // Seconds the wash button is held before it answers.
 export const dwell=.3;
+// How many things are taken from the rack before the golden bottle shows.
+export const golden={first:7,least:11,spread:7};
 function proxies(world,root,targets){
   if(!world?.createTransformEntity) return null;
   const system=world.getSystem?.(GrabSystem);
@@ -44,8 +46,8 @@ function proxies(world,root,targets){
 export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
   const rack=stock.map((type,i)=>{
-    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='mug'||type==='eggs'?m.half:m.r)*L.size;
-    return {type,m,p,color:{'paint-bottle':colors[1],balloon:colors[3],mug:colors[4]}[type]??m.color,
+    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='eggs'?m.half:m.r)*L.size;
+    return {type,m,p,color:{'paint-bottle':colors[1],balloon:colors[3]}[type]??m.color,
       scale:1,fill:.78,q:new T.Quaternion(),cool:0};
   });
   const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:L.pad}));
@@ -62,7 +64,15 @@ export function controls(s,root,world,eye) {
   const both={b:null,line:new T.Vector3(),q:new T.Quaternion(),offset:new T.Vector3()};
   s.pressed={};
   for(const g of grips)root.add(g.ring);
-  let hue=0;
+  let hue=0, taken=0, due=golden.first;
+  // Every so often the paint bottle on the top shelf is a golden one.
+  const bottle=rack[0];
+  function become(a,type){a.type=type;a.m=matter[type];a.color=a.m.color;a.q.identity();}
+  function shine(){
+    become(bottle,'gold-bottle');bottle.cool=.6;bottle.scale=0;
+    taken=0;due=golden.least+Math.floor(golden.spread*s.random());
+    s.play('chime',spot.copy(bottle.p).applyMatrix4(inverse),.8);
+  }
   function candidate(h,g){
     const ray=h.dir&&!h.hand&&!h.shape;
     if(ray)dir.copy(h.dir);else dir.subVectors(point,eye);
@@ -124,17 +134,20 @@ export function controls(s,root,world,eye) {
   }
   function release(g,lost){
     const {t,b}=g;
+    let gone=false;
     if(lost)g.interrupted=true;
     if(b&&both.b===b){leave(g);return;}
     if(b){
-      if(lost)s.retire(b);
+      if(lost){s.retire(b);gone=true;}
       else{
         b.p.applyMatrix4(inverse);
         b.v.copy(g.v).divideScalar(L.size);
         b.w.set(clamp(b.v.z*2,-9,9),0,clamp(-b.v.x*2,-6,6));
-        s.drop(b);
+        gone=!s.drop(b);
       }
     }
+    // Let go of somewhere in the room, it comes straight back.
+    if(gone&&b.type==='gold-bottle')taken=due;
     if(g.owns)sdk?.release(t);
     g.t=g.b=null;g.owns=false;
   }
@@ -146,7 +159,11 @@ export function controls(s,root,world,eye) {
       b.mode='held';b.q.copy(a.q);b.fill=a.fill;
       g.b=b;g.offset.subVectors(a.p,point);
       a.cool=.6;a.scale=0;
-      if(rainbow(a.type))a.color=colors[hue++%colors.length];
+      // The golden bottle is there once, then the paint is back.
+      if(a.type==='gold-bottle')become(a,'paint-bottle');
+      const list=palettes[a.type];
+      if(list)a.color=list[hue++%list.length];
+      if(++taken>=due&&a!==bottle&&!(bottle.cool>0)&&bottle.type==='paint-bottle')shine();
     }else t.touch=true;
     g.t=t;g.owns=other(g).t!==t;g.turn.identity();g.last.copy(point);g.at.copy(point);g.base.copy(point);g.v.setScalar(0);g.lost=0;
     h.buzz?.(.18,20);
@@ -163,6 +180,7 @@ export function controls(s,root,world,eye) {
     for(const a of rack)if(a.cool>0){
       a.cool=Math.max(0,a.cool-dt);a.scale=1-clamp(a.cool/.32)**3;
     }
+    if(bottle.type==='gold-bottle')bottle.q.multiply(turning.setFromAxisAngle(vertical,dt*.9));
     sdk?.sync();
     for(const t of targets)if(!t.item){
       t.touch=t.poked||t.captured;

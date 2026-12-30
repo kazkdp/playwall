@@ -60,5 +60,25 @@ levelled to match the synthesised sounds they replace.
 | egg_1–3 | I with a drip from W |
 | drip, drip_2–5 | W, single drops |
 
+## Ducks, balls, coins, slime and the golden bottle, 2026-12-30
+
+All CC0, checked on their OpenGameArt pages. Cut, pitched and levelled.
+
+| Input | Creator and source |
+| --- | --- |
+| Q | bart, [Squeak toy sounds](https://opengameart.org/content/squeak-toy-sounds) |
+| N | enci23, [Coin sounds 1](https://opengameart.org/content/coin-sounds-1) |
+| J | Kenney, [85 short music jingles](https://opengameart.org/content/85-short-music-jingles) |
+| M | pwl, [Bell dings / chimes](https://opengameart.org/content/bell-dingschimes) |
+
+| Game files | Layers |
+| --- | --- |
+| duck_1–4 | Q, single squeaks |
+| coin_1–5, cash_1–3, spin_1–2 | N, single coins, handfuls and coins spinning down |
+| slime_1–5 | B slime_04, 09, 10, 15 and 13 |
+| fanfare | J steel, pizzicato and sax jingle 10 with M |
+| chime | M |
+| boing_1–3 | Synthesised for this game, no recording |
+
 `../walnut.webp` and `../oak.webp` are timber pictures generated for this game
 with Google Gemini, not photographs.

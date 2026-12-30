@@ -2,7 +2,7 @@ import { PositionalAudio } from 'three';
 import { clamp, far } from './layout.js';
 
 export const voiceCount=28;
-export const delayBetween={slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
+export const delayBetween={duck:.05,coin:.012,cash:.05,spin:.2,boing:.02,thump:.05,slime:.05,fanfare:1,chime:.5,slosh:.25,snap:.041,drip:.16,fracture:.017,clink:.014,knock:.03,marble:.011,pop:.018,skitter:.03,
   candy:.011,rattle:.05,shake:.05,egg:.02,wood:.045,thud:.028,splash:.024};
 const files={
   clink:['clink_1','clink_2','clink_3','clink_4','clink_5','clink_6','clink_7','clink_8'], knock:['knock_1','knock_2'],
@@ -10,14 +10,16 @@ const files={
   marble:['marble_1','marble_2','marble_3','marble_4'],drip:['drip','drip_2','drip_3','drip_4','drip_5'],slosh:['slosh'],snap:['snap'],
   skitter:['skitter_1','skitter_2','skitter_3','skitter_4'],pop:['balloon_pop'],
   candy:['candy_1','candy_2','candy_3','candy_4','candy_5'],rattle:['rattle_1','rattle_2','rattle_3'],shake:['shake_1','shake_2','shake_3'],egg:['egg_1','egg_2','egg_3'],splash:['splat_heavy','splash_2','splash_3'],
-  split:['melon_split'],ceramic:['ceramic_break'],wood:['wood_roll'],thud:[],
+  split:['melon_split'],duck:['duck_1','duck_2','duck_3','duck_4'],
+  coin:['coin_1','coin_2','coin_3','coin_4','coin_5'],cash:['cash_1','cash_2','cash_3'],spin:['spin_1','spin_2'],boing:['boing_1','boing_2','boing_3'],
+  thump:['boing_1','boing_2'],slime:['slime_1','slime_2','slime_3','slime_4','slime_5'],fanfare:['fanfare'],chime:['chime'],wood:['wood_roll'],thud:[],
 };
 const clips=import.meta.env ? import.meta.glob('./sfx/*.{ogg,mp3}',{query:'?url',import:'default',eager:true}):{};
 const lengths={marble:.06,drip:.21,slosh:.33,snap:.13,fracture:2.22,clink:.47,skitter:.19,candy:.05,rattle:.3,shake:.3,egg:.18,pop:.21,splash:.54,
-  split:.39,ceramic:.76,wood:.14,thud:.26};
+  split:.39,duck:.22,coin:.13,cash:.4,spin:.6,boing:.2,thump:.15,slime:.4,fanfare:1.2,chime:.9,wood:.14,thud:.26};
 // How long a sound may wait behind a neighbour before it is dropped.
-const patience={fracture:.13,clink:.06,skitter:.09,marble:.03,candy:.03,knock:.05};
-const modes={marble:2900,snap:2350,clink:1182,candy:1200,egg:1700,rattle:2600,shake:1300,ceramic:716,skitter:2000,thud:87,wood:264,pop:215};
+const patience={coin:.03,boing:.05,duck:.04,slime:.08,fanfare:1,chime:.5,fracture:.13,clink:.06,skitter:.09,marble:.03,candy:.03,knock:.05};
+const modes={marble:2900,snap:2350,clink:1182,candy:1200,egg:1700,rattle:2600,shake:1300,duck:1500,coin:3800,cash:3200,spin:3600,boing:240,thump:160,fanfare:784,chime:1568,skitter:2000,thud:87,wood:264,pop:215};
 export function synth(ctx,key){
   const rate=48000, duration=lengths[key], out=ctx.createBuffer(1,Math.round(rate*duration),rate);
   const y=out.getChannelData(0),rnd=Math.random;
@@ -30,7 +32,7 @@ export function synth(ctx,key){
       y[j+start]+=Math.sin(phase)*Math.min(1,j/10)*gain*(1-t)**3;
     }
   }
-  const wet=key==='drip'||key==='slosh'||key==='splash';
+  const wet=key==='drip'||key==='slosh'||key==='splash'||key==='slime';
   if(wet){
     let rumble=0;
     for(let i=0;i<y.length;i++){
@@ -58,11 +60,10 @@ export function synth(ctx,key){
     ping(.0011,f*4.15,duration*.4,.23);
     const length=key==='pop'?.016:key==='fracture'?.0024:.006;
     for(let j=0;j<rate*length;j++)y[j]+=(rnd()*2-1)*(1-j/(rate*length))*(key==='fracture'?2:.62);
-    if(key==='fracture'||key==='ceramic'){
-      const glass=key==='fracture';
-      for(let i=0;i<(glass?284:68);i++){
+    if(key==='fracture'){
+      for(let i=0;i<284;i++){
         const t=rnd()**2.43;
-        const hz=glass?4000+rnd()*11000:f*(.58+rnd()*4);
+        const hz=4000+rnd()*11000;
         ping(t*duration*.96,hz,.013+rnd()*.088,(.09+.36*rnd())*(1-t)**1.6);
         ping(t*duration*.97,hz*.327,.02+rnd()*.131,.19*(1-t));
       }
@@ -167,7 +168,7 @@ export function courtyardSound(root,listener,L,assets=clips){
       else if(!slot)slot=pool[i];
     }
     // Leave room for a whole wave of primary breaks during runoff.
-    if(active>=voiceCount-7 && (key==='slosh'||key==='drip'||key==='skitter'||key==='marble'||key==='knock'))return;
+    if(active>=voiceCount-7 && (key==='slosh'||key==='drip'||key==='skitter'||['marble','coin','duck','boing','knock'].includes(key)))return;
     if(!slot&&key==='fracture'){
       slot=pool[0];for(let i=1;i<pool.length;i++)if(pool[i].until<slot.until)slot=pool[i];
     }
@@ -182,7 +183,7 @@ export function courtyardSound(root,listener,L,assets=clips){
     source.buffer=list[index];
     source.playbackRate.value=pitch*(.95+Math.random()*.1);
     place(speaker,p);
-    speaker.gain.gain.value=clamp(amp)*(key==='fracture'?.54:.42)/Math.sqrt(1+active*.16);
+    speaker.gain.gain.value=clamp(amp)*(key==='fracture'||key==='fanfare'?.54:.42)/Math.sqrt(1+active*.16);
     // Gentle touches are dull. Hard blows excite the bright glass modes, and
     // air and distance take the top off again.
     const down=clamp(-p.z/far);

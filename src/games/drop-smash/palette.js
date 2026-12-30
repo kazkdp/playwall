@@ -1,10 +1,12 @@
+import { colors } from './layout.js';
 import { brokenParts, profiles } from './remains.js';
 
 // Sizes in metres. Half is the axial half-length. `limit` is the blow, in
 // m/s straight into the surface, that breaks a prop at once. `fate` is the
 // range of steps it can reach before an ordinary knock finishes it.
 // A prop is a vessel (`shape`) and what is in it: `load` names the grains,
-// `ml` is liquid and `runny` how thin that is (0 is paint).
+// `ml` is liquid and `runny` how thin that is (0 is paint). `slime` is one
+// thick blob instead of paint.
 function prop(r,half,mass,bounce,color,material='glass',extra={}) {
   return {r,half,mass,bounce,color,material,neck:0,limit:Infinity,shape:null,load:null,ml:0,runny:0,...extra};
 }
@@ -17,12 +19,14 @@ export const matter={
   jug:jug(3.9,0x35c9d6,{ml:1900}),
   'rainbow-jar':jar(2.1,0xf22b35,{ml:1300,rainbow:true}),
   'marble-jar':jar(1.6,0x14aeae,{load:'marble'}),
-  'marble-jug':jug(3.6,0x8fd6e8,{load:'marble'}),
-  'marbles-in-paint':candyJar(2,0xffcf12,{load:'marble',ml:620}),
+  'duck-jug':jug(2.2,0x8fd6e8,{load:'duck'}),
+  'ball-jar':candyJar(1.3,0x2ea8ff,{load:'ball'}),
+  'coin-jar':jar(2.6,0xe0a21a,{load:'coin'}),
+  'slime-jar':candyJar(1.7,0x53e01c,{ml:950,slime:true}),
+  // Turns up now and then in the place of a paint bottle. See `golden`.
+  'gold-bottle':prop(.056,.132,.6,.3,0xffb91e,'glass',{shape:'paint-bottle',neck:.027,limit:3.9,fate:[5,11]}),
   'sweets-jar':candyJar(1.3,0xff5aa5,{load:'sweet'}),
-  'sweets-balloon':balloon(.9,0xff9ed2,{load:'sweet'}),
   balloon:balloon(1.1,0x057cff,{ml:560,runny:1}),
-  mug:prop(.052,.056,.36,.24,0xff785d,'ceramic',{shape:'mug',limit:3.6,fate:[2,10]}),
   egg:prop(.031,.038,.07,.12,0xffd23c,'shell',{limit:2.9,fate:[1,7],ml:20,runny:.5}),
   // The tray only exists in the hand and on the rack. On the ledge it leaves
   // six loose eggs behind.
@@ -32,7 +36,7 @@ export const matter={
 };
 // Vessels of one shape share their broken pieces.
 export const pieces={};
-for(const shape of [...Object.keys(profiles),'mug']){
+for(const shape of Object.keys(profiles)){
   pieces[shape]=brokenParts(shape,matter[shape]).map(part=>{
     const key=shape+'-'+part.name, {size,material,color}=part;
     matter[key]={...prop(Math.min(size.x,size.z)/2,size.y/2,part.mass,.16,color,material),part};
@@ -41,4 +45,4 @@ for(const shape of [...Object.keys(profiles),'mug']){
 }
 export const secondary=type=>type==='fruit'||!!matter[type].part;
 // Props that come in a new colour every time.
-export const rainbow=type=>['paint-bottle','jug','balloon','mug','marbles-in-paint'].includes(type);
+export const palettes={'paint-bottle':colors,jug:colors,balloon:colors,'slime-jar':[0x53e01c,0xff3fae,0x2ec4ff,0xa04dff]};

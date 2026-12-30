@@ -5,6 +5,8 @@ import { simulation } from './dynamics.js';
 import { loadHavok } from './physics.js';
 import { objectView } from './objects.js';
 import { fluidsView } from './optics.js';
+import { slimeView } from './slime.js';
+import { confettiView } from './confetti.js';
 import { gpuSpray } from './gpu-spray.js';
 import { machinery } from './machinery.js';
 import { joinery } from './joinery.js';
@@ -55,10 +57,11 @@ export default {
     const input=controls(s,root,world,eye), hands=handsInFront(world);
     const bodies=objectView(root,court,s), liquids=fluidsView(court,s,world?.renderer), shade=shades(root,s);
     s.spray=gpuSpray(court,s);
+    const slime=slimeView(court,s), paper=confettiView(root,court,s);
     const timing=frameWindow();
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
-      fixtures();shade(input.rack);bodies(input.rack);liquids.draw();s.spray.update();
+      fixtures();shade(input.rack);bodies(input.rack);liquids.draw();slime();paper();s.spray.update();
     }
     draw();
     // Prewarm traverses synchronously. No geometry or shaders are created
@@ -75,7 +78,7 @@ export default {
         get held(){return input.grips.filter(g=>g.t).map(g=>g.t.key);},
         get motion(){return {clock:s.clock,budget:s.budget};},
         get counts(){return {bodies:s.pool.filter(b=>b.live).length,waiting:s.pool.filter(b=>b.mode==='perch').length,
-          marbles:s.marbles.count,sweets:s.sweets.count,litter:s.litter.length,painted:s.film.covered()};},
+          loose:Object.fromEntries(Object.entries(s.loads).map(([name,a])=>[name,a.count])),slime:s.slimes.count,confetti:s.party.stairs.count,litter:s.litter.length,painted:s.film.covered()};},
         get view(){return {eye:eye.toArray(),origin:L.origin.toArray(),scale:L.size,dock:L.dock.toArray(),
           court:L.matrix.toArray(),steps:L.steps.length,ready:started&&!disposed};},
       },

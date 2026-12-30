@@ -9,7 +9,6 @@ export const profiles={
   'sweets-jar':[[.78,-1],[.95,-.94],[1,-.82],[1,.46],[.93,.64],[.76,.76],[.73,.84],[.83,.88],[.83,1],[.66,1]],
   'marble-jar':[[.87,-1],[1,-.92],[1,.64],[.88,.77],[.84,.86],[.95,.91],[.95,1],[.76,1]],
 };
-export const mugProfile=[[0,-1],[.79,-1],[.96,-.89],[1,.96],[.96,1],[.87,1],[.85,-.76],[0,-.76]];
 export const closures={
   'sweets-jar':[.88,0xff4f9a], 'marble-jar':[.97,0xffaf17],
   jug:[.55,0xe5ab56], 'paint-bottle':[.55,0xfaf6ea],
@@ -31,7 +30,7 @@ const outlines=[
   [[-.1,-.35,-1,-.4,-.2],[0,.8,.35,1,-.1]],
 ];
 function curved(type,m,columns,name,mass,capped=false){
-  const path=profiles[type]??mugProfile, thick=type==='mug'?.006:.0038;
+  const path=profiles[type], thick=.0038;
   const points=[], facet=[], round=[];
   const tri=(a,b,c,rim=0,side=0)=>{
     points.push(...a,...b,...c);facet.push(rim,rim,rim);
@@ -92,15 +91,7 @@ function closure(type,m){
   const points=Array.from(g.attributes.position.array);g.dispose();
   return part(points,new Array(points.length/3).fill(0),type==='jug'?'cork':'lid','closure',.014,color);
 }
-function handle(m){
-  const arc=new T.TorusGeometry(1,.216,7,18,Math.PI*1.34);
-  arc.rotateZ(-Math.PI*.67).scale(.484*m.r,.57*m.half,.52*m.r).translate(1.09*m.r,.12*m.half,0);
-  const g=arc.toNonIndexed(),points=Array.from(g.attributes.position.array);
-  arc.dispose();g.dispose();
-  return part(points,new Array(points.length/3).fill(0),'ceramic','handle',.03);
-}
 export function brokenParts(type,m){
-  if(type==='mug')return [handle(m),ring(type,m,'base',.12,j=>[-.98,-.5+.16*j],true),...shards(type,m,5,-.45,.95)];
   const jar=type.endsWith('-jar'), neck=jar?.7:.5;
   return [closure(type,m),ring(type,m,'neck',.09,j=>[neck+.1*j,.985]),
     ring(type,m,'base',.2,j=>[-.985,-.68+.11*j],true),...shards(type,m,type==='jug'?9:7,-.7,jar?.66:.42)];

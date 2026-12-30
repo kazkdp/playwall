@@ -17,7 +17,17 @@ export const glassFinish = `
   vec3 body=mix(vec3(.62,.86,.86),dyed*1.25+.06,.62)*(.72+.45*max(0.,light));
   c=body+vec3(.9,.97,1.)*(.62*bright+.4*outer+.35*lip+.4*puck)-.34*dark*(1.-.5*dyed)+.96*gloss;
   alpha=clamp(.05+.72*wall+.55*foot+.3*lip+.68*gloss+.25*bright,0.,.97);
-  if(extra.x>.5 && abs(p.y+.26)<.356){
+  if(extra.x>1.5){
+    // Polished gold, with a star pressed into the front. Nothing shows through.
+    if(!gl_FrontFacing)discard;
+    vec2 uv=vec2(atan(p.x,p.z)*.426,p.y+.26);
+    float t=atan(uv.x,uv.y), k=abs(mod(t+.6283,1.2566)-.6283), star=length(uv)-.0135/(.21*sin(k)+.109*sin(.6283-k)), press=.75*(1.-smoothstep(.006,.02,abs(star)));
+    float bend=R.y+.1*sin(5.*R.x+3.*p.y)-.5*press;
+    vec3 sky=mix(vec3(.25,.1,.01),vec3(1.5,1.1,.5),smoothstep(-.35,.7,bend));
+    sky=mix(sky,vec3(1.7,1.55,1.2),smoothstep(.72,.95,bend));
+    c=tint*(.22+.4*max(0.,light))+tint*sky*.8+vec3(1.,.93,.7)*(spec*1.8+.35*arc+.25*fres);
+    alpha=1.;
+  }else if(extra.x>.5 && abs(p.y+.26)<.356){
     // A wrap of unbleached paper with a spot-colour paint drop.
     float y=p.y+.26;
     vec2 uv=vec2(atan(p.x,p.z)*.426,y);
@@ -46,19 +56,13 @@ export const capFinish = `
       c*=.84+.13*cos(a*32.);
       if(p.y<-.54)c*=.68;
     }
+  }else if(finish==4.){
+    c=tint*vec3(1.,.72,.16)*(.5+.6*max(light,0.)+.5*max(0.,R.y))+.8*gloss;
+    if(abs(p.y)<.999)c*=.86+.14*cos(a*32.);
   }else if(finish==3.){
     c=vec3(.64,.69,.69)*(.39+.49*max(light,0.)+.28*R.y)+.55*gloss;
     if(abs(p.y)<.999)c*=.84+.12*cos(a*48.)-.37*step(.48,abs(p.y));
   }
-`;
-
-export const glazeFinish = `
-  float dip=smoothstep(.16,.21,p.y+.026*sin(p.x*6.+p.z*4.));
-  float clay=fract(52.982*fract(dot(floor((p.xy+p.z*vec2(.54,.21))*66.),vec2(.06711,.005837))));
-  vec3 glaze=mix(tint*.82, mix(tint,vec3(1.,.91,.73),.4),dip);
-  if(abs(p.y-.305)<.027 || p.y<-.86)glaze*=.52;
-  if(length(p.xz)<.874 || p.y>.94)glaze=vec3(1.,.9,.71)*(.74+.25*p.y);
-  c=glaze*(.5+.55*max(0.,light)-.18*step(.976,clay))+.82*gloss+.15*fres;
 `;
 
 export const melonFinish = `

@@ -88,7 +88,17 @@ export function debrisField(s) {
       splash(b,E,yolk,Math.round(9*detail),.05);
       s.play('splash',p,.14,1.7);
     }
-    const jug=b.m.shape==='jug', wet=b.liquid;
+    const jug=b.m.shape==='jug', {slime}=b.m, wet=b.liquid&&!slime;
+    if(slime){
+      // One lump, and a few gobs that fly off it.
+      s.slimes.spill(b);
+      for(let i=0;i<14*detail;i++){
+        const a=random()*tau,u=between(.3,1.2);
+        v.set(Math.cos(a)*u,between(.3,1.4),Math.sin(a)*u+.5*b.incoming.z);
+        drops.emit(p,v,between(.006,.014),color,1.6);
+      }
+    }
+    if(type==='gold-bottle')s.party.celebrate(p);
     if(wet){
       const drips=Math.round((jug?74:46)*detail), radius=jug?.24:b.m.rainbow?.15:.17;
       if(b.m.rainbow){
@@ -105,7 +115,7 @@ export function debrisField(s) {
     }
     if(b.material==='glass')s.spray?.burst(p,0xf2fbff,Math.round(28*detail),s.clock,.6);
     // Glass grit skips on down with the pieces and stays until it is washed.
-    const thick=type==='mug'||type==='egg', grit=Math.round((type==='egg'?13:thick?16:jug?42:28)*detail);
+    const thick=type==='egg'||type==='gold-bottle', grit=Math.round((type==='egg'?13:jug?42:28)*detail);
     for(let i=0;i<grit;i++){
       const a=random()*tau,u=between(.15,1)*(.6+.4*E)*(type==='egg'?.55:1);
       v.set(Math.cos(a)*u,between(.2,1.5)*(.5+.5*E),Math.sin(a)*u+.6*b.incoming.z);

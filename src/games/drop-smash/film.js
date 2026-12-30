@@ -25,7 +25,7 @@ export function paintFilm(s){
   const tint=new Color(), at={x:0,z:0,y:0};
   // Millilitres that make one cell a millimetre deep.
   const cell=width/across*(tread/onTread)*1000;
-  const state={depth,thin,hue,live,touched,push:0,splats:[],width,dirty:true,front:-1,flow:0,where:0};
+  const state={depth,thin,hue,live,touched,push:0,wander:0,splats:[],width,dirty:true,front:-1,flow:0,where:0};
   const bed=new Float32Array(n);
   // Paint arriving drives the pool, which answers slowly and runs down slowly.
   let drive=0;
@@ -124,6 +124,8 @@ export function paintFilm(s){
     if(drive<.006)drive=0;
     state.push+=(drive-state.push)*Math.min(1,dt*1.6);
     if(!drive&&state.push<.006)state.push=0;
+    // The eddies wander only while the paint moves.
+    state.wander+=dt*Math.min(1,state.push*1.5);
   }
   // On the landing the paint finds its own level over the dish.
   function spread(i,x,k){
