@@ -67,17 +67,20 @@ export function scoop(root,shared){
         gl_FragColor=vec4(mix(vec3(.34,1.,1.),vec3(1.,.87,.28),mode),a);
       }`
   }));
-  root.add(orb,ring,pearl,hint);
-  ring.renderOrder=hint.renderOrder=6;
+  const handHint=hint.clone();
+  root.add(orb,ring,pearl,hint,handHint);
+  ring.renderOrder=hint.renderOrder=handHint.renderOrder=6;
   orb.renderOrder=pearl.renderOrder=5;
   let spent=0;
-  return ({state:s,hand,carrying:f},dt)=>{
+  return ({state:s,hand,fish,carrying:f},dt)=>{
     const active=s.phase==='shallows'||s.phase==='reef'||s.phase==='whale';
-    const show=active&&hand.tracked&&!f&&s.visitorCount<2;
+    const shallow=s.phase==='shallows';
+    const show=active&&hand.tracked&&!f&&s.visitorCount<2&&(!shallow||fish.some(b=>b.state==='pool'));
     const lit=s.ready!==null;
     mode.value=lit||f?1:0;
     pearl.visible=show;ring.visible=show;orb.visible=show||!!f;
     hint.visible=show&&(lit||!hand.armed);
+    handHint.visible=shallow&&hint.visible;
     if(f){
       orb.position.copy(f.p);
       orb.scale.setScalar(f.mesh.scale.x*(.65+.16*ease((f.age-.54)*3.7)));
@@ -87,11 +90,21 @@ export function scoop(root,shared){
     const r=s.radius;
     pearl.position.copy(hand.anchor);pearl.position.y+=.052;
     pearl.scale.setScalar(lit?.037:.026);
+    handHint.position.copy(pearl.position);
+    handHint.position.y+=lit?.084:-.097;
+    handHint.scale.setScalar(.068);
     ring.position.copy(s.ring);
     ring.scale.setScalar(r*(hand.armed?1:.72));
     hint.scale.setScalar(Math.max(.096,1.37*r));
-    hint.position.copy(s.ring);hint.position.y+=r*1.75+.04;
-    orb.position.copy(s.ring);
+    // Leave the contact ring under the hand. The gold film hugs exactly
+    // one youngster, even when two siblings are within the ring.
+    const selected=shallow&&lit?fish[s.ready]:null;
+    orb.position.copy(selected?selected.p:s.ring);
+    hint.position.copy(orb.position);hint.position.y+=r*1.75+.04;
+    if(selected){
+      orb.scale.setScalar(Math.max(r,selected.mesh.scale.x*.63));
+      return;
+    }
     const scale=r*(hand.armed?1:1+.37*ease(spent*6));
     orb.scale.set(scale,scale*(lit?.93:.54),scale);
     orb.visible=spent<.18;

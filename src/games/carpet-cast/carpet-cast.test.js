@@ -93,10 +93,10 @@ test('indexed surfaces contain finite data and valid attributes',()=>{
   }
 });
 
-function fixture(z=1.62,context=room){
+function fixture(z=1.62,context=room,space=area){
   const group=new Group(),head=new Group();
   head.position.copy(eye);head.position.z=z;
-  const sim=game.create({group,head,PW:1.1,PH:.66,room:context,space:()=>area});
+  const sim=game.create({group,head,PW:1.1,PH:.66,room:context,space:()=>space});
   const h={x:.2,y:-.24,z:z-.3,id:'right',hand:true};
   const state=sim.state, tick=(n=1,hands=[h])=>{for(let i=0;i<n;i++)sim.update(1/40,0,[],hands);};
   const until=(fn,limit=500)=>{
@@ -125,7 +125,7 @@ function fixture(z=1.62,context=room){
     tick();
   };
   tick();
-  return {group,sim,state,tick,h,until,steer,play,animals};
+  return {group,head,sim,state,tick,h,until,steer,play,animals};
 }
 
 test('three separate rock pools leave the brass rim and scanned furniture clear',()=>{
@@ -154,13 +154,138 @@ test('spill, idle, missed scoop, tracking recovery and gentle lift in a chosen p
   h.y-=.09;until(()=>s.ready===1);
   tick(320);assert.equal(s.carrying,null);
   tick(60,[]);h.y+=.29;tick(60);assert.equal(s.carrying,null);
-  until(()=>s.ready===1);
+  // Park just inside the wide turn. A slow lift needn't chase the fish.
+  const b=s.pools[1];
+  steer({...b,x:b.x+.52*b.r});
+  tick(12);until(()=>s.ready===null);until(()=>s.ready===1);
   for(let i=0;i<56;i++){h.y+=.001;tick();}
   assert.equal(s.carrying,1);assert.equal(s.rescued,0);
   tick(160,[]);
   assert.equal(s.rescued,1);assert.equal(s.fish[1].state,'free');
   assert.equal(s.phase,'shallows');assert.equal(s.pools[1].fill,0);
   assert.equal(s.pools[0].fill,1);
+});
+
+test('centre has real openings and misses, while a deliberate lift can choose any baby first',()=>{
+  const windows=[];
+  for(let i=0;i<3;i++){
+    const {state:s,tick,steer,h,animals,until}=fixture();
+    until(()=>s.phase==='shallows');
+    assert.equal(s.guide,0);
+    const b=s.pools[i];
+    steer(b);tick(15);
+    let lit=0;
+    for(let j=0;j<480;j++){
+      tick();
+      if(s.ready===i)lit++;
+      assert.ok(animals[i].position.distanceTo(V(b.x,b.y,b.z))<b.r*.56);
+    }
+    assert.equal(s.carrying,null);
+    assert.ok(lit>0&&lit<455);
+    windows.push(lit);
+    // Lift at centre with the swimmer well out at the edge, then lower.
+    until(()=>s.ready===null&&Math.abs(animals[i].position.x-b.x)>b.r*.41);
+    h.y+=.06;tick(8);
+    assert.equal(s.carrying,null);assert.ok(!s.armed);
+    h.y-=.06;tick(8);
+    for(let j=0;j<60&&s.carrying===null;j++){
+      steer(animals[i].position);
+      if(s.ready===i)h.y=-.18;
+      tick();
+    }
+    assert.equal(s.carrying,i);assert.equal(s.rescued,0);
+  }
+  assert.ok(windows[0]>windows[1]&&windows[1]>windows[2],String(windows));
+});
+
+test('three misses lengthen the next turn without a pickup or a permanent slowdown',()=>{
+  const {state:s,tick,steer,h,animals,until}=fixture();
+  until(()=>s.phase==='shallows');
+  const b=s.pools[1];
+  steer({...b,z:b.z+.98*b.r});tick(10);
+  for(let n=0;n<3;n++){
+    h.y+=.065;tick(6);assert.ok(!s.armed);
+    h.y-=.065;tick(6);assert.ok(s.armed);
+  }
+  const right=()=>animals[1].position.x>b.x;
+  const halfStroke=()=>{
+    const side=right(),start=s.elapsed;
+    until(()=>right()!==side);
+    return s.elapsed-start;
+  };
+  halfStroke();
+  const assisted=halfStroke(),normal=halfStroke();
+  assert.ok(assisted>normal+.5);
+  assert.ok(Math.abs(normal-2.95)<.05);
+  assert.equal(s.carrying,null);assert.equal(s.rescued,0);
+});
+
+test('shared pools allow out-of-order rescues, greet arrivals and send a wave before opening the reef',()=>{
+  for(const z of [1.62,.79]){
+    let boxes=[];
+    const {state:s,tick,steer,h,animals,until}=fixture(z,{...room,furniture:()=>boxes},
+      z===1.62?{...area,x0:-.75,x1:.75}:area);
+    until(()=>s.phase==='shallows');
+    assert.equal(s.pools.length,z===1.62?1:2);
+    assert.ok(s.pools[0].shared);
+    if(z===1.62)assert.ok(s.pools[0].compact);
+    const original=s.opening;
+    let home=0;
+    for(const i of [2,0,1]){
+      h.y=-.24;
+      for(let j=0;j<200&&s.carrying===null;j++){
+        steer(animals[i].position);
+        if(s.ready===i)h.y=-.18;
+        tick();
+      }
+      assert.equal(s.carrying,i);
+      until(()=>s.fish[i].state==='visit');
+      assert.equal(s.greeting,null);
+      assert.equal(s.rescued,home);
+      if(i===1){
+        // Block just the glass approach after launch, leaving the floor clear.
+        boxes=[{min:[-2,-1.35,.01],max:[2,.5,.06]}];
+        tick(170,[]);
+        assert.equal(s.fish[i].state,'enter');
+        assert.equal(s.phase,'shallows');assert.equal(s.rescued,2);
+        assert.equal(s.greeting,null);assert.equal(s.wave,0);
+        boxes=[];
+      }
+      until(()=>s.fish[i].state==='free');
+      assert.ok(animals[i].position.z<room.glassZ);
+      assert.equal(s.greeting,i);
+      assert.equal(s.rescued,++home);
+      if(i===2)assert.equal(s.pools[0].fill,1);
+      if(i!==1)until(()=>s.greeting===null);
+    }
+    assert.equal(s.phase,'reunion');assert.equal(s.wave,0);
+    until(()=>s.wave>.4);
+    assert.equal(s.phase,'reunion');
+    assert.ok(s.fish.every(f=>f.state!=='reef'));
+    until(()=>s.wave===1);
+    until(()=>s.phase==='reef');
+    assert.equal(s.opening,original);
+    assert.ok(s.fish.some(f=>f.state==='reef'));
+  }
+});
+
+test('losing head pose cancels a pending lift, losing the floor preserves a secured baby',()=>{
+  let boxes=[];
+  const {head,h,state:s,tick,steer,until}=fixture(1.62,{...room,furniture:()=>boxes});
+  until(()=>s.phase==='shallows');
+  steer(s.pools[0]);until(()=>s.ready===0);
+  head.position.y=NaN;tick(3);
+  assert.equal(s.tracked,false);assert.equal(s.ready,null);
+  h.y+=.15;head.position.y=eye.y;tick(12);
+  assert.equal(s.carrying,null);
+  until(()=>s.ready===0);
+  h.y+=.06;until(()=>s.carrying===0);
+  boxes=[{min:[-3,-2,0],max:[3,.5,3]}];
+  until(()=>s.opening===null);
+  tick(160,[]);
+  assert.equal(s.carrying,0);assert.equal(s.rescued,0);
+  boxes=[];tick(250,[]);
+  assert.equal(s.fish[0].state,'free');assert.equal(s.rescued,1);
 });
 
 test('later obstacles relocate pools without losing a secured rescue',()=>{
@@ -199,6 +324,9 @@ test('pool arrivals unlock the original reef, overlapping visits, whale, process
     }
   }
   assert.equal(state.cycle,3,JSON.stringify(state));
+  assert.equal(state.wave,0);assert.equal(state.greeting,null);
+  assert.equal(state.ready,null);assert.equal(state.rescued,0);
+  assert.ok(state.pools.every(p=>p.misses===0));
   assert.ok(expanded&&normal);
   assert.equal(max,2);assert.equal(phases.size,7);
   assert.deepEqual(resources(),start);
