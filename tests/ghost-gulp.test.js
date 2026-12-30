@@ -839,3 +839,55 @@ test('a gulp that began before time ran out still counts',()=>{
   assert.equal(s.score,1);
   assert.equal(s.phase,'play');
 });
+
+import { boundaryReader, playfield as safe } from '../src/games/ghost-gulp/floor.js';
+const eye={x:0,z:1.6},identity=new Matrix4();
+const box={scanned:true,x0:-2,x1:2,z1:3.7,floorY:-1.4};
+const polygon=(...pairs)=>pairs.map(([x,z])=>({x,z}));
+function planes(points,y=-1.34) {
+  const object3D=new Group();
+  object3D.position.y=y;
+  const entities=[{object3D,getValue:()=>({semanticLabel:'floor',polygon:points})}];
+  return {getSystem:()=>({queries:{planeEntities:{entities}}})};
+}
+const L=polygon([-2,0],[2,0],[2,2],[0,2],[0,3.7],[-2,3.7]);
+const turned=polygon([-2,2],[0,0],[2,2],[0,4]);
+const guard=polygon([-1.2,.2],[1.2,.2],[1.2,2.8],[-1.2,2.8]);
+const table={furniture:()=>[{label:'table',min:[-.35,-1.4,1],max:[.35,-.3,1.6]}]};
+test('floor uses the scan underfoot, rotated walls, furniture and the area cap',()=>{
+  const plain=safe(eye,{},null,{},identity);
+  assert.equal(plain.nx,30);assert.equal(plain.nz,25);
+  assert.ok(plain.area>4.6);
+  for(const points of [L,turned]) {
+    const f=safe(eye,box,planes(points),table,identity);
+    assert.ok(f.area>3 && f.area<=10);
+    assert.ok(Math.abs(f.y+1.335)<1e-5);
+    f.floor.forEach((open,k)=>{
+      if(!open) return;
+      const x=f.x0+(k%f.nx+.5)*.08,z=f.z0+(Math.floor(k/f.nx)+.5)*.08;
+      assert.ok(inside(points,x,z) && (Math.abs(x)>=.43 || z<=.92 || z>=1.68));
+    });
+  }
+  assert.ok(safe(eye,box,null,{},identity).area<=10);
+});
+test('optional boundary has one request, fresh pose and geometry, frozen snapshots and safe fallback',async()=>{
+  const floor=p=>safe(eye,box,null,{},identity,p);
+  const b={boundsGeometry:guard};
+  let calls=0;
+  const read=boundaryReader({session:{async requestReferenceSpace(kind){
+    assert.equal(kind,'bounded-floor');calls++;return b;
+  }},xrFrame:{getPose:()=>({transform:{matrix:new Matrix4().makeTranslation(1,0,0).elements}})}});
+  await Promise.resolve();
+  const inv=new Matrix4().makeTranslation(-1,0,0);
+  const first=floor(read(inv));
+  assert.ok(first.area>4 && first.area<5);
+  for(const p of [[],[{}],polygon([0,0],[NaN,1],[1,1]),guard.map(q=>({...q,x:q.x+5})),
+    guard.map(q=>({...q,x:q.x*.3}))]) {
+    b.boundsGeometry=p;
+    assert.deepEqual(floor(read(inv)).floor,floor(null).floor);
+  }
+  assert.equal(calls,1);assert.ok(first.area<5);
+  const refused=boundaryReader({session:{async requestReferenceSpace(){throw Error();}}});
+  await Promise.resolve();
+  assert.equal(refused(inv),null);
+});

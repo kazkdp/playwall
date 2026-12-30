@@ -15,7 +15,7 @@ export function inside(points,x,z) {
 }
 
 const near={x:0,z:0,d:0};
-function nearest(points,x,z) {
+export function nearest(points,x,z) {
   near.d=Infinity;
   for(let i=0,j=points.length-1;i<points.length;j=i++) {
     const a=points[j],b=points[i],dx=b.x-a.x,dz=b.z-a.z;
@@ -70,7 +70,7 @@ export function outline(field,world,inverse) {
       const points=[];
       for(const q of plane.polygon) {
         v.set(q.x,q.y??0,q.z).applyMatrix4(transform);
-        if(Number.isFinite(v.x+v.z)) points.push({x:v.x,z:v.z});
+        if(Number.isFinite(v.x+v.z)) points.push({x:v.x,y:v.y,z:v.z});
       }
       if(points.length<3) continue;
       const d=inside(points,e.x,e.z)?0:nearest(points,e.x,e.z).d;
