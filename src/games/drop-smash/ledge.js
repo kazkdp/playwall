@@ -20,7 +20,7 @@ export function ledgeBoard(s,send){
     if(!b.stands)b.goalQ.multiply(sideways).multiply(spin.setFromAxisAngle(vertical,b.turned));
   }
   function place(b,x,z){
-    const {m}=b, long=m.neck>0||b.type==='mug';
+    const {m}=b, long=m.neck>0;
     axis.set(0,1,0).applyQuaternion(b.q);
     // Set down upright it stands, set down tilted it lies across the ledge.
     b.stands=long&&Math.abs(axis.y)>.8;

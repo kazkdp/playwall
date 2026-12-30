@@ -83,9 +83,7 @@ export function physics(H,L,pool,contact) {
       id=compound();
       for(const [y,size] of [[r-h,r],[h-.74*r,.74*r]])
         H.HP_Shape_AddChild(id,shape(H.HP_Shape_CreateSphere([0,y,0],size),.45,b),child);
-    } else if(type==='mug')
-      id=shape(H.HP_Shape_CreateCylinder([0,-h,0],[0,h,0],r),.24,b);
-    else id=sphere(r,.5,b);
+    } else id=sphere(r,.5,b);
     const mass=H.HP_Shape_BuildMassProperties(id)[1];
     // The pinned API stores *specific* inertia. Keep its principal axes.
     mass[1]=m.mass;
@@ -163,7 +161,7 @@ export function physics(H,L,pool,contact) {
     if(a.liquid){
       // Nominal mass already includes 76% fill. Only replace that
       // portion, preserving Havok's principal frame and specific inertia.
-      const liquid=a.m.shape==='jug'?.87:a.m.load?.3:.64;
+      const liquid=a.m.shape==='jug'?.87:.64;
       const delta=a.fill-.76;
       mass=a.properties;
       mass[0][1]=source[0][1]+a.m.half*liquid*delta*.52;

@@ -1,9 +1,11 @@
 import { Vector3, Quaternion } from 'three';
 import { clamp, colors, count, eggColors, far, landingY, layers, surface } from './layout.js';
-import { matter, pieces, rainbow, secondary } from './palette.js';
+import { matter, palettes, pieces, secondary } from './palette.js';
 import { wedges } from './fracture.js';
 import { capacity, physics, tick } from './physics.js';
-import { grains, marble, sweet } from './grains.js';
+import { grains, loads } from './grains.js';
+import { slimes } from './slime.js';
+import { confetti } from './confetti.js';
 import { paintFilm } from './film.js';
 import { ledgeBoard } from './ledge.js';
 import { slosh, resetLiquid, reactLiquid } from './slosh.js';
@@ -18,7 +20,7 @@ function body(){
 }
 const mute=()=>{};
 // What a full vessel says when it is knocked.
-const filling={marble:'rattle',sweet:'shake'};
+const filling=load=>loads[load].jar;
 const impactInterval=.07;
 // Seconds the cracks take to run round a vessel before it lets go. A blow far
 // past what it can bear leaves less time.
@@ -36,7 +38,7 @@ export const keep={litter:320,whole:10}, fade=.5, washSpeed=3.2;
 export function contactVelocity(out,b,p){
   return out.subVectors(p,b.com).cross(b.spin).negate().add(b.incoming);
 }
-// Ease toward full energy so a mug, a bottle and a jug still differ after
+// Ease toward full energy so an egg, a bottle and a jug still differ after
 // the same fall instead of all reaching the ceiling.
 export function impactEnergy(mass,speed){
   return clamp(1-Math.exp(-mass*speed*speed/14),.2,1);
@@ -65,7 +67,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(stepping)b.changedAt=s.clock;
     b.type=type;b.m=matter[type];b.mass=b.m.mass;b.material=b.m.material;b.piece=secondary(type);
     b.serial=++serial;b.mode='free';b.age=0;b.part=-1;
-    b.color=color??(rainbow(type)?colors[hue++%colors.length]:b.m.color);
+    b.color=color??palettes[type]?.[hue++%palettes[type].length]??b.m.color;
     b.fill=between(.7,.85);
     resetLiquid(b);
     b.p.set(x,y,z);b.q.identity();b.v.setScalar(0);b.w.setScalar(0);
@@ -74,7 +76,7 @@ export function simulation(L,play=mute,random=Math.random) {
     // Every shell has a step it will not get past. A few have none and make
     // it down whole, which is what keeps you watching.
     const fate=b.m.fate;
-    b.fate=!fate?Infinity:random()<.06?Infinity:Math.round(between(...fate));
+    b.fate=!fate?Infinity:random()<.06&&type!=='gold-bottle'?Infinity:Math.round(between(...fate));
     // Every vessel keeps its own note from the first knock to the last.
     b.voice=between(.88,1.14);b.gait=between(.8,1.5);
     b.entered=b.broken=b.whole=false;b.placed=true;
@@ -121,7 +123,7 @@ export function simulation(L,play=mute,random=Math.random) {
     board.place(b,x,z);
     play('wood',b.goal,b.m.shape==='balloon'?.12:.35);
     if(b.m.neck)play('clink',b.goal,.06,b.voice);
-    if(b.m.load)play(filling[b.m.load],b.goal,.12,1.1);
+    if(b.m.load)play(filling(b.m.load),b.goal,.12,1.1);
   }
   function launch(b,thrown=false){
     if(b.type==='eggs'){
@@ -174,7 +176,8 @@ export function simulation(L,play=mute,random=Math.random) {
       w.next=s.clock+.06;
       if(g.id!==w.step)play('splash',point.set(0,g.y,-d),.2+.1*random(),between(1.15,1.5));
       w.step=g.id;s.fx.rinse(d);
-      s.marbles.wash(d);s.sweets.wash(d);
+      for(const a of piles)a.wash(d);
+      s.slimes.wash(d);s.party.wash(d);
       for(const b of pool)if(b.live&&(b.piece||b.whole)&&-b.p.z<d)b.expires=Math.min(b.expires,s.clock+fade+.2);
     }
     for(const a of s.litter)if(a.end===Infinity&&-a.p.z<d){a.end=s.clock+.25+.35*random();a.slide=between(.9,1.6);}
@@ -188,7 +191,7 @@ export function simulation(L,play=mute,random=Math.random) {
     for(const a of s.litter)if(a.end===Infinity)extra++;
     for(let i=0,n=0;i<s.litter.length&&n<Math.min(8,extra);i++)
       if(s.litter[i].end===Infinity){s.litter[i].end=s.clock+fade;n++;}
-    if(s.budget<.75){s.marbles.trim(marble.limit*s.budget*.7);s.sweets.trim(sweet.limit*s.budget*.7);}
+    if(s.budget<.75)for(const a of piles)a.trim(a.spec.limit*s.budget*.7);
     let whole=-keep.whole,first=null;
     for(const b of pool)if(b.live&&b.whole&&b.expires===Infinity){whole++;if(!first||b.serial<first.serial)first=b;}
     if(whole>0)first.expires=s.clock+fade;
@@ -225,7 +228,7 @@ export function simulation(L,play=mute,random=Math.random) {
   // The last knock. The shell stays in one piece for a moment, pinned where it
   // struck, while the cracks run from that spot all the way round.
   function shatter(b,speed){
-    if(!['glass','ceramic','rind'].includes(b.material)){rupture(b);return;}
+    if(!['glass','rind'].includes(b.material)){rupture(b);return;}
     b.raceTime=speed>=b.m.limit?race.blow:race.knock;
     b.cracking=s.clock+b.raceTime;
     b.crack.copy(point);
@@ -233,7 +236,7 @@ export function simulation(L,play=mute,random=Math.random) {
     b.v.addScaledVector(b.normal,-b.v.dot(b.normal)).multiplyScalar(.5);b.w.multiplyScalar(.45);
     s.engine.velocity(b);
     if(b.type!=='melon')play('snap',b.hit,clamp(.1+.07*speed,.1,.35),b.voice*(b.m.shape==='jug'?.8:1.1));
-    if(b.m.load)play(filling[b.m.load],b.hit,clamp(.2*speed,.08,.5),b.voice);
+    if(b.m.load)play(filling(b.m.load),b.hit,clamp(.2*speed,.08,.5),b.voice);
   }
   function crackle(b){
     b.hit.add(b.p).sub(b.from);
@@ -257,10 +260,12 @@ export function simulation(L,play=mute,random=Math.random) {
     s.engine.remove(b);
     s.fx.impact(b,E);
     const skin=b.m.shape==='balloon', jug=b.m.shape==='jug';
-    const key=skin?'pop':{melon:'split',mug:'ceramic',egg:'egg'}[b.type]??'fracture';
+    const key=skin?'pop':{melon:'split',egg:'egg'}[b.type]??'fracture';
     play(key,b.hit,.45+.5*Math.sqrt(E),(jug?.78:b.m.load?.93:1)*between(.94,1.06));
     if(E>.4&&!skin&&b.type!=='egg')play('thud',b.hit,.8*E);
-    if(b.m.load)(b.m.load==='marble'?s.marbles:s.sweets).spill(b);
+    if(b.m.load)s.loads[b.m.load].spill(b);
+    if(b.m.slime)play('slime',b.hit,.6,.85);
+    if(b.type==='gold-bottle')play('fanfare',b.hit,1);
     if(skin){b.breakAt=s.clock+.03;b.squash=.24;return;}
     fragment(b);
   }
@@ -270,14 +275,13 @@ export function simulation(L,play=mute,random=Math.random) {
     if(b.type==='egg'){play('knock',b.hit,clamp(.1*speed,.04,.2),1.5*b.voice);return;}
     if(b.type==='melon'){play('thud',b.hit,clamp(speed*.26,.1,.7),.69);return;}
     if(b.m.shape==='balloon'){
-      if(b.m.load)play('shake',b.hit,clamp(.2*speed,.08,.5),between(.8,.95));
-      else play('slosh',b.hit,clamp(speed*.14,.07,.4),.84);
+      play('slosh',b.hit,clamp(speed*.14,.07,.4),.84);
       return;
     }
     play('clink',b.hit,clamp(.17*speed**1.4,.05,.9),
-      b.voice*(neck?1.2:1)*(1.22-.27*b.fill)*(b.m.shape==='jug'?.71:b.type==='mug'?.86:1));
+      b.voice*(neck?1.2:1)*(1.22-.27*b.fill)*(b.m.shape==='jug'?.71:1));
     // What is inside answers a moment later: that rattle is half the fun.
-    if(b.m.load)play(filling[b.m.load],b.hit,clamp(.2*speed,.08,.6),between(.9,1.12)*(b.m.shape==='jug'?.84:1));
+    if(b.m.load)play(filling(b.m.load),b.hit,clamp(.2*speed,.08,.6),between(.9,1.12)*(b.m.shape==='jug'&&b.m.load!=='duck'?.84:1));
     if(speed>1.2)play('knock',b.hit,clamp(.12*speed**1.4,.05,.5),b.voice*(b.m.shape==='jug'?.7:.95));
   }
   function damage(b){
@@ -303,7 +307,7 @@ export function simulation(L,play=mute,random=Math.random) {
     }
     if(flat&&step>=0){s.fx.paddle(b,speed);if(speed>.7)stir(b,speed);}
     // Cracks spread over the last few steps before the end.
-    if(b.material==='glass'||b.type==='mug'||b.type==='melon'){
+    if(b.material==='glass'||b.type==='melon'){
       if(speed>.8&&step>=b.fate-3){b.crack.copy(point);b.damage=clamp(1-(b.fate-step)*.25,.2,1);}
     }
     if(b.material==='balloon'){
@@ -327,7 +331,7 @@ export function simulation(L,play=mute,random=Math.random) {
     const key=pieces[b.m.shape][index],{part}=matter[key];
     const a=spawn(key,b.p.x,b.p.y,b.p.z,part.color??(b.m.rainbow?layers[index%4]:b.color),true);
     if(!a)return;
-    a.part=index;a.parent=b.type;a.stained=b.m.ml>0||b.type==='mug';a.q.copy(b.q);
+    a.part=index;a.parent=b.type;a.stained=b.m.ml>0&&!b.m.slime||b.type==='gold-bottle';a.q.copy(b.q);
     point.copy(part.pivot).applyQuaternion(b.q);
     a.p.add(point);
     // Breaking spends most of the energy. What is left carries the pieces
@@ -371,7 +375,7 @@ export function simulation(L,play=mute,random=Math.random) {
     if(!b.entered||Math.abs(b.p.z-b.rolled)<.011)return;
     const g=surface(L,-b.p.z);
     if(!g)return;
-    const {m}=b, long=m.neck>0||b.type==='mug';
+    const {m}=b, long=m.neck>0;
     b.axis.set(0,1,0).applyQuaternion(b.q);
     const low=long?m.r*Math.hypot(b.axis.x,b.axis.z)+m.half*Math.abs(b.axis.y):m.r;
     if(b.p.y-g.y>low+.012)return;
@@ -428,6 +432,8 @@ export function simulation(L,play=mute,random=Math.random) {
       b.v.set(b.v.x,.25,Math.max(-.6,b.v.z-.6));b.w.set(-.6/b.m.r,Math.abs(b.axis.z)>.5?3*Math.sign(b.axis.x*b.axis.z||1):0,0);
       s.engine.velocity(b);b.still=0;
     }else if(g===L.landing&&!b.whole&&(b.still>.4||b.age>14)){
+      // The golden one never keeps its secret.
+      if(b.type==='gold-bottle'){b.hit.copy(b.p);b.normal.set(0,-1,0);b.impactSpeed=2;rupture(b);return;}
       b.whole=true;s.stats.whole++;
     }
   }
@@ -469,10 +475,13 @@ export function simulation(L,play=mute,random=Math.random) {
     debt+=delta;
     while(debt+1e-10>=tick){debt-=tick;step();}
     present();
-    s.marbles.update(delta);s.sweets.update(delta);s.film.update(delta);
+    for(const a of piles)a.update(delta);
+    s.slimes.update(delta);s.party.update(delta);s.film.update(delta);
   }
-  s.film=paintFilm(s);s.stains=wallStains(s);s.fx=debrisField(s);s.marbles=grains(s,marble);s.sweets=grains(s,sweet);
+  s.film=paintFilm(s);s.stains=wallStains(s);s.fx=debrisField(s);s.slimes=slimes(s);s.party=confetti(s);
+  s.loads=Object.fromEntries(Object.entries(loads).map(([name,spec])=>[name,grains(s,spec)]));
+  const piles=Object.values(s.loads);
   return Object.assign(s,{spawn,launch,drop,perch,retire,update,wash,hand:board.hand,
     init(H){s.engine=physics(H,L,pool,contact);},
-    dispose(){s.engine?.dispose();s.engine=null;s.fx.clear();s.stains.clear();s.marbles.clear();s.sweets.clear();s.film.clear();s.litter.length=0;}});
+    dispose(){s.engine?.dispose();s.engine=null;s.fx.clear();s.stains.clear();for(const a of piles)a.clear();s.slimes.clear();s.party.clear();s.film.clear();s.litter.length=0;}});
 }

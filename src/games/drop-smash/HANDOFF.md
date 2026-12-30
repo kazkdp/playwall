@@ -14,8 +14,11 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - Mask: stencil 0x80, order -90. Everything in the flight uses `pane`.
 
 ## What can be dropped (`palette.js`)
-- A prop is a vessel (`shape`) plus a filling: `load` (marble or sweet) and/or `ml` of liquid. A new item is one line there, its name in `stock`, and nothing else. Pieces, sound, collider and liquid follow from the vessel.
+- A prop is a vessel (`shape`) plus a filling: `load` (marble, sweet, ball, duck, coin) and/or `ml` of liquid. A new vessel and filling pair is one line there and its name in `stock`. A new loose filling also needs its rules in `grains.js` (`hop`, `wall`, `floats`, `edge`) and its look in `fillings.js`; it then lives in `s.loads`.
+- Kas 2026-12-30: the jars looked alike, so every filling must look, move and sound different. One marble jar and one sweets jar only. Balls hop, ducks float in the paint, coins roll on edge and lie down, slime (`slime.js`, a chain of 14 weights along the stairs) oozes down in about 25 s.
 - `packing.js` pours the grains in one by one. What is drawn in the jar is what spills. Kas: the base must look full from below.
+
+- Golden bottle: the paint bottle on the rack turns gold after 7 items, then every 11 to 17 (`golden` in `controls.js`). It always bursts, into confetti on the stairs and in the room (`confetti.js`). Let go in the room, it comes back.
 
 ## Cupboard (`machinery.js`, `joinery.js`, `shade.js`)
 - Dark walnut, pale oak edges and ledge, lamp strips under the shelves, no spare stock behind. Light is worked out in the shader. `shade.js` lays soft, slightly coloured shade under everything on the shelves and ledge.
@@ -29,12 +32,12 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 
 ## Down the stairs (`dynamics.js`, `physics.js`)
 - Havok, private world, 120 Hz, static boxes only. `steady()` takes a bite of speed on each knock (`pace`, `top` 2.1 m/s). A stuck prop is tipped on. Drawing is interpolated and never written back.
-- Each prop is born with a `fate`: the step where the next firm knock breaks it. About 6% arrive whole. Glass, mugs and melons do not go at once: `shatter()` pins them where they struck for `race` seconds while the cracks (`b.raced`, `fissure` in `objects.js`) run round, then `rupture()`. Pieces nearest the blow fly, the far side drops.
+- Each prop is born with a `fate`: the step where the next firm knock breaks it. About 6% arrive whole. Glass and melons do not go at once: `shatter()` pins them where they struck for `race` seconds while the cracks (`b.raced`, `fissure` in `objects.js`) run round, then `rupture()`. Pieces nearest the blow fly, the far side drops.
 - Pieces that come to rest give their body back and become `s.litter`. A passing bottle wakes a few. Past `keep.litter`, or when frames run late, the oldest melt away. Paint is never cleared for speed.
 - `wash()` runs water down the flight and clears everything on it. The ledge and falling props are spared.
 
 ## Speed (`optics.js`)
-- Marbles, sweets and glass chips keep one place each in their batch and are written again only when `fresh` is set. Anything that moves or recolours one must set it, or it stays on screen where it was. Paint rows work the same way (`film.touched`). Piles at rest skip their solver.
+- Loose fillings and glass chips keep one place each in their batch and are written again only when `fresh` is set. Anything that moves or recolours one must set it, or it stays on screen where it was. Paint rows work the same way (`film.touched`). Piles at rest skip their solver.
 
 ## Paint (`film.js`, `film-view.js`)
 - A film 48 cells wide on one long strip of treads and risers, 40 Hz. Thick parts run, a coat stays, `lip` holds paint back at an edge until it spills in fingers. Pigments multiply (yellow + blue = green). `film.roll` lets a prop pick paint up and print it further on (`b.coat`), marbles do the same in `track`. `stains.js` holds splats on the side walls.
@@ -47,9 +50,9 @@ One narrow outdoor staircase beside a stocked rack. Load the ledge with whatever
 - No shadow maps, transmission, bloom or post-processing. All batches exist before `ready`.
 
 ## Verification
-- `node --test tests/drop-smash.test.js` (32 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
+- `node --test tests/drop-smash.test.js` (35 tests), then `npm run build`. Not checked on Quest yet, and nobody but Kas has heard the sound.
 
 ## Next
-1. Kas on Quest: the new smooth swirl, crack timing, then frame rate with a full ledge.
-2. Kas 2026-12-30: everything inside the bottles looks the same. Ideas pitched (fillings that differ in look, movement and sound), nothing picked yet.
-3. Offered, not chosen: a bell for survivors, more repackaged items, slow motion on the big jug.
+1. Kas on Quest: the four new fillings and their sounds, how often gold turns up, the smooth swirl, frame rate with a full ledge.
+2. Pitched 2026-12-30, not picked yet: a garden that reacts, bigger sound for big sweeps, painty hands.
+3. Offered, not chosen: a bell for survivors, slow motion on the big jug.

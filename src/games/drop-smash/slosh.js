@@ -7,12 +7,13 @@ import { clamp, layers } from './layout.js';
 export function resetLiquid(b){
   b.liquid=b.m.ml>0&&b.m.neck>0;
   b.tiltX=b.tiltZ=b.rateX=b.rateZ=b.ripple=b.phase=b.film=0;
-  b.resistance=b.m.shape==='jug'?2.8:6.2;
+  b.resistance=b.m.slime?14:b.m.shape==='jug'?2.8:6.2;
 }
 
 export function slosh(b,dt){
   const jug=b.m.shape==='jug';
-  const frequency=jug?9:12, damping=jug?6.8:7.6;
+  // Slime follows late and does not swing back.
+  const {slime}=b.m, frequency=slime?5:jug?9:12, damping=slime?9.5:jug?6.8:7.6;
   const dx=b.v.x-b.incoming.x, dz=b.v.z-b.incoming.z;
   const landing=Math.max(0,b.v.y-b.incoming.y);
   // Integrate the velocity change as an impulse. The bottom of rotating
@@ -133,7 +134,15 @@ export function surfaceFragment(path){
   return `
     float gap=dot(p,data.xyz)-data.w-extra.x*(coord.y*coord.y-.24);
     vec3 dye=tint;
-    if(extra.z>.5){
+    if(extra.z>1.5){
+      // Slime: slow swirls, trapped bubbles and glitter.
+      vec2 q=vec2(atan(p.x,p.z)*2.4,p.y*3.2),k=floor(q*2.),o=fract(q*2.)-.5;
+      float pick=fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5),e=length(o+.25*vec2(pick-.5,.5-fract(pick*7.)))/(.12+.2*fract(pick*13.));
+      dye=mix(dye,vec3(1.),.06+.05*sin(3.*q.y+2.*sin(2.*q.x)));
+      if(pick>.6)dye=mix(dye,vec3(1.),.3*(1.-smoothstep(.8,1.,e))*smoothstep(.2,.75,e)+.06*step(e,.9));
+      vec2 w=floor(q*13.);
+      dye+=step(.95,fract(sin(dot(w,vec2(39.3,11.1)))*9543.1))*.7*max(0.,sin(20.*R.x+9.*w.x));
+    }else if(extra.z>.5){
       // Colours poured in one on top of the other stay level when it tilts.
       float deep=max(0.,-gap)/.4+.09*sin(7.*coord.y+3.*p.x);
       vec3 next=layer(floor(deep)+1.);

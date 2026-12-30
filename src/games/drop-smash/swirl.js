@@ -7,6 +7,22 @@ import { firstLanding, onLanding, rows } from './film.js';
 // ago, so nothing ever restarts or repeats. The film still decides where there
 // is paint and how deep. This only says what colour the top of it has.
 const size=[208,448], drops=6;
+// One big turn with smaller ones wandering through it, still at the walls.
+// The same sum in the shader and for whatever floats on the pool.
+const waves=[[.022,3.4,1.3,.31],[.017,-2.3,4.1,-.23],[.01,6.3,5.2,.43]];
+function stream(x,y,t){
+  const a=2*x-1,b=2*y-1;
+  let sum=.036;
+  for(const [k,v,u,w] of waves)sum+=k*Math.sin(v*b+u*a+t*w);
+  return (1-a*a)*(1-b*b)*sum;
+}
+// Metres per second at a place on the landing.
+export function current(out,film,x,z){
+  const e=.004, u=x/film.width+.5, v=(-z-near)/(far-near), k=film.push/(2*e), t=film.wander;
+  out.x=k*(stream(u,v+e,t)-stream(u,v-e,t))/(far-near);
+  out.z=-k*(stream(u-e,v,t)-stream(u+e,v,t))/film.width;
+  return out;
+}
 const quad=new T.BufferGeometry();
 quad.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
 
@@ -14,7 +30,7 @@ export function swirl(renderer,film,map){
   if(!renderer?.setRenderTarget)return null;
   const float=renderer.extensions?.has('EXT_color_buffer_float')||renderer.extensions?.has('EXT_color_buffer_half_float');
   const target=()=>new T.WebGLRenderTarget(...size,{type:float?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false,stencilBuffer:false,generateMipmaps:false});
-  let from=target(),to=target(),clock=0;
+  let from=target(),to=target();
   const uniforms={dye:{value:null},film:{value:map},dt:{value:0},time:{value:0},push:{value:0},
     drop:{value:Array.from({length:drops},()=>new T.Vector4())},ink:{value:Array.from({length:drops},()=>new T.Vector3())}};
   const mat=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
@@ -24,11 +40,11 @@ export function swirl(renderer,film,map){
       varying vec2 p;
       uniform sampler2D dye,film;uniform float dt,time,push;uniform vec4 drop[${drops}];uniform vec3 ink[${drops}];
       const vec2 metres=vec2(${film.width.toFixed(4)},${(far-near).toFixed(4)}),texels=vec2(${size.map(v=>v.toFixed(1)).join()});
-      // One big turn with smaller ones wandering through it, still at the walls.
+      // As stream() above.
       float stream(vec2 q){
         vec2 a=q*2.-1.;
         float hold=(1.-a.x*a.x)*(1.-a.y*a.y);
-        return hold*(.036+.022*sin(3.4*a.y+1.3*a.x+time*.31)+.017*sin(4.1*a.x-2.3*a.y-time*.23)+.01*sin(6.3*a.y+5.2*a.x+time*.43));
+        return hold*(.036+${waves.map(([k,v,u,w])=>`${k}*sin(${v.toFixed(2)}*a.y+${u.toFixed(2)}*a.x+${w.toFixed(2)}*time)`).join('+')});
       }
       vec3 fetch(vec2 q){
         // Catmull-Rom in five taps keeps the streaks sharp.
@@ -69,7 +85,7 @@ export function swirl(renderer,film,map){
   function pass(dt){
     const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
     const {enabled}=renderer.xr,{autoClear}=renderer;
-    uniforms.dye.value=from.texture;uniforms.dt.value=dt;uniforms.time.value=clock;uniforms.push.value=film.push;
+    uniforms.dye.value=from.texture;uniforms.dt.value=dt;uniforms.time.value=film.wander;uniforms.push.value=film.push;
     try{
       renderer.xr.enabled=false;renderer.autoClear=false;
       renderer.setRenderTarget(to);renderer.render(scene,camera);
@@ -94,8 +110,6 @@ export function swirl(renderer,film,map){
         uniforms.drop.value[i].set(a.x,a.y,a.r,a.seed);uniforms.ink.value[i].set(a.red,a.green,a.blue);
       }
       splats.length=0;
-      // The eddies wander only while the paint moves.
-      clock+=dt*Math.min(1,film.push*1.5);
       pass(dt);
     },
     dispose(){from.dispose();to.dispose();mat.dispose();},

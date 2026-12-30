@@ -4,8 +4,8 @@ export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 // Rack slots, three per shelf from the top. Twelve is the most that hands can
 // tell apart at this size.
 export const perShelf=3;
-export const stock=['paint-bottle','jug','rainbow-jar', 'marble-jar','marble-jug','marbles-in-paint',
-  'sweets-jar','sweets-balloon','balloon', 'eggs','mug','melon'];
+export const stock=['paint-bottle','jug','rainbow-jar', 'marble-jar','duck-jug','coin-jar',
+  'ball-jar','slime-jar','sweets-jar', 'eggs','balloon','melon'];
 export const colors=[0xffcf12,0xf22b35,0x25b84a,0x1c86ee,0xff7a14];
 // The four paints in the layered jar, from the top.
 export const layers=[0xff2e88,0xffc80a,0x1c9bee,0x7a3cf0];
