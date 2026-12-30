@@ -4,9 +4,10 @@
 //   node scripts/sync-drive-docs.mjs --full         every doc
 //   node scripts/sync-drive-docs.mjs --base <sha>   the brain, plus the docs whose files changed since <sha>
 //
-// Docs: 00_PLAYWALL_BRAIN (always), 01_PLAYWALL_CORE, one GAME_<slug> per folder in src/games/.
+// Docs: 00_PLAYWALL_BRAIN (always), 01_PLAYWALL_CORE, 02_PLAYWALL_DOCS (docs/*.md,
+// apart so their long history doesn't fill the brain), one GAME_<slug> per folder in src/games/.
 // A game that was there at <sha> and is gone now gets its doc deleted.
-// Without a usable --base it does a full sync. Needs DRIVE_SYNC_URL and
+// Without a usable --base, or when this script itself changed, it does a full sync. Needs DRIVE_SYNC_URL and
 // DRIVE_SYNC_SECRET; neither is ever printed.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
@@ -23,6 +24,8 @@ const POST_TIMEOUT_MS = 5 * 60_000;
 const NOISE_DIRS = new Set(['node_modules', '.git', 'dist', 'graveyard', 'blender', 'inspection', '_nb3_staging']);
 const BINARY = /\.(glb|gltf|bin|webp|png|jpe?g|gif|ico|avif|ktx2|hdr|exr|mp3|wav|ogg|m4a|mp4|webm|blend\d?|woff2?|ttf|otf|zip|wasm)$/i;
 const TEXT_SOURCE = new Set(['.js', '.mjs', '.ts', '.glsl', '.vert', '.frag', '.css', '.html', '.md', '.json']);
+const DOCS_FILE = /^docs\/[^/]+\.md$/;
+const SELF = 'scripts/sync-drive-docs.mjs';
 const TEST_FILE = /\.test\.m?js$/;
 const GAME_FILE = /^src\/games\/([^/]+)\//;
 
@@ -44,15 +47,16 @@ async function main() {
   process.chdir(git('rev-parse', '--show-toplevel').trim());
   const head = git('rev-parse', 'HEAD').trim();
   const base = resolveCommit(args.base);
-  const full = args.full || !base;
   const files = gitPaths('ls-files', '-z').filter(path => lstatSync(path, { throwIfNoEntry: false })?.isFile());
   const games = gameSlugs(files);
   const changed = base ? gitPaths('diff', '--name-only', '--no-renames', '-z', base, head) : [];
+  const full = args.full || !base || changed.includes(SELF);
   const changedGames = new Set(changed.map(path => GAME_FILE.exec(path)?.[1]));
   const retired = base ? gameSlugs(gitPaths('ls-tree', '-r', '-z', '--name-only', base)).filter(slug => !games.includes(slug)) : [];
 
   const jobs = [{ action: 'upsert', title: '00_PLAYWALL_BRAIN', build: () => brainDoc(files, games, head) }];
   if (full || changed.some(isCore)) jobs.push({ action: 'upsert', title: '01_PLAYWALL_CORE', build: () => coreDoc(files, head) });
+  if (full || changed.some(path => DOCS_FILE.test(path))) jobs.push({ action: 'upsert', title: '02_PLAYWALL_DOCS', build: () => docsDoc(files, head) });
   for (const slug of games) {
     if (full || changedGames.has(slug)) jobs.push({ action: 'upsert', title: `GAME_${slug}`, build: () => gameDoc(files, slug, head) });
   }
@@ -81,7 +85,6 @@ function gameSlugs(paths) {
 function brainDoc(files, games, head) {
   const wanted = [
     'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'package.json', 'vite.config.js', 'iwsdk.config.json',
-    ...files.filter(path => /^docs\/[^/]+\.md$/.test(path)),
     ...games.flatMap(slug => ['index.js', 'HANDOFF.md', 'README.md'].map(name => `src/games/${slug}/${name}`)),
   ].filter(path => files.includes(path));
   const intro = [
@@ -96,6 +99,13 @@ function brainDoc(files, games, head) {
 function coreDoc(files, head) {
   const wanted = files.filter(path => isCore(path) && !isNoise(path) && !TEST_FILE.test(path) && TEXT_SOURCE.has(extname(path)));
   return assemble('PlayWall core (hub, wall and play code)', `Commit: ${head}`, wanted);
+}
+
+// The guides first, the two long logs last.
+function docsDoc(files, head) {
+  const logs = ['docs/NEXT.md', 'docs/DEVELOPMENT.md'];
+  const docs = files.filter(path => DOCS_FILE.test(path));
+  return assemble('PlayWall docs', `Commit: ${head}`, [...docs.filter(path => !logs.includes(path)), ...logs.filter(path => docs.includes(path))]);
 }
 
 function gameDoc(files, slug, head) {
