@@ -1,6 +1,6 @@
 # Carpet Cast · Tropical Ocean Rescue
 
-Main wall, order 260, slot 21 of 25 against 49936e6. No tool or board.
+Main wall, order 260, slot 21 of 25 against 2ba7e79. No tool or board.
 - index.js supplies the small animated diorama and SDK plane iterator. game.js owns the lazy room game.
 - create builds one attached tree for PlayWall prewarming. First update shuts the little hex and starts sound.
 - dispose stops private sound nodes. PlaySystem removes the tree and calls disposeGame on its meshes, shader maps and instances.
@@ -15,9 +15,9 @@ Main wall, order 260, slot 21 of 25 against 49936e6. No tool or board.
 - First clown gets priority. Swept attraction grows with time underwater. Lift 2.8–6.7 cm from the recent low.
 - Up to two simultaneous visitors. The float is free again on breach. Arrival counts derive from actual states.
 - After 10, 11 or 12 arrivals a shadow and low call introduce the whale. Same lift, then an 8.6 s parade and reuse.
-- geometry.js builds indexed patches. creatures.js shares one geometry and a 256 × 128 linear paint map per species.
-- Local +Z is nose. Vertex weights animate fins, jaws, eyes, spine, puffer, turtle strokes, ray wings and vertical flukes.
-- effects.js uses one ripple and up to 44 instanced bubbles. audio.js feeds five spatial buses on the SDK listener.
+- geometry.js builds indexed patches. creatures.js shares one geometry per species. skin.js paints 256 × 128 mipmapped markings.
+- Local +Z is nose. swimming.js vertex weights animate fins, jaws, eyes, spine, puffer, turtle strokes, ray wings and vertical flukes.
+- effects.js uses a single surface and one preallocated pool of 144 bubbles, droplets and motes. audio.js feeds five spatial buses on the SDK listener.
 
 ## Space and rendering
 - Stage +Y up, +Z toward player. Glass at room.glassZ. space().floorY is authoritative.
@@ -26,19 +26,21 @@ Main wall, order 260, slot 21 of 25 against 49936e6. No tool or board.
 - Sampled Hermite visits check eye, ceiling, edges, furniture and sightline. Obstruction can pause travel.
 - portals.js uses opaque passes writing only bit 0x80. Wall stamp −90, erase −80, floor stamp −79.
 - The fish, bubbles and tackle use per-eye ray intersections so crossing fragments can render in open air.
-- reef.js shares seven instanced garden shapes and merged ledges. The canyon slopes along the initial viewing ray.
+- reef.js shares seven instanced colonies from coral.js. The open canyon slopes along the initial viewing ray.
+- water.js bakes one 192 × 192 texture for caustics, shafts, surface and skin light. brass.js builds the rim and sleeve.
+- Large masked meshes use the opening as their culling bound. Keep the sky after the opaque reef but before stencil reuse.
 - No new lights, dependencies, model files, rendering passes to texture or physics. Sound and motion are local.
 
-## Checks
-- Node game and game-folder tests passed 40/40, including two completed cycles and shutdown at five stages.
-- npm run build passed with a large-chunk warning. Its game.js snapshot predates the two late scan guards.
-- A focused Vite production build with Three external checks the final game modules. Rebuild the app for hardware.
-- Two internal single-camera Chromium WebGL captures. Floor before reef adjustments 38 calls / 79,856 tris.
-- Six arrivals plus a manta visiting, before lane changes, 29 calls / 68,020 tris. These exclude hub and XR overhead.
-- Creature triangles per mesh 2,520 clown/tang/angel, 2,600 puffer, 2,688 turtle, 2,648 ray, 2,072 whale.
-- Isolated IWER pass via the dev plugin in system Chromium. Left hand 15 cm down / 14 cm up, right controller 13 cm down / up.
-- The test sampled actual emulated XR grip poses and advanced fixed game steps between samples, with the hub entry skipped.
-- Complete Vite hub entry timed out during startup. No full XR launch/exit result or hardware performance claim.
+## Visual pass verification
+- Eight game tests passed, including room clearance, two cycles, tracking and exit during five phases.
+- No edits to rescue.js, hand.js, placement.js, audio.js or species lengths. The same ten starters and whale.
+- Two Chromium visual inspections. Adjusted coral placement, depth and cliff silhouettes after inspection.
+- Same camera and simulated catch sequence, desktop scene counts before and after, excluding hub.
+- Floor 37 → 34 draws, 79,432 → 67,698 triangles. Six arrivals 29 → 28 draws, 68,020 → 49,992 triangles.
+- Final Chromium WebGL replay through the parade reached zero tracked textures, geometries and programs after test teardown.
+- Per creature 2,700 triangles clown/tang/angel, 3,460 puffer, 3,056 turtle, 3,088 ray, 2,480 whale.
+- The earlier isolated IWER check passed hand and controller lifts. No input change or IWER rerun this pass.
+- See the PR workflow for full tests and build. No Quest hardware result or measured headset frame rate.
 
 ## Next Quest 3 checks
 1. Lock small and broad rotated walls. Inspect the floor and wall in both eyes standing, seated and leaning.

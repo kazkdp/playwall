@@ -7,33 +7,56 @@ export function tackle(root, shared) {
   const kit=new T.Group();
   root.add(kit);
   const material=new T.ShaderMaterial({
-    uniforms:{...shared,basin:{value:1}},vertexColors:true,side:T.DoubleSide,
+    uniforms:shared,vertexColors:true,side:T.DoubleSide,
     vertexShader:vertexSpace+`
-      varying vec3 paint;
+      varying vec3 paint,eyeN,view;
+      varying float trim;
+      attribute vec2 joint;
       void main(){
-        paint=color*(.82+.33*dot(normal,vec3(.4,.77,.4)));
+        paint=color;
+        eyeN=normalMatrix*normal;
+        view=-(modelViewMatrix*vec4(position,1.)).xyz;
+        trim=joint.x;
         projectPoint(position);
       }`,
     fragmentShader:fragmentSpace+`
-      varying vec3 paint;
+      varying vec3 paint,eyeN,view;
+      varying float trim;
       void main(){
-        aperture();
-        gl_FragColor=vec4(paint,1.);
+        aperture(1.);
+        vec3 N=normalize(eyeN),V=normalize(view);
+        if(dot(N,V)<0.)N=-N;
+        vec3 H=normalize(V+vec3(-.54,.71,.41));
+        vec3 c=paint;
+        if(trim>.5){
+          float light=max(0.,dot(N,vec3(-.34,.77,.52)));
+          c*=.46+.81*light;
+          c+=vec3(.98,.92,.82)*pow(max(0.,dot(N,H)),46.);
+          c+=vec3(.15,.32,.37)*pow(1.-max(0.,dot(N,V)),3.);
+        }
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
   const float=sculpt();
-  float.patch(16,20,(u,v)=>{
-    const a=Math.PI*u,r=.037*Math.sin(a);
-    return [r*Math.cos(tau*v),-.044*Math.cos(a),r*Math.sin(tau*v),
-      u<.45?0xfff4cf:u<.51?0x993938:u<.56?0xffd972:0xff3029];
+  const shape=[[.001,-.046,0x915327],[.012,-.042,0xffd87e],[.021,-.036,0xffe7b8],
+    [.031,-.022,0xfff4d1],[.036,-.008,0xfffeed],[.0365,-.005,0x381c22],
+    [.037,-.004,0xe7841d],[.037,.0005,0xffed94],[.036,.003,0x8e131a],
+    [.036,.006,0xee2023],[.034,.017,0xff2618],[.027,.028,0xff3d29],
+    [.019,.036,0xef1c0e],[.012,.04,0x991928],[.011,.043,0xffc34e],
+    [.008,.046,0xffef9f],[.005,.047,0x8a4311],[.005,.065,0xe19734]];
+  float.patch(shape.length-1,24,(u,v)=>{
+    const [r,y,c]=shape[Math.round(u*(shape.length-1))];
+    return [r*Math.cos(tau*v),y,r*Math.sin(tau*v),c,u,v,1];
   },true);
-  float.oval(0,.05,0,.007,.021,.007,0xffac28);
-  float.oval(0,.069,0,.009,.009,.009,0xfff9a4);
+  float.oval(0,.067,0,.008,.009,.008,0xffed74,1);
   const bob=new T.Mesh(float.finish(),material);
-  const pearl=new T.Mesh(new T.SphereGeometry(.013,10,7),new T.MeshBasicMaterial({color:0xffdf77}));
+  const bead=sculpt();
+  bead.oval(0,0,0,.013,.013,.013,0xffb136,1,8,14);
+  bead.oval(0,-.011,0,.007,.005,.007,0xffed92,1,5,9);
+  const pearl=new T.Mesh(bead.finish(),material);
   const cord=sculpt();
-  cord.patch(20,6,(u,v)=>[0,u,v,v<.5?0xfff7c6:0xe9ab50],true);
+  cord.patch(20,6,(u,v)=>[0,u,v,v<.5?0xfff9da:0xd0842d],true);
   const rope=new T.Mesh(cord.finish(),material);
   rope.frustumCulled=false;
   const pos=rope.geometry.attributes.position;

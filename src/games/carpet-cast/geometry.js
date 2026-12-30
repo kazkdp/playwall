@@ -7,13 +7,15 @@ export const tint = (a,b,t) => new Color(a).lerp(new Color(b),t);
 // One indexed mesh of independently parameterised patches. 'part' and
 // 'weight' travel with the surface and drive articulation in the vertex shader.
 export function sculpt() {
+  const ink=new Color();
   const positions=[], colors=[], coords=[], joints=[], indices=[];
   function patch(rows, cols, vertex, closed=false) {
     const base=positions.length/3, stride=closed ? cols : cols+1;
     for(let i=0;i<=rows;i++) for(let j=0;j<stride;j++) {
       const [x,y,z,c,u=i/rows,v=j/cols,part=0,weight=0] = vertex(i/rows,j/cols);
       positions.push(x,y,z);
-      new Color(c).toArray(colors,colors.length);
+      if (c?.isColor) c.toArray(colors,colors.length);
+      else ink.set(c).toArray(colors,colors.length);
       coords.push(u,v); joints.push(part,weight);
       if(i && j<cols) {
         const a=base+(i-1)*stride+j,b=base+(i-1)*stride+(j+1)%stride;
