@@ -83,7 +83,13 @@ export default {
       }};
     },
   },
-  load: () => import('./game.js').then(({default:game}) => ({create: ctx => game.create({...ctx,planes})})),
+  load: () => import('./game.js').then(async ({default:game}) => {
+    if(new URLSearchParams(globalThis.location?.search).get('carpet')!=='bowl'){
+      const {createLift}=await import('./lift/game.js');
+      return {create:ctx=>createLift({...ctx,planes},game)};
+    }
+    return {create:ctx=>game.create({...ctx,planes})};
+  }),
 };
 
 function* planes(world){
