@@ -1,4 +1,4 @@
-// Replay real samples through tracking, aiming, impact, and the clear transition.
+// Drive synthetic poses through tracking, aiming, impact, and the clear transition.
 import { makeRally } from './rally.js';
 import { BUBBLE } from './physics.js';
 

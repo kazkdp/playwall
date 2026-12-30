@@ -1,12 +1,12 @@
 import { MathUtils } from 'three';
 
-export const WALL=-.17, BACK=-.56, COLS=12, ROWS=8, LIMIT=COLS*ROWS;
+export const WALL=-.78, BACK=WALL-.04, COLS=12, ROWS=8, LIMIT=COLS*ROWS;
 const palette=[0x00daba,0x03c1fe,0x117dff,0x4639fd,0x923afa,0xec3195,0xff536b,0xff9030];
 
 export function makeStage(width,height) {
   const dx=width*.968/COLS,dy=height*.958/ROWS,size=Math.min(dx,dy);
   const s={width,height,dx,dy,size,half:width/2,roof:height/2,depth:Math.min(.048,size*.48),
-    number:0,quality:1,tiles:Array.from({length:LIMIT},(_,i)=>{
+    number:0,quality:1,flash:0,flashX:0,flashY:0,flashZ:0,tiles:Array.from({length:LIMIT},(_,i)=>{
       const col=i%COLS,row=Math.floor(i/COLS);
       return {col,row,x:(col-5.5)*dx,y:(3.5-row)*dy,z:WALL,w:dx,h:dy,
         kind:0,yaw:0,pattern:(i+row)%3,duration:.075,arrival:.014*(row+Math.abs(col-5.5))};
@@ -17,7 +17,7 @@ export function makeStage(width,height) {
 export function advance(s) {
   s.number++;
   s.remaining=LIMIT;
-  s.age=s.banks=s.shots=0;
+  s.age=s.banks=s.shots=s.flash=0;
   for(const t of s.tiles) {
     t.d=s.depth;
     t.color=palette[(t.row+Math.floor(Math.abs(t.col-5.5)/2)+s.number-1)%palette.length];
@@ -48,6 +48,7 @@ export function strike(s,t,fx,p=t,v=null,power=0) {
 }
 export function tickStage(s,dt,fx) {
   s.age+=dt;
+  s.flash=Math.max(0,s.flash-dt);
   for(const t of s.tiles) {
     if(!t.alive) continue;
     t.kick=Math.max(0,t.kick-dt);

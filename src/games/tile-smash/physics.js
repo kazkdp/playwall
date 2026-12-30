@@ -1,11 +1,12 @@
 import { MathUtils, Vector3 } from 'three';
 import { WALL } from './formations.js';
+import { RAIL } from './chamber.js';
 
 const { clamp } = MathUtils;
-export const BUBBLE = .58, RADIUS = .052, PALM = .088;
+export const BUBBLE = .58, RADIUS = .058, PALM = .096;
 export function palm(id) {
   return {
-    id, swing:0, valid: false, ready: false, pulse: 0, reach: 0,
+    id, parked:false, atHit:new Vector3(), tilt:new Vector3(), valid: false, ready: false, pulse: 0, reach: 0,
     p: new Vector3(), last: new Vector3(), v: new Vector3(), n: new Vector3(),
     tip: new Vector3(), priorTip: new Vector3(), contact: new Vector3(),
   };
@@ -17,7 +18,6 @@ const finite = p => p && Number.isFinite(p.x + p.y + p.z);
 export function track(h, hands, dt, glassZ, stale) {
   const was = h.valid;
   h.valid = h.ready = false;
-  h.swing=was?Math.max(0,h.swing-dt):0;
   h.pulse = Math.max(0, h.pulse - dt);
   h.v.setScalar(0);
   if (stale) return;
@@ -47,7 +47,10 @@ export function track(h, hands, dt, glassZ, stale) {
     }
     h.ready = true;
     h.v.subVectors(h.p, h.last).divideScalar(Math.max(dt, .005)).clampLength(0, .85);
-    if(h.v.z<-.045 || h.v.x*h.v.x+h.v.y*h.v.y>.0081) h.swing=.095;
+    // Track a parked hand only for choosing the next lane. Never suppress
+    // a real collision just because the palm stopped before the ball arrived.
+    if(h.parked && (h.p.distanceToSquared(h.atHit)>.018**2 ||
+      h.n.distanceToSquared(h.tilt)>.13**2)) h.parked=false;
     return;
   }
 }
@@ -66,10 +69,14 @@ export function swept(a, b, last, p, r, start = 0, end = 1) {
   return t <= 1 ? t : Infinity;
 }
 
-export function contactTime(b, h, start, end) {
+export function contactTime(b,h,start,end,head) {
   if (!h.ready) return Infinity;
-  return Math.min(swept(b.prev,b.p,h.last,h.p,b.r+h.reach,start,end),
-    swept(b.prev,b.p,h.priorTip,h.tip,b.r+.052,start,end));
+  // A low palm just inside the head exclusion sphere needs a little extra
+  // reach. Keep the ball outside that sphere, even on seated serves.
+  const extra=head && h.p.y<head.y-.2 ?
+    clamp(BUBBLE-h.reach+.02-h.p.distanceTo(head),0,.085) : 0;
+  return Math.min(swept(b.prev,b.p,h.last,h.p,b.r+h.reach+extra,start,end),
+    swept(b.prev,b.p,h.priorTip,h.tip,b.r+.061,start,end));
 }
 
 export function avoidHead(b, head) {
@@ -81,27 +88,30 @@ export function avoidHead(b, head) {
 
 export function intercept(out, state, h, r) {
   const head = state.head;
-  const x = h.valid ? h.p.x-head.x : .17;
+  let x = h.valid ? h.p.x-head.x : .17;
+  // Give a parked palm a nearby pass to reach for instead of repeatedly
+  // serving straight into it. Commit at the rebound, never during approach.
+  if(h.parked && h.valid) x+=x<0?.21:-.21;
   const y = h.valid ? h.p.y-head.y : -.36;
-  // Project short reaches radially onto the safe sphere. Pushing Z alone
-  // can leave a low seated palm just outside both contact volumes.
-  const min=BUBBLE+r+.006;
-  const u=clamp(x,-.31,.31),v=clamp(y,-.51,-.25);
-  const w=h.valid?clamp(head.z-h.p.z,.29,.63):.45;
-  const stretch=clamp(min/Math.hypot(u,v,w),1,1.55);
-  out.set(head.x+u*stretch,head.y+v*stretch,
-    Math.max(.035,head.z-Math.sqrt(Math.max(.085,min*min-(u*u+v*v)*stretch*stretch))));
+  // Commit to a chest-height pass, continuing slightly beyond the palm.
+  // If necessary slide the intercept down the safe sphere, not toward the face.
+  const u=clamp(x,-.39,.39),v=clamp(y,-.56,-.24);
+  const w=h.valid?clamp(head.z-h.p.z,.25,.68):.45;
+  const min=BUBBLE+r+.009;
+  const stretch=clamp(min/Math.hypot(u,v,w),1,1.65);
+  const depth=Math.sqrt(Math.max(.05,min*min-(u*u+v*v)*stretch*stretch));
+  out.set(head.x+u*stretch,head.y+v*stretch,Math.max(.035,head.z-Math.max(depth,w-.095)));
 }
 
-// Aim at the front contact plane. No attraction to the centre or rear wall.
+// An unfolded target beyond a side is intentional. The real rails reflect
+// it back into the grid. Direct shots retain their full in-bounds aim range.
 export function aim(out,s,b,h) {
-  const x=-2*h.n.x*h.n.z+clamp(h.v.x,-.5,.5)*1.3;
-  const y=-2*h.n.y*h.n.z+clamp(h.v.y,-.5,.5)*1.3;
-  const margin=b.r+.012;
-  out.set(clamp(x*6.8*s.dx,margin-s.half,s.half-margin),
-    clamp(y*4.8*s.dy,margin-s.roof,s.roof-margin),WALL+s.depth*.5+b.r);
-  // Catch near misses at an exposed edge, particularly the final few tiles.
-  if(s.remaining>=12) return out;
+  const x=-2*h.n.x*h.n.z+clamp(h.v.x,-.55,.55)*1.3;
+  const y=-2*h.n.y*h.n.z+clamp(h.v.y,-.55,.55)*1.3;
+  const wide=s.half-b.r-RAIL, high=s.roof-b.r-RAIL;
+  out.set(clamp(x*6.8*s.dx,-1.94*wide,1.94*wide),
+    clamp(y*4.8*s.dy,-1.94*high,1.94*high),WALL+s.depth*.5+b.r);
+  if(s.remaining>=12 || Math.abs(out.x)>wide || Math.abs(out.y)>high) return out;
   let best=1.22, nearest=null;
   for(const t of s.tiles) {
     if(!t.alive || t.crack) continue;
@@ -109,8 +119,8 @@ export function aim(out,s,b,h) {
     if(d<best) { best=d; nearest=t; }
   }
   if(nearest && best>.55) {
-    out.x=clamp(nearest.x,margin-s.half,s.half-margin);
-    out.y=clamp(nearest.y,margin-s.roof,s.roof-margin);
+    out.x=clamp(nearest.x,-wide,wide);
+    out.y=clamp(nearest.y,-high,high);
   }
   return out;
 }

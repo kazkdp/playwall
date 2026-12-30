@@ -4,7 +4,7 @@ import {
   Bone, BoxGeometry, Group, MeshBasicMaterial, Skeleton, SkinnedMesh, Vector3,
 } from 'three';
 import { play } from './simulation.js';
-import { impact, bankDistance } from './chamber.js';
+import { impact, RAIL, tunnel } from './chamber.js';
 import { makeRally, SPEED } from './rally.js';
 import { BUBBLE, aim, palm, swept, track } from './physics.js';
 import {
@@ -109,18 +109,20 @@ test('missing, stale, invalid and discontinuous samples cannot synthesize a swin
   const g=game();
   until(g,()=>g.b.p.z>.16,[a]);
   const before=g.b.p.clone();
-  for(let i=0;i<150;i++) g.update(dt,[]);
-  assert.equal(g.state.phase,'waiting');
-  assert.ok(g.b.p.equals(before));
+  g.update(dt,[]);
+  assert.ok(Math.abs(g.b.p.distanceTo(before)-dt*SPEED)<1e-7);
+  for(let i=0;i<149;i++) g.update(dt,[]);
+  assert.ok(g.events.includes('recover'));
+  assert.equal(g.s.remaining,96);
   g.update(dt,[hand('left',before.x,before.y,before.z)]);
   assert.equal(g.state.returns,0);
   until(g,()=>g.state.returns,[a]);
 });
 
-test('a resting palm cannot farm hits and a miss never changes the wall',()=>{
+test('a resting palm can block once and a miss never changes the wall',()=>{
   const r=play(1.1,.66,1.35,true);
-  assert.equal(r.returns,0);
-  assert.equal(r.broken,0);
+  assert.equal(r.returns,1);
+  assert.ok(r.broken>0 && r.broken<7);
   assert.ok(r.misses>2);
   const g=game();
   strike(g.s,g.s.tiles[0],g.fx);
@@ -132,7 +134,7 @@ test('a resting palm cannot farm hits and a miss never changes the wall',()=>{
 test('a swept front hit cannot tunnel or trigger a second fracture',()=>{
   const g=game(),t=g.s.tiles[33];
   g.b.prev.set(t.x+.01,t.y,0);
-  g.b.p.set(t.x+.01,t.y,-.6);
+  g.b.p.set(t.x+.01,t.y,BACK);
   g.b.v.set(0,0,-99);
   assert.ok(impact(g.s,g.b,g.fx));
   assert.ok(t.u>0);
@@ -145,12 +147,10 @@ test('a swept front hit cannot tunnel or trigger a second fracture',()=>{
 test('no slowdown at the glass or palm and no disappearing shots in any corner',()=>{
   for(const [x,y] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
     const g=game(),h=hand();
-    h.shape.normal={x:x*.48,y:y*.48,z:-1};
+    h.shape.normal={x:x*.76,y:y*.65,z:-1};
     for(let i=0;i<155;i++) {
       if(g.state.phase==='incoming' && g.b.p.z>.43) {
         h.shape.palm.z-=.002;
-        h.shape.palm.x+=x*.003;
-        h.shape.palm.y+=y*.003;
       }
       const before=g.b.p.clone(),phase=g.state.phase;
       g.update(dt,[h]);
@@ -177,18 +177,37 @@ test('a cleared lane banks and returns without awarding extra tiles',()=>{
   assert.equal(g.state.returns,1);
 });
 
-test('the bank stays on the visible ray and inside the physical frame',()=>{
-  const {s,b,state}=game();
-  for(const x of [-.48,0,.48]) for(const y of [-.26,0,.26]) {
-    b.p.set(x,y,WALL+.07);
-    b.v.set(0,0,-SPEED);
-    const sight=b.p.clone().sub(state.head).normalize();
-    const distance=bankDistance(s,b,state.head);
-    b.p.addScaledVector(b.v,distance/SPEED);
-    assert.ok(b.p.clone().sub(state.head).normalize().distanceTo(sight)<1e-7);
-    assert.ok(Math.abs(b.p.x)+b.r<=s.half && Math.abs(b.p.y)+b.r<=s.roof);
-    assert.ok(b.p.z>=BACK+b.r-1e-7);
+test('side, floor, ceiling and corner banks reflect at contact and use the rest of the frame',()=>{
+  for(const [x,y] of [[-1,0],[1,0],[0,-1],[0,1],[1,-1],[-1,1]]) {
+    const {s,b,fx,events}=game();
+    const hit=new Vector3(x*(s.half-b.r-RAIL),y*(s.roof-b.r-RAIL),-.3);
+    b.v.set(x,y,-2).setLength(SPEED);
+    b.p.copy(hit).addScaledVector(b.v,-dt*.25);
+    const reflected=b.v.clone().multiply(new Vector3(x?-1:1,y?-1:1,1));
+    tunnel(s,b,fx,dt);
+    assert.deepEqual(events,['bank']);
+    assert.ok(b.v.distanceTo(reflected)<1e-8);
+    assert.ok(b.p.distanceTo(hit.addScaledVector(reflected,dt*.75))<1e-8);
   }
+});
+
+test('an angled block can bank before breaking a tile and comes back at playing speed',()=>{
+  const g=game(),h=hand();
+  h.shape.normal.x=.55;
+  for(let i=0;i<200;i++) {
+    g.update(dt,[h]);
+    if(g.state.phase!=='assemble') assert.ok(Math.abs(g.b.v.length()-SPEED)<1e-6);
+    if(g.s.remaining<96 && g.state.phase==='incoming') break;
+  }
+  assert.ok(g.events.indexOf('bank')>0 && g.events.indexOf('bank')<g.events.indexOf('hit'));
+  assert.equal(g.state.phase,'incoming');
+  assert.ok(g.b.v.z>0);
+  assert.equal(g.state.returns,1);
+  for(let i=0;i<45 && g.state.returns===1;i++) {
+    if(i<10) h.shape.palm.x+=.02;
+    g.update(dt,[h]);
+  }
+  assert.equal(g.state.returns,2);
 });
 
 test('irregular cells reassemble the entire bevel outline without missing area',()=>{
