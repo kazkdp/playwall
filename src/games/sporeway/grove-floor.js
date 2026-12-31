@@ -3,11 +3,30 @@
 import { Clay,TAU } from './craft.js';
 import { ease,V } from './layout.js';
 import { cushion } from './moss.js';
-import { trefoil } from './giant-meadow.js';
 import { BARK,BLADE,ROOF } from './acorn-village.js';
 
 export const MOSS=10,STONE=16;
 const {sin,cos,abs}=Math;
+
+// The leaves share a single folded, heart-shaped profile at different
+// scales. Let them overlap slightly at the base of the three leaflets.
+function trefoil(g,p,r,angle,slope,tag){
+  g.tag=tag;
+  for(let i=0;i<3;i++){
+    const a=angle+i*TAU/3;
+    g.grid(6,7,(s,t)=>{
+      const k=2*s-1;
+      const length=r*t*(1-.18*Math.exp(-k*k*18));
+      const span=r*.53*k*sin(t*PI)**.58;
+      const x=length*cos(a)+span*sin(a),z=length*sin(a)-span*cos(a);
+      const fold=r*(.16*sin(t*PI)+.13*abs(k)*sin(t*PI)+.064*i*t);
+      const vein=1-.36*Math.exp(-(((t-.62+.22*abs(k))/.105)**2));
+      const tint=.58+.51*t+.27*(k===0)+.12*abs(k);
+      g.vertex(p.x+x,p.y+fold-slope*z,p.z+.86*z,
+        [0x82bd38,0x56a031,0x99cb38][i],tint*(2-vein));
+    },false);
+  }
+}
 
 export function forebank(l,w,bed,rand,field=false){
   const g=new Clay(),floor=l.floor-l.y;

@@ -5,10 +5,10 @@ import { ease } from './layout.js';
 // Both ends of a crossing are in the same valley. A return to the grove
 // after A Thousand Wishes brings back the neighbours that settled there.
 export const maps=[
-  {name:'Clover Glen',sky:0xffedbe,shade:0x679580,leaf:0x89bc39},
-  {name:'Lantern Grove',sky:0xffe8b2,shade:0x39747a},
-  {name:'Bluebell Hollow',sky:0xc4c2ff,shade:0x445788,leaf:0x638ab3},
-  {name:'Dandelion Meadow',sky:0xffefae,shade:0x22635c},
+  {name:'Lily Ocean'},
+  {name:'Lantern Grove'},
+  {name:'Bluebell Hollow'},
+  {name:'Dandelion Meadow'},
 ];
 export const mapFor=level=>Math.floor(level/5);
 export const nextLevel=level=>level===levels.length-1?7:level+1;

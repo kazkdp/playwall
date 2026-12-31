@@ -11,10 +11,6 @@ function span(map,x){
     p.z+=.132-.039*t;
     return p;
   });
-  if(map===0)return Array.from({length:15},(_,i)=>{
-    const t=i/14;
-    return V(x-.255-(.382+.46*x)*t,.163-.046*Math.sin(Math.PI*t),-.455+.123*t);
-  });
   const meadow=map===3,n=meadow?16:22;
   const a=meadow?wallPoint(x,.278,-1.16,.069):wallPoint(x,.32,-.84,.05);
   const b=meadow?V(-.444,.162,-.609):V(-.655,.232,-.924);
@@ -57,14 +53,41 @@ export function passage(g,points,wood,roof){
   g.cord(back,.008,0x75412d,5);
 }
 
+// The lotus sends its people out on the water instead. The canoe circles
+// from behind the flower to the open sea, always past the front of the bank.
+const lap=46;
+const drift=u=>2*Math.PI*(u+.045*Math.sin(2*Math.PI*u));
+export function voyage(time,out){
+  const a=drift(time/lap%1),step=drift((time/lap+.004)%1);
+  const at=k=>[-.27+.66*Math.cos(k),-1.30+.50*Math.sin(k)];
+  const [x,z]=at(-a),[X,Z]=at(-step);
+  out.set(x,0,z);
+  return Math.atan2(X-x,Z-z);
+}
+function aboard(s,index,actor,p){
+  const l=s.layout,time=s.world.time,ready=s.world.villages[0].residents[2].ready;
+  // They step in while the canoe is hidden behind the petals.
+  if(Math.floor(time/lap)<=Math.floor(ready/lap))return false;
+  const yaw=voyage(time,p),along=[.11,-.01,-.13][index],age=(time/lap%1)*lap;
+  p.set(p.x+along*Math.sin(yaw),-.030+.004*Math.sin(time*1.3),p.z+along*Math.cos(yaw));
+  p.set(l.sign*p.x,l.y+p.y,l.depth-p.z);
+  const course=Math.atan2(l.sign*Math.sin(yaw),-Math.cos(yaw));
+  const look=Math.atan2(s.eye.x-p.x,s.eye.z-p.z),turn=Math.atan2(Math.sin(look-course),Math.cos(look-course));
+  const face=ease((age-18-index*.4)/1.2)*ease((33+index*.4-age)/1.2);
+  actor.yaw=course+turn*face;actor.slope=0;actor.speed=0;actor.pace=0;
+  actor.wave=+(age>20+index*.7&&age<22.4+index*.7||age>27+index*.5&&age<28.6+index*.5);
+  return true;
+}
+
 // Walk in formation, stop by the rail, turn to wave, then retrace the
 // route in reverse order. Measure gait along the sloping boards, not X.
 export function outing(map,x){
+  if(map===0)return aboard;
   const points=promenade(map,x),length=[0],dir=V();
   for(let i=1;i<points.length;i++)length.push(length[i-1]+points[i].distanceTo(points[i-1]));
   // Turn before the mossy shoulders of the terraces. In the Hollow,
   // stop while the whole party is still visible to the left of the bell.
-  const end=[length.at(-1)-.052,length[18],length[10],length[12]][map];
+  const end=length[[0,18,10,12][map]];
   const speed=.153,leg=end/speed,pause=2.1,cycle=2*leg+pause+2.6;
   return (s,index,actor,p)=>{
     const l=s.layout,v=s.world.villages[map];
