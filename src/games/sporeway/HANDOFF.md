@@ -2,11 +2,11 @@
 
 Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem owns the locked wall, pull ring, passthrough and return.
 
-## Next pass · Mushroom bank only
-Kas liked the giant grass in PR #296 (`147b5c2`). The bare green slope under the deck breaks the illusion. Work only on Clover Glen’s departure in crossings 1–5. In roots.js and forest.js, `home === false` selects this side. Preserve the mushroom house, mill bank, later habitats, routes and interactions.
-1. Remove the nine short curls in giant-meadow.js field() and check the ring heights, knoll() leaf fans and forest.js fringe for small grass. Keep huge folded blades, an open view of the sky, clear Scout silhouettes, daisies, clover, dew and butterfly perches. The field already shares one merged mesh.
-2. Rework mushroom-home.js knoll() into interlocking, weathered grey rocks supporting the landing. Shape thick moss cushions from the same rock contours. Let uneven lobes curl over ledges, trail down faces and fill cracks. Leave stone showing. Use real geometry for the silhouette and stable, procedural 3D shading in turf(), groundMaterial() and finish() for fine detail. Keep this side free of paintings.
-3. Carry growth across the seam in forest.js hillside(), soil(), pasture() and fringe(). Taper into irregular patches on the real floor, spreading sideways before the sill. Keep the log, sockets and hands clear in compact and mirrored layouts. Pin the base during the lift. Use glen-light.js contact shading and batch repeated detail. Reduce distant detail first.
+## Mushroom bank · Clover Glen departure only
+- In forest.js and roots.js, home === false selects crossings 1–5 on the mushroom side. Keep the giant folded blades, clear sky, daisies, clover, dew and perches. The short curls, stunted blades, slope fans and grass fringe are gone.
+- mushroom-home.js knoll() uses the same chipped profile for interlocking grey boulders and overhanging moss. Stone red stores baked shade, green stores metres to the moss hem. Keep the moving bank behind the socket and the lowest vertices pinned.
+- moss.js generates one mipmapped 32³ noise volume per game. roots.js shares it across both halves of the terrain and landing. Sample in undeformed model space. disposeGame releases texture uniforms. No external images on this side.
+- forest.js shares 77 departure seam vertices at Z=0. Carpet patches taper short of the sill and leave space at stageX. glen-light.js batches their contact shadows with the threshold strip.
 
 ## Ownership
 - index.js is the only eager module. game.js owns the single room root, cutout and sound buses. Gate sound and play on opened(). Hidden warm-up calls do nothing.
@@ -46,14 +46,13 @@ Kas liked the giant grass in PR #296 (`147b5c2`). The bare green slope under the
 - glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51.
 - Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
 
-## Baseline from PR #296
-- Production build on base 36bde42 passed with existing Zod, source map and chunk warnings. Full npm test passed 719/719.
-- 30/30 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and stubbed texture loads.
-- Isolated geometry across three eye heights. All 7,056 low sightlines covered through ±83°, all 1,908 seam vertices matched. No ground drift during lifts. 3,000 doorway samples cleared at least 193 mm. Procedural stream clearance at least 101 mm over 360 samples.
-- In 18 layouts including compact surveys, 522 plank centres matched the walking surface and all 324 extra lane rays cleared at least 205 mm inside the mushroom.
-- Isolated mono WebGL at Bark Slide, departure 15 draws / 69,576 triangles with no image samplers, mill 16 / 37,412 including ambient meshes. All three habitats loaded and disposal released the geometry and textures.
-- No input changes or IWER rerun. No full wall end-to-end or physical Quest verification this pass.
+## Checks
+- Full npm test passed 681/681 on base 634b623. Production build passed with the existing Zod, source map and chunk size warnings.
+- Sporeway 30/30 including all 15 CPU crossings with harness-connected boards and the return to 8. No input changes or IWER rerun.
+- 18 layouts including compact and mirrored. 1,386 matching seam vertices, 2,646 low sightlines through ±83°, 522 plank centres on height and 648 doorway rays with at least 206 mm beyond the entry. Under 1 µm of simulated foot drift through the lift.
+- Isolated mono WebGL at Bark Slide, same camera and 9.2 s. Departure 16 draws and 66,737 triangles vs 16 and 69,512 on 634b623. Low quality 13 and 64,297. Mill unchanged at 16 and 37,412. Loaded all habitats, released geometries and textures.
+- Wide and low oblique views inspected before final moss edge refinement. No full-wall or physical Quest verification.
 
-## Verify and release
-- Follow AGENTS.md. Run Sporeway tests, geometry clearances, later crossings, npm test and npm run build. IWER only for input changes. At most two internal offscreen captures in /tmp/ for wide and low side views. Compare draw calls and triangles. Update this file under 60 lines before committing.
-- After green CI, verify the merged commit deployed to Pages. Separate isolated, full-wall and physical results. On Quest 3, lean and crouch to check moss thickness and floor contact, pick up the first log, check 3→4→5 and 5→6, stereo comfort and sustained smoothness.
+## Next on Quest 3
+1. Lean and crouch to check flank coverage, moss thickness, floor contact, shimmer, stereo comfort and sustained frame time.
+2. Pick up the first log. Check the stationary foot during the 3→4→5 lift and the change of landscape at 5→6.

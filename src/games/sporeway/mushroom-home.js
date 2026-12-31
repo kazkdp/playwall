@@ -3,6 +3,7 @@
 import { BufferGeometry,Mesh } from 'three';
 import { Clay,paint,random,TAU } from './craft.js';
 import { V,ease } from './layout.js';
+import { velvet } from './moss.js';
 import { dapple } from './glen-light.js';
 import { trefoil } from './giant-meadow.js';
 import { BARK,MOSS,BLADE,CLOVER } from './forest.js';
@@ -130,60 +131,108 @@ function stipe(g,l){
   }
 }
 
-// The leading edge is rounded into a bank instead of standing on posts.
-// A short overhang in front of the stencil leaves the log socket clear.
-function knoll(g,l,rand){
-  const floor=l.floor-l.y;
-  const lip=l.sill*.43;
-  const centre=terrace(l);
-  function slope(a,t){
-    const dx=sin(a),dz=cos(a),back=ease((-dz+.32)/1.15);
-    const wave=sin(6*a+3*t)*.031+.018*cos(12*a-4*t)+.012*sin(19*a+7*t);
-    const flare=(1-ease(t))*.223+.045*sin(PI*t);
-    const w=.293+.199*back+flare+wave;
-    const d=.77+lip+.023*sin(7*a+t*5)-.087*(1-t);
-    const X=centre+w*Math.sign(dx)*abs(dx)**.68;
-    const Z=-.77+d*Math.sign(dz)*abs(dz)**.71;
-    const y=floor+(-.043-floor)*t+(.031*sin(5*a+3*t)+wave)*sin(PI*t);
-    return V(X,y,Math.min(Z,lip+.016));
-  }
-  g.tag=MOSS;
-  g.grid(60,21,(u,v,i,j)=>{
-    const t=Math.min(j/19,1);
-    const p=slope(u*TAU,t);
-    if(j===20)p.lerp(V(centre,-.037,-.77),.19);
-    if(j===21)p.set(centre,-.041,-.77);
-    g.vertex(p.x,p.y,p.z,0xbfe566,.51+.34*t+.19*sin(29*u+6*t)+.13*sin(u*84-3*t));
-  });
-
-  const first=g.parts.length;
-  // Clusters grow from the slope, leaving an overhang clear for the log.
-  for(let i=0;i<39;i++){
-    const a=(i%2?1:-1)*(.04+rand()*2.66),t=.15+.79*rand();
-    const p=slope(a,t);
-    if(i%3===0){
-      const r=.041+.073*rand();
-      g.tag=STONE;
-      g.bean(p.x,p.y,p.z,r,r*.71,r*.81,i%2?0xa58864:0x887560,9,5,.11);
-    }else if(i%3===1){
-      const r=.051+.048*rand();
-      const tip=p.clone().add(V(r*.68*sin(a),r*.42,r*.68*cos(a)));
-      g.tag=GREEN;g.cord([p,tip],.004,0x598b2c,5);
-      trefoil(g,tip,r,a,.76,GREEN);
-    }else{
-      g.tag=GREEN;
-      for(let j=-3;j<=3;j++){
-        const k=.071+.082*rand();
-        g.leaf(p.x,p.y,p.z,a+j*.4,k,.125*k,.92*k,j%2?0x549c2b:0x95c72e);
+// The face of each boulder and its overhanging moss share a chipped,
+// sloping outline. Vary the height of the hem independently around each
+// stone so short lips alternate with thick tongues down to the next ledge.
+function knoll(g,l){
+  const rand=random(725),floor=l.floor-l.y,c=terrace(l),height=-floor-.065;
+  const first=g.parts.length,stones=[];
+  function rock(offset,z,rx,rz,base,top,thickness,n=22){
+    const x=c+l.sign*offset,phase=rand()*TAU;
+    const tilt=.24*(rand()-.5),lean=.26*(rand()-.5);
+    const h=(top-base)*height;
+    stones.push({x,z,rx,rz,y:floor+height*base+h*.5,ry:h*.5,start:g.parts.length});
+    const outline=(a,t,extra=0)=>{
+      const dx=sin(a),dz=cos(a);
+      const w=1+.083*sin(3*a+phase)+.043*cos(5*a-2*phase)+.029*sin(8*a+phase+t);
+      const bevel=1-.24*(1-ease(t/.23))-.15*ease((t-.75)/.25);
+      const k=w*bevel;
+      const X=Math.sign(dx)*abs(dx)**.64,Z=Math.sign(dz)*abs(dz)**.64;
+      const dy=tilt*X+.061*Z+.049*sin(a*3+phase+t);
+      return V(x+l.sign*((rx*k+extra)*X+rx*lean*(t-.5)),
+        floor+base*height+h*(t+dy),z+(rz*k+extra)*Z+.029*X*sin(phase));
+    };
+    // Concentrate samples around the exposed face. Round the hanging
+    // ends as part of the skirt itself, including their dark undersides.
+    const angle=u=>u*TAU-.39*sin(u*TAU);
+    const lobe=a=>(.5+.5*cos(5*a+2*phase))**2;
+    const toe=a=>Math.min(.91,.85-.17*sin(3*a+phase)-.082*cos(7*a-phase)-.405*lobe(a));
+    g.tag=STONE;
+    const shade=.83+rand()*.32;
+    g.grid(n,6,(u,v,i,j)=>{
+      const a=angle(u),t=[0,0,.18,.64,.83,1,1][j];
+      const p=outline(a,t);
+      if(!j||j===6)p.set(x,floor+height*(j?top:base),z);
+      g.vertex(p.x,p.y,p.z,0xffffff,shade*(.33+.67*ease(t*3.7)));
+      // Interpolate signed distance to the skirt for a narrow contact shadow.
+      g.colors[g.colors.length-2]=thickness?(toe(a)-t)*h:.13;
+    });
+    if(!thickness)return;
+    g.tag=MOSS;
+    g.grid(n+8,7,(u,v,i,j)=>{
+      const a=angle(u),low=toe(a);
+      const fluff=thickness*(1+.18*cos(6*a+phase)+.12*sin(9*a-phase)+.4*lobe(a)*(1-v));
+      const t=low+(1-low)*[0,0,.16,.61,1,1,1,1][j];
+      const p=outline(a,t,fluff*[-.59,.38,.97,1,.91,.43,0,0][j]);
+      p.y+=fluff*[.17,-.31,.09,.18,.22,.87,1.12,1][j];
+      if(j>4){
+        const k=[.14,.49,1][j-5];
+        p.x+=(x-p.x)*k;p.z+=(z-p.z)*k;
+        p.y+=(floor+height*top+thickness-p.y)*k;
       }
+      g.vertex(p.x,p.y,p.z,0xffffff,[.22,.4,.72,.99,1.05,1.14,.95,.88][j]);
+    });
+  }
+
+  // Recess the continuous heart of the outcrop behind staggered courses.
+  // The rear shelf supports the whole stem, even at the top of the lift.
+  rock(.039,-.82,.39,.73,-.04,1,0,24);
+  rock(-.345,-.71,.224,.53,.18,.94,.047,18);
+  rock(.313,-.69,.201,.49,.13,.87,.057,16);
+  rock(-.584,-.49,.21,.33,.02,.54,.062,18);
+  rock(-.476,-.243,.176,.21,.31,.69,.046);
+  rock(.329,-.199,.153,.235,.1,.67,.044,18);
+  rock(.092,-.211,.31,.269,-.07,.41,.047);
+  rock(-.318,-.173,.237,.242,-.08,.37,.057);
+  rock(-.621,-.128,.189,.186,-.06,.208,.045,18);
+  rock(-.148,-.183,.258,.236,.29,.61,.056,26);
+  rock(.163,-.136,.176,.19,.357,.78,.033);
+  rock(-.243,-.287,.209,.273,.564,.92,.047);
+  rock(.026,-.24,.282,.296,.704,.99,.039,28);
+  rock(-.413,-.089,.114,.128,.15,.34,.038,16);
+
+  // Bake soft shade into the crevices between neighbouring boulders.
+  // Use their rounded bounds here, keeping the per-eye shader independent
+  // of the number of rocks. The green stone channel holds distance in metres.
+  for(const [j,stone] of stones.entries()){
+    const end=stones[j+1]?.start??g.parts.length;
+    for(let i=stone.start;i<end;i++){
+      let gap=3;
+      for(const b of stones){
+        if(b===stone)continue;
+        const x=(g.pos[3*i]-b.x)/b.rx,y=(g.pos[3*i+1]-b.y)/b.ry,z=(g.pos[3*i+2]-b.z)/b.rz;
+        gap=Math.min(gap,x**4+y**4+z**4);
+      }
+      const shade=.53+.47*ease((gap-.45)/2.3);
+      g.colors[i*3+(g.parts[i]===MOSS?1:0)]*=shade;
     }
   }
-  // Keep the small plants outside the planks and away from staged wood
-  // on the shortest survey too. Never let a hummock undercut the floor.
+
+  // Small clover colonies rooted in cracks on the open flank.
+  for(const [dx,z,t,r] of [[-.48,-.16,.67,.081],[-.66,-.061,.17,.064],[-.367,-.14,.81,.056]]){
+    const p=V(c+l.sign*dx,floor+height*t,z);
+    const tip=p.clone().add(V(-l.sign*r*.71,r*1.36,r*.52));
+    g.tag=GREEN;g.cord([p,tip],.003,0x598b2c,5);
+    trefoil(g,tip,r,rand()*TAU,.55,GREEN);
+  }
+
+  // Tuck the shoulders behind the aperture. Compress only projecting
+  // relief in short surveys, preserving space at the loose log and socket.
   for(let i=first*3;i<g.pos.length;i+=3){
-    g.pos[i+1]=Math.max(floor,g.pos[i+1]);
-    if(abs(g.pos[i]-centre)<.27)g.pos[i+1]=Math.min(-.019,g.pos[i+1]);
-    g.pos[i+2]=Math.min(g.pos[i+2],.73*l.sill);
+    const edge=ease((abs(g.pos[i])-l.radius+.155)/.24);
+    g.pos[i+1]=Math.max(floor,Math.min(-.031,g.pos[i+1]));
+    const z=g.pos[i+2]-.22*edge;
+    g.pos[i+2]=z>0?.64*l.sill*Math.tanh(z/.15):z;
   }
 }
 
@@ -269,15 +318,7 @@ const meadowLight=`
   uniform float wind,veil;
   ${dapple}
   float hash(vec2 p);
-  vec3 turf(vec3 p,vec3 n,float patchLight){
-    float crest=sin(9.*p.x+sin(13.*p.y)+6.*p.z)+.58*sin(20.*p.z+9.*p.y-18.*p.x);
-    // Quantize in 3D so the fine grain cannot stretch on a steep face.
-    vec3 cell=floor(p*197.);
-    float seed=hash(cell.xy+cell.z*vec2(.62,-.87));
-    float tint=clamp(.47+.24*crest+.074*seed+.24*n.y,0.,1.);
-    vec3 bed=mix(vec3(.012,.089,.036),vec3(.27,.54,.043),tint);
-    return bed*(.68+.36*patchLight+.112*seed);
-  }
+  ${velvet}
 `;
 
 export function groundMaterial(u,l,test){
@@ -293,7 +334,7 @@ export function groundMaterial(u,l,test){
     float tag=floor(id+.5);
     float pool=sunlight(local.xz+.11*local.yy,clock,wind);
     float exposure=.48+.53*max(0.,dot(n,normalize(vec3(${-l.sign}.,1.6,.48))));
-    if(tag==${MOSS}.)c=turf(local,n,pool)*pigment*(.53+.61*exposure);
+    if(tag==${MOSS}.)c=turf(local,n,pool,rim)*pigment*(.53+.61*exposure);
     if(tag==${BARK}.)c=pigment*vec3(.35,.19,.083)*exposure;
     if(tag>=${BLADE}.)c=pigment*(.45+.62*exposure+.17*pool);
     if(tag==${CLOVER}.){
@@ -325,7 +366,7 @@ function finish(u,l,clip,test){
     vec3 gold=vec3(1.,.56,.18);
     if(tag==${MOSS}.){
       float lip=(1.-smoothstep(.2,.36,abs(dx+.116)))*smoothstep(-.32,-.043,local.y);
-      c=turf(local,n,glint)*(.52+.54*sun)*(.49+.77*pigment.g)*(1.-.74*lip);
+      c=turf(local,n,glint,rim)*(.61+.56*sun)*pigment.g*(1.-.63*lip);
     }
     if(tag==${STEM}.){
       float strand=local.x*151.+local.z*87.+2.8*sin(local.y*6.+dx*5.);
@@ -363,7 +404,10 @@ function finish(u,l,clip,test){
     }
     if(tag==${TWIG}.)c=pigment*vec3(.72,.54,.39)*(.57+.45*sun+.09*sin(local.x*264.+local.z*73.));
     if(tag==${GREEN}.)c=pigment*(.61+.53*sun+.18*glint)+vec3(.075,.092,.009)*rim;
-    if(tag==${STONE}.)c=pigment*(.41+.67*sun)*(.64+.35*glint);
+    if(tag==${STONE}.){
+      float shade=1.-.55*smoothstep(-.29,-.04,local.y)*(1.-smoothstep(.19,.34,abs(dx+.116)));
+      c=pigment.r*granite(local,n,sun,glint,pigment.g)*shade;
+    }
     c*=mix(vec3(1.),vec3(1.08,.89,.66),harvest);
     c*=mix(vec3(1.),vec3(.46,.62,.81),night);
     if(tag==${GLOW}.)c=vec3(1.27,.43,.046)+vec3(1.,.58,.16)*pow(1.-rim,6.);
@@ -376,7 +420,7 @@ export function mushroomHome(recess,dock,l,u,test){
   const uniforms={...u,lift:{value:0}};
   stipe(lift,l);
   bonnet(lift,l,rand);
-  knoll(lift,l,rand);
+  knoll(lift,l);
   landing(lift,l,rand);
   const geo=lift.geometry();
   const gate=new Mesh(split(geo,false),finish(uniforms,l,'if(local.z>=0.)discard;',test));

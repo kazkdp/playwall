@@ -1,6 +1,7 @@
 import { Clay,TAU,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { mushroomHome,groundMaterial } from './mushroom-home.js';
+import { mossVolume } from './moss.js';
 import { dapple } from './glen-light.js';
 import { BARK,MOSS,HOLLOW,BLADE,CLOVER,oak,forestFloor } from './forest.js';
 
@@ -206,6 +207,7 @@ export function rootBank(grove,verge,recess,dock,l,x,home,u,test,art,lamp,window
     groveDetails(inside,x,z,side,rand,lamp,windowpane);
   }
   const hill=forestFloor(inside,outside,l,x,home,rand,plant);
+  if(!home)u={...u,growth:{value:mossVolume()}};
   const planted=inside.mesh(grove,home?patina(u,art,test,x,side,true):groundMaterial(u,l,test));
   planted.name='Planted bank';
   outside.mesh(verge,home?patina(u,art,{},x,side):groundMaterial(u,l,{})).name='Room moss';

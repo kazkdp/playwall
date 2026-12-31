@@ -1,5 +1,6 @@
 import { TAU,random } from './craft.js';
 import { V,clamp,ease } from './layout.js';
+import { cushion } from './moss.js';
 import { gust } from './landscape.js';
 
 export const BARK=3,MOSS=4,HOLLOW=5,BLADE=6,CLOVER=7;
@@ -13,6 +14,12 @@ function hillside(l,x,home){
   const reach=Math.min(.215,l.sill*.93);
   const border=X=>{
     const bank=X*side/w;
+    if(!home){
+      const room=ease((1-Math.abs(bank))*9);
+      const lane=ease((Math.abs(X-l.stageX)-.083)/.134);
+      const wave=.62+.143*sin(11*bank)+.11*cos(24*bank)+.069*sin(47*bank);
+      return reach*room*wave*(.34+.66*lane);
+    }
     return reach*(.68+.164*sin(bank*7)+.125*cos(bank*19)+.029*sin(bank*42))
       *ease((1-Math.abs(bank))*7)*(.29+.71*ease(Math.abs(X-x+side*.16)/.22));
   };
@@ -28,19 +35,21 @@ function hillside(l,x,home){
     const hill=ease((-a-.12)/.66)*ease(d/.61)*.32;
     const humps=.032*sin(11*a+sin(13*d))+.018*cos(d*22+a*13)+.01*sin(a*32+d*16);
     const slope=(.09+hill+knoll*(-floor-(home?.4:.29))+humps)*cover;
-    const hem=(.059+.016*sin(a*22)+.014*cos(a*36))*ease((w-Math.abs(X))*6);
+    const hem=(home?.059+.016*sin(a*22)+.014*cos(a*36):
+      .067+.023*sin(a*18+d*15)+.016*cos(a*39-d*28)+.01*sin(a*71+d*36))*ease((w-Math.abs(X))*6);
     const top=floor+hem+Math.max(0,slope);
     if(Z<=0)return Math.min(home?-.268:-.159,top);
-    return floor+hem*ease(1-Z/Math.max(.001,border(X)));
+    const t=1-Z/Math.max(.001,border(X));
+    return floor+hem*(home?ease(t):Math.sqrt(Math.max(0,t))*(1+.16*sin(PI*t)));
   };
-  return {border,floor,bed,far};
+  return {border,floor,bed,far,home,islands:[],columns:home?52:76};
 }
 
 function soil(g,l,h,room){
   const {floor,bed,border,far}=h;
-  const w=l.radius,n=52,extra=room?0:8;
+  const w=l.radius,n=h.columns,extra=room?0:8;
   g.tag=MOSS;
-  // The approach and forest share all 53 vertices along Z=0. Extra
+  // The approach and forest share all columns along Z=0. Extra
   // columns beyond the sides close the view at very shallow angles.
   g.grid(n+extra*2,room?6:22,(u,v,i)=>{
     const col=i-extra;
@@ -48,7 +57,9 @@ function soil(g,l,h,room){
     const X=p*w+Math.sign(p)*Math.max(0,Math.abs(p)-1)*5;
     const Z=room?border(X)*(1-v):-far*v*(1+.077*sin(X*8)+.139*cos(X*4));
     const height=bed(X,Z);
-    const dark=room?.41+.59*ease(v*3):1;
+    const edge=room?.41+.59*ease(v*3):1;
+    const shade=ease((Math.abs(X-l.x+l.sign*.116)-.21)/.36);
+    const dark=h.home?edge:edge*(.54+.46*shade);
     g.vertex(X,height,Z,0xfffdeb,dark*(.76+.19*sin(X*13-Z*6)+.12*cos(Z*12)));
   },false);
   // Hide the underside when looking across the threshold at floor level.
@@ -117,12 +128,12 @@ function pasture(g,l,h,x,home,rand,plant){
         [.083,.051,.043,.041],oak,9);
     }
   }
-  for(let j=0;j<28;j++){
+  if(home)for(let j=0;j<28;j++){
     const X=(rand()-.5)*2.38*w,Z=-.1-rand()*(h.far-.18);
     const p=ground(X,Z),r=.048+rand()*.123;
     // Keep isolated cushions out of the trunk and its flared roots.
-    if(Math.abs(X-x)<.32+r && Z>-(home?.84:1.32))continue;
-    if(Math.abs(X-x+side*.116)<.35 && p.y+r>(home?-.245:-.115))continue;
+    if(Math.abs(X-x)<.32+r && Z>-.84)continue;
+    if(Math.abs(X-x+side*.116)<.35 && p.y+r>-.245)continue;
     g.tag=MOSS;
     g.bean(X,p.y-.019,Z,r,r*.54,r*.88,0xedfbab,8,5,.15);
     fern(g,p,rand()*TAU,r,5);
@@ -133,6 +144,14 @@ function pasture(g,l,h,x,home,rand,plant){
         g.cord([p,stem],.0018,0xb0ad36,4);
         g.bean(stem.x,stem.y,stem.z,.004,.009,.004,0xffce50,5,3);
       }
+    }
+  }
+  if(!home){
+    // Low cushions continue behind the glass without a fringe of grass.
+    g.tag=MOSS;
+    for(let j=0;j<22;j++){
+      const X=-side*w*(.54+.84*rand()),Z=-.1-rand()*.86,r=.058+.116*rand();
+      cushion(g,X,h.bed(X,Z)-.024,Z,r,.62*r,.92*r,TAU*rand());
     }
   }
   // A few large, separate silhouettes give a scale reference and
@@ -179,20 +198,48 @@ function seedHeads(g,p,dir,rand){
   g.tag=0;
 }
 
+// A low, branching carpet. Sink the large pillows through the slope,
+// breaking into smaller, isolated colonies with their own contact shade.
+function carpet(g,l,h,rand){
+  g.tag=MOSS;
+  for(let i=0;i<28;i++){
+    const x=l.sign*l.radius*((i+rand()*.66)/28*1.9-.95);
+    const z=h.border(x),lane=Math.abs(x-l.stageX)<.157;
+    const r=.038+rand()*.052;
+    const k=Math.min(1,z/.112);
+    cushion(g,x,h.floor,z*.39,r,(.077+.044*rand())*k,Math.min(z*.39,r),rand()*TAU,10);
+    if(lane || z<.034)continue;
+    const reach=Math.min(l.sill*.95-z,.089);
+    const count=2+i%3;
+    for(let j=0;j<count;j++){
+      const t=(j+1)/count;
+      const X=x+.037*t*sin(i*3+j*.41),Z=z+reach*(t-.25);
+      const w=(.011+.036*(1-t))*(.71+.61*rand())*Math.min(1,l.sill/.14);
+      const d=Math.min(w*.84,l.sill*.98-Z);
+      if(Math.abs(X-l.stageX)<.117+w || d<.004)continue;
+      cushion(g,X,h.floor,Z,w,w*(.39+.29*rand()),d,i+j,7);
+      h.islands.push({x:X,z:Z,w,d});
+    }
+  }
+}
+
 // A small footprint beyond the stencil. Side clusters stay below the
 // boards even in compact rooms and leave the centre of the room clear.
 function fringe(g,l,h,x,home,rand,plant){
   const side=Math.sign(x),w=l.radius;
+  if(!home)carpet(g,l,h,rand);
   for(const dir of [-1,1]){
-    const X=dir*w*.83,Z=h.border(X)*.25;
-    const p=V(X,h.bed(X,Z)-.017,Z);
-    fern(g,p,rand()*TAU,dir===side?.137:.196,9);
-    if(dir===(home?side:-side))seedHeads(g,p,dir,random(home?476:861));
-    for(let i=0;i<6;i++){
-      const Y=X-dir*i*.049,d=h.border(Y)*(.22+rand()*.4);
-      const r=.021+.038*rand();
-      g.tag=i%3?MOSS:0;
-      g.bean(Y,h.bed(Y,d)-r*.24,d,r,r*.75,r*.74,i%3?0xdafaab:0x927857,8,5,.16);
+    if(home){
+      const X=dir*w*.83,Z=h.border(X)*.25;
+      const p=V(X,h.bed(X,Z)-.017,Z);
+      fern(g,p,rand()*TAU,dir===side?.137:.196,9);
+      if(dir===side)seedHeads(g,p,dir,random(476));
+      for(let i=0;i<6;i++){
+        const Y=X-dir*i*.049,d=h.border(Y)*(.22+rand()*.4);
+        const r=.021+.038*rand();
+        g.tag=i%3?MOSS:0;
+        g.bean(Y,h.bed(Y,d)-r*.24,d,r,r*.75,r*.74,i%3?0xdafaab:0x927857,8,5,.16);
+      }
     }
     if(dir===side)continue;
     g.tag=0;
