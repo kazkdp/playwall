@@ -1,12 +1,14 @@
 import { Mesh,Shape,ShapeGeometry } from 'three';
 import { Clay,group,paint,random,TAU } from './craft.js';
-import { treeVillage,doorway,villageLight,wisps } from './acorn-village.js';
+import { treeVillage,doorway,villageLight,wisps,OAK,TURF } from './acorn-village.js';
 import { V,ease } from './layout.js';
+import { station,stationOffset } from './gathering-station.js';
+import { forebank,MOSS,STONE } from './grove-floor.js';
 import { cushion,velvet } from './moss.js';
 import { STEM,GILLS,CAP,FLECK,ARCH,LIGHT,REMOTE,sanctuary,sentinel,towers } from './giant-caps.js';
 
 const {sin,cos,abs,PI}=Math;
-const SKY=8,BED=9,MOSS=10,LEAF=11,BUTTON=12,SHELF=13,SPORE=14,PORE=15,STONE=16;
+const SKY=8,BED=9,LEAF=11,BUTTON=12,SHELF=13,SPORE=14,PORE=15;
 
 // A fan-shaped bracket fungus is the last step. The two meshes have the
 // same contour at the glass. The top stays flat through the full footpath.
@@ -17,7 +19,7 @@ function bracket(g,x,home,start,end,sill){
   function point(z,i){
     const [t,h]=section[i],front=ease((z-.5*sill)/(.5*sill));
     const tail=home?ease(-z/.097):0;
-    const span=.244-.019*front-.148*tail+.005*sin(43*z);
+    const span=.244-.019*front-.148*tail+.008*sin(43*z)+.007*cos(19*z);
     const cx=x-.114*(1-tail);
     const offset=cx+t*span-x;
     const turn=front*Math.min(.055,sill*.6)*ease((abs(offset)-.064)/.233);
@@ -26,7 +28,7 @@ function bracket(g,x,home,start,end,sill){
   g.tag=SHELF;
   g.grid(section.length,steps,(u,v,i)=>{
     const z=end+(start-end)*v,p=point(z,i);
-    const hue=i===0||i===8?0xffbf59:i>8?0xeea950:i===1||i===7?0xffdd89:0xf6b957;
+    const hue=i===0||i===8?0xad5524:i>8?0xc58047:i===1||i===7?0xffce78:0xeba963;
     g.vertex(p.x,p.y,p.z,hue,i>8?.59:.83+.09*sin(21*z));
   });
   const close=z=>g.grid(section.length,1,(u,v,i)=>{
@@ -35,6 +37,18 @@ function bracket(g,x,home,start,end,sill){
   });
   if(end===sill)close(end);
   if(start<0)close(start);
+  // Rolled lips carry a few soft moss pads, outside the footpath.
+  for(const i of [0,8]){
+    const count=start<-.5?7:start<0?2:3;
+    for(let j=0;j<count;j++){
+      const z=start+(end-start)*(j+.5)/count;
+      const p=point(z,i);
+      if(abs(p.x-x)<.119 || (i===0 && z<-.21 && z>-.43))continue;
+      g.tag=MOSS;
+      const size=Math.min(.048,abs(p.z)*.79,abs(end-p.z)*.8,(end-start)*.43/count);
+      cushion(g,p.x+(i?-.011:.011),p.y+.003,p.z,.026,.024+.008*cos(45*z),size,z*9+i,7);
+    }
+  }
 }
 
 // The bank is solid down to the physical floor. The path has a permanent
@@ -51,7 +65,7 @@ function ground(g,l,x,home,rand){
   // Quadratic spacing keeps the detail at the sill. The near face runs
   // right up to the mask, including at child height in a short room.
   const X=u=>9*(u-.5)*(1+5*(u-.5)**2);
-  g.grid(70,home?22:41,(u,v)=>{
+  g.grid(70,home?22:28,(u,v)=>{
     const a=X(u),z=-v*(2.41+12*v);
     g.vertex(a,height(a,z),z,0x648944,.51+.42*rand());
   },false);
@@ -67,7 +81,7 @@ function ground(g,l,x,home,rand){
     g.tag=MOSS;
     cushion(g,X,Y-.008,z,r,.059+.092*rand(),.093,rand()*TAU,10);
   }
-  for(let i=0;i<(home?48:87);i++){
+  for(let i=0;i<(home?48:59);i++){
     const X=(rand()-.5)*6,z=-.23-rand()**2*4.4,r=.064+rand()*.25;
     const lane=abs(X-x+.11)<.38+r&&z>-(home?.45:1.04)-r;
     if(lane||home&&X<-.49&&z< -1.23)continue;
@@ -78,53 +92,15 @@ function ground(g,l,x,home,rand){
   return height;
 }
 
-// A thin, solid cut of earth reaches from the crest to the real floor.
-// Keep every lobe on the room side and short of the loose timber.
-function forebank(l,w,bed,rand){
-  const g=new Clay(),low=l.floor-l.y,depth=Math.min(.135,.76*l.sill);
-  const rim=x=>Math.max(low+.074,bed(x,0)+.027);
-  function face(x,t){
-    const seam=sin(16*x+1.6*t)+.58*sin(33*x-3*t)+.26*cos(77*x+5*t);
-    const k=.57+.21*sin(8*x+t)+.11*seam;
-    return .002+depth*(.15+.71*k+.11*cos(11*t+seam))*ease((1-t)*5)*ease((w-abs(x))/.16);
-  }
-  g.tag=STONE;
-  g.grid(64,16,(u,t)=>{
-    const x=(u*2-1)*w;
-    g.vertex(x,low+(rim(x)-low)*t,face(x,t),0xffffff,.72+.28*t);
-  },false);
-  for(let i=0;i<37;i++){
-    const x=w*((i+rand()*.65)/18.5-1);
-    const t=i%2?.053:.52+rand()*.38;
-    const y=low+(rim(x)-low)*t,r=.08+.092*rand(),d=Math.min(.32*depth,r*.53);
-    const z=Math.min(depth-d,face(x,t));
-    g.tag=STONE;
-    g.lathe(x,y,z,[[-r*.94,r*.56,d*.67],[-r*.38,r,d],[r*.3,r*.96,d*.93],[r*.54,0,0]],0xffffff,8,.093);
-    g.tag=MOSS;
-    cushion(g,x,y+r*.31,z,r*1.03,r*.41,d,i*.53,9);
-  }
-  // A continuous line of cushions conceals the join with the distant bed.
-  for(let i=0;i<24;i++){
-    const x=w*(i/11.5-1);
-    g.tag=MOSS;
-    cushion(g,x,rim(x)-.035,.024,.109,.097+.049*rand(),depth*.38,i,9);
-  }
-  for(let i=0;i<g.pos.length;i+=3){
-    g.pos[i+1]=Math.max(low,g.pos[i+1]);
-    g.pos[i+2]=Math.max(0,Math.min(depth,g.pos[i+2]));
-  }
-  return g;
-}
-
 function undergrowth(g,x,home,rand,bed){
   // Broad folded leaves growing away from the lane. Leave negative space
   // between the fronds. A scattering of tiny caps repeats the big forms.
   let essential;
-  for(let i=0;i<(home?12:29);i++){
-    if(i===(home?5:10))essential=g.index.length;
+  for(let i=0;i<(home?12:18);i++){
+    if(i===(home?5:7))essential=g.index.length;
     const X=i<2?x+(i?.258:-.514):rand()*4.1-2.05;
     const z=i<2?-.344:-.364-rand()**2*3.28;
-    if(abs(X-x+.11)<.59 && z>-(home?.85:1.37) && i>1)continue;
+    if(abs(X-x+.11)<.59 && z>-(home?.85:1.63) && i>1)continue;
     const y=bed(X,z)-.025;
     g.tag=LEAF;
     for(let j=0;j<6;j++){
@@ -170,7 +146,11 @@ const motion=`
     float root=smoothstep(foot.x-.794,foot.x-.34,p.x);
     p.y+=lift*root*(1.-smoothstep(.2,.59,p.y));
   }
-  if(part==${STEM}.||part==${ARCH}.){
+  if(part>=28.&&part<=29.){
+    id=${OAK}.;
+    p.y+=lift*(part-28.);
+  }
+  if(foot.y>0.&&(part==${STEM}.||part==${ARCH}.)){
     // Move the doorway with the bracket. The top and roots stay planted.
     p.y+=lift*smoothstep(-.54,-.048,p.y)*(1.-smoothstep(.2,.59,p.y));
   }
@@ -189,16 +169,21 @@ const shade=`
   float sun=max(0.,dot(direction,normalize(vec3(-.48,.48,-1.))));
   float gold=sun*sun;gold*=gold;gold*=gold;gold*=gold;
   float depth=max(0.,-p.z);
-  vec3 haze=mix(vec3(.04,.196,.195),vec3(.55,.85,.79),smoothstep(-.93,2.98,p.y));
+  vec3 haze=mix(vec3(.023,.142,.147),vec3(.224,.562,.52),smoothstep(-.62,3.15,p.y));
   haze=mix(haze,vec3(1.16,.788,.394),gold*.93);
   if(tag==${SKY}.){
-    vec3 sky=mix(vec3(.12,.389,.4),vec3(.97,.938,.714),smoothstep(-.15,.2,direction.y));
+    vec3 sky=mix(vec3(.045,.238,.246),vec3(.55,.759,.568),smoothstep(-.16,.31,direction.y));
     c=mix(sky,vec3(.086,.53,.71),smoothstep(.1,.74,direction.y));
     c=mix(c,vec3(1.48,1.08,.54),gold);
     c+=vec3(1.,.96,.75)*smoothstep(.9966,.9991,sun);
     c*=dusk;
   }else{
-    float sunPatch=.5+.5*sin(p.x*6.+p.z*5.+1.4*sin(11.*p.z+p.y*4.)+.47*sin(clock*.45+p.x*8.));
+    // Project the same moving gaps in the canopy across the moss,
+    // faces and both halves of the landing. No shadow maps or lights.
+    vec2 canopy=p.xz+p.y*vec2(.81,-.46);
+    float sunPatch=smoothstep(-.52,.85,sin(dot(canopy,vec2(6.3,4.7))
+      +1.35*sin(9.1*canopy.y+3.1*canopy.x)+.38*sin(clock*.38+canopy.x*5.)));
+    float sunlit=sunPatch*(.29+.71*key);
     if(tag==${STEM}.||tag==${FLECK}.||tag==${CAP}.){
       vec4 coat=texture(growth,p*.71);
       vec4 nap=texture(growth,p*3.17+.057*coat.aar);
@@ -211,7 +196,7 @@ const shade=`
       }else{
         c*=.79+.21*sunPatch;
         c+=vec3(.14,.07,.025)*rim;
-        if(tag==${STEM}.){
+        if(tag==${STEM}.&&foot.y>0.){
           vec2 opening=vec2(p.x-foot.x,p.y-.078);
           c*=.62+.38*smoothstep(-.27,.02,p.y);
           c+=vec3(.42,.117,.012)*(1.-smoothstep(.066,.29,length(opening)))*(.49+welcome);
@@ -224,19 +209,23 @@ const shade=`
       float light=1.-smoothstep(.025,.151,length(vec2(p.x-foot.x,p.y-.059)));
       c=mix(pigment*(.77+.52*welcome),vec3(1.05,.42,.079)+light*vec3(.26,.28,.17),inward);
     }else if(tag==${STONE}.){
-      float lip=sin(p.y*16.+p.x*3.)+.4*sin(23.*p.x);
-      c=granite(p,n,.91,.42*sunPatch,.107+.101*lip)*vec3(1.06,1.17,1.23)*dusk;
-      c*=.74+.26*smoothstep(-.84,-.39,p.y);
+      c=granite(p,n,.19+.61*key,sunlit,pigment.g)*pigment.r*vec3(.86,.77,.63)*dusk;
     }else if(tag==${PORE}.){
-      float fold=.5+.5*cos(164.*p.x+sin(12.*p.y)+27.*p.z);
-      c*=vec3(.92,.86,.73)*(.51+.39*fold)*(.64+.36*sunPatch)*dusk;
+      vec4 bark=texture(growth,p*vec3(2.91,.53,3.14));
+      float fold=.5+.5*cos(164.*p.x+sin(12.*p.y)+27.*p.z+3.*bark.r);
+      c*=vec3(.69,.61,.47)*(.52+.29*fold+.25*bark.g)*(.54+.44*sunlit)*dusk;
+      float mossLine=1.-smoothstep(-.57,-.26,p.y-.164*bark.g-.083*fold);
+      c=mix(c,vec3(.075,.13,.021)*(.24+.65*bark.a),mossLine);
+      c*=.45+.55*smoothstep(.086,.24,-p.y);
     }else if(tag==${LIGHT}.){
       c=pigment*(1.27+.57*welcome);
     }else if(tag==${MOSS}.||tag==${BED}.){
-      vec3 moss=turf(p,n,sunPatch,rim)*(.49+.41*sunPatch);
+      vec3 moss=turf(p,n,sunlit,rim)*(.54+.62*sunlit);
       float turfLine=tag==${MOSS}.?1.:smoothstep(.16,.64,n.y);
       c=mix(c*(.67+.4*sunPatch),moss*pigment.r,turfLine)*dusk;
-      c*=mix(vec3(.42,.58,.66),vec3(1.14,1.06,.87),smoothstep(-.61,.05,p.y));
+      c*=mix(vec3(.52,.66,.74),vec3(1.17,1.11,.85),smoothstep(-.93,.07,p.y));
+      vec2 below=vec2(p.x-foot.x+.09,max(p.z-.054,0.));
+      c*=.58+.42*smoothstep(.08,.39,length(below));
     }else if(tag==${LEAF}.){
       c*=.61+.52*sunPatch;
       c+=pigment*(.14+.35*rim)*dusk;
@@ -244,9 +233,16 @@ const shade=`
       c=pigment*(1.32+.33*sin(clock*1.1+p.z*38.));
     }else if(tag==${SHELF}.){
       float axis=p.x-foot.x;
-      float band=length(vec2((axis+.066)*1.12,p.z+.34));
-      float ring=sin(band*83.+1.63*sin(21.*band)+.41*sin(47.*axis+12.*p.z));
-      c*=.72+.096*ring+.17*sunPatch+.07*texture(growth,p*4.).a;
+      vec4 fibre=texture(growth,p*vec3(3.1,2.,.92));
+      float ring=sin(94.*axis+7.*sin(4.*p.z)+3.*fibre.g+1.7*sin(43.*axis-17.*p.z));
+      c*=.59+.041*ring+.19*sunlit+.14*fibre.r+.12*fibre.a;
+      // Keep the route picked out in warm light, with darker deck margins.
+      c*=.74+.26*(1.-smoothstep(.048,.264,abs(axis+.04)));
+      c*=mix(vec3(.55,.48,.43),vec3(1.),smoothstep(-.061,-.006,p.y));
+      if(foot.y<.5){
+        c*=.6+.4*smoothstep(-.83,-.34,p.z);
+        c+=vec3(.31,.122,.016)*(1.-smoothstep(.036,.289,length(vec2(axis+.311,p.z+.46))));
+      }
       if(foot.y>0.){
         float guest=clamp(floor((-axis-.093)/.076+.5),0.,2.);
         float feet=length(vec2(axis+.093+guest*.076,1.31*(p.z-foot.z+.097)));
@@ -257,18 +253,36 @@ const shade=`
       c+=vec3(.58,.176,.021)*(.54+welcome)*(1.-smoothstep(.03,.258,length(vec2(axis,p.z+.081))))*foot.y;
       c*=.66+.34*smoothstep(-.048,.0,p.y);
     }
-    float fog=smoothstep(.62,14.,length(vec3(p.x*.62,p.y*.38,p.z)));
+    float fog=smoothstep(.62,10.,length(vec3(p.x*.62,p.y*.38,p.z)));
     if(tag==${REMOTE}.){
       float pool=.5+.5*sin(4.1*p.z+3.5*p.x+.86*sin(p.y*9.));
       c*=.73+.24*pool;
       c+=vec3(.081,.062,.031)*rim;
-      fog+=.14*(1.-fog);
+      fog+=.24*(1.-fog);
+      c*=mix(vec3(.32,.58,.61),vec3(1.),smoothstep(-.33,1.87,p.y));
     }
     c=mix(c,haze*dusk,fog*.89);
     c+=gold*vec3(.139,.086,.026)*smoothstep(.48,4.,depth);
   }
-  if(foot.y>0.){
-    ${villageLight}
+  ${villageLight}
+  // Amber pools stay local to the shelter, clock and village stair.
+  if(tag!=${SKY}. && depth<1.75 && tag!=${SPORE}.){
+    vec3 q=p-vec3(foot.x,0.,0.);
+    float lamp;
+    if(foot.y<.5){
+      q.x+=${stationOffset};
+      if(tag==${TURF}. && p.y>.021 && p.y<.07){
+        float bench=length((q.xz-vec2(.059,-.569))*vec2(.55,1.));
+        float bags=length((q.xz-vec2(.296,-.477))*vec2(.66,1.));
+        c*=.25+.75*smoothstep(.03,.102,min(bench,bags));
+      }
+      q.x=abs(q.x-.111)-.284;
+      lamp=1.-smoothstep(.028,.31,length(q-vec3(0.,.222,-.451)));
+      lamp+=.32*(1.-smoothstep(.09,.258,length(p-vec3(foot.x-${stationOffset},.551,-.824))));
+    }else{
+      lamp=.57*(1.-smoothstep(.04,.293,length(q-vec3(.283,.434,-.278))));
+    }
+    c+=vec3(.49,.155,.021)*lamp*lamp;
   }
   c*=mix(vec3(1.),vec3(1.12,.915,.79),harvest*.65);
   c=mix(c,vec3(.58,.69,.71),veil);
@@ -293,7 +307,7 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
   const surface=options=>paint(uniforms,shared,motion,shade,options,shared+velvet);
   const inner=surface(test),g=new Clay(),rand=random(home?793:99);
   if(home)sanctuary(g,x);
-  else sentinel(g,x-.947);
+  else sentinel(g,x-stationOffset);
   // The underside broadens into the bank. Especially on the departure
   // side the entire shelf must have a visible support from a low angle.
   g.tag=PORE;
@@ -311,7 +325,10 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
     doorway(door);
     hinge=group(bank,x-.081,0,-.071);
     door.mesh(hinge,inner).name='Grove door';
-  }else towers(g);
+  }else{
+    station(g,x);
+    towers(g);
+  }
   sky(g);
   const essential=undergrowth(g,x,home,rand,bed);
   g.tag=SPORE;

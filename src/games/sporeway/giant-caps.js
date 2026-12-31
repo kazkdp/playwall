@@ -116,8 +116,8 @@ export function sanctuary(g,x){
 // The path on the other bank runs past the giant rather than through it.
 export function sentinel(g,x){
   const z=-1.07;
-  g.tag=FLECK;
-  g.lathe(x,0,z,[[-.74,.46],[-.21,.396],[-.08,.342],[.14,.265],[.39,.176],[.6,.171],[.704,.233],[.823,.295]],
+  g.tag=STEM;
+  g.lathe(x,0,z,[[-1.36,.558],[-.74,.46],[-.21,.396],[-.08,.342],[.14,.265],[.39,.176],[.6,.171],[.704,.233],[.823,.295]],
     0xffdba1,56,.035);
   canopy(g,x,.811,z,.863,.54,reds,122,true);
 }
