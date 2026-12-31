@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group,Matrix4,Raycaster } from 'three';
+import { Box3,Group,Matrix4,Raycaster } from 'three';
 import { V,survey,furnitureInGlass } from './layout.js';
 import { transition } from './landscape.js';
 import { levels } from './levels.js';
@@ -603,4 +603,31 @@ test('Lantern Grove keeps both shelves on the sockets and a clear arch to the fi
     }
     banks.dispose();
   }
+});
+
+test('the village door clears an arriving traveller and closes after they enter',async()=>{
+  const {woodland}=await import('./woodland.js');
+  const s=create(5),l=s.layout,root=new Group(),banks=woodland(root,l,{});
+  run(s,200);
+  const a=s.folk[0],front=s.track.exit.start,from=top(a),to=front.clone().add(V(0,a.cap+.026,0));
+  const sampleDoor=()=>{
+    banks.update(s,.4,transition(s));
+    root.updateMatrixWorld(true);
+    return new Box3().setFromObject(root.getObjectByName('Grove door'));
+  };
+  assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
+  run(s,6,[pinch(s,from)]);movePinch(s,from,to);
+  run(s,1,[pinch(s,to,false)]);
+  let samples=0;
+  for(let i=0;i<160&&a.mode!=='done';i++){
+    run(s,1);
+    if(a.p.z<l.depth-.035)continue;
+    const door=sampleDoor();
+    assert(door.max.x<a.p.x-.037||door.min.x>a.p.x+.037);
+    samples++;
+  }
+  assert(samples>10 && s.arrived===1);
+  run(s,100);
+  assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
+  banks.dispose();
 });

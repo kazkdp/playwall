@@ -13,19 +13,21 @@ const rose=[0x702542,0xa42a45,0xd94e53,0xff9465];
 // underside, downturned lip, skin and small raised, ivory scales.
 function canopy(g,x,y,z,r,h,palette,seed,near){
   const rand=random(seed),phase=rand()*TAU;
-  const tilt=near?.091:(rand()-.5)*.34;
+  const home=seed===73;
+  const tilt=home?.028:near?.091:(rand()-.5)*.34;
   function point(a,t,v){
-    const w=r*t*(1+.041*sin(3*a+phase)+.015*cos(7*a-1)+.011*cos(11*a+phase));
+    const split=home?.052*t**7*Math.max(0,cos(9*a+.24))**14:0;
+    const w=r*t*(1+.041*sin(3*a+phase)+.015*cos(7*a-1)+.011*cos(11*a+phase)-split);
     const roll=r*t*(tilt*sin(a)-.064*cos(a)+t*(.031*cos(4*a+phase)+.022*sin(6*a)));
     return V(x+w*sin(a)+.12*r*v,y+h*v+roll,z+.91*w*cos(a)-.052*r*v);
   }
   const n=near?80:z< -6?12:22;
   g.tag=near?GILLS:REMOTE;
   g.grid(near?160:n,near?5:2,(u,v,i)=>{
-    const d=sin(PI*v),ridge=near?.5-.5*cos(i*PI/2):0;
+    const d=sin(PI*v),ridge=home?i%2:near?.5-.5*cos(i*PI/2):0;
     const a=u*TAU+.04*d;
-    const p=point(a,.16+.84*v,-.25*(1-v)**2-.034*d-.074*d*ridge);
-    g.vertex(p.x,p.y,p.z,near?0xffc27d:0xffaf75,(.42+.6*v)*(.55+.5*ridge*d+.32*v*v));
+    const p=point(a,.16+.84*v,-.25*(1-v)**2-.034*d-(home?.115:.074)*d*ridge);
+    g.vertex(p.x,p.y,p.z,home?0xc98751:near?0xffc27d:0xffaf75,(.42+.6*v)*(home?.31+.92*ridge*d+.37*v*v:.55+.5*ridge*d+.32*v*v));
   });
   // The skin has half as many spokes. Seat the odd gill tips on
   // the straight edge between two consecutive skin vertices.
@@ -50,7 +52,7 @@ function canopy(g,x,y,z,r,h,palette,seed,near){
     for(let i=0;i<count;i++){
       const az=TAU*(i+.6*rand())/count+radius*7;
       const at=radius+.056*(rand()-.5),size=(.025+rand()*.054)*(radius>.9?.55:1);
-      g.grid(near?9:6,near?3:1,(u,v)=>{
+      g.grid(home?7:near?9:6,home?2:near?3:1,(u,v)=>{
         const a=TAU*u,k=size*v*(1+.16*sin(a*3+az));
         const q=at+.7*k*cos(a),theta=az+k*sin(a)/at;
         let j=1;
@@ -66,6 +68,12 @@ function canopy(g,x,y,z,r,h,palette,seed,near){
 
 // The arrival stem is an open shell. The exact vertices on the inner
 // edge of the cut continue into the tunnel. The last footstep is at -.18.
+export function wallPoint(x,y,a,extra=0){
+  const t=ease((y-.25)/.523),root=1-ease((y+.095)/.58);
+  const r=.246+.14*root+.045*ease((y-.58)/.21);
+  const rib=(.005*cos(13*a-5*y)+.003*sin(24*a+y*7))*ease(abs(sin(a))/.65);
+  return V(x+.062*t+(r+rib+extra)*sin(a),y,-.442-.406*t+(r+rib+extra)*cos(a));
+}
 export function sanctuary(g,x){
   const rows=[[-.56,0],[-.29,0],[-.13,0],[-.067,0],[-.048,.103],[0,.103],[.078,.103]];
   for(let i=1;i<=14;i++){
@@ -74,14 +82,12 @@ export function sanctuary(g,x){
   }
   for(const y of [.238,.295,.365,.43,.499,.56,.62,.687,.72,.795])rows.push([y,0]);
   function surface(y,u,gap){
-    const t=ease((y-.193)/.554),root=1-ease((y+.14)/.62);
-    const r=.182+.206*root+.065*ease((y-.568)/.225);
+    const r=.246+.14*(1-ease((y+.095)/.58))+.045*ease((y-.58)/.21);
     const cut=Math.asin(gap/r),a=cut+u*(TAU-2*cut);
-    const rib=(.009*cos(13*a-5*y)+.004*sin(24*a+y*7))*ease(abs(sin(a))/.65);
-    return V(x+.052*t+(r+rib)*sin(a),y,-.442-.433*t+(r+rib)*cos(a));
+    return wallPoint(x,y,a);
   }
   g.tag=STEM;
-  g.grid(72,rows.length-1,(u,v,i,j)=>{
+  g.grid(48,rows.length-1,(u,v,i,j)=>{
     const [y,gap]=rows[j],p=surface(y,u,gap);
     const heat=1-ease((Math.hypot(p.x-x,p.y-.083,p.z+.097)-.1)/.145);
     const k=(.86+.087*cos(15*TAU*u-y*2))*(.54+.46*ease((y+.251)/.36))*(1-.36*ease((y-.44)/.29));
@@ -104,14 +110,7 @@ export function sanctuary(g,x){
     const [k,z,col]=tunnel[j];
     g.vertex(x+(u-.5)*.206*k,.056-.104*k,j?z:points[0].z,col,.58);
   },false);
-  // Thin membrane folds at the throat below the gills.
-  g.tag=GILLS;
-  for(let i=0;i<3;i++)g.grid(64,3,(u,v)=>{
-    const a=u*TAU,r=.176+.105*(1-v)**2-.015*i;
-    const y=.607+.046*i+.092*v+.017*sin(7*a+.6*i)*(1-v);
-    g.vertex(x+.05+r*sin(a),y,-.836+r*cos(a),0xffcf83,.47+.56*(1-v)**3);
-  });
-  canopy(g,x+.052,.817,-.875,.809,.446,reds,73,true);
+  canopy(g,x+.062,.841,-.862,.758,.431,[0xa64e23,0xd87033,0xe68840,0xffb458],73,true);
 }
 
 // The path on the other bank runs past the giant rather than through it.
@@ -134,8 +133,8 @@ function windowLight(g,surface,y,a,r){
   });
 }
 
-export function towers(g,home){
-  const rand=random(home?415:911);
+export function towers(g){
+  const rand=random(911);
   // Keep a band of open sky between the front two silhouettes.
   function tower(x,z,h,w,seed,lit){
     const r=w*(.165+rand()*.097),bend=w*(rand()-.5)*.52;
@@ -154,7 +153,7 @@ export function towers(g,home){
     if(lit)windowLight(g,surface,h*.41,-Math.atan2(x,-z)*radius(h*.41),Math.min(.084,r*.34));
     canopy(g,axis(h),h,z,w,w*(.38+rand()*.43),[reds,ochre,rose][seed%3],seed,false);
   }
-  const d=home?1:-1;
+  const d=-1;
   tower(-d*.88,-2.28,.77,.674,1,true);
   tower(-d*1.98,-3.34,1.45,1.08,3,false);
   tower(d*.29,-4.07,1.78,1.12,2,true);
