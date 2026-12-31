@@ -1,6 +1,6 @@
 # Sporeway
 
-Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return. See [World design](WORLD_DESIGN.md) for the Lantern Grove benchmark and Quest observations.
+Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return. See [World design](WORLD_DESIGN.md) for the Lantern Grove benchmark and Quest observations. See [Next world art pass](WORLD_HANDOVER.md) for the prioritized handover and new chat prompt.
 
 ## Ownership
 - index.js is the only eager module. game.js owns the single room root, cutout and sound buses. Gate sound and play on opened(). Hidden warm-up calls do nothing.

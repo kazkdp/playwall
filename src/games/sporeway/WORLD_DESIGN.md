@@ -2,6 +2,8 @@
 
 Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visual benchmark. Aim for a miniature place you can imagine exploring at a traveller’s height. Give each bank its own reason to be there. Keep the real crossing easy to see and reach.
 
+See [Next world art pass](WORLD_HANDOVER.md) for the proposed mill yard, dusk interiors, bell ripples and pollen delivery.
+
 ## What the five Quest views taught us
 
 | View | What to carry forward |
