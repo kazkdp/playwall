@@ -106,6 +106,18 @@ export function effects(root){
             (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
         }
       }
+      const fern=s.track.fern;
+      if(fern&&!fern.pinned&&s.clock>4){
+        // Trace the move that helps now: unroll the tip, or fetch the acorn.
+        const held=s.palms.some(h=>h.held===fern.acorn),k=(t*.5)%1;
+        if(fern.ready){
+          if(!held){v.lerpVectors(fern.acorn.pos,fern.hold,ease(k*1.3));dot(v.x,v.y+.07+.1*Math.sin(Math.PI*Math.min(1,k*1.3)),v.z,.0075*ease((1-k)*5),0xffea75)}
+          for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(fern.hold.x+.05*Math.cos(q),fern.hold.y+.008,fern.hold.z+.05*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+        }else if(fern.rest>1){
+          v.copy(fern.centre);v.z+=ease(k*1.3)*Math.min(.34,fern.end.z-fern.centre.z);
+          dot(v.x,v.y+fern.radius+.03,v.z,.0075*ease((1-k)*5),0xffea75);
+        }
+      }
       const chain=s.track.chain;
       if(chain&&!chain.closed){
         const ends=sockets(chain),held=chain.pieces.some(p=>p.held);

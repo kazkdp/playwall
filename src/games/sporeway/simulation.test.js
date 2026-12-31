@@ -40,7 +40,18 @@ const buildLinks=(s,order=[0,1,2])=>{
   }
   run(s,60);
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Pull the curl out by its lip with one hand and seat the acorn with the other.
+const buildFern=s=>{
+  const f=s.track.fern;while(s.clock<1.2)run(s,1);
+  const at=f.lip.clone().add(V(0,.01,0));run(s,2,[hand(at)]);
+  for(let i=0;i<=60;i++)run(s,1,[hand(at.clone().setZ(at.z+(f.end.z-at.z)*i/60),true)]);
+  const tip=at.clone().setZ(f.end.z+.02),nut=f.acorn.pos.clone();
+  run(s,20,[hand(tip,true)]);assert.ok(f.ready,`open ${f.open}`);
+  run(s,2,[hand(tip,true),hand(nut,true,'right')]);assert.ok(f.acorn.held);
+  for(let i=1;i<=40;i++)run(s,1,[hand(tip,true),hand(nut.clone().lerp(f.hold,i/40),true,'right')]);
+  assert.ok(f.pinned);
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -775,7 +786,7 @@ test('high releases use the whole width of either ledge in all four worlds',()=>
 });
 
 test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[3,1,.58],[9,1,.63],[10,1,.47],[18,1,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[9,1,.63],[10,1,.47],[18,1,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -909,4 +920,34 @@ test('a firm pull takes the last piece off again and it can be used elsewhere',(
   for(let i=1;i<=30;i++)run(s,1,[hand(from.clone().add(V(0,.012*i,0)),true)]);
   assert.equal(component(p).length,1);assert.ok(p.held&&!p.link.some(Boolean));
   assert.ok(c.near.link);run(s,200);assert.ok(p.home);
+});
+
+test('the fern follows a stroke, curls back by itself, and only the acorn lets the party cross',()=>{
+  const s=create(3),f=s.track.fern;run(s,60);
+  assert.ok(f.x.every(v=>Number.isFinite(v.x+v.y+v.z)));
+  // An open hand brushing outwards over the curl, several times.
+  const flat=z=>({...hand(V(f.start.x,f.centre.y+f.radius+.01,z)),shape:{palm:V(f.start.x,f.centre.y+f.radius+.01,z),normal:V(0,-1,0),curl:0,wrist:V(f.start.x,f.centre.y+f.radius,z-.07)}});
+  for(let i=0;i<20;i++)run(s,1,[flat(f.centre.z-.1+.012*i)]);
+  assert.ok(f.open>.08,`stroke ${f.open}`);
+  const open=f.open;run(s,45);assert.ok(f.open>=open-.02&&f.open<.7,`${open} ${f.open}`);
+  run(s,700);assert.equal(f.open,0);
+  assert.ok(s.folk.every(a=>a.p.z<=s.layout.sill+.001));
+  buildFern(s);
+  for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,s.folk.length);
+});
+
+test('holding the fern out short of the bank still lets the other hand seat the acorn',()=>{
+  const s=create(3),f=s.track.fern;run(s,60);
+  const grip=(p,id='left')=>hand(p.clone(),true,id);
+  const free=(p,id='left')=>hand(p.clone(),false,id);
+  const from=f.centre.clone(),to=V(f.start.x,f.end.y,f.end.z-.02),nut=f.acorn.base.clone();
+  run(s,3,[free(from),free(nut,'right')]);
+  for(let i=0;i<=90;i++)run(s,1,[grip(from.clone().lerp(to,i/90)),free(nut,'right')]);
+  run(s,60,[grip(to),free(nut,'right')]);
+  assert.ok(f.ready,`open ${f.open}`);
+  for(let i=0;i<=60;i++)run(s,1,[grip(to),grip(nut.clone().lerp(f.hold,i/60),'right')]);
+  run(s,20,[grip(to),grip(f.hold,'right')]);
+  assert.ok(f.pinned);
+  run(s,200);assert.equal(f.open,1);
 });
