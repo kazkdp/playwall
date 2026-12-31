@@ -6,25 +6,25 @@ import { NODES,HEAD,CUP as DROP,shells,shellSpan } from './links.js';
 // chain in the vertex shader. A tag stores the surface kind plus the point
 // on the chain that carries it, so twigs and shells stay rigid.
 const ROPE=1,TWIG=2,SHELL=3,CUP=4,CORD=5;
-const tag=(kind,at)=>kind+.001+.998*clamp(at,0,1);
+export const tag=(kind,at)=>kind+.001+.998*clamp(at,0,1);
 const honey=0xf2bd72;
 const jewels=[0x0a8a55,0x6a2bb8,0xd02a1c,0x0b7fa3];
 
 // Turn the faces of everything `draw` adds so their normals point outwards.
-function outward(g,draw){
+export function outward(g,draw){
   const from=g.index.length;draw();
   for(let i=from;i<g.index.length;i+=3)[g.index[i+1],g.index[i+2]]=[g.index[i+2],g.index[i+1]];
 }
-function rope(g,L,x,y,r,z0,z1,turn){
+export function ropeLay(g,L,x,y,r,z0,z1,turn,kind=ROPE){
   const rows=Math.ceil((z1-z0)/.0038);
   g.grid(18,rows,(u,v)=>{
     const z=z0+(z1-z0)*v,q=u*TAU,lobe=Math.abs(Math.cos(1.5*q-z*turn));
     const k=r*(.7+.34*Math.sqrt(lobe));
-    g.tag=tag(ROPE,z/L+.5);
+    g.tag=tag(kind,z/L+.5);
     g.vertex(x+k*Math.sin(q),y+k*Math.cos(q),z,0xb98344,.3+.72*lobe**1.4);
   });
 }
-function twig(g,L,z,r,half,rand,cane=false){
+export function twig(g,L,z,r,half,rand,cane=false){
   const lean=(rand()-.5)*.006,bend=rand()*3,tone=rand(),n=11;
   g.tag=tag(TWIG,z/L+.5);
   const skin=cane?[0x7f9c3a,0x93ab45,0x6d8c35][Math.floor(tone*3)]:[0x8a5230,0x9b6238,0x6f4327][Math.floor(tone*3)];
@@ -42,7 +42,7 @@ function twig(g,L,z,r,half,rand,cane=false){
     g.vertex(side*(half+.0003),-r+k*Math.cos(q),z+k*Math.sin(q)+lean*side,v>.4?honey:0x9c6233,1.05-.2*v);
   });
 }
-function lash(g,L,x,z,r){
+export function lash(g,L,x,z,r){
   g.tag=tag(CORD,z/L+.5);
   for(const d of [-.0029,.0029]){
     const ring=[];
@@ -88,7 +88,7 @@ function shell(g,L,i){
 // Both ropes are laid the same way, with whole turns per piece, so strands
 // carry on through a joint even after a piece has been turned end for end.
 const RAIL=.041,SINK=-.021,GIRTH=.0088;
-function ends(g,L,which=[0,1]){
+export function ends(g,L,which=[0,1]){
   for(const end of which){
     const dir=end?1:-1,z=dir*L/2;
     end?outward(g,()=>cup(g,L,end)):cup(g,L,end);
@@ -110,7 +110,7 @@ function ends(g,L,which=[0,1]){
 export function geometry(kind,L){
   const g=new Clay(),rand=random(kind==='rope'?71:93);
   const turn=Math.PI*Math.round(L*50)/L;
-  for(const x of [-RAIL,RAIL])outward(g,()=>rope(g,L,x,SINK,GIRTH,-L/2,L/2,turn));
+  for(const x of [-RAIL,RAIL])outward(g,()=>ropeLay(g,L,x,SINK,GIRTH,-L/2,L/2,turn));
   if(kind==='shell')for(let i=0;i<shells;i++)shell(g,L,i);
   else{
     // Half a gap at each end keeps the treads evenly spaced across a joint.
@@ -153,12 +153,12 @@ const surface=`
   float spark=max(0.,dot(r,normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38))));
   vec3 sky=mix(vec3(.16,.2,.1),mix(vec3(.62,.79,.86),vec3(1.,.94,.72),pow(spark,3.)),smoothstep(-.25,.45,r.y));
   sky*=mix(1.,.45,night);
-  if(kind==1.||kind==5.){
+  if(kind==1.||kind==5.||kind==6.){
     // Fine yarn laid against the strands, and a pale halo of loose fibres.
-    float q=atan(abs(local.x)-.041,local.y+.021);
-    float yarn=kind==1.?sin(q*13.+local.z*1050.):sin((local.y+local.z+local.x)*3400.);
+    float q=kind==6.?atan(local.x,local.y):atan(abs(local.x)-.041,local.y+.021);
+    float yarn=kind!=5.?sin(q*13.+local.z*1050.):sin((local.y+local.z+local.x)*3400.);
     float fine=1.-smoothstep(.35,1.4,fwidth(q*13.+local.z*1050.));
-    c*=1.+.17*yarn*(kind==1.?fine:.5)+.09*(hash(floor(local.zy*2100.))-.5);
+    c*=1.+.17*yarn*(kind!=5.?fine:.5)+.09*(hash(floor(local.zy*2100.))-.5);
     c+=vec3(.26,.18,.08)*pow(1.-facing,3.)*(1.-.6*night);
   }
   if(kind==2.){
@@ -178,6 +178,8 @@ const surface=`
     float window=smoothstep(.45,.7,r.y)*smoothstep(.97,.8,r.y)*smoothstep(.25,-.3,r.x);
     c=mix(c*.82+pigment*film*sky*.95,vec3(.03,.02,.04),mask)+sky*gloss*.62+vec3(1.,.96,.86)*(pow(spark,90.)*1.25+window*.17)*(1.-.6*night);
   }
+  if(kind==7.)c*=.97+.05*sin(local.x*2100.);
+  if(kind==7.)c+=sky*(.05+.4*pow(1.-facing,3.))+vec3(1.,.96,.8)*pow(spark,40.)*.35;
   if(kind==4.){
     c+=sky*vec3(1.,.8,.55)*(.03+.13*pow(1.-facing,3.))+vec3(1.,.85,.6)*pow(spark,24.)*.2;
     float lit=local.z>0.?open.y:open.x;
@@ -189,9 +191,10 @@ const surface=`
   c+=(vec3(1.,.72,.2)+pigment*.6)*1.5*exp(-front*front*620.)*exp(-wave*1.25)*step(wave,3.);
 `;
 
-export function linkage(parent,s,u){
-  const c=s.track.chain,L=c.pieces[0].length,root=group(parent);
-  const own={nodes:{value:c.pieces[0].x},sides:{value:c.pieces[0].side},grow:{value:1},len:{value:L},
+// Draw any number of models, each bent along its own live nodes.
+export function bender(root,u){
+  const rest=Array.from({length:NODES},()=>V());
+  const own={nodes:{value:rest},sides:{value:rest},grow:{value:1},len:{value:1},
     spin:{value:[0,0]},open:{value:[0,0]},focus:{value:0},wave:{value:9},from:{value:0}};
   const mat=paint({...u,...own},header,motion,surface,{},uniforms);
   let grow=1;
@@ -205,6 +208,10 @@ export function linkage(parent,s,u){
       mat.uniformsNeedUpdate=true;
     };
   };
+  return {view,grow:k=>{grow=k}};
+}
+export function linkage(parent,s,u){
+  const c=s.track.chain,L=c.pieces[0].length,root=group(parent),{view,grow}=bender(root,u);
   const shared={};
   for(const p of c.pieces)view(shared[p.kind+p.size]??=geometry(p.kind,p.length),p);
   // Matching cups wait in both banks.
@@ -215,7 +222,7 @@ export function linkage(parent,s,u){
     const g=new Clay();ends(g,L,[end]);view(g,p);p.end=end;return p;
   });
   return k=>{
-    grow=ease(k);root.visible=k>.001;
+    grow(ease(k));root.visible=k>.001;
     for(const p of pegs){
       const waiting=!p.peg.link&&s.phase==='crossing';
       const near=c.lean?.to===p.peg?c.hum:0;

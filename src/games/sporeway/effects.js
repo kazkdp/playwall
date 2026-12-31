@@ -1,3 +1,4 @@
+import { advice } from './boat.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
@@ -105,6 +106,31 @@ export function effects(root){
           dot(p.x+.049*Math.cos(a),p.y+.03+.022*Math.sin(i+t*4),p.z+.039*Math.sin(a),
             (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
         }
+      }
+      const fern=s.track.fern;
+      if(fern&&!fern.pinned&&s.clock>4){
+        // Trace the move that helps now: unroll the tip, or fetch the acorn.
+        const held=s.palms.some(h=>h.held===fern.acorn),k=(t*.5)%1;
+        if(fern.ready){
+          if(!held){v.lerpVectors(fern.acorn.pos,fern.hold,ease(k*1.3));dot(v.x,v.y+.07+.1*Math.sin(Math.PI*Math.min(1,k*1.3)),v.z,.0075*ease((1-k)*5),0xffea75)}
+          for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(fern.hold.x+.05*Math.cos(q),fern.hold.y+.008,fern.hold.z+.05*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+        }else if(fern.rest>1){
+          v.copy(fern.centre);v.z+=ease(k*1.3)*Math.min(.34,fern.end.z-fern.centre.z);
+          dot(v.x,v.y+fern.radius+.03,v.z,.0075*ease((1-k)*5),0xffea75);
+        }
+      }
+      const ferry=s.track.boat;
+      if(ferry&&ferry.rest>1&&s.clock>4){
+        // A nudge along the rope, only while the boat has somewhere to go.
+        const way=advice(s),k=(t*.5)%1,room=way>0?ferry.high-ferry.z:ferry.z-ferry.low;
+        if(way){v.copy(ferry.knob);dot(v.x,v.y+.03,v.z+way*ease(k*1.3)*Math.min(.34,room),.0075*ease((1-k)*5),0xffea75)}
+      }
+      const bridge=s.track.draw;
+      if(bridge&&!bridge.closed&&s.clock>4){
+        // From the next free loop down to the peg.
+        const leaf=bridge.leaves.find(l=>!l.hooked),k=(t*.45)%1;
+        for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(bridge.peg.x+.042*Math.cos(q),bridge.peg.y+.03,bridge.peg.z+.042*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+        if(leaf&&!leaf.held){v.lerpVectors(leaf.ring,leaf.hook,ease(k*1.3));dot(v.x,v.y+.03,v.z,.0075*ease((1-k)*5),0xffea75)}
       }
       const chain=s.track.chain;
       if(chain&&!chain.closed){
