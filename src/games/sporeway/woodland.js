@@ -506,7 +506,7 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
     if(!lantern && (inGrove || s.level===4 && s.cheer>(b?.22:.06))){
       lantern=lanternGrove(stage,interior,l,b,{...glenUniforms,growth},mask.material,test);
     }
-    lantern?.(inGrove,b?scene.destination:scene.departure,quality);
+    lantern?.(inGrove,b?scene.destination:scene.departure,quality,s.door);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
     glen(inGlen,quality);
     if(fly)fly(s,inGlen && art.ready,scene.mist);

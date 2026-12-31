@@ -1,5 +1,6 @@
 import { Mesh,Shape,ShapeGeometry } from 'three';
 import { Clay,group,paint,random,TAU } from './craft.js';
+import { treeVillage,doorway,villageLight,wisps } from './acorn-village.js';
 import { V,ease } from './layout.js';
 import { cushion,velvet } from './moss.js';
 import { STEM,GILLS,CAP,FLECK,ARCH,LIGHT,REMOTE,sanctuary,sentinel,towers } from './giant-caps.js';
@@ -50,7 +51,7 @@ function ground(g,l,x,home,rand){
   // Quadratic spacing keeps the detail at the sill. The near face runs
   // right up to the mask, including at child height in a short room.
   const X=u=>9*(u-.5)*(1+5*(u-.5)**2);
-  g.grid(70,41,(u,v)=>{
+  g.grid(70,home?22:41,(u,v)=>{
     const a=X(u),z=-v*(2.41+12*v);
     g.vertex(a,height(a,z),z,0x648944,.51+.42*rand());
   },false);
@@ -66,10 +67,10 @@ function ground(g,l,x,home,rand){
     g.tag=MOSS;
     cushion(g,X,Y-.008,z,r,.059+.092*rand(),.093,rand()*TAU,10);
   }
-  for(let i=0;i<87;i++){
+  for(let i=0;i<(home?48:87);i++){
     const X=(rand()-.5)*6,z=-.23-rand()**2*4.4,r=.064+rand()*.25;
     const lane=abs(X-x+.11)<.38+r&&z>-(home?.45:1.04)-r;
-    if(lane)continue;
+    if(lane||home&&X<-.49&&z< -1.23)continue;
     const y=height(X,z),d=Math.min(-z*.77,r*.91);
     g.tag=MOSS;
     cushion(g,X,y-.038,z,r,r*.65,d,rand()*6,9);
@@ -119,8 +120,8 @@ function undergrowth(g,x,home,rand,bed){
   // Broad folded leaves growing away from the lane. Leave negative space
   // between the fronds. A scattering of tiny caps repeats the big forms.
   let essential;
-  for(let i=0;i<29;i++){
-    if(i===10)essential=g.index.length;
+  for(let i=0;i<(home?12:29);i++){
+    if(i===(home?5:10))essential=g.index.length;
     const X=i<2?x+(i?.258:-.514):rand()*4.1-2.05;
     const z=i<2?-.344:-.364-rand()**2*3.28;
     if(abs(X-x+.11)<.59 && z>-(home?.85:1.37) && i>1)continue;
@@ -129,7 +130,7 @@ function undergrowth(g,x,home,rand,bed){
     for(let j=0;j<6;j++){
       const angle=j*2.4+i,r=.071+.14*rand(),h=.12+.25*rand();
       const w=.025+.029*rand();
-      g.grid(4,5,(u,t)=>{
+      g.grid(home?2:4,5,(u,t)=>{
         const k=sin(PI*t)**.62,b=(u-.5)*2;
         const side=b*k*w,forward=t*t*r;
         const dx=forward*sin(angle)+side*cos(angle);
@@ -164,6 +165,11 @@ const shared=`
   uniform vec3 foot;
 `;
 const motion=`
+  if(part>32.){
+    id=part-32.;
+    float root=smoothstep(foot.x-.794,foot.x-.34,p.x);
+    p.y+=lift*root*(1.-smoothstep(.2,.59,p.y));
+  }
   if(part==${STEM}.||part==${ARCH}.){
     // Move the doorway with the bracket. The top and roots stay planted.
     p.y+=lift*smoothstep(-.54,-.048,p.y)*(1.-smoothstep(.2,.59,p.y));
@@ -261,6 +267,9 @@ const shade=`
     c=mix(c,haze*dusk,fog*.89);
     c+=gold*vec3(.139,.086,.026)*smoothstep(.48,4.,depth);
   }
+  if(foot.y>0.){
+    ${villageLight}
+  }
   c*=mix(vec3(1.),vec3(1.12,.915,.79),harvest*.65);
   c=mix(c,vec3(.58,.69,.71),veil);
 `;
@@ -269,7 +278,7 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
   const x=abs(l.x),side=home?-l.sign:l.sign;
   const bank=group(interior,0,l.y,0),front=group(stage,0,l.y,0);
   bank.scale.x=front.scale.x=side;
-  const edge=[],w=Math.max(.74,l.radius+.115);
+  const edge=[],w=home?Math.max(1.016,l.radius+.19):Math.max(.74,l.radius+.115);
   const top=Math.max(1.34,l.height-l.y+.16);
   for(let i=0;i<=72;i++){
     const a=TAU*i/72,t=cos(a);
@@ -294,7 +303,15 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
     [-.211,.172,length*.44],[-.057,.16,length*.44]
   ],0xbe783f,19,.032);
   const bed=ground(g,l,x,home,rand);
-  towers(g,home);
+  let hinge,smoke;
+  if(home){
+    treeVillage(g,x);
+    smoke=wisps(bank,x,uniforms,test);
+    const door=new Clay();
+    doorway(door);
+    hinge=group(bank,x-.081,0,-.071);
+    door.mesh(hinge,inner).name='Grove door';
+  }else towers(g);
   sky(g);
   const essential=undergrowth(g,x,home,rand,bed);
   g.tag=SPORE;
@@ -311,10 +328,15 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
   forebank(l,w,bed,random(home?947:103)).mesh(front,room).name='Grove foothold';
   const base=back.mesh(bank,inner),tip=lip.mesh(front,room);
   base.name='Grove shelf';tip.name='Grove lip';
-  return (show,height,quality)=>{
+  return (show,height,quality,door)=>{
     bank.visible=front.visible=show;
     if(!show)return;
     base.position.y=tip.position.y=uniforms.lift.value=height-l.y;
+    if(hinge){
+      smoke.visible=quality>.51;
+      hinge.position.y=height-l.y;
+      hinge.rotation.y=1.54*ease(door*2);
+    }
     world.geometry.setDrawRange(0,quality>.51?total:essential);
   };
 }
