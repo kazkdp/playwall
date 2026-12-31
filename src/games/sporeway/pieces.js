@@ -3,6 +3,7 @@ import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { linkage } from './linkage.js';
 import { frond } from './frond.js';
+import { coracle } from './coracle.js';
 import { bascule } from './bascule.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
 
@@ -206,7 +207,7 @@ export function construction(root,u){
     stage=group(root);track=s.track;
     models=track.pieces.map(p=>buildPiece(stage,p.design,mat));
     flag=reed=null;
-    links=track.chain?linkage(stage,s,u):track.fern?frond(stage,s,u):track.draw?bascule(stage,s,u):null;
+    links=track.chain?linkage(stage,s,u):track.fern?frond(stage,s,u):track.draw?bascule(stage,s,u):track.boat?coracle(stage,s,u):null;
     const l=s.layout,g=new Clay();
     // Fresh-cut tops with growth rings, for pieces seen this close.
     for(const p of track.chain?.pieces??(track.fern?[track.fern.acorn]:track.draw?[{base:track.draw.peg}]:[])){

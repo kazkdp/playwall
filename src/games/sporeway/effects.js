@@ -1,3 +1,4 @@
+import { advice } from './boat.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
@@ -117,6 +118,12 @@ export function effects(root){
           v.copy(fern.centre);v.z+=ease(k*1.3)*Math.min(.34,fern.end.z-fern.centre.z);
           dot(v.x,v.y+fern.radius+.03,v.z,.0075*ease((1-k)*5),0xffea75);
         }
+      }
+      const ferry=s.track.boat;
+      if(ferry&&ferry.rest>1&&s.clock>4){
+        // A nudge along the rope, only while the boat has somewhere to go.
+        const way=advice(s),k=(t*.5)%1,room=way>0?ferry.high-ferry.z:ferry.z-ferry.low;
+        if(way){v.copy(ferry.knob);dot(v.x,v.y+.03,v.z+way*ease(k*1.3)*Math.min(.34,room),.0075*ease((1-k)*5),0xffea75)}
       }
       const bridge=s.track.draw;
       if(bridge&&!bridge.closed&&s.clock>4){
