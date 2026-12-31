@@ -1,5 +1,6 @@
 // The post at the flower bank and the roost across the gap share a
 // building tradition: split stalks, glowing resin and pleated leaf roofs.
+import { promenade,passage } from './homeward.js';
 import { TAU } from './craft.js';
 import { V } from './layout.js';
 import { hollowStem,wallPoint } from './giant-caps.js';
@@ -136,7 +137,9 @@ export function roost(g,x){
   walk(g,stair,.119,.063,{steps:true,braces:true});
   g.cord([stair[0],V(x+.27,-.19,-.214),V(x+.17,-.389,-.28)],[.043,.061,.12],oak,8);
   // Only this join moves. The near bridge end shares the gallery's lift.
-  bridge(g,gallery[0],V(-.444,.162,-.609),.121,16);
+  const path=promenade(3,x);
+  walk(g,path,.11,.032,{cross:true,far:true});
+  passage(g,path,OAK,0x318773);
   for(let i=facade;i<g.parts.length;i++)g.parts[i]+=64;
 
   terrace(g,-.668,.156,-.814,.491,.342);

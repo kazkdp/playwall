@@ -15,14 +15,13 @@ export const celebration=3.2;
 
 export function landscape(){
   return {time:0,map:0,entered:0,wind:0,rotor:0,
-    villages:maps.map(()=>({count:0,first:null,arrivedAt:0}))};
+    villages:maps.map(()=>({count:0,residents:[],arrivedAt:0}))};
 }
-export function arrive(world,type,pack){
+export function arrive(world,{id,type,pack,seed}){
   const village=world.villages[world.map];
-  if(!village.count){
-    village.first=type;village.pack=pack;
-    village.arrivedAt=world.time;
-  }
+  if(!village.count)village.arrivedAt=world.time;
+  // Keep identities, never a reference to a previous puzzle or its track.
+  if(village.count<3)village.residents.push({id,type,pack,seed,ready:world.time+1.4});
   village.count++;
 }
 export function gust(time){

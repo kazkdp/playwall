@@ -1,7 +1,7 @@
+import { promenade,passage } from './homeward.js';
 import { TAU } from './craft.js';
 import { V } from './layout.js';
 import { BARK,OAK,STUCCO,PANE,BLADE,porthole,lantern,walk } from './acorn-village.js';
-import { villageWalk } from './landscape.js';
 
 const {sin,cos,PI}=Math;
 const oak=0x753b26,honey=0xdf8741,trim=0xffbf58,bark=0x563549;
@@ -199,9 +199,11 @@ function arch(g,x,home){
   arc.push(V(x+.106,-.023,front));
   g.tag=OAK;g.cord(arc,.014,honey,8);
   g.tag=BARK;
-  g.grid(arc.length-1,1,(u,v,i)=>{
-    const p=arc[i];g.vertex(p.x,p.y,front-v*.31,0x4d2a38,.81-.7*v);
-  },false);
+  // Continue the floor and side walls beyond the inner partition.
+  // From below the pier there must be no sightline to the final step.
+  g.grid(home?arc.length:arc.length-1,1,(u,v,i)=>{
+    const p=arc[i];g.vertex(p.x,p.y,front-v*(home?.438:.31),0x4d2a38,.81-.7*v);
+  },home);
   g.grid(arc.length,1,(u,v,i)=>{
     const p=arc[i];g.vertex(v?p.x:x,v?p.y:.069,front-.249,0x261425);
   });
@@ -215,8 +217,13 @@ export function settlement(g,x,home){
   arch(g,x,home);
   if(!home){mill(g,x);return}
   belfry(g,x);
-  // The first traveller and their original luggage reappear here.
-  walk(g,line(24,t=>villageWalk(1,t,V())),.153,.079,{braces:true});
+  const path=promenade(2,x);
+  for(const p of [path[1],path.at(-1)]){
+    g.tag=OAK;
+    g.cord([V(p.x,p.y-.032,p.z-.21),V(p.x,p.y-.032,p.z)],[.07,.029],oak,7);
+  }
+  walk(g,path,.153,.032,{braces:true});
+  passage(g,path,OAK,0x5955a2);
   const homes=[[-.72,-.047,-1.48,1.17,0x327c90],[.99,.216,-1.601,1.14,0x6454bd],
     [-1.304,.238,-1.937,1.03,0x9558a2],[-.77,.608,-2.479,.94,0x5383bb],
     [-.302,.447,-1.832,.83,0x8662c6],[.013,.228,-2.55,.79,0xc56787],
@@ -226,8 +233,8 @@ export function settlement(g,x,home){
     const at=i=>V(homes[i][0],homes[i][1]+.012,homes[i][2]+.172);
     link(g,at(a),at(b),.06,11);
   }
-  link(g,V(-.716,-.036,-1.213),V(x-.314,.306,-.389),.111,19);
-  link(g,V(x+.314,.306,-.389),V(.99,.227,-1.406),.066);
+  link(g,path[1].clone().add(V(0,0,.069)),V(x-.314,.306,-.389),.111,19);
+  link(g,V(x+.314,.306,-.389),path.at(-1).clone().add(V(0,0,.069)),.066);
   fairyLine(g,V(-1.32,.654,-1.948),V(x,.812,-.478),.232);
   fairyLine(g,V(x,.87,-.407),V(1.552,.937,-2.188),.255);
   fairyLine(g,V(-.779,1.035,-2.485),V(-1.297,.621,-1.958),.106);

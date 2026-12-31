@@ -1,5 +1,6 @@
 // The settlement on the arrival bank. Model coordinates face out from
 // the mushroom stem, mirrored with the arrival lane. No scene lights.
+import { promenade,passage } from './homeward.js';
 import { ShaderMaterial } from 'three';
 import { Clay,TAU,random } from './craft.js';
 import { V } from './layout.js';
@@ -146,7 +147,6 @@ function gallery(g,x){
     g.cord([p,p.clone().add(V(0,.122,0)),p.clone().add(V(-.014,.142,0)),tip],.006,walnut,6);
     lantern(g,tip.clone().add(V(0,-.052,0)),.016);
   }
-  return points[0];
 }
 
 export function doorway(g){
@@ -195,8 +195,10 @@ function facade(g,x){
   g.tag=OAK;
   g.cord([foot.clone().add(V(0,-.012,0)),V(x+.255,-.16,-.24),V(x+.167,-.31,-.338)],
     [.044,.053,.105],walnut,8);
-  const end=gallery(g,x);
-  crossing(g,V(-.655,.232,-.924),end,.168);
+  gallery(g,x);
+  const path=promenade(1,x);
+  walk(g,path,.119,.033,{cross:true});
+  passage(g,path,OAK,0xb23821);
   // Only the near end of the suspension bridge follows the sill.
   for(let i=start;i<g.parts.length;i++)g.parts[i]+=32;
   for(const [dx,y,z,k] of flues)chimney(g,x+dx,y,z,k);

@@ -465,7 +465,8 @@ function walk(s,a,dt){
   if(last && a.u>.12) s.door=1;
   if(a.u<.99999 || blocked) return;
   if(last){
-    mode(a,'done');s.arrived++;arrive(s.world,a.type,a.pack);s.emit('hello',a.p,a.type);
+    a.enteredAt=s.world.time;mode(a,'done');
+    s.arrived++;arrive(s.world,a);s.emit('hello',a.p,a.type);
     if(s.arrived===s.folk.length){s.phase='celebrate';s.emit('cheer',s.track.exit.start)}
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;

@@ -138,6 +138,7 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
     assert.equal(s.level,i);
     assert.equal(world.map,Math.floor(i/5));
     const village=world.villages[world.map],before=village.count;
+    const original=village.residents.slice();
     build(s);
     for(let j=0;j<1400 && s.phase!=='celebrate';j++){
       if(s.def.relay && j===260){
@@ -147,6 +148,15 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
     }
     assert.equal(s.arrived,s.def.count,s.def.name);
     assert.equal(village.count,before+s.arrived);
+    // The first three deliveries become residents. They keep their
+    // actual luggage even when the next crossing rolls a new party.
+    assert.equal(village.residents.length,3);
+    if(before)assert.deepEqual(village.residents,original);
+    else{
+      const first=s.folk.slice().sort((a,b)=>a.enteredAt-b.enteredAt).slice(0,3);
+      assert.deepEqual(village.residents.map(({id,type,pack})=>[id,type,pack]),
+        first.map(({id,type,pack})=>[id,type,pack]));
+    }
     const time=world.time;
     let dock;
     for(let j=0;j<300 && s.level===i;j++){

@@ -2,7 +2,8 @@ import { Vector4,BufferGeometry,EqualStencilFunc,InstancedMesh,InstancedBufferAt
 import { mushroom } from './mushrooms.js';
 import { paint,Clay,TAU } from './craft.js';
 import { V,ease,clamp } from './layout.js';
-import { transition,villageWalk } from './landscape.js';
+import { transition } from './landscape.js';
+import { outing } from './homeward.js';
 import { orientFeet } from './hands.js';
 import { tapTime,testEnd,tapDepth,settle } from './track.js';
 import { expression } from './reactions.js';
@@ -17,7 +18,7 @@ const pose=`
   float wave=gesture.x, arms=gesture.y, blink=gesture.z, nod=gesture.w;
   float phase=balance.x, sit=balance.y, look=balance.z, tilt=balance.w;
   float load=costume.x, faceY=costume.y, gaitLift=costume.z, waddle=costume.w;
-  float tuck=action.x, flop=action.y, hang=action.z, flare=action.w;
+  float tuck=action.x, flop=action.y, hang=max(0.,action.z), flare=action.w;
   float side=1.-mod(part,2.)*2.;
   float swing=sin(stride)*moving;
   bool bag=part==6.||part>=12.;
@@ -152,9 +153,15 @@ function seed(){
 }
 export function travellers(root,uniforms){
   const mat=paint(uniforms,head,pose,finish),batches={},meshes=[];
-  const behind=paint(uniforms,head,pose,finish,{
+  // Depth-test the full silhouette against the tunnel. Pick up its light
+  // vertex by vertex as the cap, body and trailing luggage pass inside.
+  const recess={value:new Vector4()},mist={value:0};
+  const light='uniform vec4 recess; uniform float mist; varying float inside;';
+  const behind=paint({...uniforms,recess,mist},head+light,pose+`
+    inside=action.z<0.?smoothstep(recess.w-.105,recess.w,(instanceMatrix*vec4(p,1.)).z):0.;
+  `,finish+'c=mix(mix(c,recess.rgb,inside),vec3(.58,.69,.71),mist);',{
     stencilWrite:true,stencilWriteMask:0,stencilRef:128,stencilFuncMask:128,stencilFunc:EqualStencilFunc
-  });
+  },light);
   const dummy=new Object3D(),point=V(),acting=new Vector4();
   for(const name in species){
     // Both distant layers use identical static vertex and index buffers.
@@ -169,6 +176,8 @@ export function travellers(root,uniforms){
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
+  const routes=[];
+  const indoors={mode:'walk',edge:{kind:'exit'},speed:.24,wait:0,wave:0};
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
     const held=a?.mode==='pinch';
@@ -227,7 +236,8 @@ export function travellers(root,uniforms){
     attr.balance.setXYZW(i,f,sit,glance,tilt);
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
-    attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),dangle?1:0,inflate);
+    // The signed channel distinguishes suspended (+1) and entering (-1).
+    attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),dangle?1:kind==='exit'?-1:0,inflate);
     if((mode==='fall'&&a.age>.21)||mode==='return'){
       const k=mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
@@ -237,35 +247,41 @@ export function travellers(root,uniforms){
   return (s,scene=transition(s))=>{
     for(const m of meshes) m.count=0;
     seeds.count=0;
+    const l=s.layout,end=s.track.exit.start,world=s.world,map=world.map;
+    mist.value=scene.mist;
+    if(map===0)recess.value.set(.006,.002,.001,l.depth+.373);
+    if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
+    if(map===2)recess.value.set(.036,.011,.022,l.depth+.288);
+    if(map===3)recess.value.set(1.24,.55,.13,l.depth+.247);
     for(const a of s.folk){
-      if(a.mode==='done'||a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>s.layout.depth&&a.p.z>s.layout.depth) continue;
-      const k=ease((a.p.z+.71)*10)*(a.edge===s.track.exit?ease((1-a.u)*6):1);
-      put(s,a.type,a.p,a.yaw,k*(.96+.065*Math.sin(a.seed)),a,a.id);
+      if(a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
+      const size=.96+.065*Math.sin(a.seed);
+      if(a.mode==='done'){
+        // The crossing is credited at the original mark. Finish the walk
+        // beyond the solid back of the hall without delaying the queue.
+        const d=(world.time-a.enteredAt)*indoors.speed;
+        if(d>(map===0?.29:.21))continue;
+        point.copy(a.p);point.z+=d;
+        indoors.spec=a.spec;indoors.pace=a.pace+d/a.spec.stride;
+        put(s,a.type,point,0,size,indoors,a.id,a.pack);
+      }else put(s,a.type,a.p,a.yaw,ease((a.p.z+.71)*10)*size,a,a.id);
     }
-    const l=s.layout,end=s.track.exit.start,world=s.world;
-    // The first arrival can be spotted again on the rope walk between
-    // houses. Their trip takes its time and survives a new puzzle.
-    const village=world.villages[world.map];
-    const age=(world.time-village.arrivedAt)%43;
-    if(world.map===2 && village.first && age>3 && age<16 && s.eye.z<l.depth){
-      const t=(age-3)/13;
-      villageWalk(-l.sign,t,point);
-      point.set(-point.x,l.y+point.y,l.depth-point.z);
-      neighbour.spec=species[village.first];
-      neighbour.speed=1.71/13;
-      neighbour.pace=1.71*t/neighbour.spec.stride;
-      neighbour.slope=(.263-.167*Math.PI*Math.cos(Math.PI*t))/1.71;
-      const k=ease(t*8)*ease((1-t)*8)*(1-scene.mist);
-      put(s,village.first,point,Math.atan2(l.sign*1.71,.12),k,neighbour,24,village.pack);
+    const residents=world.villages[map].residents;
+    if(residents.length && s.eye.z<l.depth){
+      const walk=routes[map]??=outing(map,Math.abs(l.x));
+      for(let i=0;i<residents.length;i++){
+        const person=residents[i];
+        neighbour.spec=species[person.type];
+        if(!walk(s,person,i,neighbour,point))continue;
+        put(s,person.type,point,neighbour.yaw,.96+.065*Math.sin(person.seed),
+          neighbour,person.id,person.pack);
+      }
     }
     for(let i=0;i<3;i++){
       const appear=ease((world.time-3.58-i*.21)*4)*(1-scene.mist);
       if(!appear)continue;
       point.set(end.x-l.sign*(.093+i*.076),scene.destination,end.z+.097);
-      // In the meadow the first settler joins the welcome party on
-      // the dock. Only Bluebell Hollow has a suspension walk.
-      const resident=world.map!==2 && i===2 && village.first;
-      put(s,resident || (i===1?'ink':'red'),point,Math.PI,appear,null,25+i,resident?village.pack:undefined);
+      put(s,i===1?'ink':'red',point,Math.PI,appear,null,25+i);
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;

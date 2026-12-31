@@ -1,3 +1,5 @@
+import { walk } from './acorn-village.js';
+import { promenade,passage } from './homeward.js';
 import { Clay,TAU,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { mushroomHome,groundMaterial } from './mushroom-home.js';
@@ -127,6 +129,23 @@ function groveDetails(g,x,z,side,rand,lamp,windowpane){
     g.bean(X,Y+.003,z+.008,r*1.26,r*.28,r,0xb75d24,11,4,.14);
   }
 }
+export function lookout(inside,x,lamp){
+  const side=Math.sign(x);
+  const path=promenade(0,Math.abs(x));
+  for(const point of path)point.x*=side;
+  const start=inside.parts.length;
+  walk(inside,path,.116,.029,{braces:true,far:true});
+  inside.parts.fill(0,start);
+  passage(inside,path,0,0x758931);
+  const tip=path.at(-1);
+  inside.tag=BARK;
+  inside.cord([V(x,.023,-.493),path[8].clone().add(V(0,-.113,0)),
+    tip.clone().add(V(0,-.045,0))],[.072,.042,.025],oak,8);
+  inside.tag=0;
+  inside.cord([tip,tip.clone().add(V(0,-.078,0))],.004,0x97512b,5);
+  lamp(inside,tip.x,tip.y-.102,tip.z,.69);
+}
+
 // Shaded paint and contact light in local coordinates, shared across
 // the threshold. Stencilling applies only behind the opening.
 function patina(u,art,test,x,side,planted=false){
@@ -205,6 +224,7 @@ export function rootBank(grove,verge,recess,dock,l,x,home,u,test,art,lamp,window
   if(home){
     trunk(inside,x,z,side,l.floor-l.y);
     groveDetails(inside,x,z,side,rand,lamp,windowpane);
+    lookout(inside,x,lamp);
   }
   const hill=forestFloor(inside,outside,l,x,home,rand,plant);
   if(!home)u={...u,growth:{value:mossVolume()}};

@@ -16,8 +16,8 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - cutout.js borrows SDK skinned geometry and bones. Only detach the clones and dispose their private material.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
 - visitor.js owns the bird, bird.js its articulation. Shoo gently or pinch the captive free. reactions.js assigns temporary roles on landing. Keep space behind the reversing runner. Unsupported drops lead to dandelion return.
-- mushrooms.js uses millimetres, +Z forward. Puffball joins at 2 and Chanterelle at 3. Great Migration uses all seven. Luggage rolls once per trip, independent of mass. The village remembers its first arrival’s pack.
-- travellers.js uses six vec4 pose attributes. Batches split by species, detail and stencil. Distant and recessed variants share static buffers. Gear shares the body draw. Keep close details on hands. Foot phase follows distance. Use craft.js for indexed surfaces and effects.js for bounded sparks and contact shades.
+- mushrooms.js uses millimetres, +Z forward. Puffball joins at 2 and Chanterelle at 3. Great Migration uses all seven. Luggage rolls once per trip, independent of mass. Each village keeps its first three arrivals and their gear for the session.
+- travellers.js uses six vec4 pose attributes. Batches split by species, detail and stencil. Distant and recessed variants share static buffers. Gear shares the body draw. Keep close details on hands. Continue at full scale after credit at +.18 m until hidden. homeward.js supplies plank centres, covered exits and walking distance for all four villages. Use craft.js for indexed surfaces and effects.js for bounded sparks and contact shades.
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
 - The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s. All pieces rest on stumps. Require a new grip at the surface. Preserve the grasp in piece coordinates through scaling and turning. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
@@ -41,7 +41,7 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - giant-caps.js wallPoint() seats the timber against the curved stem. Local +X is the lane side. Tags above 32 retain the neutral gallery and bridge shape. Keep the final 180 mm of the path clear.
 
 ## Bluebell Hollow · crossings 11–15
-- bluebell-hollow.js prepares the mill and belfry during The Spiral Tree. bell-village.js shares villageWalk with the first settler at layout.y. The wheel uses world.rotor. The bell follows village arrivals. moon-pool.js splits the level pier at the glass. habitats.js owns the bell flowers.
+- bluebell-hollow.js prepares the mill and belfry during The Spiral Tree. bell-village.js seals the arch below the pier and joins the side walks to the front edge of the rope bridge. The wheel uses world.rotor. The bell follows village arrivals. moon-pool.js splits the level pier at the glass. habitats.js owns the bell flowers.
 
 ## Dandelion Meadow · crossings 16–20
 - woodland.js prepares the pollen post then seed roost during Moon Garden’s celebration. dandelion-meadow.js reuses the grove mask, bed, bracket, forebank and hollow doorway. Keep the slope below the room rock at the glass and scale the foreground roots to the survey.
@@ -50,10 +50,10 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 
 ## Checks
-- Sporeway 47/47 including all 20 crossings, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Hollow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
+- Sporeway 47/47 including all 20 crossings, resident identity, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Hollow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
 - Previous grip change at 12ae1cd. Quest 3 IWER hands passed on The Fallen Log. An air pinch missed, contact grabbed, release seated, and a traveller dropped 46 cm onto the far ledge and walked in. Returned to menu with no frame errors. External model requests logged certificate errors. Physical Quest untested.
-- Isolated mono WebGL measured 6 draws per Hollow bank. Mill 63,150 triangles, low 52,910. Belfry 72,592, low 62,232. Two textures. Other scenery matched 12ae1cd on 15 crossings and four revisits.
+- Homecomings checked in mono WebGL. 1,152 sightlines into the four halls and covered walks were blocked. 204 walked plank centres clear. 649 full-size doorway samples kept the lead pack.
 
 ## Next on Quest 3
-1. Check the 10→11 and 15→16 transitions and lean under both piers. Check the compact rack on Moon Garden and The Pollen Lift.
+1. Watch the last pack clear each door from below and from the side. Check the three waving residents on the walks across puzzle changes.
 2. Drop from shoulder height onto both ledges, tilted timber and a full queue. Check hand tracking and sustained stereo frame time through replay.

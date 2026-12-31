@@ -32,6 +32,19 @@ Give each loose piece its own reachable resting place and enough space for finge
 
 The playable ledge extends farther inwards than outwards from the walking lane. Leave room to set down a traveller beside the queue and walk back in. The landing lights should follow the highest supported surface below a held cap. Keep gaps under the spring flights open.
 
+## Give arrivals somewhere to go
+
+Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The lantern tree and belfry fall into shade. The two mushroom passages fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
+
+The first three arrivals in each valley keep their cap, size and luggage throughout the session. They emerge from a covered walk, pause to face the player, wave in turn and head back under cover. A late arrival waits for the next outing. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
+
+| World | Where to look |
+| --- | --- |
+| Clover Glen | A lantern hangs from the branch walk overlooking the painted stream. |
+| Lantern Grove | The party crosses from the stem gallery toward the terraced cottages. |
+| Bluebell Hollow | Look through the gap beside the belfry, above the water. |
+| Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
+
 ## Spend the Quest budget where a head turn reveals it
 
 - Use real depth for silhouettes, intersections and nearby details that move against each other as the player leans. Use simpler profiles, softer contrast and haze for distant repetitions.
@@ -51,7 +64,7 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 **Moonwater mill.** Follow the timber sluice down to the wheel and the pool of pink water lilies. The wheel turns with the shared wind. The drying loft above has a wraparound gallery and a stair to the departure pier. Keep the stair clear of the narrowest right-hand lane. The approach has to stay level through the full 710 mm queue.
 
-**Belfry.** A warm passage under the clock leads into the village. The clock hand turns, the brass bell swings on each delivery and the cottage windows brighten as the party arrives. Seven houses are linked by sagging rope walks. Use the same villageWalk curve for the first settler and the planks under their feet. Measure both from the fixed sill and mirror them together.
+**Belfry.** A warm passage under the clock leads into the village. The clock hand turns, the brass bell swings on each delivery and the cottage windows brighten as the party arrives. Seven houses are linked by sagging rope walks. Use the shared homeward.js path for the settlers and the planks under their feet. Measure both from the fixed sill and mirror them together.
 
 **From below.** Real six-lobed bells flare out around gold stamens. Small sprays emerge among the rocks and roots beside a narrow overflow. Keep all the recessed geometry behind the glass and fit the foreground to the available sill depth. Water reflections and splashes use opaque surfaces. The low setting keeps the wheel, belfry, walks and main flowers, trimming distant foliage and fireflies.
 

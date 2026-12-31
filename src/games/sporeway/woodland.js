@@ -1,7 +1,7 @@
 import { Mesh,MeshBasicMaterial,Shape,ShapeGeometry,EqualStencilFunc,ReplaceStencilOp } from 'three';
 import { Clay,TAU,group,paint,random } from './craft.js';
 import { clearing,meadow } from './meadow.js';
-import { rootBank } from './roots.js';
+import { rootBank,lookout } from './roots.js';
 import { bluebellHollow } from './bluebell-hollow.js';
 import { dandelionMeadow } from './dandelion-meadow.js';
 import { lanternGrove } from './lantern-grove.js';
@@ -439,6 +439,7 @@ function portal(root,l,b,u,minDock,art,perches,growth){
   const frontDock=new Mesh(sillGeo,surface('if(local.z<0.) discard;'+deck));
   dock.add(frontDock);
   const recess=group(interior),tree=new Clay();door(tree,x,b);
+  if(b)lookout(tree,x,lamp);
   const trunk=tree.mesh(recess,inner);
   const grove=group(interior,0,l.y,0);
   const verge=group(stage,0,l.y,0);
