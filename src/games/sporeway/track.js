@@ -1,6 +1,7 @@
 import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
+import { drawbridge,sampleDraw } from './drawbridge.js';
 
 const steps=72;
 const mix=(x,y,t)=>x+(y-x)*t;
@@ -38,7 +39,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -66,7 +67,9 @@ export function graph(layout,level) {
   }
   const frond=level.fern&&fern(layout,nodes[0],nodes.at(-1));
   if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,fern:frond,
+  const draw=level.draw&&drawbridge(layout,nodes[0],nodes.at(-1));
+  if(draw)edges[0].live=(u,out)=>sampleDraw(draw,u,out);
+  return {nodes,edges,pieces,last:nodes.length-1,fern:frond,draw,
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 

@@ -3,6 +3,7 @@ import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { linkage } from './linkage.js';
 import { frond } from './frond.js';
+import { bascule } from './bascule.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
 
 const bark=0x79422a,wood=0xefaf61,gold=0xffca65,rope=0xdfac63;
@@ -205,10 +206,10 @@ export function construction(root,u){
     stage=group(root);track=s.track;
     models=track.pieces.map(p=>buildPiece(stage,p.design,mat));
     flag=reed=null;
-    links=track.chain?linkage(stage,s,u):track.fern?frond(stage,s,u):null;
+    links=track.chain?linkage(stage,s,u):track.fern?frond(stage,s,u):track.draw?bascule(stage,s,u):null;
     const l=s.layout,g=new Clay();
     // Fresh-cut tops with growth rings, for pieces seen this close.
-    for(const p of track.chain?.pieces??(track.fern?[track.fern.acorn]:[])){
+    for(const p of track.chain?.pieces??(track.fern?[track.fern.acorn]:track.draw?[{base:track.draw.peg}]:[])){
       const {x,y,z}=p.base,h=y-l.floor-.034,cut=[];
       for(let i=0;i<=13;i++)cut.push([h+.0012*(i%2),.079*(1-i/13),undefined,i%2?0xc98a48:0xe9b46d]);
       g.lathe(x,l.floor,z,[[0,.119],[.08,.082],[h*.5,.056],[h*.83,.053],[h-.05,.068],[h-.008,.084],[h,.083],...cut],bark,30,.03);
