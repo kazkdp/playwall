@@ -2,7 +2,22 @@
 
 Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visual benchmark. Aim for a miniature place you can imagine exploring at a traveller’s height. Give each bank its own reason to be there. Keep the real crossing easy to see and reach.
 
-See [Next world art pass](WORLD_HANDOVER.md) for the proposed mill yard, dusk interiors, bell ripples and pollen delivery.
+## Kas's direction (2026-12-31), above everything below
+
+- Large structures stay large, in the background. The foreground is only the part you touch.
+- The environment is the doors and the houses. No water wheels or other contraptions, they look weird.
+- Start from what three.js draws best, then invent the world around it.
+- Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
+
+The Lily Ocean (crossings 1–5) is the first world made this way. The other three still hold a mill, a workshop and cottages from before.
+
+### What the Lily Ocean showed
+- Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
+- One smooth spiral, one petal and one leaf, repeated from hand size to five metres, look richer than many small props.
+- Still water doubles everything above it for the cost of drawing the tall things twice. Leave open water for it.
+- A cut below the waterline gives the lower half of the window something to find.
+- Bright pink takes over quickly. Keep the shadows teal and let one warm light mark the door.
+- Tried and removed: flying rays across the planet. At that size they read as dirt.
 
 ## What the five Quest views taught us
 
@@ -24,7 +39,7 @@ Before the station pass, the departure already had 31 background mushrooms in `g
 4. **Show scale twice.** Use an enormous familiar form such as a seed head or a blade with dew. Add a traveller-sized detail such as a handrail, step or little bundle beside it. Repeat the motif in loose groups at different ages, tilts and distances.
 5. **Ground the scene.** Carry roots and broken ledges down to the floor. Let moss spill over some edges and expose rock under others. Darken contact points under overhangs and at stem bases. Soften the landing’s bright rings and let its edges grow into the bank. Keep the walking surface level, clear and readable at the surveyed height.
 6. **Direct the light.** Give upward faces a common wash of sun and sheltered faces cooler shade. Reserve warm pools for places the travellers use. Check the little caps against the landing and the doorway against the stem. A bright sky or deck can steal attention from both.
-7. **Choose one sign of life.** Let a gust travel between banks, lift a few seeds or bend the tallest stems in sequence. In Clover Glen, keep movement close to the banks with swaying clover and petals. Leave the space above the crossing clear so players can spot a falling traveller.
+7. **Choose one sign of life.** Let a gust travel between banks, lift a few seeds or bend the tallest stems in sequence. Keep movement close to the banks. Leave the space above the crossing clear so players can spot a falling traveller.
 
 ## Keep the crossing within reach
 
@@ -42,7 +57,7 @@ The first three arrivals in each valley keep their cap, size and luggage through
 
 | World | Where to look |
 | --- | --- |
-| Clover Glen | A lantern hangs from the branch walk overlooking the painted stream. |
+| Lily Ocean | They ride the dugout canoe round the lotus and wave from the open water. |
 | Lantern Grove | The party crosses from the stem gallery toward the terraced cottages. |
 | Bluebell Hollow | Look through the gap beside the belfry, above the water. |
 | Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
@@ -53,7 +68,7 @@ Each valley has five connected periods of light. The simulation advances the sky
 
 | Valley | Crossing sequence | What to watch and hear |
 | --- | --- | --- |
-| Clover Glen | Sunrise, mist, sunshine, a shower, warm afternoon | Sun on dew, two ladybirds on stems, larks, a wooden wheel turning beside the stream |
+| Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, slow swells, drips and a far whale |
 | Lantern Grove | Afternoon, rain, gold, dusk, lantern night | The bridge lamps light in order, the gills glow and the returning party carries hand lanterns. Listen for timber and night insects. |
 | Bluebell Hollow | Twilight, moonrise, rain, clearing skies, starlight | Ripples, reflected light, flexing petals, water beating against the paddles, frogs and a brass bell on arrival |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |

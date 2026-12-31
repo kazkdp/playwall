@@ -435,131 +435,6 @@ test('the first crossing waits for a single load on the lip before stepping on',
   run(s,25);assert.equal(a.edge,e);assert.equal(taps,1);
 });
 
-test('the stream crest clears both planked approaches at the lowest sockets',async()=>{
-  const {woodland}=await import('./woodland.js');
-  for(const x of [-.15,.15]){
-    const l=survey(1.22,.75,V(x,-.21,.97),{floorY:-1.25,scanned:true,z1:3});
-    const root=new Group(),banks=woodland(root,l,{});
-    for(const [i,stage] of root.children.entries()){
-      const {position,part}=stage.getObjectByName('Stream bank').geometry.attributes;
-      const centre=(i?-1:1)*(l.x-l.sign*.116);
-      const sill=l.y+Math.min(...levels.map(level=>level.nodes.at(i?-1:0)[1]));
-      let highest=-Infinity;
-      for(let j=0;j<part.count;j++){
-        if(part.getX(j)!==6 || Math.abs(position.getX(j)-centre)>.36)continue;
-        if(position.getZ(j)>-(i?.55:1.03))highest=Math.max(highest,position.getY(j));
-      }
-      assert.ok(Number.isFinite(highest) && highest+.003<sill-.055);
-    }
-    banks.dispose();
-  }
-});
-
-test('both meadow apertures stay covered above and below the sill at grazing angles',async()=>{
-  const {woodland}=await import('./woodland.js');
-  for(const y of [-.21,.2,.61]){
-    const l=survey(1.22,.75,V(0,y,1),{floorY:-1.25,scanned:true,z1:3});
-    const root=new Group(),banks=woodland(root,l,{});
-    root.updateMatrixWorld(true);
-    for(const [arrival,stage] of root.children.entries()){
-      const bank=stage.getObjectByName('Grass valley');
-      bank.geometry.computeBoundingBox();
-      assert.ok(bank.geometry.boundingBox.max.z<0);
-      for(const offset of [-.15,.15])for(const x of [-.31,0,.31])for(const v of [-.86,.86]){
-        const eye=stage.localToWorld(V(offset,y+offset,1));
-        const target=stage.localToWorld(V(x,v*l.height,0));
-        const ray=new Raycaster(eye,target.sub(eye).normalize());
-        const hit=ray.intersectObject(bank)[0];
-        assert.ok(hit);
-        if(arrival)assert.ok(hit.uv.x>=0 && hit.uv.x<=1 && hit.uv.y>=0 && hit.uv.y<=1);
-      }
-      // At grazing angles a single sliver of the painting used to
-      // stretch across the view. Check coverage on both sides of the rim.
-      for(const side of [-1,1]){
-        let last;
-        for(const angle of [55,65,75,85]){
-          const dir=V(side*Math.tan(angle*Math.PI/180),0,-1).transformDirection(stage.matrixWorld);
-          const eye=stage.localToWorld(V(0,0,0)).addScaledVector(dir,-.4);
-          const hit=new Raycaster(eye,dir).intersectObject(bank)[0];
-          assert.ok(hit && hit.distance>2);
-          if(!arrival)continue;
-          const {face:{a,b,c},barycoord:p}=hit,uv=bank.geometry.attributes.grassUV;
-          const u=p.x*uv.getX(a)+p.y*uv.getX(b)+p.z*uv.getX(c);
-          assert.ok(u>=0 && u<=1 && (last===undefined || Math.abs(last-u)>.04));
-          last=u;
-        }
-      }
-    }
-    banks.dispose();
-  }
-});
-
-test('the glen entrances clear the walking lane and close behind it',async()=>{
-  const {woodland}=await import('./woodland.js');
-  for(const offset of [-.1,.1]){
-    const l=survey(1.22,.75,V(offset,.2,.97),{floorY:-1.25,scanned:true,z1:3});
-    const root=new Group(),banks=woodland(root,l,{}),s=simulation(l);
-    s.world.time=s.clock=5;
-    banks.update(s,1,transition(s));root.updateMatrixWorld(true);
-    for(const [b,stage] of root.children.entries()){
-      // No image loader in the CPU harness. The meadow must still open.
-      if(!b)assert.ok(stage.getObjectByName('Glen opening').visible);
-      const scenery=b?['Lantern tree']:['Mushroom home','Meadow ledge','Giant grass'];
-      const meshes=scenery.map(name=>stage.getObjectByName(name));
-      const p=b?s.track.exit.start:s.track.entry.end;
-      const dir=V(0,0,-1).transformDirection(stage.matrixWorld);
-      for(const dx of [-.035,0,.035])for(const h of [.004,.045,.087]){
-        const eye=p.clone().add(V(dx,h,0));
-        const hit=new Raycaster(eye,dir).intersectObjects(meshes)[0];
-        const depth=hit.distance-l.sill-(b?.184:.706);
-        assert.ok(depth>.18 && depth<.22);
-      }
-    }
-    banks.dispose();
-  }
-});
-
-test('both glen thresholds stay on the room floor through the Bark Slide transition',async()=>{
-  const {woodland}=await import('./woodland.js');
-  for(const [floorY,eyeY,z1] of [[-1.25,-.21,1.25],[-1.4,.3,3]]){
-    const l=survey(1.22,.75,V(0,eyeY,.97),{floorY,scanned:true,z1});
-    const root=new Group(),banks=woodland(root,l,{});
-    const fixed=new Map();
-    for(const level of [2,3,4]){
-      const s=simulation(l,()=>{},level);
-      s.world.time=s.clock=5;
-      banks.update(s,1,transition(s));root.updateMatrixWorld(true);
-      for(const [b,stage] of root.children.entries()){
-        const landing=stage.getObjectByName(b?'Lantern tree':'Mushroom home');
-        const point=b?s.track.exit.start:s.track.entry.end;
-        assert.ok(Math.abs(landing.getWorldPosition(V()).y-point.y)<1e-6);
-        for(const name of ['Glen opening','Room moss','Planted bank']){
-          const mesh=stage.getObjectByName(name);
-          if(!fixed.has(mesh))fixed.set(mesh,mesh.matrixWorld.clone());
-          assert.ok(mesh.matrixWorld.equals(fixed.get(mesh)));
-          mesh.geometry.computeBoundingBox();
-          const box=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-          assert.ok(Math.abs(box.min.y-floorY)<1e-6);
-          if(name==='Room moss'){
-            assert.ok(box.min.z>=-1e-6 && box.max.z<=l.depth+1e-6);
-            assert.ok(b?box.min.z>l.depth-l.sill:box.max.z<l.sill);
-            assert.ok(box.max.y<point.y-.055);
-          }
-        }
-        const normal=V(0,0,1).transformDirection(stage.matrixWorld);
-        for(const x of [-.51,0,.51]){
-          const mask=stage.getObjectByName('Glen opening');
-          const ray=new Raycaster(stage.localToWorld(V(x,floorY+.001,.4)),normal.clone().negate());
-          assert.ok(ray.intersectObject(mask).length);
-          ray.ray.origin.y-=.002;
-          assert.equal(ray.intersectObject(mask).length,0);
-        }
-      }
-    }
-    banks.dispose();
-  }
-});
-
 const pinch=(s,p,active=true,id='left')=>{
   const mid=p.clone();mid.z+=s.layout.glassZ;
   const input=hand(mid.clone().add(V(.09,.05,0)),active,id,V(0,-1,0));
@@ -670,6 +545,7 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
 });
 
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
+  ['Lily Ocean',0,'Ocean','Turban shell','Lotus home','Lotus door'],
   ['Lantern Grove',5,'Grove','Mushroom avenue','Mushroom sanctuary','Grove door'],
   ['Bluebell Hollow',10,'Hollow','Moonwater mill','Bluebell belfry','Hollow door'],
   ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
@@ -727,22 +603,24 @@ test(`the ${name} door clears an arriving traveller and closes after they enter`
   const sampleDoor=()=>{
     banks.update(s,.4,transition(s));
     root.updateMatrixWorld(true);
-    return new Box3().setFromObject(root.getObjectByName(doorMesh));
+    // The lotus has two petals, every other home a single leaf.
+    const leaves=['',' left',' right'].map(side=>root.getObjectByName(doorMesh+side)).filter(Boolean);
+    return leaves.map(leaf=>new Box3().setFromObject(leaf));
   };
-  assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
+  const closed=()=>sampleDoor().some(box=>box.expandByScalar(1e-4).containsPoint(V(l.x,front.y+.065,l.depth+.071)));
+  assert(closed());
   run(s,6,[pinch(s,from)]);movePinch(s,from,to);
   run(s,1,[pinch(s,to,false)]);
   let samples=0;
   for(let i=0;i<160&&a.mode!=='done';i++){
     run(s,1);
     if(a.p.z<l.depth-.035)continue;
-    const door=sampleDoor();
-    assert(door.max.x<a.p.x-.037||door.min.x>a.p.x+.037);
+    for(const door of sampleDoor())assert(door.max.x<a.p.x-.037||door.min.x>a.p.x+.037);
     samples++;
   }
   assert(samples>10 && s.arrived===1);
   run(s,100);
-  assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
+  assert(closed());
   banks.dispose();
 });
 }

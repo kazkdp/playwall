@@ -254,7 +254,7 @@ export function travellers(root,uniforms){
     seeds.count=0;
     const l=s.layout,end=s.track.exit.start,world=s.world,map=world.map;
     mist.value=scene.mist;
-    if(map===0)recess.value.set(.006,.002,.001,l.depth+.373);
+    if(map===0)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
     if(map===2)recess.value.set(.036,.011,.022,l.depth+.288);
     if(map===3)recess.value.set(1.24,.55,.13,l.depth+.247);
@@ -265,7 +265,7 @@ export function travellers(root,uniforms){
         // The crossing is credited at the original mark. Finish the walk
         // beyond the solid back of the hall without delaying the queue.
         const d=(world.time-a.enteredAt)*indoors.speed;
-        if(d>(map===0?.29:.21))continue;
+        if(d>.21)continue;
         point.copy(a.p);point.z+=d;
         indoors.spec=a.spec;indoors.pace=a.pace+d/a.spec.stride;
         put(s,a.type,point,0,size,indoors,a.id,a.pack);

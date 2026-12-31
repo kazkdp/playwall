@@ -25,3 +25,7 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
+
+## 2026-12-31 — Sporeway: Lily Ocean
+- Decision (Kas): big shapes stay big in the background, only the crossing is up close, nature is the doors and houses, no water wheels or contraptions, and worlds start from what three.js draws best. The ocean is the first world built that way; the others follow one at a time.
+- Sky and reflections are computed per pixel instead of painted, so frame time on the Quest is the open question. In mono the world costs 22-32 draws and 210-300k triangles including bridge pieces, against 115-156k for the old glen.
