@@ -337,14 +337,10 @@ export function groundMaterial(u,l,test){
     if(tag==${MOSS}.)c=turf(local,n,pool,rim)*pigment*(.53+.61*exposure);
     if(tag==${BARK}.)c=pigment*vec3(.35,.19,.083)*exposure;
     if(tag>=${BLADE}.)c=pigment*(.45+.62*exposure+.17*pool);
-    if(tag==${CLOVER}.){
-      vec2 q=(local.xz-leaf.xz)*vec2(29.,44.);
-      c*=1.-.53*rest*(1.-smoothstep(.03,1.,dot(q,q)));
-    }
     c*=mix(vec3(1.),vec3(1.12,.79,.54),harvest);
     c*=mix(vec3(1.),vec3(.46,.62,.81),night);
     c=mix(c,vec3(.58,.69,.71),veil);
-  `,test,meadowLight+'uniform float rest; uniform vec3 leaf;');
+  `,test,meadowLight);
 }
 
 function finish(u,l,clip,test){

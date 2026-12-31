@@ -192,10 +192,6 @@ function patina(u,art,test,x,side,planted=false){
       c+=vec3(.004,.025,.019)*(1.-sun);
     }
     if(tag>=${BLADE}.)c=mix(c,pigment*(.89+.38*shade)*dusk,.54);
-    if(tag==${CLOVER}.){
-      vec2 shadeAt=(local.xz-leaf.xz)*vec2(29.,44.);
-      c*=1.-.53*rest*(1.-smoothstep(.03,1.,dot(shadeAt,shadeAt)));
-    }
     if(tag==${HOLLOW}.)c=pigment;
     if(tag!=2. && tag!=${HOLLOW}.){
       float patchLight=sunlight(local.xz,clock,wind);
@@ -214,7 +210,7 @@ function patina(u,art,test,x,side,planted=false){
     if(tag==2.)c=pigment*(.92+welcome*1.36+village*.25+.04*sin(clock*3.));
     c*=mix(vec3(1.),vec3(1.08,.91,.72),harvest);
     c=mix(c,vec3(.58,.69,.71),veil);
-  `,test,'uniform sampler2D bark,moss; uniform float village,veil,wind,rest; uniform vec3 leaf;'+dapple);
+  `,test,'uniform sampler2D bark,moss; uniform float village,veil,wind;'+dapple);
 }
 
 export function rootBank(grove,verge,recess,dock,l,x,home,u,test,art,lamp,windowpane,plant){

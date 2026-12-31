@@ -6,7 +6,6 @@ import { bluebellHollow } from './bluebell-hollow.js';
 import { dandelionMeadow } from './dandelion-meadow.js';
 import { lanternGrove } from './lantern-grove.js';
 import { horizon,horizons } from './horizons.js';
-import { butterfly } from './butterfly.js';
 import { dapple,petals,threshold } from './glen-light.js';
 import { clover } from './forest.js';
 import { villageWalk } from './landscape.js';
@@ -317,9 +316,9 @@ function trim(g,l,edge,seed){
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled, including the painted drum.
-function portal(root,l,b,u,minDock,art,perches,growth){
-  const plant=perches[+b];
-  const glenUniforms={...u,nod:{value:plant.nod},leaf:{value:plant.tip},rest:plant.rest,wind:{value:0}};
+function portal(root,l,b,u,minDock,art,growth){
+  const plant=clover(l,b);
+  const glenUniforms={...u,nod:{value:plant.nod},leaf:{value:plant.tip},wind:{value:0}};
   // The departure can open without waiting for the mill's textures.
   delete glenUniforms.painting;
   const stage=group(root,0,0,b?l.depth:0);
@@ -494,7 +493,6 @@ function portal(root,l,b,u,minDock,art,perches,growth){
   planted.geometry.boundingSphere.center.y-=l.y;
   const glen=meadow(stage,interior,l,outline,x,b,glenUniforms,test,art,opening.geometry.boundingSphere);
   threshold(verge,l,hill,glenUniforms);
-  const fly=b?null:butterfly(stage,l,glenUniforms,perches);
   const drift=b?null:petals(stage,interior,l,plant.flower,glenUniforms,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
@@ -513,9 +511,9 @@ function portal(root,l,b,u,minDock,art,perches,growth){
     }
     field?.(inField,b?scene.destination:scene.departure,quality,s);
     lantern?.(inGrove,b?scene.destination:scene.departure,quality,s.door);
+    if(inGlen)plant.update(time);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
     glen(inGlen,quality);
-    if(fly)fly(s,inGlen && art.ready,scene.mist);
     if(drift)drift(s,inGlen,quality,scene.mist);
     grove.visible=verge.visible=gate.visible=opening.visible=inGlen;
     if(ledge){
@@ -543,12 +541,10 @@ function portal(root,l,b,u,minDock,art,perches,growth){
 export function woodland(root,layout,uniforms){
   const skies=horizons(),growth={value:null};
   const u={...uniforms,...skies.uniforms};
-  const perches=[clover(layout,false),clover(layout,true)];
-  const a=portal(root,layout,false,u,layout.y,skies.art,perches,growth);
-  const b=portal(root,layout,true,u,layout.y,skies.art,perches,growth);
+  const a=portal(root,layout,false,u,layout.y,skies.art,growth);
+  const b=portal(root,layout,true,u,layout.y,skies.art,growth);
   return {update(s,quality,scene){
     skies.update(s,scene);
-    if(s.world.map===0)for(const p of perches)p.update(s.world.time);
     a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};
 }

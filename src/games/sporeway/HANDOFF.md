@@ -24,7 +24,7 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer. track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
 - The short hand bridge has single-file boarding and a rescue leaf after 16 seconds. An obstructed scan brings the rack closer but cannot guarantee clear space.
 
-- In Clover Glen, forest.js and roots.js use home === false for the mushroom side. Preserve the 77 shared seam vertices at Z=0, folded blades, perches and clear pickup lane at stageX. Keep the ground pinned to the room floor.
+- In Clover Glen, forest.js and roots.js use home === false for the mushroom side. Preserve the 77 shared seam vertices at Z=0, folded blades, swaying clover and clear pickup lane at stageX. Keep the ground pinned to the room floor.
 - mushroom-home.js knoll() interlocks rock and turf. Red stores shade, green stores distance to the moss hem. Sample moss.js in undeformed space. The procedural landscapes share one mipmapped 32³ volume via roots.js and woodland.js. disposeGame releases it.
 
 ## Shared landscapes
@@ -32,7 +32,7 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Both docks stay at layout.y across all crossings and celebrations. Only interior nodes vary in height. Mist covers map changes only.
 - meadow.js extends both glen openings to the floor. mushroom-home.js places the doorway at −.706 m at the surveyed height. Split room and stencil at Z=0. Mirror giant-meadow.js with the surveyed lane and draw three grass rings on low.
 - The lantern tree stays fixed. Its inward-opening door at −.184 m shares the dock height. horizons.js loads the four mill images and bluebells.webp on demand. Keep Clover Glen’s painted wheel static and grass.webp on the sides.
-- The butterfly needs both perches. Update them in forest.js before flight at 7.35–13 s. Delay the far gust by 1.1 s. Split petals at Z=0, shrink near the eye and drop pollen and petals on low. Only Bluebell Hollow uses habitats.js.
+- Each bank updates its own clover in forest.js. Delay the far gust by 1.1 s. Split petals at Z=0, shrink near the eye and drop pollen and petals on low. Only Bluebell Hollow uses habitats.js.
 
 ## Lantern Grove · crossings 6–10
 - woodland.js prepares one bank at a time during the fifth celebration. lantern-grove.js owns the mask, soil, sky, bracket and stencil split. Both banks share the glen’s noise, canopy lighting and grove-floor.js rock, moss and root relief. Keep the room face between the glass and timber.

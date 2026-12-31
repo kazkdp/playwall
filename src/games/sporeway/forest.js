@@ -292,21 +292,17 @@ function fringe(g,l,h,x,home,rand,plant){
   }
 }
 
-// The nod drives the stem in its local space and the insect in room
-// space. The far bank has the same half-turn as the portal.
+// Mirror the stem bend across the portals and delay the far gust.
 export function clover(l,home){
   const dir=home?-1:1,side=dir*l.sign,k=Math.min(1,l.sill/.175);
   const foot=V(-side*l.radius*.93,l.floor-l.y+.009,.031*k);
   const tip=foot.clone().add(V(-side*.082*k,(home?.206:.265)*k,.074*k));
-  const contact=V(),nod=V();
-  return {foot,tip,k,contact,nod,flower:V(),rest:{value:0},wind:0,update(time){
+  const nod=V();
+  return {foot,tip,k,nod,flower:V(),wind:0,update(time){
     const t=time-(home?1.1:0);
     this.wind=gust(t);
     const flex=(.005+.024*this.wind)*k;
     nod.set(dir*sin(t*2.1),-.37+.35*cos(t*2.2),dir*.42*sin(t*2.8)).multiplyScalar(flex);
-    contact.copy(tip).add(nod);
-    contact.y+=l.y;
-    if(home){contact.x*=-1;contact.z=l.depth-contact.z}
   }};
 }
 
