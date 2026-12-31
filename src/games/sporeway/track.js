@@ -64,7 +64,7 @@ export function graph(layout,level) {
     p.pos.copy(p.base);
   }
   return {nodes,edges,pieces,last:nodes.length-1,
-    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links)};
+    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 
 // The vertex shader flexes along local Z, which differs from distance
