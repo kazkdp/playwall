@@ -51,7 +51,18 @@ const buildFern=s=>{
   for(let i=1;i<=40;i++)run(s,1,[hand(tip,true),hand(nut.clone().lerp(f.hold,i/40),true,'right')]);
   assert.ok(f.pinned);
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Pull each loop down over the peg, one hand, one after the other.
+const pullLoop=(s,leaf,goal=leaf.hook)=>{
+  const from=leaf.ring.clone();run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(leaf.held);
+  for(let i=1;i<=45;i++)run(s,1,[hand(from.clone().lerp(goal,i/45),true)]);
+  run(s,8,[hand(goal.clone(),true)]);
+};
+const buildDraw=s=>{
+  const d=s.track.draw;while(s.clock<1.2)run(s,1);
+  for(const leaf of d.leaves){pullLoop(s,leaf);assert.ok(leaf.hooked);run(s,2,[hand(leaf.hook.clone())]);run(s,8)}
+  run(s,60);assert.ok(d.closed);
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -127,8 +138,10 @@ test('Porcini torque exceeds a Scout and the flower platform returns after use',
 });
 test('spring clears the lip and parasol stays airborne longer',()=>{
   const times=[];
-  for(const i of [5,6]){
-    const s=create(i);build(s);let time=0,high=0;
+  for(const i of [11,6]){
+    const s=create(i);
+    if(i===6)build(s);else for(const p of s.track.pieces)if(p.kind!=='curve')connect(p,p.design);
+    let time=0,high=0;
     for(let j=0;j<450;j++){
       advance(s,1/45);
       const a=s.folk[0];
@@ -950,4 +963,25 @@ test('holding the fern out short of the bank still lets the other hand seat the 
   run(s,20,[grip(to),grip(f.hold,'right')]);
   assert.ok(f.pinned);
   run(s,200);assert.equal(f.open,1);
+});
+
+test('each half of the drawbridge springs back unless its loop is on the peg',()=>{
+  const s=create(5),d=s.track.draw,[near,far]=d.leaves;run(s,60);
+  pullLoop(s,near,near.hook.clone().add(V(0,-.02,-.2)));
+  assert.ok(near.angle<.6&&!near.hooked,`${near.angle}`);
+  run(s,150);assert.ok(near.angle>1.05,`${near.angle}`);
+  assert.ok([...near.rope,...near.x].every(v=>Number.isFinite(v.x+v.y+v.z)));
+  pullLoop(s,near);assert.ok(near.hooked);run(s,60);
+  assert.ok(!d.closed&&!s.track.edges[0].linked);
+  assert.ok(s.folk.every(a=>a.p.z<=s.layout.sill+.001));
+  // Changing your mind: the loop lifts off again.
+  pullLoop(s,near,near.hook.clone().add(V(0,.2,-.1)));run(s,120);
+  assert.ok(!near.hooked&&near.angle>1);
+  // Lost tracking lets go too.
+  const at=far.ring.clone();run(s,2,[hand(at)]);run(s,3,[hand(at,true)]);assert.ok(far.held);
+  run(s,20);assert.equal(far.held,0);
+  buildDraw(s);
+  assert.ok(near.x[12].distanceTo(far.x[12])<.004);
+  for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,s.folk.length);
 });

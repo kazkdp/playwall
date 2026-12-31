@@ -118,6 +118,13 @@ export function effects(root){
           dot(v.x,v.y+fern.radius+.03,v.z,.0075*ease((1-k)*5),0xffea75);
         }
       }
+      const bridge=s.track.draw;
+      if(bridge&&!bridge.closed&&s.clock>4){
+        // From the next free loop down to the peg.
+        const leaf=bridge.leaves.find(l=>!l.hooked),k=(t*.45)%1;
+        for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(bridge.peg.x+.042*Math.cos(q),bridge.peg.y+.03,bridge.peg.z+.042*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+        if(leaf&&!leaf.held){v.lerpVectors(leaf.ring,leaf.hook,ease(k*1.3));dot(v.x,v.y+.03,v.z,.0075*ease((1-k)*5),0xffea75)}
+      }
       const chain=s.track.chain;
       if(chain&&!chain.closed){
         const ends=sockets(chain),held=chain.pieces.some(p=>p.held);
