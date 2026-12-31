@@ -1,4 +1,5 @@
 import { advice } from './boat.js';
+import { turnLeft } from './wheels.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
@@ -124,6 +125,15 @@ export function effects(root){
         // A nudge along the rope, only while the boat has somewhere to go.
         const way=advice(s),k=(t*.5)%1,room=way>0?ferry.high-ferry.z:ferry.z-ferry.low;
         if(way){v.copy(ferry.knob);dot(v.x,v.y+.03,v.z+way*ease(k*1.3)*Math.min(.34,room),.0075*ease((1-k)*5),0xffea75)}
+      }
+      const bloom=s.track.wheels;
+      if(bloom&&!bloom.closed&&s.clock>4){
+        // Sweep the short way round from a golden petal to its place.
+        const f=bloom.list.find(f=>!f.fixed),k=(t*.45)%1;
+        if(f&&f.rest>.8){
+          const q=f.angle+Math.PI-Math.atan2(bloom.bow,bloom.d)*-1+turnLeft(f)*ease(k*1.3),r=bloom.reach*.86;
+          dot(f.c.x+r*Math.sin(q),f.c.y+.035,f.c.z+r*Math.cos(q),.0075*ease((1-k)*5),0xffea75);
+        }
       }
       const bridge=s.track.draw;
       if(bridge&&!bridge.closed&&s.clock>4){
