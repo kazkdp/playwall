@@ -22,6 +22,7 @@ const sounds={
   call:[.75,881,1.37,.13,.26,3],cheer:[.77,841,1.26,.17,.23,3],
   lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
   bell:[1.53,681,1,0,.154,2],grass:[1.14,1200,1,1,.078,0],
+  whale:[3.1,172,1.62,0,.12,0],drip:[.26,820,1.9,0,.07,0],
   creek:[.89,2012,.61,.985,.067,0],insect:[.58,4100,.94,.26,.036,0],
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
@@ -38,6 +39,13 @@ function sound(ctx,name,[duration,base,ratio,noise]){
       d[i]=Math.min(1,i/38)*(1-k)*(.51*Math.sin(angle)*Math.exp(-3*t)+
         .19*Math.sin(angle*1.004)*Math.exp(-4*t)+.27*Math.sin(angle*2.76)*Math.exp(-8*t)+
         .21*Math.sin(angle*4.17)*Math.exp(-15*t));
+      continue;
+    }
+    if(name==='whale'||name==='drip'){
+      // A long call sliding up through the water, or one drop off a leaf.
+      const whale=name==='whale',glide=whale?angle+2.2*Math.sin(t*6.1)+5*Math.sin(t*1.7):angle;
+      d[i]=(whale?Math.sin(k*Math.PI)**1.6:Math.min(1,i/90)*Math.exp(-15*k))*
+        (.6*Math.sin(glide)+.2*Math.sin(glide*2.01)*(1-k)+.07*Math.sin(glide*3.02));
       continue;
     }
     if(name==='lark'||name==='frog'){
@@ -66,8 +74,8 @@ function sound(ctx,name,[duration,base,ratio,noise]){
   return buf;
 }
 // The two existing looping voices follow the near and far banks.
-const beds=[[620,1540],[358,726],[1480,818],[441,1080]];
-const calls=[['lark','creek'],['creak','insect'],['frog','insect'],['grass','lark']];
+const beds=[[340,560],[358,726],[1480,818],[441,1080]];
+const calls=[['drip','whale'],['creak','insect'],['frog','insect'],['grass','lark']];
 // G, C, E, G. The last joint lands on the octave and the chord opens above.
 const tune=[1,4/3,5/3,2];
 export function audio(output){
@@ -152,12 +160,13 @@ export function audio(output){
     hum.gain.gain.setTargetAtTime(s.phase==='crossing'?.1*near:0,ctx.currentTime,.03);
     hum.src.frequency.setTargetAtTime(196*2**(near*1.35),ctx.currentTime,.03);
     for(let i=0;i<2;i++){
-      const loop=loops[i],stream=map===0&&i===1,mill=map===2&&i===0;
-      if(stream)landmark.set(-l.sign*.39,l.y-.15,l.depth+.47);
-      else if(mill)landmark.set(-l.sign*.532,l.y-.19,-.52);
+      const loop=loops[i],mill=map===2&&i===0;
+      if(mill)landmark.set(-l.sign*.532,l.y-.19,-.52);
       else landmark.copy(i?s.track.exit.start:s.track.entry.end);
       move(loop.pan,landmark);
-      const swish=mill?.038+.019*Math.cos(20*.71*rotor):stream?.03+.01*Math.sin(12*rotor):0;
+      const swish=mill?.038+.019*Math.cos(20*.71*rotor):
+        // Slow swells wash against each window in turn.
+        map===0?.012+.04*Math.max(0,Math.sin(time*.52+i*2.4))**2:0;
       const breeze=.039+.009*Math.sin(time+i)+wind*(map===3?.057:.018);
       const level=i&&time<3.58?0:swish+breeze+.039*rain;
       loop.gain.gain.setTargetAtTime(level,ctx.currentTime,.21);
@@ -167,7 +176,7 @@ export function audio(output){
       next=ctx.currentTime+2.6+Math.random()*4.7;
       const far=time>3.58&&Math.random()<.52;
       const call=rain>.52?'creek':calls[map][+(map===1?dark>.49:Math.random()<.48)];
-      landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'?-.23:.45),far?l.depth+.43:-.56);
+      landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'||call==='drip'?-.23:call==='whale'?-.1:.45),far?l.depth+.43:-.56);
       play(call,landmark);
     }
   }

@@ -7,7 +7,7 @@ import { paint,random } from './craft.js';
 // infinity for both eyes. That is what makes them look enormous.
 export const WATER=-.052;
 export const PAD=1,PETAL=2,LEAF=3,STEM=4,GLOW=5,SHELL=6,PEARL=7,DECK=8,SAND=9,CORAL=10,JELLY=11,
-  FISH=12,BOAT=13,RAY=14,DRIFT=15,LAMP=16,FILM=17,ROCK=18;
+  FISH=12,BOAT=13,DRIFT=14,LAMP=15,FILM=16,ROCK=17;
 
 // One tileable noise picture: broad cloud, a second cloud, then grain.
 export function cloudMap(){
@@ -50,11 +50,11 @@ const sky=`
     vec3 zenith=mix(vec3(.050,.115,.215),vec3(.014,.026,.105),sunPath.w);
     vec3 middle=mix(vec3(.060,.225,.285),vec3(.048,.105,.23),sunPath.w);
     vec3 rim=mix(vec3(.38,.41,.42),vec3(.56,.25,.20),sunPath.z);
-    rim=mix(rim,vec3(.115,.20,.33),.82*sunPath.w);
+    rim=mix(rim,vec3(.045,.125,.215),.88*sunPath.w);
     vec3 c=mix(middle,zenith,smoothstep(.14,.92,up));
     c=mix(c,rim,exp(-up*8.));
     float glow=max(0.,dot(d,sunDir()));
-    c+=mix(vec3(1.,.38,.25),vec3(.30,.55,.80),sunPath.w)*(.16*pow(glow,9.)+.42*pow(glow,60.));
+    c+=mix(vec3(1.,.38,.25),vec3(.12,.36,.50),sunPath.w)*(.16*pow(glow,9.)+.42*pow(glow,60.));
     c*=.86;
     return mix(c,vec3(.17,.25,.31)*(1.-.45*sunPath.w),weather.x*.72);
   }
@@ -69,8 +69,8 @@ const sky=`
     float band=uv.y-.34-.55*uv.x+.42*(broad-.5);
     float gas=exp(-band*band*38.)*smoothstep(.30,.86,fine*.62+broad*.5);
     float wisp=exp(-pow(uv.y-.21+.72*uv.x+.3*(fine-.5),2.)*70.)*smoothstep(.45,.8,broad);
-    c+=(vec3(.36,.055,.115)*gas+vec3(.13,.065,.27)*wisp)*clear*height*(.62+.55*sunPath.w);
-    c+=vec3(.62,.30,.27)*gas*gas*fine*fine*clear*height*.6;
+    c+=(vec3(.36,.055,.115)*gas+vec3(.13,.065,.27)*wisp)*clear*height*(.66-.38*sunPath.w);
+    c+=vec3(.62,.30,.27)*gas*gas*fine*fine*clear*height*.5;
     // Stars, filtered so they never crawl when the head moves.
     if(detail>.5){
       vec2 grid=uv*74.,cell=floor(grid);
@@ -100,7 +100,7 @@ const sky=`
       float back=dot(n,ringAxis)/dot(light,ringAxis);
       float at=length(n-light*back);
       surface*=1.-.45*step(back,0.)*smoothstep(1.32,1.4,at)*(1.-smoothstep(2.1,2.3,at));
-      c=mix(c,c*.42+surface*.66,body*haze);
+      c=mix(c,c*.42+surface*(.66-.24*sunPath.w),body*haze);
     }
     float slope=dot(d,ringAxis),reach=dot(planet.xyz,ringAxis)/(abs(slope)<1e-4?1e-4:slope);
     vec3 q=(d*reach-planet.xyz)/planet.w;
@@ -115,7 +115,7 @@ const sky=`
       float shade=along<0.?smoothstep(.93,1.03,length(q-light*along)):1.;
       float front=max(1.-body,step(reach,b-sqrt(max(disc,0.))));
       vec3 ice=mix(vec3(1.,.50,.33),vec3(1.,.86,.72),smoothstep(1.4,2.2,r));
-      c=mix(c,c*.34+ice*(.10+.98*shade),dense*span*front*haze*.92);
+      c=mix(c,c*.34+ice*(.10+.98*shade)*(1.-.38*sunPath.w),dense*span*front*haze*.92);
     }
     // A small companion with a soft terminator.
     float m=dot(d,moon.xyz),md=m*m-1.+moon.w*moon.w,me=fwidth(md)+1e-5;
@@ -273,11 +273,6 @@ const sway=`
     p.x+=.007*sin(clock*7.+p.x*40.+p.z*31.)*pigment.b;
     p.xz=vec2(-.32,-1.02)+vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
     p.y+=.05*sin(clock*.35+p.x*2.);
-  }else if(tag0==${RAY}.){
-    // Sky rays cross in front of the giant, then dive below the horizon.
-    float s=fract(part+.5)*8.,u=fract(clock*.0125+s*.031);
-    p.y+=abs(p.z)*.34*sin(clock*.95+s-abs(p.z)*1.1);
-    p.x+=mix(8.5,-9.,u);p.y+=2.0+1.35*sin(u*3.1416)+s*.10;p.z+=-9.4-s*.27;
   }else if(tag0==${DRIFT}.){
     float s=fract(part+.5)*83.,u=fract(clock*(.018+.0006*fract(s*7.))+s*.13);
     p.x+=-1.5*u+.09*sin(clock*.6+s)+wind*.2*u;
@@ -398,8 +393,6 @@ const living=`
     float lamp=step(.55,part);
     c=c0*lux*(.86+.24*nap)+c0*edge*.8;
     c=mix(c,c0*(1.5+.6*sin(clock*2.4)*.15+dark),lamp);
-  }else if(tag==${RAY}.){
-    c=mix(vec3(.055,.10,.16),vec3(.20,.30,.36),max(0.,-n.y));
   }else if(tag==${DRIFT}.){
     c=c0*mix(vec3(1.05,.85,.62),vec3(.55,1.25,1.15),dark);
   }else if(tag==${FILM}.){
@@ -419,15 +412,15 @@ const living=`
     float net=texture2D(cloudy,q*1.25+.018*clock).r-texture2D(cloudy,q*1.41-.016*clock).g;
     float lace=1.-smoothstep(.0,.16,abs(net));
     float deepness=smoothstep(0.,1.15,${WATER}-p.y);
-    c*=mix(vec3(.80,1.,.95),vec3(.42,.76,.84),deepness);
+    c*=mix(vec3(.80,1.,.95),vec3(.36,.70,.80),deepness)*mix(1.,.55,dark);
     c+=c*lace*vec3(.8,1.3,1.1)*max(0.,.35+.65*n.y)*(1.-.7*deepness)*(1.-.4*dark);
     if(p.z<0.)c=mix(c,deepTone(d),1.-exp(-.60*max(0.,length(vec3(p.x*.4,p.y*.2,p.z))-.10)));
-  }else if(tag!=${RAY}.){
+  }else{
     float murk=1.-exp(-(.055+.05*weather.y+.10*weather.x)*max(0.,length(p)-1.));
     c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${GLOW}.||tag==${LAMP}.?.55:1.));
     float mist=weather.y*smoothstep(.8,4.5,far)*(1.-smoothstep(.0,.42+.25*grain,p.y));
     c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
-  }else c=mix(c,airTone(d),.38);
+  }
 `;
 const fields=`
   uniform vec4 boat;

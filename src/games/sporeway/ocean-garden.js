@@ -1,7 +1,7 @@
 import { CatmullRomCurve3 } from 'three';
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,RAY,DRIFT,LAMP,ROCK } from './ocean-light.js';
+import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,DRIFT,LAMP,ROCK } from './ocean-light.js';
 
 const {sin,cos,PI,abs,min,max,exp}=Math;
 const green=0x2f7d5c,plum=0x7c2b3c,gold=0xffc04d;
@@ -104,7 +104,7 @@ export function deck(g,x,start,end,sill){
   const tops=[[-1.05,.040],[-1.02,.050],[-.985,.040],[-.955,.006],[-.92,0],[-.80,0],[-.66,0],[-.4,0],[0,0],[.4,0],[.66,0],[.80,0],[.92,0],[.955,.006],
     [.985,.040],[1.02,.050],[1.05,.040]];
   const section=[...tops,[1.03,-.012],[.90,-.040],[.5,-.052],[0,-.058],[-.5,-.052],[-.90,-.040],[-1.03,-.012]];
-  const steps=max(6,Math.round((end-start)/.035)),nose=.008;
+  const steps=max(6,Math.round((end-start)/.035)),nose=.004;
   function point(z,[t,h]){
     const front=ease((z-.2*sill)/(.8*sill)),back=ease(-z/.34);
     const span=.258+.060*back*(1-.6*ease((-z-.45)/.3)),cx=x-.114-.02*back;
@@ -419,18 +419,6 @@ export function canoe(g,crew){
     g.lathe(0,y+.058*k,z,[[-.004,.012*k],[0,.040*k],[.012*k,.041*k,.041*k,0x9c3b2c],[.030*k,.027*k,.027*k,0xb84a33],[.039*k,0,0,0xc6573b]],0xd9b38f,11);
   }
   g.cord([V(-.02,WATER+.21,.125),V(-.055,WATER+.05,.15),V(-.10,WATER-.10,.18)],.0032,0x6e4a2c,5);
-}
-export function sails(g){
-  // Sky rays, wide-winged and slow, high above the lotus forest.
-  for(let i=0;i<3;i++){
-    const k=[.50,.34,.28][i],dx=i*.8;
-    g.tag=RAY+i/8;
-    for(const s of [-1,1])g.grid(4,7,(u,t)=>{
-      const span=s*t*k*1.5,chord=k*(.62*(1-t)**.8+.03),sweep=.36*k*t*t;
-      g.vertex(dx+(u-.42)*chord*1.5+sweep,.05*k*sin(PI*u)*(1-t),span,0x233447);
-    },false);
-    g.cord([V(dx+.5*k,0,0),V(dx+1.7*k,.02,0)],[.018*k,.003],0x233447,4);
-  }
 }
 export function motes(g,rand){
   // Lit seeds and loose petals on the evening air.

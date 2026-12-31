@@ -6,7 +6,7 @@ import { cushion } from './moss.js';
 import { BARK,BLADE,ROOF } from './acorn-village.js';
 
 export const MOSS=10,STONE=16;
-const {sin,cos,abs}=Math;
+const {sin,cos,abs,PI}=Math;
 
 // The leaves share a single folded, heart-shaped profile at different
 // scales. Let them overlap slightly at the base of the three leaflets.

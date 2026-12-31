@@ -5,7 +5,7 @@ import { gust } from './landscape.js';
 import { aperture } from './lantern-grove.js';
 import { voyage } from './homeward.js';
 import { WATER,FILM,cloudMap,skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
-import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,canoe,sails,motes,reef } from './ocean-garden.js';
+import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,canoe,motes,reef } from './ocean-garden.js';
 
 // The Lily Ocean. Both windows look out over the same still sea: the
 // travellers leave a turban shell under the ringed giant and go home into a
@@ -44,7 +44,7 @@ export function lilyOcean(stage,interior,l,home,u,mask,test){
   raft(g,home,x,rand);
   abyss(g,l,home,x,rand);
   const essential=g.index.length;
-  sails(g);motes(g,rand);
+  motes(g,rand);
   const inner=livingMaterial(uniforms,test),outer=livingMaterial(uniforms);
   const world=g.mesh(bank,inner);
   world.name=home?'Lotus home':'Turban shell';
@@ -71,7 +71,7 @@ export function lilyOcean(stage,interior,l,home,u,mask,test){
   const doors=[];
   if(home)for(const side of [-1,1]){
     const leaf=new Clay();lotusDoor(leaf,side);
-    const hinge=group(bank,x+side*.100,0,-.074);
+    const hinge=group(bank,x+side*.100,0,-.086);
     leaf.mesh(hinge,inner).name=side<0?'Lotus door left':'Lotus door right';
     doors.push([hinge,side]);
   }
