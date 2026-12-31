@@ -15,13 +15,17 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const high=Math.min(room.ceilY??2,eye.y-.18);
   const y=clamp(eye.y-.43,floor+.55,Math.max(floor+.55,high));
   const reach=Math.min(2,(room.z1??2)-glassZ-.08,room.scanned?2:1.72);
-  const side=eye.x>0?-1:1;
+  const side=eye.x>=0?-1:1;
   const flank=Math.min(.43,Math.max(.24,w*.5-.105));
+  // The wall reserves hands within 22 cm of its right return ring in
+  // screen space, even at the far dock. Leave room for the wrist beside
+  // the pinch and survey furniture at the actual inset lane centre.
+  const laneX=sign=>sign<0?-flank:Math.min(flank,Math.max(.08,w*.5-.29));
   const overlaps=(b,x,z0,z1,pad)=> b.max.x>x-pad && b.min.x<x+pad && b.max.z>z0 && b.min.z<z1;
   let best,score=-Infinity;
   for(const sign of [side,-side]) for(const depth of [reach,reach-.25,reach-.5,1.03]){
     if(depth<.96 || depth>reach+.001) continue;
-    const x=sign*flank;
+    const x=laneX(sign);
     let deck=y,unsafe=false;
     for(const b of boxes) if(overlaps(b,x,.06,depth,.24) && b.min.y<y+.37) {
       if(b.max.y+.17<=high) deck=Math.max(deck,b.max.y+.17);
@@ -30,7 +34,7 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
     const rank=depth-(unsafe?10:0)-Math.abs(deck-y)*2+Math.min(.4,Math.abs(x-eye.x))*.65;
     if(rank>score) {best={x,sign,depth,y:deck,unsafe};score=rank}
   }
-  if(!best) best={x:flank*side,sign:side,depth:Math.max(.85,reach),y,unsafe:true};
+  if(!best) best={x:laneX(side),sign:side,depth:Math.max(.85,reach),y,unsafe:true};
   // When both long lanes are obstructed, try a shorter clear pocket.
   // In a fully occupied scan keep the reach on the player's side.
   if(best.unsafe){
@@ -38,7 +42,7 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
     best={...best,depth};
     outer: for(const d of [depth,.7,.54]) for(const sign of [side,-side]){
       if(d>depth)continue;
-      const x=flank*sign;
+      const x=laneX(sign);
       if(boxes.every(b=>!overlaps(b,x,0,d,.18)||b.max.y<y-.16||b.min.y>y+.37)){
         best={x,y,sign,depth:d,compact:true,unsafe:false};break outer;
       }

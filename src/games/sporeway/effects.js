@@ -69,6 +69,14 @@ export function effects(root){
       if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.wood?.005:.009)*ease(q.life*6),q.tint,.37);
     }
     if(s.phase==='crossing'){
+      for(const h of s.palms){
+        const a=h.passenger;
+        if(!a?.drop)continue;
+        for(let i=0;i<6;i++){
+          const angle=i*Math.PI/3+t*2;
+          dot(a.mark.x+.033*Math.sin(angle),a.mark.y+.004,a.mark.z+.033*Math.cos(angle),.003,0xffe26e);
+        }
+      }
       for(const p of s.track.pieces)if(p.focus>.09 && (p.home||p.held)){
         for(let j=0;j<8;j++){
           const angle=t*2.8+j*2.4;

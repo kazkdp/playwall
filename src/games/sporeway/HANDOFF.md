@@ -11,19 +11,20 @@ Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem 
 ## Ownership
 - index.js is the only eager module. game.js owns the single room root, cutout and sound buses. Gate sound and play on opened(). Hidden warm-up calls do nothing.
 - Freeze layout at create. layout.js converts furniture AABBs to glass space. Coordinates are metres from room.glassZ. Positive Z goes to the opposite bank.
-- Both opaque front-sided masks face inward and use only 0x80. Recessed meshes including rear docks test that bit. The windows cannot overlap on a view ray from between them.
-- No extra camera, renderer, lights, physics or XR session. Keep the game under its own folder.
+- Both opaque front-sided masks face inward and use only 0x80. Recessed meshes including rear docks test that bit. The windows cannot overlap on a view ray from between them. No extra camera, lights, physics or XR session.
 
 ## Play
 - levels.js contains twelve crossings then Leapfrog, Chestnut Run and Moon Garden. The loop resumes at The Little Menace.
 - Raise a hand over the log and pinch or curl. Lift to sill height, move toward the fireflies, then relax the grip.
-- Use two grips to steer, an open palm to catch, a fingertip to stop, and a small hand movement to shoo. The gate switches branches. The leaf shelters only travellers underneath. For Leapfrog move the short trailing board ahead.
-- hands.js consumes PlaySystem's select, palm, normal, curl, wrist and tips. Ordinary one-hand grabbing cannot preserve a two-hand offset, temporarily join a route or walk passengers off an oriented moving palm.
+- Steer with two grips. The gate switches branches. The leaf shelters only those underneath. For Leapfrog move the short trailing board ahead.
+- hands.js consumes PlaySystem select, palm, normal, curl, wrist and tips. IWSDK OneHandGrabbable needs an individual object. The cast is instanced, so simulation.js resolves local cap pinches before assisted timber grabs. Keep the relative two-hand timber offset.
+- Use the thumb/index midpoint within 55 mm of a cap once crossing starts. Release over the gold dots or another palm. Both docks work without boards. Walking through the far door after any delivery counts toward a complete win.
+- Hold a hand edge-on or point across the path to stop the queue. Turn palm up to offer a ride or catch a fall. The survey prefers left on ties and insets the right dock because PlaySystem reserves 22 cm around the ring, even at the far end.
 - cutout.js borrows SDK skinned geometry and bones. Only detach the clones and dispose their private material.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
-- visitor.js owns bird timing, bird.js its articulation. Drops and tracking loss lead to dandelion return.
-- mushrooms.js sculpts in millimetres, +Z forward. travellers.js packs poses per instance. Foot phase comes from distance. Luggage motion and cap follow-through are visual.
-- craft.js builds indexed surfaces. woodland.js owns both groves and masks. effects.js owns bounded sparks and contact shades.
+- visitor.js owns the bird, bird.js its articulation. Shoo gently or pinch the captive free. reactions.js assigns temporary roles on landing. Keep space behind the reversing runner. Drops and lost tracking lead to dandelion return.
+- mushrooms.js uses millimetres, +Z forward. Puffball joins at 2 and Chanterelle at 3. Great Migration uses all seven. Luggage rolls once per trip, independent of mass. The village remembers its first arrival’s pack.
+- travellers.js uses six vec4 pose attributes. Batches split by species, detail and stencil. Distant and recessed variants share static buffers. Gear shares the body draw. Keep close details on hands. Foot phase follows distance. Use craft.js for indexed surfaces and effects.js for bounded sparks and contact shades.
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
 ## The Fallen Log
@@ -37,22 +38,20 @@ Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem 
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
 - Map 0 only. meadow.js extends both openings down to layout.floor and reveals horizontally. The departure has a higher crown. Keep the mill on clover.webp, including its static wheel. grass.webp still covers its sides.
-- forest.js joins the two strips of terrain at local Z=0. The larger bank is stencilled. The clover, root, fallen leaf and mushrooms grow outside the pickup lane. The floor comes from PlayWall at creation, with layout.js fallback if missing.
 - mushroom-home.js builds the stem, recessed doorway at Z −.706 m, gills, cap and landing in walking-surface coordinates. Follow the 16 cm lift, pin the bank foot to the floor and split the board and bank triangles at Z=0 for stencil and room.
 - giant-meadow.js builds the departure sky, hills, giant blades, clover and daisies. Mirror the clearing with the surveyed lane. Draw three of five grass rings at quality <= .51. All departure surfaces use vertex colours and procedural shaders.
 - roots.js keeps the lantern tree fixed on the mill side. The door at −.184 m opens inward by 90°. Its surround and dock follow the lift.
 - horizons.js loads four mill images and one horizon for each later map as needed. Only the mill needs the loading fallback in the glen. Open the departure immediately. The butterfly needs both perches.
 - The shared 18 s gust reaches the far clover 1.1 s later. forest.js updates both leaf centres before butterfly.js moves the visitor between them at 7.35–13 s. Use world time so a new puzzle cannot reset the flight.
-- glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51.
-- Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
+- glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51. Later maps retain habitats.js, woodland.js towns and the original horizons.
 
 ## Checks
-- Full npm test passed 681/681 on base 634b623. Production build passed with the existing Zod, source map and chunk size warnings.
-- Sporeway 30/30 including all 15 CPU crossings with harness-connected boards and the return to 8. No input changes or IWER rerun.
-- 18 layouts including compact and mirrored. 1,386 matching seam vertices, 2,646 low sightlines through ±83°, 522 plank centres on height and 648 doorway rays with at least 206 mm beyond the entry. Under 1 µm of simulated foot drift through the lift.
-- Isolated mono WebGL at Bark Slide, same camera and 9.2 s. Departure 16 draws and 66,737 triangles vs 16 and 69,512 on 634b623. Low quality 13 and 64,297. Mill unchanged at 16 and 37,412. Loaded all habitats, released geometries and textures.
-- Wide and low oblique views inspected before final moss edge refinement. No full-wall or physical Quest verification.
+- Sporeway 36/36 including cap selection, tracking loss, queue, ring, rescue, all crossings with boards and the loop to 8. Extra CPU run delivered everyone by pinch alone on all 15 levels in both compact and long layouts.
+- 18 layouts, 1,386 matching seam vertices, 2,646 low sightlines, 522 plank centres and 648 doorway rays. Adjusted fallen leaf for inset lane. Over 74 mm clear at loose log.
+- Isolated mono WebGL, 20 mixed travellers. 131,360 near / 39,888 distant triangles vs 161,736 / 79,456 on 0e55ca7. Seven draws per full single-layer cast vs five. No headset timing.
+- IWER full wall passed. Locked default wall, opened Sporeway, pinched a Scout to the far dock, then dropped a second from the right pinch onto the left palm and ferried it home. Two arrivals, untouched log, return to menu, no frame errors. Hardware still untested.
+- Full npm test passed 687/687 on base 0e55ca7. Production build passed with existing Zod, source map and chunk size warnings.
 
 ## Next on Quest 3
-1. Lean and crouch to check flank coverage, moss thickness, floor contact, shimmer, stereo comfort and sustained frame time.
-2. Pick up the first log. Check the stationary foot during the 3→4→5 lift and the change of landscape at 5→6.
+1. Try pinching from both sides, catching a drop, palm transfers and releasing into a busy queue. Check hand occlusion and reach on the right flank.
+2. Watch the alarm at 8 and full cast at 12. Check sustained frame time, cap shimmer, the edge of the moss and stereo comfort at floor level.

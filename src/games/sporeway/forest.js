@@ -282,7 +282,8 @@ function fringe(g,l,h,x,home,rand,plant){
     },false);
   }
   g.tag=0;
-  const a=home?-.68:-.49;
+  // The right-hand lane can move inwards to clear the return ring.
+  const a=home?-.68:Math.min(-.49,(side*l.stageX-.135-Math.min(.131,l.sill*.66))/w);
   leaf(g,V(side*w*a,h.floor+.003,l.sill*.81),side*1.38,Math.min(.131,l.sill*.66),.004,0xe8a432);
   // Keep the floor cut flush and confine projecting leaves in short rooms.
   for(let i=0;i<g.pos.length;i+=3){

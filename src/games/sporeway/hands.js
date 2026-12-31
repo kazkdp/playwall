@@ -4,7 +4,7 @@ import { compatible,connect,disconnect,sample } from './track.js';
 const scratch=V(),delta=V(),up=V(0,1,0);
 export function palms(){
   return ['left','right'].map((id,i)=>({id,bit:1<<i,p:V(),prev:V(),n:V(0,1,0),prevN:V(0,1,0),
-    tip:V(),forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
+    tip:V(),pinch:V(),passenger:null,forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
     lost:1,open:false,grip:false,press:false,held:null,seen:false,locked:false,travel:0}));
 }
 
@@ -40,6 +40,10 @@ export function read(h,hands,touches,z,dt){
   if(reset) h.prevN.copy(h.n);
   if(tip) h.tip.set(tip.x,tip.y,tip.d-z);
   else h.tip.copy(h.p).addScaledVector(h.n,.035);
+  // PlaySystem supplies the midpoint of the thumb and index joints.
+  // The controller fallback uses its grip centre rather than the far ray.
+  if(s?.tip) h.pinch.set(s.tip.x,s.tip.y,s.tip.z-z);
+  else h.pinch.copy(tip?h.tip:h.p);
   if(s?.wrist) h.forward.set(p.x-s.wrist.x,p.y-s.wrist.y,p.z-s.wrist.z);
   else h.forward.subVectors(h.tip,h.p);
   h.forward.addScaledVector(h.n,-h.forward.dot(h.n));
@@ -140,7 +144,7 @@ export function construct(sim,dt){
   const {track,layout,palms}=sim;
   for(const e of track.edges) e.temporary=null;
   for(const h of palms){
-    if(h.press && !h.held && !h.locked) grab(sim,h);
+    if(h.press && !h.held && !h.passenger && !h.locked) grab(sim,h);
     if(h.held && !h.grip){
       const p=h.held;
       // Loss is only a safe release when the wood already supports the route.
@@ -155,7 +159,7 @@ export function construct(sim,dt){
   for(const p of track.pieces){
     p.settle=Math.max(0,p.settle-dt);p.cool=Math.max(0,p.cool-dt);
     let focus=p.held?1:0;
-    if(p.home)for(const h of palms)if(h.seen&&!h.held)focus=Math.max(focus,clamp(1-reach(sim,p,h)*3.1,0,1));
+    if(p.home)for(const h of palms)if(h.seen&&!h.held&&!h.passenger)focus=Math.max(focus,clamp(1-reach(sim,p,h)*3.1,0,1));
     p.focus+=(focus-p.focus)*(1-Math.exp(-dt*8));
     if(p.slot || p.home) continue;
     let first,second;
