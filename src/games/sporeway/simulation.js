@@ -6,6 +6,7 @@ import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } fr
 import { link } from './links.js';
 import { unroll } from './fern.js';
 import { sail } from './boat.js';
+import { spin } from './wheels.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
@@ -578,6 +579,7 @@ function tick(s,dt){
     else if(s.track.fern)unroll(s,dt);
     else if(s.track.draw)draw(s,dt);
     else if(s.track.boat)sail(s,dt);
+    else if(s.track.wheels)spin(s,dt);
     else construct(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){

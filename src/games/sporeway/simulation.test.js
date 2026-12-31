@@ -80,7 +80,19 @@ const sailAll=s=>{
   }
   return trips;
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Hold a petal and walk the hand round the flower by an angle.
+const turn=(s,f,by,frames=70)=>{
+  const q=.4+f.angle,at=t=>f.c.clone().add(V(.13*Math.sin(q+by*t),.01,.13*Math.cos(q+by*t)));
+  run(s,2,[hand(at(0))]);run(s,2,[hand(at(0),true)]);assert.ok(f.held);
+  for(let i=1;i<=frames;i++)run(s,1,[hand(at(i/frames),true)]);
+  run(s,3,[hand(at(1))]);
+};
+const turnAll=s=>{
+  while(s.clock<1.2)run(s,1);
+  for(const f of s.track.wheels.list)if(!f.fixed)turn(s,f,f.goal-f.angle);
+  run(s,40);assert.ok(s.track.wheels.closed);
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -143,9 +155,9 @@ test('gate chooses two complete routes and Inkcaps can use their separate steep 
   }
 });
 test('Porcini torque exceeds a Scout and the flower platform returns after use',()=>{
-  const weight=create(8),e=weight.track.edges[1];
+  const weight=create(18),e=weight.track.edges[1];
   const angle=a=>{a.edge=e;a.u=.43;e.velocity=e.amount=0;mechanisms(weight,.015);a.edge=weight.track.entry;return e.amount};
-  assert.ok(angle(weight.folk[0])>angle(weight.folk[1]));
+  assert.ok(angle(weight.folk.find(a=>a.type==='brown'))>angle(weight.folk[1]));
   const s=create(10),lift=s.track.edges[1],a=s.folk[0];
   a.edge=lift;a.u=.9;
   for(let i=0;i<90;i++)mechanisms(s,1/90);
@@ -900,4 +912,22 @@ test('the shell ferry takes three at a time, waits for the hand and comes back f
   assert.equal(sailAll(s),2);
   for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
   assert.equal(s.arrived,9);
+});
+
+test('each flower fits only one way round, clicks in the hand and can be turned on again',()=>{
+  const s=create(8),w=s.track.wheels,[one,two]=w.list;run(s,60);
+  // Half a turn past its place is not good enough.
+  turn(s,one,one.goal-one.angle+Math.PI,30);run(s,90);
+  if(one.fixed)turn(s,one,1.6);
+  assert.ok(!one.fixed||Math.abs(Math.sin(one.goal-one.angle))<.03);
+  const s2=create(8),w2=s2.track.wheels,f=w2.list[0];run(s2,60);
+  turn(s2,f,f.goal-f.angle);assert.ok(f.fixed);
+  run(s2,60);assert.ok(Math.abs(f.angle-f.goal)<.01&&!w2.closed);
+  assert.ok(s2.folk.every(a=>a.p.z<=s2.layout.sill+.001));
+  turn(s2,f,1.2);run(s2,60);assert.ok(!f.fixed,'a firm turn frees it');
+  turnAll(s2);
+  // Neighbouring golden petals meet, tip to tip.
+  const p=V();for(const u of [1/3,2/3]){s2.track.edges[0].live(u,p);assert.ok(Math.abs(p.x-s2.layout.x)<.012)}
+  for(let i=0;i<3000&&s2.phase!=='celebrate';i++)run(s2,1);
+  assert.equal(s2.arrived,s2.folk.length);
 });
