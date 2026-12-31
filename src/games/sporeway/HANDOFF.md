@@ -45,15 +45,15 @@ Use Lantern Grove’s arrival village as the visual benchmark for future worlds.
 - glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51. Only Bluebell Hollow uses the habitats.js bells, cottages, rotor and suspension walk.
 
 ## Lantern Grove · crossings 6–10
-- woodland.js prepares one bank at a time during the fifth celebration. lantern-grove.js owns the mask, soil, sky, bracket and stencil split. Both banks share the glen’s procedural noise. The departure keeps its original mushroom avenue.
-- Arrival only. acorn-village.js builds the terraced tree, mushroom homes, stair, rope bridges, acorn chimneys, dandelions and lanterns. The walkways are scenery. The working door pivots inward on s.door. Quality <= .51 drops the chimney wisps and optional undergrowth.
+- woodland.js prepares one bank at a time during the fifth celebration. lantern-grove.js owns the mask, soil, sky, bracket and stencil split. Both banks share the glen’s noise, canopy lighting and grove-floor.js rock, moss and root relief. Keep the room face between the glass and timber.
+- gathering-station.js fits the clock, leaf shelter, packs, stairs and pennants to the red giant. Station boardwalk tags 28–29 encode lift along its centreline. Preserve the queue at Z −.71 to the sill. acorn-village.js supplies both banks’ walkways, lanterns and dandelions.
+- Arrival only. acorn-village.js builds the terraced tree and mushroom homes. The working door pivots inward on s.door. Quality <= .51 drops chimney wisps and optional undergrowth.
 - giant-caps.js wallPoint() seats the timber against the curved stem. Local +X is the lane side. Tags above 32 move with the existing lift, attenuated up the stem and toward the far end of the bridge. Keep the final 180 mm of the path clear.
-
 ## Checks
 - Sporeway 38/38 including a hand delivery through the moving door. Full npm test passed 689/689. Production build passed with existing Zod, source map and chunk size warnings. Input unchanged, no IWER rerun or physical Quest check.
-- 18 layouts, 13,608 foot probes, 2,520 low rays and 1,296 lane and arch rays. Visible departure geometry and transforms match 15cd1ce in both orientations through 6–10 and replay. Bluebell Hollow also matched.
-- Isolated mono WebGL including smoke. Arrival 7 draws and 72,204 triangles, low detail 6 and 69,020. Departure 5 and 54,287. All geometry and textures released.
+- 18 layouts, 13,608 foot probes, 2,520 low rays and 1,296 lane and arch rays. All 20 visible geometry and transform comparisons for Worlds 1 and 3 matched f2a142f.
+- Isolated mono WebGL, 1.22 m survey. Station 5 draws and 61,832 triangles, low 5 and 57,896. Village 7 and 75,259, low 6 and 72,075. One shared texture. All released.
 
 ## Next on Quest 3
-1. Check door clearance on 6 and 9, moving from adult to child eye height. Look at the side stair and bridge as the dock rises.
+1. Check the door on 6 and 9, station boardwalk on 10, and floor contact on both sides at child height and oblique angles.
 2. Check sustained frame time, rail shimmer and the 10→11 and 15→8 transitions.

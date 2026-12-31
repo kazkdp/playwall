@@ -6,7 +6,7 @@ import { V } from './layout.js';
 import { wallPoint } from './giant-caps.js';
 
 const {sin,cos,PI,abs}=Math;
-const BARK=17,OAK=18,PANE=19,STUCCO=20,ROOF=21,TURF=22,BLADE=23,SEED=24,SCALE=25,DEW=26;
+export const BARK=17,OAK=18,PANE=19,STUCCO=20,ROOF=21,TURF=22,BLADE=23,SEED=24,SCALE=25,DEW=26;
 const flues=[[-.243,1.135,-.616,.94],[.42,1.172,-.658,1.04]];
 const walnut=0x6a361b,rail=0x97512b,sap=0xd99247,bone=0xffe2a6;
 
@@ -43,7 +43,7 @@ function awning(g,x,y,z,w){
     },false);
   }
 }
-function lantern(g,p,r){
+export function lantern(g,p,r){
   const {x,y,z}=p;
   g.tag=OAK;
   g.lathe(x,y,z,[[-1.37*r,0],[-1.11*r,r*.96],[-.86*r,.71*r],[.94*r,r],
@@ -71,7 +71,7 @@ function chimney(g,x,y,z,k){
 
 // One indexed strip per plank. Ropes share the exact trunk, stair and
 // bridge endpoints. All the walkways are outside the gameplay route.
-function walk(g,points,width,railHeight,{steps=false,braces=false,cross=false,far=false}={}){
+export function walk(g,points,width,railHeight,{steps=false,braces=false,cross=false,far=false}={}){
   const last=points.length-1;
   const paths=[[],[]];
   g.tag=OAK;
@@ -246,6 +246,12 @@ function cottage(g,x,y,z,k,seed){
   g.bean(.157*sin(facing+.155),.042,.157*cos(facing+.155),.006,.006,.006,0xffb53b,5,2);
   if(!distant && seed%2)chimney(g,-.116,.359,0,.39);
   for(let i=root*3;i<g.pos.length;i+=3){
+    // Bake the ambient shade where the foot meets the ledge and
+    // under the lip of each cap. Keep the lit panes untouched.
+    if(g.parts[i/3]===STUCCO){
+      const h=g.pos[i+1],shade=h<.02?.46:h>.21?.54:1;
+      g.colors[i]*=shade;g.colors[i+1]*=shade;g.colors[i+2]*=shade;
+    }
     g.pos[i]=x+k*g.pos[i];g.pos[i+1]=y+k*g.pos[i+1];g.pos[i+2]=z+k*g.pos[i+2];
   }
 }
@@ -339,7 +345,7 @@ function grass(g,rand){
   }
 }
 
-function dandelion(g,x,y,z,r,rand){
+export function dandelion(g,x,y,z,r,rand){
   g.tag=BLADE;
   g.cord([V(x+.12,-.58,z-.18),V(x+.25,y*.49,z),V(x,y,z)],[.022,.017,.009],0x74942a,7);
   g.tag=OAK;g.bean(x,y,z,r*.237,r*.237,r*.237,0xaf752c,9,5);
@@ -374,10 +380,10 @@ export const villageLight=`
   float shaft=smoothstep(.18,.96,sin(p.x*5.7+p.y*2.7+p.z*2.9+.22*sin(clock*.33)));
   float sideLight=max(0.,dot(n,normalize(vec3(-.69,.68,.31))));
   // Tags 1–16 belong to the shared grove material.
-  if(tag==8.){
+  if(tag==8.&&foot.y>0.){
     vec4 skyLeaf=texture(growth,direction*.54);
     float luster=.5*skyLeaf.r+.5*texture(growth,direction*1.55).g;
-    vec3 sky=mix(vec3(.054,.165,.089),vec3(.278,.453,.194),luster);
+    vec3 sky=mix(vec3(.019,.119,.127),vec3(.195,.404,.236),luster);
     float gap=smoothstep(.38,.96,luster+.38*gold);
     c=mix(sky,vec3(.95,.897,.44),gap*.69);
     c=mix(c,vec3(1.3,1.16,.62),gold*.88)*dusk;
@@ -410,22 +416,20 @@ export const villageLight=`
     float shadow=smoothstep(.32,.71,p.y);
     c*=mix(vec3(.91,.83,.77),vec3(.51,.31,.21),shadow);
     c*=.71+.26*sideLight+.22*shaft;
-    c*=.61+.39*smoothstep(.0,.132,abs(p.y-.289));
+    float shelter=foot.y>0.?.289:.271;
+    c*=.61+.39*smoothstep(.0,.132,abs(p.y-shelter));
     c*=.81+.19*texture(growth,vec3(p.x*5.,p.y*.8,p.z*5.)).r;
     c+=vec3(.23,.15,.05)*shaft*sideLight;
   }else if(tag==3.){
     vec4 grain=texture(growth,p*vec3(3.6,.72,4.1));
     c*=.65+.21*shaft+.16*sideLight+.103*grain.g;
     c+=vec3(.23,.106,.041)*sideLight*sideLight;
-  }else if(tag==13.){
-    float stone=.62+.21*texture(growth,p*2.19).r+.17*shaft;
-    c=mix(c,vec3(.428,.267,.123)*stone,.45);
   }
   if(tag!=8.){
     float fog=smoothstep(.86,6.9,depth);
-    vec3 airLight=mix(vec3(.132,.262,.171),vec3(.991,.939,.428),gold);
-    c=mix(c,airLight*dusk,.71*fog);
-    float sunbeam=gold*(.35+.58*shaft+.29*texture(growth,p*.77).a);
+    vec3 airLight=mix(vec3(.027,.193,.173),vec3(.981,.865,.374),gold);
+    c=mix(c,airLight*dusk,.71*fog*foot.y);
+    float sunbeam=gold*(.38+.69*shaft);
     c+=vec3(.29,.204,.059)*sunbeam*smoothstep(.12,3.2,depth);
     c*=.93+.094*shaft;
   }

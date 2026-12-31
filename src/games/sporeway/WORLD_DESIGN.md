@@ -12,7 +12,7 @@ Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visua
 | Village up close | The eye can climb from the doorway around the stem, across the sagging bridge and up the terraced homes. A pocket of cool green behind the ropes makes the curve visible. Preserve these quiet gaps. |
 | Village from the side | The stair, lower window and balcony come into view as other homes disappear behind the stem. Reward a lean with a discovery. Give major forms sides, undersides and convincing supports. |
 
-The departure already has 31 background mushrooms in `giant-caps.js` (`towers`). The village in `acorn-village.js` arranges twelve cottages on six ledges. The important difference is how the village connects objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
+Before the station pass, the departure already had 31 background mushrooms in `giant-caps.js` (`towers`). The village in `acorn-village.js` arranges twelve cottages on six ledges. The important difference is how the village connects objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
 
 ## Build the next world in this order
 
@@ -29,11 +29,13 @@ The departure already has 31 background mushrooms in `giant-caps.js` (`towers`).
 - Use real depth for silhouettes, intersections and nearby details that move against each other as the player leans. Use simpler profiles, softer contrast and haze for distant repetitions.
 - Group static surfaces with `Clay` in `craft.js`. Reuse the mipmapped noise in `moss.js`, vertex shading and local colour gradients for surface variation, contact shade and warm spill. Avoid a light or draw call per window.
 - Preserve the landmark, middle layer and route on low quality. Thin tiny filaments, secondary foliage and drifting effects first. Check fine lines for shimmer and overlapping translucent surfaces for fill cost.
-- The recorded isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
+- The original isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
 
-## Two ideas to try
+## Applying the lessons
 
-**Mushroom departure · a gathering place.** Keep the red giant and the long view. Curl a mossy root around one flank of the stem to a shaded waiting ledge. Add a little cluster of half-grown caps, a lantern and a couple of packs tucked beneath the root. Leave sky between the giants and clear space behind the queue. The party has somewhere to set out from, and the village keeps its distinctive welcome.
+**Lantern Grove · gathering station.** The red giant now carries a clock above a folded-leaf shelter. The queue, waiting ledge and upper lookout give the eye three heights to explore. A bench, packs and lanterns tell the departure story. Frame oblique views with oversized blades, dew and a dandelion. Let the sky silhouette the cap and keep a cool teal gap behind the warm lights. Check the view at about 55° as well as straight on. The visible sky changes with eye position, so use the legibility of the travellers and landmarks to judge the spacing.
+
+**Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
 
 **Dandelion meadow · follow the wind.** Start among low, deeply toothed leaves and yellow blooms. Let a bowed stalk lead the eye to one enormous backlit seed head, with a few bare patches where seeds have left. Repeat smaller, partly stripped heads in the distance. On the other bank, catch a loose seed in a curled leaf above the shelter. Use the shared gust in `landscape.js` to carry a few seeds across in sequence, echoing the travellers’ existing dandelion rescue. Try the near head with the radial geometry in `acorn-village.js` first. Check that its white tufts hold together in motion before multiplying them.
 
