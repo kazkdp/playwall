@@ -1,5 +1,6 @@
 import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
+import { fern,sampleFern } from './fern.js';
 
 const steps=72;
 const mix=(x,y,t)=>x+(y-x)*t;
@@ -37,7 +38,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -63,7 +64,9 @@ export function graph(layout,level) {
     p.rest=p.rotation;
     p.pos.copy(p.base);
   }
-  return {nodes,edges,pieces,last:nodes.length-1,
+  const frond=level.fern&&fern(layout,nodes[0],nodes.at(-1));
+  if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
+  return {nodes,edges,pieces,last:nodes.length-1,fern:frond,
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 
@@ -74,6 +77,7 @@ function flex(edge,out){
   out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*along)*edge.load;
 }
 export function sample(edge,u,out,dynamic=true){
+  if(dynamic && edge.live)return edge.live(u,out);
   if(dynamic && edge.link)return sampleLink(edge,u,out);
   const shape=edge.piece?.design??edge.temporary?.design;
   if(dynamic && shape && shape!==edge){
