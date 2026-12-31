@@ -52,13 +52,13 @@ export default {
     group.add(root);root.add(dock,court);
     const sound=courtyardSound(root,listener,L);
     const s=simulation(L,sound.play);
-    stage(root,court,s);
+    const scenery=stage(root,court,s);
     const wood=joinery(), fixtures=machinery(root,dock,s,wood);
     const input=controls(s,root,world,eye), hands=handsInFront(world);
     const bodies=objectView(root,court,s), liquids=fluidsView(court,s,world?.renderer), shade=shades(root,s);
     s.spray=gpuSpray(court,s);
     const slime=slimeView(court,s), paper=confettiView(root,court,s);
-    const timing=frameWindow(), goods=[...input.rack,...input.spares];
+    const timing=frameWindow(), goods=input.rack;
     let disposed=false, started=false, samples=0, late=0;
     function draw(){
       fixtures();shade(goods);bodies(goods);liquids.draw();slime();paper();s.spray.update();
@@ -98,7 +98,7 @@ export default {
           }
         }
         root.worldToLocal(head.getWorldPosition(eye));
-        sound.ensure();input.update(dt,tracked);hands.update();s.update(dt);draw();
+        sound.ensure();input.update(dt,tracked);hands.update();s.update(dt);scenery(dt);draw();
         timing.record(hz||0,dt,performance.now()-start);
       },
       dispose(){

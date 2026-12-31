@@ -7,9 +7,9 @@ import { slosh } from './slosh.js';
 const sides=['left','right'], vertical=new T.Vector3(0,1,0), spot=new T.Vector3();
 // Seconds the wash button is held before it answers.
 export const dwell=.3;
-// Left to right along the top shelf, and the empties behind everything.
+// Left to right along the top shelf, and in the row behind it.
 const shades=[0xf22b35,0xff7a14,0xffcf12,0x25b84a,0x1c86ee];
-const spareColors=[0xff5fa2,0x35c4f0,0x8a4df0,0xffcf12,0x18b7a0,0xf22b35,0xf4efe4,0x25b84a];
+const more=[0xff4f9e,0x8a4df0,0x10b8a6,0x9bd420,0xd63be0];
 // How many things are taken from the rack before the golden bottle shows.
 export const golden={first:7,least:11,spread:7};
 function proxies(world,root,targets){
@@ -48,18 +48,12 @@ function proxies(world,root,targets){
 
 export function controls(s,root,world,eye) {
   const {L}=s, inverse=L.dock.clone().invert(), hit=new T.Vector3(), dir=new T.Vector3();
-  const rack=stock.map((type,i)=>{
-    const m=matter[type],p=L.slots[i].clone();p.y+=(m.neck||type==='eggs'?m.half:m.r)*L.size;
+  const rack=[...stock,...L.spares.map(()=>'paint-bottle')].map((type,i)=>{
+    const back=i-stock.length, m=matter[type],p=(L.slots[i]??L.spares[back]).clone();p.y+=(m.neck||type==='eggs'?m.half:m.r)*L.size;
     // The paint bottles make a row of colours, and each comes back the same.
-    const n=stock.indexOf(type), own=type==='paint-bottle'?shades[i-n]:null;
-    return {type,m,p,own,key:i>n?type+'-'+(i-n+1):type,color:own??(type==='balloon'?colors[3]:m.color),
+    const n=stock.indexOf(type), own=back>=0?more[back%more.length]:type==='paint-bottle'?shades[i-n]:null;
+    return {type,m,p,own,back:back>=0,key:back>=0?type+'-'+(shades.length+back+1):i>n?type+'-'+(i-n+1):type,color:own??(type==='balloon'?colors[3]:m.color),
       scale:1,fill:.78,q:new T.Quaternion(),cool:0};
-  });
-  // Empty bottles behind the stock. They are only looked at.
-  const spares=L.spares.map((at,i)=>{
-    const m=matter['paint-bottle'],p=at.clone();p.y+=m.half*L.size;
-    return {type:'paint-bottle',m,p,color:spareColors[i*3%spareColors.length],scale:1,fill:0,empty:true,
-      coat:i%3?null:s.film.coatOf(spareColors[(i*5+2)%spareColors.length],9),q:new T.Quaternion().setFromAxisAngle(vertical,i*2.4)};
   });
   const targets=Object.entries(L.handles).map(([key,p])=>({key,p,radius:L.pad}));
   for(const item of rack)targets.push({key:item.key,p:item.p,item,
@@ -102,7 +96,8 @@ export function controls(s,root,world,eye) {
         const k=(t.p.z-from.z)/dir.z;
         if(k<8){
           const miss=hit.copy(dir).multiplyScalar(k).add(from).distanceTo(t.p);
-          if(miss<t.radius+.019)score=.16+miss;
+          // The front row goes first when both are in line.
+          if(miss<t.radius+.019)score=.16+miss+(t.item?.back?.05:0);
         }
       }
       if(score<best){best=score;selected=t;}
@@ -269,7 +264,7 @@ export function controls(s,root,world,eye) {
       s.pressed[t.key]=clamp(t.held/dwell);
     }
   }
-  return {targets,rack,spares,grips,update,dispose(){sdk?.dispose();}};
+  return {targets,rack,grips,update,dispose(){sdk?.dispose();}};
 }
 
 // Clear passthrough pixels at the depth of the SDK skin. Borrow its skeleton

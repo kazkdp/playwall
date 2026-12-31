@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { batch } from './stage.js';
 import { count, copingHeight } from './layout.js';
+import { puff } from './world.js';
 
 const thickness=.155;
 
@@ -48,63 +50,53 @@ function railing(b,side,edge,{near,fall,lawn}){
       (end-start)/Math.cos(pitch),3,Math.PI/2-pitch);
 }
 
-// A few folds and a contrasting vein keep the fallen leaves readable
-// from either end of the coping. No geometry on the treads or paving.
-function leaf(b,x,d,angle,color,{top,fall}){
-  const y=top(d)+.038;
-  const p=(u,v,h=0)=>{
-    const z=u*Math.sin(angle)+v*Math.cos(angle);
-    return [x+u*Math.cos(angle)-v*Math.sin(angle),y+z*fall+h,-d+z];
-  };
-  const tip=p(0,-.043,.007), root=p(0,.039), mid=p(0,0,.002);
-  const a=p(-.019,.007,.01), c=p(.021,.004,.012);
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute([...root,...mid,...a,...a,...mid,...tip,
-    ...root,...c,...mid,...mid,...c,...tip],3));
-  g.computeVertexNormals();
-  b.add(g,color,0,0,0,4);
-  const vein=new T.BoxGeometry(.002,.002,.076).rotateY(angle);
-  b.add(vein,0xf2ba58,...p(0,.005,.005),4,-Math.atan(fall));
-}
-
-function meadow(b,edge,random,{far,lawn}){
-  const blades=[[],[],[]];
-  function tuft(x,d,h){
-    const list=blades[Math.floor(random()*3)];
-    for(let i=0;i<7;i++){
-      const u=x+(random()-.5)*.054, v=d+random()*.038;
-      const y=lawn(v)-.006, w=.005+random()*.01;
-      const tip=[u+h*(random()-.5)*1.4,y+h*(.42+.74*random()),-v+.013];
-      list.push(u-w,y,-v,u+w,y,-v,...tip);
+// Planted in groups of one kind, as a gardener would, and nothing loose on the
+// lawn. Everything grows straight up although the flight is tipped.
+function plants(b,L,edge,random,{lawn}){
+  const lean=new T.Matrix4().makeRotationX(-L.angle), heads=[];
+  function clump(kind,x,d,size){
+    const c=batch(), y=lawn(d)-.004;
+    const spot=(i,n)=>{const a=i*2.4+random(), r=size*Math.sqrt((i+.4)/n);return [r*Math.cos(a),.8*r*Math.sin(a)];};
+    const grow=(u,v,h)=>c.add(new T.ConeGeometry(.0045,h,3,1,true),0x7d9f55,u,h/2,v,4);
+    if(kind==='shrub'){
+      puff(c,0x86ad5a,0,size*.62,0,size*.9,{kind:4,detail:d>2.8?1:2,squash:.85,seed:random()*9,wobble:.12});
+      puff(c,0x7ba454,size*.62,size*.42,.02,size*.6,{kind:4,squash:.85,seed:random()*9,detail:1,wobble:.12});
+    }else{
+      puff(c,kind==='lavender'?0x8fa886:0x7ea556,0,size*.2,0,size*.92,{kind:4,squash:.42,detail:1,seed:random()*9,wobble:.16});
+      const n=Math.round((kind==='lavender'?12:kind==='daisy'?8:7)*(d>2.8?.7:1));
+      for(let i=0;i<n;i++){
+        const [u,v]=spot(i,n), h=size*({lavender:1.25,daisy:.98,tulip:1.2}[kind])*(.8+.35*random());
+        grow(u,v,h);
+        if(kind==='lavender')c.add(new T.SphereGeometry(1,5,4).scale(.0105,.036,.0105),[0xa795dc,0x9584d2,0xbbaae6][i%3],u,h+.012,v,4,.2*(random()-.5));
+        else if(kind==='tulip'){
+          const color=[0xf3a9b6,0xf7bfa6,0xf5d58c][Math.floor(random()*3)];
+          c.add(new T.LatheGeometry([[0,0],[.017,.007],[.021,.024],[.013,.043]].map(p=>new T.Vector2(...p)),7),color,u,h-.004,v,4);
+          c.add(new T.ConeGeometry(.0125,.012,7),color,u,h+.03,v,4);
+        }else{
+          // Petals tilted toward the light and the player.
+          const petals=[], r=.026;
+          for(let k=0;k<9;k++){
+            const a=k*2*Math.PI/9, w=.27, at=(q,t,y)=>[t*Math.sin(q),y,t*Math.cos(q)];
+            petals.push(...at(a-w,r*.86,.002),...at(a,r*1.08,0),...at(a,.004,.003),...at(a,r*1.08,0),...at(a+w,r*.86,.002),...at(a,.004,.003));
+          }
+          const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(petals,3));g.computeVertexNormals();
+          c.add(g,0xfffaf0,u,h,v,4,.5);
+          c.add(new T.SphereGeometry(1,6,3).scale(.0095,.006,.0095),0xf2c14e,u,h+.004,v+.002,4,.5);
+        }
+        if(i<4&&Math.abs(x)>edge+.1)heads.push(new T.Vector3(u,h+.02,v).applyMatrix4(lean).add(new T.Vector3(x,y,-d)));
+      }
     }
+    c.into(b,lean.clone().setPosition(x,y,-d));
   }
-  for(const side of [-1,1]){
-    for(let i=0;i<158;i++)
-      tuft(side*(edge+.027+.62*random()**3),.16+random()*(far-.16),.047+.086*random());
-    for(let i=0;i<30;i++){
-      const d=.7+random()*(far-1), x=side*(edge+.05+.9*random());
-      b.add(new T.IcosahedronGeometry(.013+random()*.01,0),[0xffe379,0xfffbe7,0xf49966][i%3],x,lawn(d)+.041,-d,4);
-    }
+  const order=['lavender','shrub','daisy','lavender','tulip','shrub','lavender','daisy','tulip'];
+  for(const side of [-1,1])for(let i=0,d=.62;d<L.landing.far-.05;i++){
+    const size=.105+.02*random();
+    // A front and a back row, so that the soil is hardly seen.
+    clump(order[(i+(side>0?0:4))%9],side*(edge+.2+.05*random()),d,size);
+    clump(order[(i*2+3+(side>0?0:2))%9],side*(edge+.42+.05*random()),d+.1,size*1.08);
+    d+=.255+.03*random();
   }
-  for(let i=0;i<95;i++)tuft((random()-.5)*6,far+.21+random()*2,.09);
-  blades.forEach((vertices,i)=>{
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    g.computeVertexNormals();
-    b.add(g,[0x699432,0xb0ce50,0xd1df69][i],0,0,0,4);
-  });
-  b.box(0xa6c958,0,lawn(far)-.051,-far-thickness-1.48,32,.1,2.96,5);
-  const greens=[0x729e41,0x88ad49,0x50834a,0x3e7850];
-  for(let i=-17;i<=17;i++){
-    for(let j=0;j<2;j++){
-      const h=(j ? .73 : .39)*(.73+.65*random());
-      const bush=new T.IcosahedronGeometry(1,1).scale(.63,h,.61);
-      const x=i*.83+j*.36, z=-far-2.05-j*1.03-random()*.35;
-      b.add(bush,greens[2*j+(i&1)],x,lawn(far)+.06,z,5);
-      const crown=new T.IcosahedronGeometry(1,0).scale(.43,h*.53,.45);
-      b.add(crown,greens[j*2],x-.26,lawn(far)+h*.61,z+.16,5);
-    }
-  }
+  return heads;
 }
 
 export function garden(b,L){
@@ -131,13 +123,18 @@ export function garden(b,L){
       }
       bank(0xcfc7b9,x,thickness,0,null,0);
       bank(0xf1e9d9,x+side*.007,thickness+.014,.034,0,0);
-      bank(0xb0cb5a,side*(edge+6),12,-.032,-.15,5);
+      bank(0xb0cb5a,side*(edge+15),30,-.032,-.15,5);
+      // Dark, freshly raked soil for the flower beds.
+      bank(0x7a5a42,side*(edge+.31),.62,-.02,-.12,6);
     }
     railing(b,side,edge,profile);
-    for(let i=0;i<6;i++)
-      leaf(b,x+.05*(random()-.5),near*(i+.4+random()*.35)/6,random()*6,[0xe4a23c,0xb0ad36,0xc86536][i%3],profile);
   }
   b.box(0xd4cbbb,0,(top(near)+base)/2,-far-thickness/2,w,top(near)-base,thickness);
   b.box(0xeee5d2,0,top(near)+.017,-far-thickness/2,w,.034,thickness,0,.004);
-  meadow(b,edge,random,profile);
+  const heads=plants(b,L,edge,random,profile);
+  return {
+    rail:(side,d)=>new T.Vector3(side*(edge+.095),profile.lawn(d)+.71+.021,-d),
+    // Butterflies keep to the right, where the view is open.
+    flower:(random,i)=>{const list=heads.filter(h=>h.x>0&&h.z<-.8&&h.z>-3.2);return list[Math.floor(random()*list.length*.999)]??new T.Vector3(1,profile.lawn(1)+.2,-1);},
+  };
 }
