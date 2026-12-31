@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,Group,Vector3} from 'three';
-import bowl from './game.js';
 import {layout,axis,track,knob,fits,headClear} from './lift/layout.js';
 import {mechanism,drumRadius} from './lift/mechanism.js';
 import {crosses,sag} from './lift/shoal.js';
@@ -120,7 +119,7 @@ function play(z=1.8,space={...area}){
   const head=new Group(),group=new Group(),boxes=[];
   head.position.copy(eye).z=z;
   const ctx={head,group,room:{glassZ:area.glass,furniture:()=>boxes},PW:1.1,PH:.66,space:()=>space};
-  const g=createLift(ctx,bowl),s=g.state;
+  const g=createLift(ctx),s=g.state;
   let input;
   function go(n=1,dy=0,dx=0){
     for(let i=0;i<n;i++){
@@ -187,12 +186,12 @@ test('lift | blocked delivery freezes, crosses the actual pane, reunites five an
   g.dispose();
 });
 
-test('lift | fresh sessions remain isolated and impossible placements retain the working bowl',()=>{
+test('lift | fresh sessions remain isolated and short rooms use the same recessed crane',()=>{
   for(const z of [.772,1.8,.4]){
     const {g,s,go,group}=play(z);
     go(5);assert.equal(group.children.length,1);
-    assert.equal(s.mode,z===.4?'bowl':'lift');
-    if(z===.4)assert.ok(s.bowl);
+    assert.equal(s.mode,'lift');
+    assert.equal(s.compact,z===.4);assert.ok(s.placementValid);
     g.dispose();g.dispose();go();assert.ok(!group.children[0].visible);
   }
 });
@@ -209,4 +208,55 @@ test('Carpet Cast opens the lift directly from the wall with no URL options',asy
     assert.equal(session.state.phase,'ready');
     assert.equal(session.state.fish.length,5);
   }finally{session.dispose();}
+});
+
+test('Carpet Cast ignores a saved bowl link even with a completely blocked floor',async t=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'location');
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{search:'?carpet=bowl'}});
+  t.after(()=>{
+    if(previous)Object.defineProperty(globalThis,'location',previous);
+    else delete globalThis.location;
+  });
+  const {default:entry}=await import('./index.js');
+  const game=await entry.load(),head=new Group(),group=new Group();
+  head.position.copy(eye);
+  const room={glassZ:area.glass,furniture:()=>[{min:[-2,-1.35,0],max:[2,.9,3]}]};
+  const session=game.create({group,head,room,PW:1.1,PH:.66,space:()=>area});
+  t.after(()=>session.dispose());
+  session.update(1/60,0,[],[{id:'left',active:true,x:0,y:0,z:1.48}]);
+  assert.equal(session.state.mode,'lift');
+  assert.ok(session.state.compact&&group.children[0].visible);
+  assert.ok(group.getObjectByName('Swivelling derrick'));
+  assert.equal(session.state.control,null);
+  assert.equal(session.state.owner,null);
+});
+
+test('lift | small rooms keep a reachable control and a functioning lift and flume',()=>{
+  const {s,g,go,lift,release}=play(.61);
+  go(145);
+  assert.ok(s.compact&&s.control);
+  lift();
+  const count=s.captured.length;
+  assert.ok(count>0);
+  go(28,0,-.11);go(35);release();go(420);
+  assert.equal(s.rescued,count);
+  assert.equal(s.phase,'ready');
+  g.dispose();
+});
+
+test('lift | a persistent late obstruction relocates the same loaded crane once',()=>{
+  const {s,g,go,take,lift,release,boxes,group}=play();
+  go(145);lift();release();
+  const ids=s.captured.slice(),crane=group.getObjectByName('Swivelling derrick');
+  assert.ok(ids.length&&!s.compact);
+  boxes.push({min:[-2,-1.35,0],max:[2,-.75,3]});
+  go(250);
+  assert.ok(s.compact&&s.control&&s.placementValid);
+  assert.equal(group.getObjectByName('Swivelling derrick'),crane);
+  assert.deepEqual(s.captured,ids);
+  boxes.length=0;
+  take();go(28,0,-.11);go(35);release();go(420);
+  assert.equal(s.rescued,ids.length);
+  assert.ok(s.compact);
+  g.dispose();
 });

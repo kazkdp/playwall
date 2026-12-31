@@ -112,7 +112,7 @@ export function crane(root,l,mat){
   return (s,rope)=>{
     turret.rotation.y=(l.side*(l.close?-1:1)>0?Math.PI:0)+s.angle;
     drum.rotation.z=s.drum;sheave.rotation.z=s.pulley;
-    stick.quaternion.setFromUnitVectors(forward,dir.subVectors(s.lever,l.pivot).normalize());
+    stick.quaternion.setFromUnitVectors(forward,knob(dir,l,s.lift,s.turn).sub(l.pivot).normalize());
     clevis.position.copy(s.net).y+=l.sling;
     rope(0,dir.copy(s.net).setY(l.top),clevis.position,.0057);
     mat.uniforms.invite.value=s.tracked?.37:s.near*.66+.15*(1+Math.sin(s.time*3));

@@ -1,5 +1,5 @@
 import { SceneUnderstandingSystem, XRPlane } from '@iwsdk/core';
-import { Mesh, MeshBasicMaterial, PlaneGeometry, TorusGeometry } from 'three';
+import { Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { canvasTex } from '../kit.js';
 import { sky } from '../preview-kit.js';
 
@@ -68,28 +68,53 @@ function fry(g,w,h){
   g.restore();
 }
 
+// Keep the silhouette of the crane and its four-point sling legible
+// at selector size. The moving fish sits on a separate preview plane.
+function derrick(g,w,h){
+  g.save();g.scale(w,h);g.lineCap='round';g.lineJoin='round';
+  function stroke(color,width,...points){
+    g.strokeStyle=color;g.lineWidth=width;g.beginPath();
+    for(let i=0;i<points.length;i+=2)g.lineTo(points[i],points[i+1]);
+    g.stroke();
+  }
+  const dark='#54223a',gold='#ffc552',oak='#c15a20',mint='#35ffdb';
+  for(const [c,k] of [[dark,.14],[oak,.104],[gold,.042]]){
+    stroke(c,k,.77,.79,.77,.36,.375,.185);
+    stroke(c,k,.693,.81,.845,.81);
+  }
+  stroke(dark,.074,.375,.18,.376,.19);
+  stroke(gold,.033,.375,.21,.375,.39,.145,.68,.60,.68,.375,.39);
+  for(let j=0;j<5;j++){
+    const x=.145+.09*j;
+    stroke('#fff4bc',.014,x,.68,.27+j*.048,.79);
+    stroke('#fff4bc',.014,.60-.09*j,.68,.455-j*.048,.79);
+  }
+  stroke(gold,.028,.145,.68,.27,.79,.46,.79,.60,.68);
+  stroke(dark,.055,.14,.68,.605,.68);
+  stroke(mint,.031,.14,.68,.605,.68);
+  stroke(dark,.087,.77,.53,.84,.585);
+  stroke(mint,.057,.77,.53,.84,.585);
+  g.restore();
+}
 export default {
   id: 'carpet-cast', title: 'Carpet Cast', order: 260, color: 0x28dfce, room: true,
-  icon(g, w, h) { sea(g,w,h);g.save();g.translate(w*.04,h*.26);fry(g,w*.72,h*.57);g.restore(); },
+  icon(g, w, h) { sea(g,w,h);derrick(g,w,h);
+    g.save();g.translate(w*.125,h*.36);fry(g,w*.49,h*.34);g.restore(); },
   preview: {
     back:sea,
     build(group,{r,depth}){
-      const hoop=new Mesh(new TorusGeometry(.72*r,.048*r,6,32),new MeshBasicMaterial({color:0xffca58}));
-      const fish=new Mesh(new PlaneGeometry(r*1.15,r*.85),new MeshBasicMaterial({map:canvasTex(192,144,fry),alphaTest:.42}));
-      hoop.position.z=depth*.18;group.add(hoop,fish);
+      const rig=new Mesh(new PlaneGeometry(2*r,2*r),new MeshBasicMaterial({map:canvasTex(256,256,derrick),alphaTest:.42}));
+      const fish=new Mesh(new PlaneGeometry(.91*r,.65*r),new MeshBasicMaterial({map:canvasTex(192,144,fry),alphaTest:.42}));
+      rig.position.z=depth*.18;group.add(rig,fish);
       return {update(dt,t){
-        fish.position.set(r*(.135*Math.sin(t*2)-.1),r*.13*Math.sin(2*t),depth*(.5+.24*Math.cos(t)));
+        fish.position.set(r*(.061*Math.sin(t*2)-.265),r*(.055*Math.sin(2*t)-.068),depth*(.5+.21*Math.cos(t)));
         fish.rotation.z=.19*Math.cos(t*2);
       }};
     },
   },
-  load: () => import('./game.js').then(async ({default:game}) => {
-    if(new URLSearchParams(globalThis.location?.search).get('carpet')!=='bowl'){
-      const {createLift}=await import('./lift/game.js');
-      return {create:ctx=>createLift({...ctx,planes},game)};
-    }
-    return {create:ctx=>game.create({...ctx,planes})};
-  }),
+  load: () => import('./game.js').then(({default:game})=>({
+    create:ctx=>game.create({...ctx,planes}),
+  })),
 };
 
 function* planes(world){

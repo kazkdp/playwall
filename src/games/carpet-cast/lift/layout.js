@@ -21,6 +21,7 @@ export function track(p,l,u){
 // Fixed length gimbal with a sideways branch at the top of its gate.
 export function knob(p,l,lift,turn){
   const y=.095*(2*lift-1);
+  if(l.remote)return p.set(-l.side*.107*turn,y,0).add(l.pivot);
   if(l.close){
     const x=-l.side*(.172+.105*turn);
     return p.set(x,y,-Math.sqrt(.319**2-x*x-y*y)).add(l.pivot);

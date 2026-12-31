@@ -1,14 +1,17 @@
 import {Vector3} from 'three';
-import {clamp,clear,ease} from '../placement.js';
-import {grip,palm,valid} from '../ropes.js';
+import {clamp,clear,ease,finite} from '../placement.js';
 import {axis,knob} from './layout.js';
+
+const grip=h=>h.hand?h.shape?.curl:(h.active?1:0);
+const palm=h=>h.hand?h.shape?.palm:h;
+const valid=(p,eye,s)=>finite(p)&&p.y>s.floor+.04&&p.y<eye.y+.7&&eye.distanceTo(p)<1.35;
 
 export const drumRadius=.049, sheaveRadius=.039;
 export function mechanism(l,cue){
-  const s={mode:'lift',phase:'ready',elapsed:0,time:0,cycle:1,owner:null,tracked:false,near:0,
+  const s={mode:'lift',compact:false,control:null,phase:'ready',elapsed:0,time:0,cycle:1,owner:null,tracked:false,near:0,
     lever:new Vector3(),lift:1,turn:0,angle:0,drum:0,pulley:0,tip:0,net:new Vector3(),submersion:0,
     speed:0,swivelSpeed:0,sway:0,wet:0,opening:l.hole,placementValid:true,captured:[],slide:[],rescued:0,babies:0,
-    misses:0,fish:[],guide:null,wave:0};
+    misses:0,fish:[]};
   const last=new Vector3();
   let source,lost=0,line=1,steer=0,armed=false,dipped=false,velocity=0,auto=false;
   function phase(name){
@@ -28,7 +31,10 @@ export function mechanism(l,cue){
     for(const h of hands){
       const p=palm(h);
       if(!valid(p,eye,scan)||!Number.isFinite(grip(h))||!clear(scan,p.x,p.y,p.z,.038))continue;
-      const d=s.lever.distanceTo(p);
+      // With no room for a protruding control, use a relaxed closed
+      // hand in clear personal space. Never ask for a reach into the wall.
+      const d=s.compact&&!s.control ? eye.distanceTo(p)*.145 : s.lever.distanceTo(p);
+      if(s.compact&&!s.control&&(p.z<scan.glass+.07||p.z>eye.z+.08||eye.distanceTo(p)>.78))continue;
       s.near=Math.max(s.near,ease((.19-d)/.12));
       if(s.owner===h.id){owner=h;break;}
       if(!s.owner&&grip(h)>=.34&&d<best){owner=h;best=d;}
@@ -42,7 +48,7 @@ export function mechanism(l,cue){
     if(!s.owner){
       s.owner=owner.id;source=owner.hand;owner.buzz?.(.17,36);cue('grasp',s.lever);
     }
-    if(source!==owner.hand||grip(owner)<.17||s.lever.distanceTo(p)>.32){release();return;}
+    if(source!==owner.hand||grip(owner)<.17||((!s.compact||s.control)&&s.lever.distanceTo(p)>.32)){release();return;}
     if(!s.tracked||last.distanceTo(p)>.135){
       brake();last.copy(p);lost=0;s.tracked=true;return;
     }
@@ -68,7 +74,7 @@ export function mechanism(l,cue){
     }
   }
   function pose(){
-    knob(s.lever,l,s.lift,s.turn);
+    knob(s.lever,s.control||l,s.lift,s.turn);
     s.angle=-l.side*(l.close?-1:1)*l.arc*s.turn;
     axis(s.net,l,s.turn).y=l.bottom+(l.high-l.bottom)*s.lift;
     s.drum=(s.net.y-l.high)/drumRadius;s.pulley=(s.net.y-l.high)/sheaveRadius;
@@ -110,5 +116,5 @@ export function mechanism(l,cue){
     }
     s.swivelSpeed=(s.turn-old)*l.arc/dt;
   }
-  return {s,step,release};
+  return {s,step,release,position:pose};
 }

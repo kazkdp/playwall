@@ -8,11 +8,13 @@ export const masked = {stencilWrite:true,stencilWriteMask:0,stencilFuncMask:BIT,
 
 // Opaque passes reuse only the game-owned bit. Stamp, draw, erase the wall,
 // then stamp the disk. Shared glass, hexes and reveal bits remain untouched.
-export function windows(root,s,shared) {
+export function windows(frame,root,s,shared) {
   const disk=new T.Group();
   root.add(disk);
-  function stamp(parent,geo,order,ref) {
-    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({
+  function stamp(parent,geo,order,ref,shader) {
+    const Material=shader?T.ShaderMaterial:T.MeshBasicMaterial;
+    const mesh=new T.Mesh(geo,new Material({
+      ...shader,
       colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,
       stencilWriteMask:BIT,stencilRef:ref,stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp,
     }));
@@ -21,10 +23,37 @@ export function windows(root,s,shared) {
     return mesh;
   }
   const plane=new T.PlaneGeometry(s.width-.008,s.height-.008);
-  for(const order of [-90,-80]) stamp(root,plane,order,order===-90?BIT:0).position.z=s.glass;
-  stamp(disk,new T.CircleGeometry(1,80),-79,BIT).rotation.x=-Math.PI/2;
+  stamp(frame,plane,-90,BIT).position.z=s.glass;
+  const floor=stamp(disk,new T.CircleGeometry(1,80),-79,BIT);
+  floor.rotation.x=-Math.PI/2;
   disk.add(porthole(shared));
-  return disk;
+
+  // In the recessed layout, erase only the portion of the wall outside
+  // the ocean. This computes the intersection per eye using the same bit.
+  // Restore the wall after the canyon pass to clip the moving machinery.
+  const restore=stamp(frame,plane,-72,BIT);
+  restore.position.z=s.glass;restore.visible=false;
+  const inset={value:false};
+  const erase=stamp(frame,plane,-80,0,{
+    uniforms:{...shared,inset},
+    vertexShader:vertexSpace+'void main(){projectPoint(position);}',
+    fragmentShader:fragmentSpace+`
+      uniform bool inset;
+      void main(){
+        if(inset && localP.y<eyeP.y && eyeP.y>hole.y){
+          float t=(eyeP.y-hole.y)/(eyeP.y-localP.y);
+          if(t>=1. && distance(mix(eyeP.xz,localP.xz,t),hole.xz)<hole.w)discard;
+        }
+        gl_FragColor=vec4(0.);
+      }`
+  });
+  erase.position.z=s.glass;
+  return {disk,recess(){
+    inset.value=true;restore.visible=true;floor.visible=false;
+    root.traverse(obj=>{
+      if(obj.isMesh&&obj.renderOrder>=0)Object.assign(obj.material,masked);
+    });
+  }};
 }
 
 // A crossing animal has BOTH room and submerged fragments.
