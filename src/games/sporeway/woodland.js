@@ -2,13 +2,14 @@ import { Mesh,MeshBasicMaterial,Shape,ShapeGeometry,EqualStencilFunc,ReplaceSten
 import { Clay,TAU,group,paint,random } from './craft.js';
 import { clearing,meadow } from './meadow.js';
 import { rootBank } from './roots.js';
-import { habitat } from './habitats.js';
+import { bluebells } from './habitats.js';
+import { lanternGrove } from './lantern-grove.js';
 import { horizon,horizons } from './horizons.js';
 import { levels } from './levels.js';
 import { butterfly } from './butterfly.js';
 import { dapple,petals,threshold } from './glen-light.js';
 import { clover } from './forest.js';
-import { maps,villageWalk } from './landscape.js';
+import { villageWalk } from './landscape.js';
 import { V,ease } from './layout.js';
 
 const wood=0x995331,honey=0xe5a059,rope=0xe4b368;
@@ -316,7 +317,7 @@ function trim(g,l,edge,seed){
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled, including the painted drum.
-function portal(root,l,b,u,plants,minDock,art,perches){
+function portal(root,l,b,u,plants,minDock,art,perches,growth){
   const plant=perches[+b];
   const glenUniforms={...u,nod:{value:plant.nod},leaf:{value:plant.tip},rest:plant.rest,wind:{value:0}};
   // The departure can open without waiting for the mill's textures.
@@ -351,12 +352,6 @@ function portal(root,l,b,u,plants,minDock,art,perches){
         pigment=mix(pigment,pigment.grb*vec3(1.56,.91,.41),harvest*.72);
       }
     }
-    if(part==5. && region==1. && p.z<-1.15){
-      // A flooded meadow beyond the lip. Keep the spill and its seam fixed.
-      float wet=smoothstep(1.15,1.92,-p.z);
-      p.y=mix(p.y,-.31,wet);
-      pigment=mix(pigment,vec3(.054,.265,.232),wet);
-    }
     if(part==6.)p.y+=.003*sin(p.z*24.+clock*2.3+p.x*12.);
     if(part==4.){
       float phase=fract((p.y-.55)*2.64+clock*.29);
@@ -389,7 +384,7 @@ function portal(root,l,b,u,plants,minDock,art,perches){
       float shadow=.5+.5*sin(local.x*6.+local.y*3.+sin(local.z*4.+clock*.17)+wind*.5);
       c*=mix(vec3(.66,.73,.87),vec3(1.08,1.,.88),shadow);
     }
-    if(tag==6.||(tag==5. && region==1. && local.z<-1.45)){
+    if(tag==6.){
       float wave=sin(local.z*73.+local.x*31.+local.y*65.+clock*3.+sin(local.x*42.+clock));
       float fleck=smoothstep(.61,.96,lightPatch)*smoothstep(.8,1.,wave);
       c=mix(c,low,.34)*(.68+.19*lightPatch)+air*.13*fleck;
@@ -407,12 +402,10 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   forest(back,b,x,minDock);
   const backMesh=back.mesh(interior,inner);
   backMesh.name='Stream bank';
-  const layers=plants.map(geo=>{
-    const layer=new Mesh(geo,inner);
-    layer.rotation.y=b?.082:-.059;
-    layer.scale.x=b?1:-1;
-    interior.add(layer);return layer;
-  });
+  const layer=new Mesh(plants,inner);
+  layer.rotation.y=b?.082:-.059;
+  layer.scale.x=b?1:-1;
+  interior.add(layer);
   const surround=new Clay();trim(surround,l,edge,b?15:48);
   const frame=surround.mesh(stage,outer);
   const dock=group(stage),sill=new Clay(),onRoots=landing(sill,b,l);
@@ -454,6 +447,9 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   const grove=group(interior,0,l.y,0);
   const verge=group(stage,0,l.y,0);
   const {gate,planted,hill,ledge}=rootBank(grove,verge,recess,dock,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
+  // Reuse the glen's mipmapped noise for both banks in Lantern Grove.
+  if(!b)growth.value=planted.material.uniforms.growth.value;
+  let lantern;
   const backDock=new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test));
   recess.add(backDock);
   const panel=new Clay();
@@ -505,7 +501,12 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   const drift=b?null:petals(stage,interior,l,plant.flower,glenUniforms,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    const inGlen=map===0 && (!b || art.ready);
+    const inGlen=map===0 && (!b || art.ready),inGrove=map===1;
+    // Wait until the preceding celebration to allocate the grove meshes.
+    if(!lantern && (inGrove || s.level===4 && s.cheer>(b?.22:.06))){
+      lantern=lanternGrove(stage,interior,l,b,{...glenUniforms,growth},mask.material,test);
+    }
+    lantern?.(inGrove,b?scene.destination:scene.departure,quality);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
     glen(inGlen,quality);
     if(fly)fly(s,inGlen && art.ready,scene.mist);
@@ -515,10 +516,11 @@ function portal(root,l,b,u,plants,minDock,art,perches){
       ledge(inGlen,scene.departure-l.y);
       frontDock.visible=backDock.visible=!inGlen;
     }
-    mask.visible=!inGlen;
+    mask.visible=!inGlen&&!inGrove;
+    dock.visible=recess.visible=!inGrove;
     sillGeo.setDrawRange(0,inGlen?onRoots:sillGeo.index.count);
-    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!inGlen;
-    for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
+    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!inGlen&&!inGrove;
+    layer.visible=map===2;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
@@ -526,7 +528,7 @@ function portal(root,l,b,u,plants,minDock,art,perches){
     // the threshold off the room floor during the reveal.
     stage.scale.set(Math.max(.001,k),inGlen?1:Math.max(.001,k),1);
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
-    chimney.visible=!inGlen && b && villages[map].count>0;
+    chimney.visible=!inGlen && !inGrove && b && villages[map].count>0;
     rotor.rotation.z=turn;
     hinge.position.z=inGlen?-.18:-.144;
     hinge.scale.y=inGlen?1.16:1;
@@ -534,16 +536,15 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   };
 }
 export function woodland(root,layout,uniforms){
-  const skies=horizons(),plants=maps.slice(1).map((_,i)=>habitat(i+1));
+  const skies=horizons(),plants=bluebells(),growth={value:null};
   const u={...uniforms,...skies.uniforms};
   const lowest=end=>layout.y+Math.min(...levels.map(level=>level.nodes.at(end)[1]));
   const perches=[clover(layout,false),clover(layout,true)];
-  const a=portal(root,layout,false,u,plants,lowest(0),skies.art,perches);
-  const b=portal(root,layout,true,u,plants,lowest(-1),skies.art,perches);
+  const a=portal(root,layout,false,u,plants,lowest(0),skies.art,perches,growth);
+  const b=portal(root,layout,true,u,plants,lowest(-1),skies.art,perches,growth);
   return {update(s,quality,scene){
     skies.update(s,scene);
-    const geo=plants[s.world.map-1];
-    if(geo)geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
+    if(s.world.map===2)plants.setDrawRange(0,quality>.51?plants.index.count:plants.userData.essential);
     if(s.world.map===0)for(const p of perches)p.update(s.world.time);
     a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};

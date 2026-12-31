@@ -28,30 +28,31 @@ Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem 
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
 ## The Fallen Log
-- The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s.
-- A remote pinch needs a real rise. Grip changes preserve the target before attraction. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
-- Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer.
-- track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
+- The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s. A remote pinch needs a real rise. Grip changes preserve the target before attraction. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
+- Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer. track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
 - The short hand bridge has single-file boarding and a rescue leaf after 16 seconds. An obstructed scan brings the grab closer but cannot guarantee clear space.
 
 ## Shared landscapes
-- landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
+- landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lantern Grove (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lantern Grove at 8.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
 - Map 0 only. meadow.js extends both openings down to layout.floor and reveals horizontally. The departure has a higher crown. Keep the mill on clover.webp, including its static wheel. grass.webp still covers its sides.
 - mushroom-home.js builds the stem, recessed doorway at Z −.706 m, gills, cap and landing in walking-surface coordinates. Follow the 16 cm lift, pin the bank foot to the floor and split the board and bank triangles at Z=0 for stencil and room.
 - giant-meadow.js builds the departure sky, hills, giant blades, clover and daisies. Mirror the clearing with the surveyed lane. Draw three of five grass rings at quality <= .51. All departure surfaces use vertex colours and procedural shaders.
 - roots.js keeps the lantern tree fixed on the mill side. The door at −.184 m opens inward by 90°. Its surround and dock follow the lift.
-- horizons.js loads four mill images and one horizon for each later map as needed. Only the mill needs the loading fallback in the glen. Open the departure immediately. The butterfly needs both perches.
+- horizons.js loads the four mill images and bluebells.webp as needed. Only the mill needs the loading fallback in the glen. Open the departure immediately. The butterfly needs both perches.
 - The shared 18 s gust reaches the far clover 1.1 s later. forest.js updates both leaf centres before butterfly.js moves the visitor between them at 7.35–13 s. Use world time so a new puzzle cannot reset the flight.
-- glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51. Later maps retain habitats.js, woodland.js towns and the original horizons.
+- glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51. Only Bluebell Hollow uses the habitats.js bells, cottages, rotor and suspension walk.
+
+## Lantern Grove · crossings 6–10
+- woodland.js prepares one bank at a time during the fifth celebration. lantern-grove.js owns its mask, soil, sky, bracket and stencil split. Both banks share the glen’s procedural noise. No image horizon, houses, bridge walk or mill here.
+- giant-caps.js builds the avenue and the single lit entrance in the arrival stem. Local +X is the surveyed lane side. Keep the crowns fixed and translate only the lower stem, arch and shelf with the dock. The last footstep is 180 mm behind the mask.
+- Keep the distant tiers for parallax at every quality. Drop the tail of the index buffer at quality <= .51. The first settler joins the greeting party on the dock.
 
 ## Checks
-- Sporeway 36/36 including cap selection, tracking loss, queue, ring, rescue, all crossings with boards and the loop to 8. Extra CPU run delivered everyone by pinch alone on all 15 levels in both compact and long layouts.
-- 18 layouts, 1,386 matching seam vertices, 2,646 low sightlines, 522 plank centres and 648 doorway rays. Adjusted fallen leaf for inset lane. Over 74 mm clear at loose log.
-- Isolated mono WebGL, 20 mixed travellers. 131,360 near / 39,888 distant triangles vs 161,736 / 79,456 on 0e55ca7. Seven draws per full single-layer cast vs five. No headset timing.
-- IWER full wall passed. Locked default wall, opened Sporeway, pinched a Scout to the far dock, then dropped a second from the right pinch onto the left palm and ferried it home. Two arrivals, untouched log, return to menu, no frame errors. Hardware still untested.
-- Full npm test passed 687/687 on base 0e55ca7. Production build passed with existing Zod, source map and chunk size warnings.
+- Sporeway 37/37. Full npm test passed 688/688. Production build passed with existing Zod, source map and chunk size warnings. No hand or XR changes. No IWER rerun or physical Quest check.
+- 18 surveys across mirrored, compact, low and tall layouts. 13,608 foot probes and 2,520 low rays passed. 648 arch rays cleared at least 273 mm and 648 departure rays cleared the path.
+- Isolated mono WebGL on 035bc86 vs this pass. World 2 scenery went from 8 + 10 draws to 5 + 5, 60,785 + 62,665 triangles to 54,287 + 60,355. Low detail 47,711 + 53,779. Worlds 1 and 3 counts unchanged. All geometries and textures released.
 
 ## Next on Quest 3
-1. Try pinching from both sides, catching a drop, palm transfers and releasing into a busy queue. Check hand occlusion and reach on the right flank.
-2. Watch the alarm at 8 and full cast at 12. Check sustained frame time, cap shimmer, the edge of the moss and stereo comfort at floor level.
+1. Check the 5→6 mist transition, the departure path and the doorway at both heights on 6 and 9. Look along the rim at floor level.
+2. Check sustained frame time and comfort when leaning under the gills. Confirm the old suspension walk returns on 11.

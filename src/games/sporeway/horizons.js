@@ -4,7 +4,6 @@ import { ease } from './layout.js';
 
 const urls={
   0:new URL('./clover.webp',import.meta.url).href,
-  1:new URL('./lotus.webp',import.meta.url).href,
   2:new URL('./bluebells.webp',import.meta.url).href,
   grass:new URL('./grass.webp',import.meta.url).href,
   moss:new URL('./moss.webp',import.meta.url).href,
@@ -12,7 +11,7 @@ const urls={
 };
 
 // Only the mill bank needs images in the first valley.
-// Later valleys each share one horizon across both banks.
+// Lantern Grove is entirely procedural. Bluebell Hollow shares a horizon.
 export function horizons(){
   const loader=new TextureLoader(),cache=new Map();
   const uniforms={
@@ -20,6 +19,7 @@ export function horizons(){
     veil:{value:0},wind:{value:0},village:{value:0},region:{value:0},
   };
   function request(index){
+    if(!urls[index])return null;
     if(!cache.has(index) && typeof Image!=='undefined'){
       const texture=loader.load(urls[index],undefined,undefined,()=>{ /* Keep the sky gradient. */ });
       texture.colorSpace=SRGBColorSpace;

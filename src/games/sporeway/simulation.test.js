@@ -563,3 +563,44 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
   assert.equal(a.mode,'pinch');assert.equal(s.bird.mode,'retreat');
   assert.equal(s.palms[0].passenger,a);assert.equal(a.failures,0);
 });
+
+test('Lantern Grove keeps both shelves on the sockets and a clear arch to the final footstep',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const side of [-1,1]){
+    const l=survey(1.22,.75,V(.15*side,.22,.92),{scanned:true,z1:2.8,floorY:-1.25});
+    const root=new Group(),banks=woodland(root,l,{});
+    for(const level of [5,6,7,8,9]){
+      const s=simulation(l,()=>{},level);
+      s.world.time=s.clock=5;
+      banks.update(s,1,transition(s));root.updateMatrixWorld(true);
+      for(const [arrival,stage] of root.children.entries()){
+        const lip=stage.getObjectByName('Grove lip'),back=stage.getObjectByName('Grove shelf');
+        const ground=stage.getObjectByName('Grove foothold');
+        const p=arrival?s.track.exit.start:s.track.entry.end;
+        for(const [mesh,lower,upper] of [[lip,0,l.sill],[back,-.82,0],[ground,0,l.sill-.005]]){
+          mesh.geometry.computeBoundingBox();
+          const box=mesh.geometry.boundingBox;
+          assert(box.min.z>=lower-1e-6&&box.max.z<=upper+1e-6);
+        }
+        const distance=arrival?.18:.71;
+        for(let j=0;j<=20;j++){
+          const z=(l.sill-.005)-(l.sill-.005+distance)*j/20;
+          const ray=new Raycaster(V(p.x,p.y+.125,arrival?l.depth-z:z),V(0,-1,0));
+          const hit=ray.intersectObjects([lip,back])[0];
+          assert(hit&&Math.abs(hit.distance-.125)<1e-6);
+        }
+        const grove=stage.getObjectByName(arrival?'Mushroom sanctuary':'Mushroom avenue');
+        assert(Math.abs(l.y+grove.material.uniforms.lift.value-p.y)<1e-6);
+        // Probe in the undeformed frame. The arch and sill translate by
+        // the same lift over the whole width and height of a traveller.
+        for(const offset of [-.038,0,.038])for(const h of [.006,.055,.103]){
+          const ray=new Raycaster(V(l.x+offset,l.y+h,arrival?l.depth:0),V(0,0,arrival?1:-1));
+          const hit=ray.intersectObject(grove)[0];
+          assert(!hit || hit.distance>distance);
+          if(arrival)assert(hit && hit.distance<.32);
+        }
+      }
+    }
+    banks.dispose();
+  }
+});
