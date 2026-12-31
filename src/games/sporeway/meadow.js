@@ -1,6 +1,7 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp,ease,V } from './layout.js';
+import { giantMeadow } from './giant-meadow.js';
 import { group,random } from './craft.js';
 
 // UVs use the artist's top-left origin. Each sheet shares its grid vertices.
@@ -40,7 +41,6 @@ function ink(uniforms,test,fragment,vertex='',declarations='',shared=''){
       ${shared}
       varying vec2 st;
       varying float level;
-      uniform sampler2D page;
       uniform float clock,night,harvest,veil,welcome,village;
       void main(){
         vec2 q=vec2(st.x,1.-st.y);
@@ -60,18 +60,15 @@ function add(parent,name,g,material){
   return mesh;
 }
 
-// Cover a full half-sphere behind the aperture. Project the original
-// paintings from the fixed survey point. Outside the picture there is
+// Cover a full half-sphere behind the aperture. Project the mill
+// painting from the fixed survey point. Outside the picture there is
 // an independent angular UV set, with no folded or mirrored edge texels.
 // Keep enough headroom for the low arch when the locked wall is below eye level.
-const crown=l=>Math.max(l.height+.064,l.y+.65);
+const crown=l=>Math.max(l.height+.064,l.y+.875);
 
-function valley(parent,l,sign,u,test,arrival){
+function valley(parent,l,sign,u,test){
   const distance=clamp(l.depth*.5,.68,1.1),eye=l.eye.y;
   const w=l.radius*2.36,h=l.height*2.3;
-  const high=crown(l)+.09,low=Math.min(l.y-.65,-.55);
-  // The brook bends towards the clear side of the bank. Reflect the
-  // composition with the surveyed lane so the wood never masks the bend.
   const radius=Math.max(3.2,2*l.radius,2*(l.height+Math.abs(eye)));
   // Invert the existing composition, including its extra head/foot room.
   const row=y=>{
@@ -91,8 +88,7 @@ function valley(parent,l,sign,u,test,arrival){
     const x=r*Math.sin(lon),y=radius*Math.sin(lat),d=r*Math.cos(lon)+.000001;
     const k=distance/(distance+d);
     sideUV.push(s,1-t);
-    return [sign*x,eye+y,-d,.5+(arrival?1:-1)*x*k/w,
-      arrival?row(eye+y*k):(high-eye-y*k)/(high-low)];
+    return [sign*x,eye+y,-d,.5+x*k/w,row(eye+y*k)];
   });
   terrain.setAttribute('grassUV',new Float32BufferAttribute(sideUV,2));
   add(parent,'Grass valley',terrain,ink(u,test,`
@@ -105,11 +101,10 @@ function valley(parent,l,sign,u,test,arrival){
     // The mill and the wheel are entirely in the painting. Keep
     // moving reflections in the water below the mill.
     float wet=smoothstep(.715,.87,q.y)*smoothstep(.02,.25,c.b);
-    ${arrival?'':'wet*=1.-smoothstep(.06,.19,abs(q.x-.62));'}
     float ripple=sin(q.y*183.-clock*3.1+sin(q.x*52.+clock*.4)*1.6);
     c+=wet*vec3(.31,.25,.11)*smoothstep(.58,1.,ripple);
     c=mix(grass*.83,c*vec3(.88,.93,.94),centre);
-  `, 'across=grassUV;', 'attribute vec2 grassUV;', 'varying vec2 across; uniform sampler2D sides;'));
+  `, 'across=grassUV;', 'attribute vec2 grassUV;', 'varying vec2 across; uniform sampler2D page,sides;'));
 }
 
 // Sample the same bend at a blade vertex and at a bead's attachment
@@ -287,15 +282,22 @@ export function clearing(l,b){
 
 export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
-  valley(inside,l,side,{...u,page:b?art.mill:art.brook,sides:art.grass},test,b);
-  thicket(inside,l,u,test);
+  if(b){
+    valley(inside,l,side,{...u,page:art.mill,sides:art.grass},test);
+    thicket(inside,l,u,test);
+  }
+  const field=b?null:giantMeadow(inside,l,u,test);
   // A dome can surround the camera's frustum even when its entire
   // aperture is behind the player. Cull to the visible opening.
-  for(const piece of inside.children)piece.geometry.boundingSphere=aperture.clone();
+  for(const piece of inside.children){
+    piece.geometry.boundingSphere=aperture.clone();
+    piece.geometry.boundingSphere.center.sub(piece.position);
+  }
   canopy(rim,edge,u,b);
   const seeds=pollen(inside,l,u,test,b);
   return (active,quality)=>{
     inside.visible=rim.visible=active;
     seeds.visible=quality>.51;
+    if(field)field(quality);
   };
 }
