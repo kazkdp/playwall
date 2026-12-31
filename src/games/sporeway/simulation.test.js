@@ -564,18 +564,22 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
   assert.equal(s.palms[0].passenger,a);assert.equal(a.failures,0);
 });
 
-test('Lantern Grove keeps both shelves on the sockets and a clear arch to the final footstep',async()=>{
+for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
+  ['Lantern Grove',5,'Grove','Mushroom avenue','Mushroom sanctuary','Grove door'],
+  ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
+]){
+test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){
     const l=survey(1.22,.75,V(.15*side,.22,.92),{scanned:true,z1:2.8,floorY:-1.25});
     const root=new Group(),banks=woodland(root,l,{});
-    for(const level of [5,6,7,8,9]){
+    for(let level=first;level<first+5;level++){
       const s=simulation(l,()=>{},level);
       s.world.time=s.clock=5;
       banks.update(s,1,transition(s));root.updateMatrixWorld(true);
       for(const [arrival,stage] of root.children.entries()){
-        const lip=stage.getObjectByName('Grove lip'),back=stage.getObjectByName('Grove shelf');
-        const ground=stage.getObjectByName('Grove foothold');
+        const lip=stage.getObjectByName(bank+' lip'),back=stage.getObjectByName(bank+' shelf');
+        const ground=stage.getObjectByName(bank+' foothold');
         const p=arrival?s.track.exit.start:s.track.entry.end;
         for(const [mesh,lower,upper] of [[lip,0,l.sill],[back,-.82,0],[ground,0,l.sill-.005]]){
           mesh.geometry.computeBoundingBox();
@@ -589,7 +593,7 @@ test('Lantern Grove keeps both shelves on the sockets and a clear arch to the fi
           const hit=ray.intersectObjects([lip,back])[0];
           assert(hit&&Math.abs(hit.distance-.125)<1e-6);
         }
-        const grove=stage.getObjectByName(arrival?'Mushroom sanctuary':'Mushroom avenue');
+        const grove=stage.getObjectByName(arrival?arrivalHall:boarding);
         assert(Math.abs(l.y+grove.material.uniforms.lift.value-p.y)<1e-6);
         // Probe in the undeformed frame. The arch and sill translate by
         // the same lift over the whole width and height of a traveller.
@@ -605,15 +609,15 @@ test('Lantern Grove keeps both shelves on the sockets and a clear arch to the fi
   }
 });
 
-test('the village door clears an arriving traveller and closes after they enter',async()=>{
+test(`the ${name} door clears an arriving traveller and closes after they enter`,async()=>{
   const {woodland}=await import('./woodland.js');
-  const s=create(5),l=s.layout,root=new Group(),banks=woodland(root,l,{});
+  const s=create(first),l=s.layout,root=new Group(),banks=woodland(root,l,{});
   run(s,200);
   const a=s.folk[0],front=s.track.exit.start,from=top(a),to=front.clone().add(V(0,a.cap+.026,0));
   const sampleDoor=()=>{
     banks.update(s,.4,transition(s));
     root.updateMatrixWorld(true);
-    return new Box3().setFromObject(root.getObjectByName('Grove door'));
+    return new Box3().setFromObject(root.getObjectByName(doorMesh));
   };
   assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
   run(s,6,[pinch(s,from)]);movePinch(s,from,to);
@@ -631,3 +635,4 @@ test('the village door clears an arriving traveller and closes after they enter'
   assert(sampleDoor().containsPoint(V(l.x,front.y+.065,l.depth+.071)));
   banks.dispose();
 });
+}

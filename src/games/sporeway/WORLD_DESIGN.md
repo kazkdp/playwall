@@ -37,7 +37,19 @@ Before the station pass, the departure already had 31 background mushrooms in `g
 
 **Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
 
-**Dandelion meadow · follow the wind.** Start among low, deeply toothed leaves and yellow blooms. Let a bowed stalk lead the eye to one enormous backlit seed head, with a few bare patches where seeds have left. Repeat smaller, partly stripped heads in the distance. On the other bank, catch a loose seed in a curled leaf above the shelter. Use the shared gust in `landscape.js` to carry a few seeds across in sequence, echoing the travellers’ existing dandelion rescue. Try the near head with the radial geometry in `acorn-village.js` first. Check that its white tufts hold together in motion before multiplying them.
+## Dandelion Meadow · crossings 16–20
+
+**Pollen post.** The queue leads past baskets of golden pollen under a folded leaf. A loose seed has caught on the eave. Follow the diagonal walk to the counter, the stair to the upper house, then the sagging span across the back of the clearing. Keep the giant golden flower tilted toward the room so a low eye sees the curled tips as well as the green bracts. A pale seed head on the other shoulder introduces the destination.
+
+**Seed roost.** The lit door sits in a hollow green stalk. A wraparound gallery links two bridges, with a stair and a low window on the side hidden from a straight view. Eight little houses occupy four root terraces. Their pleated roofs repeat the folds of the leaves. Leave a teal gap behind the white head so the missing wedge and ochre centre read against the sky. Keep sunlight higher than the seed head.
+
+**Underfoot.** The moving lip and shelf share the grove profile and meet at Z=0. The taproot opens out below them and its foot stays planted. The first row of soil slopes down behind the moss cap so leaning sideways cannot expose a tall flat cut. The rock courses, descending roots and tiny yellow flowers share a room batch. Fit its depth to the sill even on compact surveys.
+
+**Follow the wind.** The continuous 18 s gust bends the scapes, leaves, dew and seed heads together. Six loose seeds lift in sequence, carrying a small brown nut beneath each cup. The far bank follows 1.1 s later. The small umbrellas echo the rescue mechanic. They remain inside the windows to keep the hand space quiet.
+
+**Filaments.** A golden-angle spiral distributes up to 198 seed sites on a near head. One transparent draw per bank contains the tapered shafts, shallow cups and flying seeds. Each cup carries 24 radial fibres. Screen derivatives blend them toward their average coverage at a distance. Keep the petals, leaf ribs, houses and ground opaque. Thin secondary rosettes first at low quality.
+
+**Inspection.** In isolated mono WebGL the near head stayed legible at adult and child heights, at about ±55°, across the room and from under the landings. The mirrored low setting kept both landmarks. A short subpixel motion check sampled the seed layer at 0.62 and 1.94 m from the glass. Mean frame-to-frame red changes were 1.44 and 1.11 on a 255-point scale. Check fine shafts and stereo comfort on Quest before treating this as a hardware result.
 
 ## Before calling a world finished
 

@@ -3,6 +3,7 @@ import { Clay,TAU,group,paint,random } from './craft.js';
 import { clearing,meadow } from './meadow.js';
 import { rootBank } from './roots.js';
 import { bluebells } from './habitats.js';
+import { dandelionMeadow } from './dandelion-meadow.js';
 import { lanternGrove } from './lantern-grove.js';
 import { horizon,horizons } from './horizons.js';
 import { levels } from './levels.js';
@@ -449,7 +450,7 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
   const {gate,planted,hill,ledge}=rootBank(grove,verge,recess,dock,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
   // Reuse the glen's mipmapped noise for both banks in Lantern Grove.
   if(!b)growth.value=planted.material.uniforms.growth.value;
-  let lantern;
+  let lantern,field;
   const backDock=new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test));
   recess.add(backDock);
   const panel=new Clay();
@@ -501,11 +502,15 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
   const drift=b?null:petals(stage,interior,l,plant.flower,glenUniforms,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    const inGlen=map===0 && (!b || art.ready),inGrove=map===1;
+    const inGlen=map===0 && (!b || art.ready),inGrove=map===1,inField=map===3,classic=!inGlen&&!inGrove&&!inField;
     // Wait until the preceding celebration to allocate the grove meshes.
     if(!lantern && (inGrove || s.level===4 && s.cheer>(b?.22:.06))){
       lantern=lanternGrove(stage,interior,l,b,{...glenUniforms,growth},mask.material,test);
     }
+    if(!field && (inField || s.level===14 && s.cheer>(b?.32:.09))){
+      field=dandelionMeadow(stage,interior,l,b,{...glenUniforms,growth},mask.material,test);
+    }
+    field?.(inField,b?scene.destination:scene.departure,quality,s.door,time);
     lantern?.(inGrove,b?scene.destination:scene.departure,quality,s.door);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
     glen(inGlen,quality);
@@ -516,10 +521,10 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
       ledge(inGlen,scene.departure-l.y);
       frontDock.visible=backDock.visible=!inGlen;
     }
-    mask.visible=!inGlen&&!inGrove;
-    dock.visible=recess.visible=!inGrove;
+    mask.visible=classic;
+    dock.visible=recess.visible=!inGrove&&!inField;
     sillGeo.setDrawRange(0,inGlen?onRoots:sillGeo.index.count);
-    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!inGlen&&!inGrove;
+    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=classic;
     layer.visible=map===2;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
     const k=ease((time-(b?3.06:0))/.78);
@@ -528,7 +533,7 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
     // the threshold off the room floor during the reveal.
     stage.scale.set(Math.max(.001,k),inGlen?1:Math.max(.001,k),1);
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
-    chimney.visible=!inGlen && !inGrove && b && villages[map].count>0;
+    chimney.visible=classic && b && villages[map].count>0;
     rotor.rotation.z=turn;
     hinge.position.z=inGlen?-.18:-.144;
     hinge.scale.y=inGlen?1.16:1;

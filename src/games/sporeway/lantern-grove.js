@@ -8,11 +8,12 @@ import { cushion,velvet } from './moss.js';
 import { STEM,GILLS,CAP,FLECK,ARCH,LIGHT,REMOTE,sanctuary,sentinel,towers } from './giant-caps.js';
 
 const {sin,cos,abs,PI}=Math;
-const SKY=8,BED=9,LEAF=11,BUTTON=12,SHELF=13,SPORE=14,PORE=15;
+export const SKY=8,BED=9,SHELF=13,PORE=15;
+const LEAF=11,BUTTON=12,SPORE=14;
 
 // A fan-shaped bracket fungus is the last step. The two meshes have the
 // same contour at the glass. The top stays flat through the full footpath.
-function bracket(g,x,home,start,end,sill){
+export function bracket(g,x,home,start,end,sill){
   const section=[[-1,-.028],[-.97,-.009],[-.89,0],[-.6,0],[0,0],[.6,0],[.89,0],[.97,-.009],
     [1,-.028],[.99,-.044],[.88,-.057],[.6,-.092],[0,-.155],[-.6,-.092],[-.88,-.057],[-.99,-.044]];
   const steps=16;
@@ -53,23 +54,27 @@ function bracket(g,x,home,start,end,sill){
 
 // The bank is solid down to the physical floor. The path has a permanent
 // channel below the lowest destination, including the 11 cm drop at 9.
-function ground(g,l,x,home,rand){
+export function ground(g,l,x,home,rand,field=false){
   const bottom=l.floor-l.y;
   function height(X,z){
     const d=Math.hypot(X-x+.11,Math.max(0,-z-(home?.51:1)));
     const y=-.404+.169*sin(2.07*X+z)+.115*cos(4*z-X)+.26*sin(z*.76+X*1.76)
       +.05*sin(X*5-z*3)+.053*cos(7*X+9*z);
-    return Math.max(bottom+.088,Math.min(y,-.388+.65*ease((d-.365)/.59)));
+    // At the glass the soil must stay below the capped rock courses.
+    // Let the taller hillside resume behind the first row of leaves.
+    const rim=field?-.341+.638*ease(-z/.53):Infinity;
+    return Math.max(bottom+.088,Math.min(y,rim,-.388+.65*ease((d-.365)/.59)));
   }
   g.tag=BED;
   // Quadratic spacing keeps the detail at the sill. The near face runs
   // right up to the mask, including at child height in a short room.
   const X=u=>9*(u-.5)*(1+5*(u-.5)**2);
-  g.grid(70,home?22:28,(u,v)=>{
+  const columns=field?52:70;
+  g.grid(columns,field?18:home?22:28,(u,v)=>{
     const a=X(u),z=-v*(2.41+12*v);
     g.vertex(a,height(a,z),z,0x648944,.51+.42*rand());
   },false);
-  g.grid(70,3,(u,v)=>{
+  g.grid(columns,field?1:3,(u,v)=>{
     const a=X(u);
     g.vertex(a,bottom*v+(1-v)*height(a,0),0,0x5c4634,.59-.47*v);
   },false);
@@ -81,7 +86,7 @@ function ground(g,l,x,home,rand){
     g.tag=MOSS;
     cushion(g,X,Y-.008,z,r,.059+.092*rand(),.093,rand()*TAU,10);
   }
-  for(let i=0;i<(home?48:59);i++){
+  for(let i=0;i<(field?27:home?48:59);i++){
     const X=(rand()-.5)*6,z=-.23-rand()**2*4.4,r=.064+rand()*.25;
     const lane=abs(X-x+.11)<.38+r&&z>-(home?.45:1.04)-r;
     if(lane||home&&X<-.49&&z< -1.23)continue;
@@ -127,7 +132,7 @@ function undergrowth(g,x,home,rand,bed){
   return essential;
 }
 
-function sky(g){
+export function sky(g){
   // A hemisphere closes over the distant silhouettes at grazing angles.
   g.tag=SKY;
   g.grid(28,16,(u,v)=>{
@@ -288,12 +293,12 @@ const shade=`
   c=mix(c,vec3(.58,.69,.71),veil);
 `;
 
-export function lanternGrove(stage,interior,l,home,u,mask,test){
+export function aperture(stage,interior,l,home,mask,field=false){
   const x=abs(l.x),side=home?-l.sign:l.sign;
   const bank=group(interior,0,l.y,0),front=group(stage,0,l.y,0);
   bank.scale.x=front.scale.x=side;
   const edge=[],w=home?Math.max(1.016,l.radius+.19):Math.max(.74,l.radius+.115);
-  const top=Math.max(1.34,l.height-l.y+.16);
+  const top=Math.max(field?1.49:1.34,l.height-l.y+.16);
   for(let i=0;i<=72;i++){
     const a=TAU*i/72,t=cos(a);
     const X=Math.sign(sin(a))*abs(sin(a))**.53*w*(1+.018*sin(7*a));
@@ -301,8 +306,13 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
     edge.push(V(X,y,0));
   }
   const opening=new Mesh(new ShapeGeometry(new Shape(edge)),mask);
-  opening.name='Grove opening';opening.renderOrder=-90;
+  opening.name=field?'Dandelion opening':'Grove opening';opening.renderOrder=-90;
   bank.add(opening);
+  return {x,w,bank,front};
+}
+
+export function lanternGrove(stage,interior,l,home,u,mask,test){
+  const {x,w,bank,front}=aperture(stage,interior,l,home,mask);
   const uniforms={...u,foot:{value:V(x,+home,l.sill)},lift:{value:0}};
   const surface=options=>paint(uniforms,shared,motion,shade,options,shared+velvet);
   const inner=surface(test),g=new Clay(),rand=random(home?793:99);

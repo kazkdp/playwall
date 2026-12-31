@@ -12,7 +12,7 @@ const walnut=0x6a361b,rail=0x97512b,sap=0xd99247,bone=0xffe2a6;
 
 // A tangent frame on the main mushroom keeps the circular sash and
 // awning flush with the compound curve instead of hovering out in front.
-function porthole(g,point,r,large=false){
+export function porthole(g,point,r,large=false){
   const n=large?20:8;
   const rings=[[1.22,-.28],[1.14,.12],[.98,.26],[.86,.18],[.8,.06]];
   g.tag=OAK;

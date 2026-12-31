@@ -74,7 +74,7 @@ export function wallPoint(x,y,a,extra=0){
   const rib=(.005*cos(13*a-5*y)+.003*sin(24*a+y*7))*ease(abs(sin(a))/.65);
   return V(x+.062*t+(r+rib+extra)*sin(a),y,-.442-.406*t+(r+rib+extra)*cos(a));
 }
-export function sanctuary(g,x){
+export function hollowStem(g,x){
   const rows=[[-.56,0],[-.29,0],[-.13,0],[-.067,0],[-.048,.103],[0,.103],[.078,.103]];
   for(let i=1;i<=14;i++){
     const a=i*PI/28;
@@ -110,6 +110,9 @@ export function sanctuary(g,x){
     const [k,z,col]=tunnel[j];
     g.vertex(x+(u-.5)*.206*k,.056-.104*k,j?z:points[0].z,col,.58);
   },false);
+}
+export function sanctuary(g,x){
+  hollowStem(g,x);
   canopy(g,x+.062,.841,-.862,.758,.431,[0xa64e23,0xd87033,0xe68840,0xffb458],73,true);
 }
 

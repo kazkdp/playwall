@@ -31,6 +31,16 @@ export const levels=[
     [['curve',0,1,.12],['chute',1,2]],{bird:true}],
   ['Moon Garden','night','glow ink',[[0,-.09],[.23,-.09],[.5,.13],[1,0]],
     [['bank',0,1,.095],['flower',1,2],['chute',2,3]]],
+  ['Buttercup Bend','sun','puff red chanterelle',[[0,0],[.33,.065],[.69,.065],[1,0]],
+    [['curve',0,1,.111],['arch',1,2,-.064],['bank',2,3,.084]]],
+  ['Riding the Breeze','sun','parasol puff parasol',[[0,.07],[.26,.16],[.72,-.08],[1,-.08]],
+    [['ramp',0,1],['air',1,2],['curve',2,3,-.063]]],
+  ['The Pollen Lift','autumn','glow brown chanterelle',[[0,-.06],[.32,-.06],[.62,.12],[1,.04]],
+    [['bank',0,1,.094],['flower',1,2],['chute',2,3]]],
+  ['Under the Leaves','sun','ink red chanterelle brown',[[0,.13],[.27,.13],[.73,.02],[1,.02]],
+    [['split',0,1],['seesaw',1,2],['canopy',1,2],['arch',2,3,-.062]],{bird:true}],
+  ['A Thousand Wishes','sun','red parasol ink puff glow chanterelle brown',[[0,0],[.21,0],[.4,0],[.74,.12],[1,.1]],
+    [['gate',0,1],['curve',1,3,-.195],['spring',1,2,.067],['air',2,3],['bank',3,4,.092]],{count:16}],
 ].map(([name,mood,cast,nodes,edges,rules])=>({name,mood,cast:cast.split(' '),nodes,edges,count:12,...rules}));
 
 export const species={
