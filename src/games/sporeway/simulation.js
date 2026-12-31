@@ -5,6 +5,7 @@ import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
 import { link } from './links.js';
 import { unroll } from './fern.js';
+import { sail } from './boat.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
@@ -487,7 +488,7 @@ function walk(s,a,dt){
   }
 }
 function updateActor(s,a,dt){
-  if(a.mode==='done'||a.mode==='bird'||a.mode==='pinch') return;
+  if(a.mode==='done'||a.mode==='bird'||a.mode==='pinch'||a.mode==='ride') return;
   if(a.cheerAt && s.clock>=a.cheerAt){
     a.cheerAt=0;a.notice=s.clock;if(a.id%3===1||s.level)a.wave=.49+.11*Math.sin(a.seed);
   }
@@ -576,6 +577,7 @@ function tick(s,dt){
     if(s.track.chain)link(s,dt);
     else if(s.track.fern)unroll(s,dt);
     else if(s.track.draw)draw(s,dt);
+    else if(s.track.boat)sail(s,dt);
     else construct(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){

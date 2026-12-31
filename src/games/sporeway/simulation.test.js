@@ -62,7 +62,25 @@ const buildDraw=s=>{
   for(const leaf of d.leaves){pullLoop(s,leaf);assert.ok(leaf.hooked);run(s,2,[hand(leaf.hook.clone())]);run(s,8)}
   run(s,60);assert.ok(d.closed);
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Take the boat by its knob and pull it along the rope to one bank.
+const tow=(s,z,frames=70)=>{
+  const f=s.track.boat,from=f.knob.clone();run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(f.held);
+  const d=z-f.z;
+  for(let i=1;i<=frames;i++)run(s,1,[hand(from.clone().add(V(0,0,d*i/frames)),true)]);
+  run(s,12,[hand(from.clone().add(V(0,0,d)),true)]);run(s,2,[hand(from.clone().add(V(0,0,d)))]);
+};
+const sailAll=s=>{
+  const f=s.track.boat;while(s.clock<1.2)run(s,1);
+  let trips=0;
+  while(s.folk.some(a=>a.mode!=='done'&&a.edge!==s.track.exit)&&trips<12){
+    tow(s,f.low);
+    for(let i=0;i<400&&s.folk.filter(a=>a.mode==='ride').length<Math.min(f.seats,s.folk.filter(a=>a.edge!==s.track.exit).length);i++)run(s,1);
+    run(s,20);tow(s,f.high);trips++;
+    for(let i=0;i<300&&s.folk.some(a=>a.mode==='ride');i++)run(s,1);
+  }
+  return trips;
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -138,9 +156,9 @@ test('Porcini torque exceeds a Scout and the flower platform returns after use',
 });
 test('spring clears the lip and parasol stays airborne longer',()=>{
   const times=[];
-  for(const i of [11,6]){
+  for(const i of [11,16]){
     const s=create(i);
-    if(i===6)build(s);else for(const p of s.track.pieces)if(p.kind!=='curve')connect(p,p.design);
+    if(i===16)build(s);else for(const p of s.track.pieces)if(p.kind!=='curve')connect(p,p.design);
     let time=0,high=0;
     for(let j=0;j<450;j++){
       advance(s,1/45);
@@ -984,4 +1002,24 @@ test('each half of the drawbridge springs back unless its loop is on the peg',()
   assert.ok(near.x[12].distanceTo(far.x[12])<.004);
   for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
   assert.equal(s.arrived,s.folk.length);
+});
+
+test('the shell ferry takes three at a time, waits for the hand and comes back for the rest',()=>{
+  const s=create(6),f=s.track.boat;run(s,200);
+  assert.ok(s.folk.every(a=>a.mode==='walk'&&a.p.z<=s.layout.sill+.001),'nobody leaves without a boat');
+  assert.equal(f.seats,3);
+  tow(s,f.low);run(s,160);
+  const crew=s.folk.filter(a=>a.mode==='ride');
+  assert.equal(crew.length,3);
+  assert.equal(new Set(crew.map(a=>a.seat)).size,3);
+  // Halfway over and let go: everybody stays aboard.
+  tow(s,(f.low+f.high)/2,20);run(s,120);
+  assert.equal(s.folk.filter(a=>a.mode==='ride').length,3);
+  assert.ok(Math.abs(f.swing)<.05&&crew.every(a=>Math.abs(a.p.y-s.layout.y)<.06));
+  tow(s,f.high);run(s,160);
+  assert.equal(s.folk.filter(a=>a.mode==='ride').length,0);
+  assert.equal(s.arrived+s.folk.filter(a=>a.mode!=='done'&&a.edge===s.track.exit).length,3);
+  assert.equal(sailAll(s),2);
+  for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,9);
 });
