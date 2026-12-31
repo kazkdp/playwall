@@ -228,8 +228,6 @@ export function paintFilm(s){
     }
   }
   const coatColor=coat=>mix(coat[0],coat[1],coat[2],coat[3]);
-  // The same record for so much of one colour.
-  const coatOf=(color,mm)=>{tint.set(color);return [mm,...[tint.r,tint.g,tint.b].map(v=>mm*Math.log(clamp(v,.012,1)))];};
   // Water has come down as far as this distance. Everything above it rinses.
   function wash(d){
     state.front=front=d===null?-1:rowAt(d)+1;
@@ -237,5 +235,5 @@ export function paintFilm(s){
   }
   function clear(){depth.fill(0);for(const c of channels)c.fill(0);live.fill(0);touched.fill(1);state.front=front=-1;state.push=drive=state.splats.length=0;state.dirty=true;}
   function covered(){let c=0;for(let k=0;k<n;k++)if(depth[k]>.1)c++;return c/n;}
-  return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,coatOf,wash,clear,covered,rowAt});
+  return Object.assign(state,{pour,update,sample,colorAt,cellAt,colorOf,dab,roll,coatColor,wash,clear,covered,rowAt});
 }

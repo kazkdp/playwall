@@ -4,8 +4,7 @@ import * as T from 'three';
 // and frame, pale oak for the shelf edges and the ledge. The grain comes from
 // two flat pictures, the light is worked out per pixel from the shape of the
 // cupboard, because the headset cannot afford shadow maps.
-// `kind` in a batch: 10 walnut, 12 oak, +1 when the grain runs upright, 14 is
-// the light strip. The fraction shifts the picture so no two boards match.
+// `kind` in a batch: 10 walnut, 12 oak, +1 when the grain runs upright. The fraction shifts the picture so no two boards match.
 const files=import.meta.env ? import.meta.glob('./*.webp',{query:'?url',import:'default',eager:true}):{};
 async function timber(slot,name,life){
   const url=files['./'+name+'.webp'];
@@ -45,9 +44,6 @@ export function joinery(){
         float near(float d,float s){return exp(-max(0.,d)/s);}
         void main(){
           float kind=floor(paint.w), shift=fract(paint.w)*7.;
-          if(kind>13.5){gl_FragColor=vec4(1.,.9,.72,1.);
-            #include <colorspace_fragment>
-            return;}
           bool up=mod(kind,2.)>.5, pale=kind>11.5;
           vec3 a=abs(face);
           // Along the grain, and across it on whichever face this is.
@@ -82,6 +78,8 @@ export function joinery(){
             lamp=vec3(1.,.84,.64)*strip*4.6+vec3(.5,.51,.54)*(.35+.65*front)*dim*(.62+.38*max(0.,face.z)+.2*max(0.,face.y));
             lamp*=mix(1.,dim,.55);
             if(p.z>nose-.002)lamp=vec3(.78,.75,.7);
+            // The outside stands in daylight.
+            if(abs(p.x)>wide+.012&&face.x*p.x>0.)lamp=vec3(.74,.73,.72)+.16*smoothstep(back,nose,p.z);
           #else
             vec3 sun=view*normalize(vec3(-.45,.85,.35));
             float day=max(0.,dot(N,sun));

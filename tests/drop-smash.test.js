@@ -660,9 +660,12 @@ test('the wash button, grab, place and refill work with hands and through the SD
   }};
   const {app,state,group,head,frame}=create(world);await app.ready;
   assert.equal(created.filter(e=>e.tags.has(PokeInteractable)).length,1);
-  assert.equal(created.filter(e=>e.tags.has(OneHandGrabbable)).length,stock.length);
+  // The paint in the second row can be taken too, each in a colour of its own.
+  const back=Object.keys(state.targets).filter(k=>/^paint-bottle-([6-9]|1\d)$/.test(k));
+  assert.ok(back.length>=4,String(back.length));
+  assert.equal(created.filter(e=>e.tags.has(OneHandGrabbable)).length,stock.length+back.length);
   const targets=state.targets,cap=group.getObjectByName('wash'),rest=cap.position.z;
-  assert.equal(Object.keys(targets).length,stock.length+1);
+  assert.equal(Object.keys(targets).length,stock.length+back.length+1);
   head.position.set(.23,-.11,1.01);frame();
   assert.deepEqual(state.targets,targets);
   // Brushing it does nothing. Holding it washes once.

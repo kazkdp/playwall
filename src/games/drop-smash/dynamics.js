@@ -299,6 +299,8 @@ export function simulation(L,play=mute,random=Math.random) {
     mob*=Math.exp(-(s.clock-mobAt)/.9);mobAt=s.clock;
     mob+={fracture:b.m.shape==='jug'?1.5:1,split:.9,pop:.5}[key]??.1;
     if(mob>2.35)play('crash',b.hit,clamp((mob+.4*crowd-1.8)/4,.2,1));
+    // What is big enough to scare the birds.
+    if(mob>2.35||b.m.shape==='jug'||b.type==='gold-bottle')s.bangs=(s.bangs||0)+1;
   }
   function knock(b,speed,neck){
     // Loudness follows the blow. A full bottle rings lower than an empty

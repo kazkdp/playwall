@@ -57,8 +57,9 @@ export function plan({PW,PH,eye,glassZ,space={}}) {
     const step=n===4?Math.sqrt(Math.max(.035**2,.216**2-pitch**2)):0;
     const at=(x,z)=>new Vector3(middle+x*size,shelfBase+(3-k)*shelf*size,glassZ+z*size+.01);
     row.forEach((_,i)=>L.slots.push(at(-end+i*pitch,front+(step?.012:0)-(i%2)*step)));
-    // Empty bottles at the back that only fill the shelf up.
-    const reach=wide-.04-b, m=Math.min(k?6:5,Math.floor(2*reach/.125)+1);
+    // More paint in other colours behind the top row.
+    if(k)return;
+    const reach=wide-.04-b, m=Math.min(6,Math.floor(2*reach/.125)+1);
     for(let i=0;i<m;i++){
       const x=-reach+2*reach*i/(m-1), z=-.105;
       if(row.every(([,r],k)=>Math.hypot(x+end-k*pitch,z-front+(k%2)*step)>r+b+.015))L.spares.push(at(x,z));

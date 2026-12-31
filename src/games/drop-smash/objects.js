@@ -147,7 +147,7 @@ function models(parent,L,{coatColor}) {
     if(glass[shape]){
       const paint=shape==='paint-bottle', gold=type==='gold-bottle';
       glass[shape].put(center,q,r,h,r,paint?color:0xb5f1ff,local.x,local.y,local.z,damage,gold?2:paint?1:0,smear,dye,glowOf(b));
-      if(m.ml && r>0 && !b.empty){
+      if(m.ml && r>0){
         const fill=liquid[shape];
         // Transform the plane into the nonuniformly scaled bottle frame.
         const radius=r*.923,height=h*.976;
