@@ -2,7 +2,7 @@ import { Clay,TAU,random } from './craft.js';
 import { V } from './layout.js';
 import { maps } from './landscape.js';
 
-// One indexed landscape per map, reused on both banks. Keep the central
+// Bluebell Hollow shares one indexed landscape across both banks. Keep the
 // valley open. Part 8 bends in the breeze, 9 is petal, 10 dew, 11 gills.
 const {sin,cos,PI}=Math;
 function blade(g,p,a,len,w,height,col){
@@ -22,31 +22,6 @@ function stem(g,p,h,lean,r,col){
     [r,r*.89,r*.71,r*.49],col,8);
   return tip;
 }
-function blossom(g,p,r){
-  // Two offset courses of cupped petals, tilted together towards the light.
-  const count=14;
-  g.tag=9;
-  for(let j=0;j<count;j++){
-    const a=TAU*j/count+.19*sin(j*4),k=j%2;
-    g.grid(4,5,(u,t)=>{
-      const b=u*2-1,side=r*b*.31*sin(PI*t)**.9;
-      const l=r*(.082+t*(.94-.38*k));
-      const x=l*sin(a)+side*cos(a),z=l*cos(a)-side*sin(a);
-      const cup=t*(.46+.38*k)+t**3*.19;
-      g.vertex(p.x+x,p.y+r*cup+Math.abs(side)*.35-z*.23,p.z+z,
-        t>.75?0xff86a7:0xffceb1,.68+.39*t+.09*b*b);
-    },false);
-  }
-  g.bean(p.x,p.y+r*.084,p.z,r*.29,r*.18,r*.29,0xffb534,12,6,.1);
-}
-function pad(g,p,r){
-  g.tag=8;
-  g.grid(36,5,(u,t,i)=>{
-    const a=u*(TAU-.26)+.13,d=r*t*(1+.042*sin(6*a));
-    g.vertex(p.x+sin(a)*d,p.y+r*t*(.18+.065*sin(a*6)+.31*cos(a+.5)),p.z+cos(a)*d,
-      i%3?0x36977c:0x81c895,.52+.68*t);
-  },false);
-}
 function bells(g,top,r,side){
   for(let i=0;i<4;i++){
     const s=i%2?1:-1;
@@ -65,8 +40,8 @@ function bells(g,top,r,side){
   }
 }
 
-export function habitat(map){
-  const g=new Clay(),rand=random(77+map*673),leaf=maps[map].leaf;
+export function bluebells(){
+  const g=new Clay(),rand=random(77+2*673),leaf=maps[2].leaf;
   // The tips silhouetted against the horizon are real folded surfaces.
   for(const side of [-1,1]){
     for(let j=0;j<5;j++){
@@ -74,48 +49,30 @@ export function habitat(map){
       const x=side*(.87+rand()*.48+j*.31);
       const p=V(x,-.59,z),h=.76+rand()*.79;
       const top=stem(g,p,h,-side*r*.88,r*.103,leaf);
-      if(map===1){
-        if(j%2)blossom(g,top,r*1.46);
-        else pad(g,top,r*1.82);
-      }else bells(g,top,r*.49,side);
+      bells(g,top,r*.49,side);
     }
-    if(map===2){
-      // Cathedral roots frame the far gorge, with warm shelf fungi below.
-      g.tag=0;
-      g.cord([V(side*2.41,-1,-4),V(side*2.18,.62,-4.3),V(side*1.56,1.53,-4.5),
-        V(side*.68,1.8,-4.21),V(-side*.55,2.2,-4.47)],[.68,.42,.34,.28,.22],0x4b3851,12);
-      for(let j=0;j<6;j++){
-        const x=side*(1.93-j*.106),y=.12+j*.19,z=-4.02+j*.033;
-        g.tag=11;g.bean(x,y,z,.31,.067,.38,0xffb353,12,4);
-        g.tag=0;g.bean(x,y+.058,z,.33,.106,.39,0xb25938,12,4);
-      }
+    // Cathedral roots frame the far gorge, with warm shelf fungi below.
+    g.tag=0;
+    g.cord([V(side*2.41,-1,-4),V(side*2.18,.62,-4.3),V(side*1.56,1.53,-4.5),
+      V(side*.68,1.8,-4.21),V(-side*.55,2.2,-4.47)],[.68,.42,.34,.28,.22],0x4b3851,12);
+    for(let j=0;j<6;j++){
+      const x=side*(1.93-j*.106),y=.12+j*.19,z=-4.02+j*.033;
+      g.tag=11;g.bean(x,y,z,.31,.067,.38,0xffb353,12,4);
+      g.tag=0;g.bean(x,y+.058,z,.33,.106,.39,0xb25938,12,4);
     }
     for(let j=0;j<4;j++){
       const p=V(side*(.91+j*.23),-.44,-.63-j*.82);
       const top=stem(g,p,.34+rand()*.26,side*.06,.019,leaf);
-      if(map===1){
-        g.bean(top.x,top.y+.084,top.z,.038,.145,.038,0xca772c,8,6);
-        pad(g,p.clone().add(V(-side*.17,.22,.06)),.28);
-      }
-      if(map===2)bells(g,top,.084,side);
+      bells(g,top,.084,side);
       for(let i=0;i<7;i++)blade(g,p,TAU*i/7,.16+rand()*.17,.032+rand()*.047,.26+rand()*(j?.53:.25),leaf);
     }
-  }
-  // A single giant bloom seen past the rope bridge gives the cottages a
-  // scale. Its stem starts below the valley floor, safely behind the mill.
-  if(map!==2){
-    const top=stem(g,V(-1.04,-.74,-3.28),1.39,.61,.045,leaf);
-    blossom(g,top,.39);
   }
   const essential=g.index.length;
   // Optional distant layer at the end of the same buffer. Drop it first.
   for(let i=0;i<66;i++){
     const p=V((rand()-.5)*8,-.54,-2.42-rand()*4.3);
     if(Math.abs(p.x)<.59)continue;
-    if(map===1){
-      const top=stem(g,p,.52+rand()*.81,.16*rand(),.016,0x789349);
-      g.bean(top.x,top.y+.08,top.z,.031,.127,.031,0xc78041,6,4);
-    }else blade(g,p,rand()*TAU,.22+rand()*.24,.019+rand()*.047,.42+rand()*.82,leaf);
+    blade(g,p,rand()*TAU,.22+rand()*.24,.019+rand()*.047,.42+rand()*.82,leaf);
   }
   const geo=g.geometry();
   geo.userData.essential=essential;

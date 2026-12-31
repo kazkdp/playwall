@@ -1,11 +1,11 @@
 import { levels } from './levels.js';
 import { ease } from './layout.js';
 
-// Both ends of a crossing are in the same valley. A return to the marsh
+// Both ends of a crossing are in the same valley. A return to the grove
 // after Moon Garden brings back the neighbours that settled there.
 export const maps=[
   {name:'Clover Glen',sky:0xffedbe,shade:0x679580,leaf:0x89bc39},
-  {name:'Lotus Reach',sky:0xffdac1,shade:0x40898d,leaf:0x459f85},
+  {name:'Lantern Grove',sky:0xffe8b2,shade:0x39747a},
   {name:'Bluebell Hollow',sky:0xc4c2ff,shade:0x445788,leaf:0x638ab3},
 ];
 export const mapFor=level=>Math.floor(level/5);
