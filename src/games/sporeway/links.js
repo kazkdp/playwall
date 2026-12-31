@@ -4,7 +4,8 @@ import { V,clamp,ease } from './layout.js';
 // drapes, a half-built bridge sways and the last joint pulls everything tight.
 // Logical order runs from the departure bank. `flip` keeps the rendered
 // geometry still when a player turns a piece end for end.
-export const NODES=13,HEAD=.024;
+// The acorn hangs at CUP below the treads, clear of every foot.
+export const NODES=13,HEAD=.022,CUP=.042;
 const last=NODES-1,up=V(0,1,0);
 const slack=1.045,taut=1.005;
 const a=V(),b=V(),t=V(),axis=V(),goal=V();
@@ -13,22 +14,24 @@ const low=p=>p.flip?1:0,high=p=>p.flip?0:1;
 const tip=(p,end)=>p.x[end?last:0];
 const at=(p,j)=>p.x[p.flip?last-j:j];
 
-export function chain(layout,start,end,kinds){
+// `kinds` lists [look, units]. `units` is the exact length of the gap. One unit
+// more still reaches and hangs like a hammock.
+export function chain(layout,start,end,kinds,units=kinds.length){
   const {floor,stageX,y,depth,sign}=layout;
-  const piece=layout.span/kinds.length;
   const pitch=Math.min(.31,depth*.26);
-  const pieces=kinds.map((kind,i)=>{
+  const pieces=kinds.map((entry,i)=>{
+    const [kind,size]=[].concat(entry,1),piece=layout.span*size/units;
     const base=V(stageX,Math.max(floor+.15,y-.225),depth/2+(i-(kinds.length-1)/2)*pitch);
     // Draped across its own stump, both ends hanging.
     const rest=Array.from({length:NODES},(_,j)=>{
       const s=(j/last-.5)*piece,over=Math.max(0,Math.abs(s)-.07);
       return V(base.x-sign*s,base.y-1.5*over*over,base.z);
     });
-    return {kind,i,length:piece,base,rest,pos:base.clone(),flip:false,held:0,home:true,focus:0,recover:false,
+    return {kind,i,size,length:piece,free:0,strain:0,base,rest,pos:base.clone(),flip:false,held:0,home:true,focus:0,recover:false,
       restScale:1,x:rest.map(v=>v.clone()),prev:rest.map(v=>v.clone()),side:rest.map(()=>V(0,0,-1)),
       link:[null,null],spin:[0,0],open:[0,0],heading:-sign*Math.PI/2,turned:0,from:0,wave:9,sliding:false};
   });
-  const c={pieces,length:piece,tight:slack,near:{peg:true,p:start.clone(),link:null},far:{peg:true,p:end.clone(),link:null},
+  const c={pieces,units,tight:slack,near:{peg:true,p:start.clone(),link:null},far:{peg:true,p:end.clone(),link:null},
     clicks:0,closed:false,closedAt:0,hum:0,lean:null,time:0};
   for(let i=0;i<4;i++)for(const p of pieces)frame(p,1);
   return c;
@@ -42,6 +45,7 @@ export function component(p){
   for(;q;){out.push(q);const n=q.link[high(q)];q=n&&!n.peg?n.p:null}
   return out;
 }
+const measure=g=>g.reduce((n,p)=>n+p.length,0),count=g=>g.reduce((n,p)=>n+p.size,0);
 const bottom=c=>c[0].link[low(c[0])],top=c=>c.at(-1).link[high(c.at(-1))];
 
 function frame(p,k){
@@ -65,11 +69,11 @@ function frame(p,k){
 }
 
 // Heights of the walking surface above the centre line. Beetle shells dome.
-export const shells=4,shellSpan=length=>length-.066;
+export const shells=4,shellSpan=length=>length-.02;
 export const dome=(z,length)=>{
-  const w=shellSpan(length)/shells,d=clamp((z-.033)/w,0,shells-.001);
+  const w=shellSpan(length)/shells,d=clamp((z-.01)/w,0,shells-.001);
   const q=clamp((d-Math.floor(d)-.5)*2/1.12,-1,1);
-  return -.022+.036*Math.sqrt(1-q*q);
+  return -.014+.03*Math.sqrt(1-q*q);
 };
 export function sampleLink(e,u,out){
   const p=e.link,f=clamp(u,0,1)*last,j=Math.min(last-1,Math.floor(f));
@@ -111,11 +115,14 @@ export function sockets(c){
   for(const p of c.pieces)if(!groups.some(g=>g.includes(p)))groups.push(component(p));
   for(const g of groups){
     const first=g[0],end=g.at(-1),ready=g.some(p=>p.held&&!p.home);
-    if(ready&&!bottom(g)&&!c.near.link)out.push({from:first,end:low(first),to:c.near});
-    if(ready&&!top(g)&&!c.far.link)out.push({from:end,end:high(end),to:c.far});
+    if(g.some(p=>p.free>0))continue;
+    const reaches=(...parts)=>parts.reduce((n,p)=>n+count(p),0)>=c.units&&parts.reduce((n,p)=>n+count(p),0)<=c.units+1;
+    if(ready&&!bottom(g)&&!c.near.link&&(!top(g)||reaches(g)))out.push({from:first,end:low(first),to:c.near});
+    if(ready&&!top(g)&&!c.far.link&&(!bottom(g)||reaches(g)))out.push({from:end,end:high(end),to:c.far});
     if(top(g))continue;
     for(const f of groups){
-      if(f===g||bottom(f)||f[0].home||end.home&&!ready)continue;
+      if(f===g||bottom(f)||f[0].home||end.home&&!ready||f.some(p=>p.free>0))continue;
+      if(bottom(g)&&top(f)&&!reaches(g,f))continue;
       if(ready||f.some(p=>p.held&&!p.home))
         out.push({from:end,end:high(end),to:{p:f[0],end:low(f[0])}});
     }
@@ -138,30 +145,45 @@ export function join(s,q){
   // The light leaves the joint and runs both ways through every piece.
   let z=0,joint=0;
   for(const v of parts){
-    if(v===from)joint=z+(end===high(v)?c.length:0);
-    z+=c.length;
+    if(v===from)joint=z+(end===high(v)?v.length:0);
+    z+=v.length;
   }
-  parts.forEach((v,i)=>{
-    v.wave=0;v.from=(joint-(i+.5)*c.length)*(v.flip?-1:1);
-  });
+  z=0;
+  for(const v of parts){
+    v.wave=0;v.from=(joint-z-v.length/2)*(v.flip?-1:1);z+=v.length;
+  }
   rebase(s,parts);
   for(const h of s.palms)if(h.held&&parts.includes(h.held))h.buzz?.(.6,48);
   s.emit('click',p,c.clicks++);
   if(bottom(parts)&&top(parts)){
     c.closed=true;c.closedAt=c.time;
-    s.track.edges.forEach((e,i)=>e.link=parts[i]);
+    parts.forEach((v,i)=>{
+      const e=s.track.edges[i];
+      e.link=v;e.length=e.arc=v.length*taut;e.start=at(v,0);e.end=at(v,last);
+      e.b=i===parts.length-1?s.track.last:i+1;
+    });
     s.emit('tight',parts[1]?.x[6]??p);
   }
 }
 
 // A soft pose, never a rigid one. Verlet carries the wobble around it.
 function pull(parts,c,k,hold){
-  const n=parts.length*last,h=c.length/last*(c.tight);
-  for(let i=0;i<parts.length;i++)for(let j=0;j<NODES;j++){
-    const s=(i*last+j)*h;
-    hold(s,n*h,goal);
-    at(parts[i],j).lerp(goal,k);
+  const all=measure(parts)*c.tight;
+  let from=0;
+  for(const p of parts){
+    const h=p.length/last*c.tight;
+    for(let j=0;j<NODES;j++){
+      hold(from+j*h,all,goal);
+      at(p,j).lerp(goal,k);
+    }
+    from+=last*h;
   }
+}
+function reachOut(c,root,dir,q,out){
+  const span=c.far.p.z-c.near.p.z,over=Math.max(0,q*.985-span);
+  // A piece too many bunches up at the far lip instead of poking through it.
+  out.copy(root);out.z+=dir*(q*.985-over);out.y-=.1*q*q/(1+.4*q)+.3*over;
+  out.x+=.012*q*Math.sin(c.time*1.7+q*3);
 }
 function shape(s,c,parts,dt){
   const hands=s.palms.filter(h=>h.held&&parts.includes(h.held));
@@ -171,16 +193,16 @@ function shape(s,c,parts,dt){
     // Reach out from the bank with a droop, so the open end waits in the gap.
     const root=(base??far).p,dir=base?1:-1;
     pull(parts,c,hands.length?.014:.045,(d,n,out)=>{
-      const q=base?d:n-d;
-      out.copy(root);out.z+=dir*q*.985;out.y-=.1*q*q/(1+.4*q);
-      out.x+=.012*q*Math.sin(c.time*1.7+q*3);
+      reachOut(c,root,dir,base?d:n-d,out);
     });
     return;
   }
   if(hands.length){
     const h=hands[0];
-    const reach=h=>{const i=parts.indexOf(h.held),p=parts[i];
-      return (i*last+(p.flip?last-h.node:h.node))*c.length/last*c.tight};
+    const reach=h=>{
+      const i=parts.indexOf(h.held),p=parts[i];
+      return (measure(parts.slice(0,i))+(p.flip?last-h.node:h.node)*p.length/last)*c.tight;
+    };
     // Swing round in the air towards the crossing, never through itself.
     const lead=hands[0].held;
     lead.heading*=1-(1-Math.exp(-dt*7));
@@ -233,7 +255,7 @@ function misfit(s,c,g){
 }
 
 function solve(s,c,parts){
-  const h=c.length/last*c.tight,base=bottom(parts),far=top(parts);
+  const base=bottom(parts),far=top(parts);
   const n=parts.length*last;
   const node=i=>{const k=Math.min(parts.length-1,Math.floor(i/last));return at(parts[k],i-k*last)};
   for(let pass=0;pass<28;pass++){
@@ -243,7 +265,7 @@ function solve(s,c,parts){
       const i=pass%2?n-1-q:q,k=Math.floor(i/last),j=i-k*last;
       const v=at(parts[k],j),w=at(parts[k],j+1);
       a.subVectors(w,v);
-      const len=a.length()||1e-6;
+      const len=a.length()||1e-6,h=parts[k].length/last*c.tight;
       a.multiplyScalar((len-h)/len*.5);v.add(a);w.sub(a);
       // Neighbouring pieces share the joint position.
       if(j===last-1&&k<parts.length-1){const o=at(parts[k+1],0);w.lerp(o,.5);o.copy(w)}
@@ -261,6 +283,16 @@ function solve(s,c,parts){
   if(base)at(parts[0],0).copy(base.p);
   if(far)at(parts.at(-1),last).copy(far.p);
   for(let i=0;i<=n;i++)node(i).y=Math.max(s.layout.floor+.03,node(i).y);
+}
+
+// Pull a tied piece hard and it comes away at the joint nearest its bank.
+function part(s,p,end){
+  const q=p.link[end];
+  if(!q)return;
+  if(q.peg)q.link=null;else q.p.link[q.end]=null;
+  p.link[end]=null;p.free=.55;p.turned=.55;p.strain=0;
+  p.heading=0;
+  s.emit('pop',tip(p,end));
 }
 
 export function link(s,dt){
@@ -289,6 +321,7 @@ export function link(s,dt){
   if(c.closed)c.tight+=(taut-c.tight)*(1-Math.exp(-dt*6));
   const groups=[];
   for(const p of c.pieces){
+    p.free=Math.max(0,p.free-dt);
     p.wave+=dt;p.turned=Math.max(0,p.turned-dt);
     p.focus+=((p.held?1:0)-p.focus)*(1-Math.exp(-dt*8));
     p.pos.copy(p.x[6]);
@@ -345,7 +378,23 @@ export function link(s,dt){
   for(const h of s.palms)if(h.held&&!h.held.home){
     a.addVectors(h.contact,h.offset);
     // Let go rather than drag a tied bridge across the room.
-    if(a.distanceTo(h.held.x[h.node])>.17){s.emit('creak',h.contact);drop(h)}
+    const p=h.held,away=a.distanceTo(p.x[h.node]),g=component(p),base=bottom(g),far=top(g);
+    let pulled=away>.075;
+    // Carrying a tied piece well off its line means "I want this one back".
+    if(!c.closed&&(base||far)){
+      const i=g.indexOf(p),d=(measure(g.slice(0,i))+(p.flip?last-h.node:h.node)*p.length/last)*c.tight;
+      reachOut(c,(base??far).p,base?1:-1,base?d:measure(g)*c.tight-d,goal);
+      pulled||=goal.distanceTo(a)>.23;
+    }
+    p.strain=pulled&&!c.closed?p.strain+dt:0;
+    if(!c.closed&&(p.strain>.16||away>.17)&&p.link.some(Boolean)){
+      const parts=g,i=parts.indexOf(p);
+      if(base)part(s,p,low(p));
+      else if(far)part(s,p,high(p));
+      else if(parts.length>1)part(s,p,i?low(p):high(p));
+      continue;
+    }
+    if(away>.17){s.emit('creak',h.contact);drop(h)}
   }
   for(const p of c.pieces)for(const e of [0,1]){
     const lit=ends.some(q=>q.from===p&&q.end===e||q.to.p===p&&q.to.end===e)?1:0;

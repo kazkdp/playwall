@@ -113,7 +113,7 @@ export function effects(root){
           const count=near?16:7,r=near?.03+.022*(1-chain.hum):.045;
           for(let i=0;i<count;i++){
             const q=i/count*Math.PI*2+t*(near?6:1.8);
-            dot(p.x+r*Math.cos(q),p.y-.024+r*Math.sin(q),p.z,near?.0052:.0036,i%3?0xffd336:0xfff3ae);
+            dot(p.x+r*Math.cos(q),p.y-.042+r*Math.sin(q),p.z,near?.0052:.0036,i%3?0xffd336:0xfff3ae);
           }
         };
         for(const q of ends)ring(socketPoint(q.to),q===chain.lean||chain.lean?.to===q.to);

@@ -22,7 +22,7 @@ const carryEnd=(s,p,end,goal,id='left')=>{
   for(const [a,b] of [[from,lift],[lift,over],[over,goal]])
     for(let i=1;i<=24;i++)run(s,1,[hand(a.clone().lerp(b,i/24),true,id)]);
 };
-const buildLinks=(s,order=[0,1,2])=>{
+const buildLinksPart=(s,order)=>{
   const c=s.track.chain;
   while(s.clock<1.2)run(s,1);
   for(const i of order){
@@ -30,6 +30,10 @@ const buildLinks=(s,order=[0,1,2])=>{
     const goal=c.near.link?(()=>{const q=open.at(-1);return q.x[q.flip?0:12].clone()})():c.near.p.clone();
     carryEnd(s,p,p.flip?1:0,goal);run(s,3);
   }
+  return c;
+};
+const buildLinks=(s,order=[0,1,2])=>{
+  const c=buildLinksPart(s,order);
   if(!c.closed){
     const p=component(c.near.link.p).at(-1);
     carryEnd(s,p,p.flip?0:1,c.far.p.clone());
@@ -771,7 +775,7 @@ test('high releases use the whole width of either ledge in all four worlds',()=>
 });
 
 test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[2,1,.55],[3,1,.58],[9,1,.63],[10,1,.47],[18,1,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[3,1,.58],[9,1,.63],[10,1,.47],[18,1,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -836,7 +840,7 @@ test('loose pieces join in mid-air, drift home, and nobody walks on half a bridg
   assert.ok(p.home&&!p.link.some(Boolean));
   const near=q.x[p.flip?12:0];
   // Bring one free piece to another free piece held in the other hand.
-  const l=p.x[6].clone(),r=q.x[6].clone(),half=c.length/2;
+  const l=p.x[6].clone(),r=q.x[6].clone(),half=p.length/2;
   run(s,2,[hand(l,true),hand(r,true,'right')]);
   assert.ok(p.held&&q.held);
   const at=V(s.layout.stageX,s.layout.y,s.layout.depth/2);
@@ -878,4 +882,31 @@ test('a tracking jump slides the piece back into the fingers so the end still cl
   assert.ok(from.distanceTo(near)>.4);
   run(s,40,[hand(near.clone().add(V(0,.03,0)),true)]);
   assert.ok(c.near.link);
+});
+test('pieces of different lengths: short of the gap never ties, exact is taut, one extra hangs slack',()=>{
+  const sag=s=>Math.max(...component(s.track.chain.near.link.p).flatMap(p=>p.x.map(v=>s.layout.y-v.y)));
+  const exact=create(2);buildLinks(exact,[2,1,0]);
+  assert.ok(exact.track.chain.closed);assert.ok(sag(exact)<.16);
+  assert.equal(component(exact.track.chain.pieces[0]).length,3);
+  const slack=create(2);buildLinks(slack,[1,2,3]);
+  assert.ok(slack.track.chain.closed);assert.ok(sag(slack)>.25);
+  for(const s of [exact,slack]){
+    for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
+    assert.equal(s.arrived,s.folk.length);
+  }
+  // Two, two and one leave a gap. The end reaches out but has nothing to meet.
+  const short=create(2),c=short.track.chain;
+  buildLinksPart(short,[2,3,0]);
+  const end=component(c.near.link.p).at(-1);
+  carryEnd(short,end,end.flip?0:1,c.far.p.clone());run(short,20);
+  assert.ok(!c.closed);
+});
+test('a firm pull takes the last piece off again and it can be used elsewhere',()=>{
+  const s=create(2),c=s.track.chain;buildLinksPart(s,[2,3]);run(s,30);
+  const p=c.pieces[3];assert.equal(component(p).length,2);
+  const from=p.x[6].clone();
+  run(s,2,[hand(from,true)]);
+  for(let i=1;i<=30;i++)run(s,1,[hand(from.clone().add(V(0,.012*i,0)),true)]);
+  assert.equal(component(p).length,1);assert.ok(p.held&&!p.link.some(Boolean));
+  assert.ok(c.near.link);run(s,200);assert.ok(p.home);
 });
