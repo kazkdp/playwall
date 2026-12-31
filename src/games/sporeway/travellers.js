@@ -1,73 +1,106 @@
-import { EqualStencilFunc,InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage } from 'three';
+import { Vector4,BufferGeometry,EqualStencilFunc,InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage } from 'three';
 import { mushroom } from './mushrooms.js';
 import { paint,Clay,TAU } from './craft.js';
 import { V,ease,clamp } from './layout.js';
 import { transition,villageWalk } from './landscape.js';
 import { orientFeet } from './hands.js';
 import { tapTime,testEnd,tapDepth,settle } from './track.js';
+import { expression } from './reactions.js';
 import { species } from './levels.js';
 
 const head=`
-attribute vec4 stepPose, gesture, balance, gait;
+attribute vec4 stepPose, gesture, balance, gait, costume, action;
 mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 `;
 const pose=`
   float stride=stepPose.x, moving=stepPose.y, bounce=stepPose.z, lean=stepPose.w;
   float wave=gesture.x, arms=gesture.y, blink=gesture.z, nod=gesture.w;
   float phase=balance.x, sit=balance.y, look=balance.z, tilt=balance.w;
+  float load=costume.x, faceY=costume.y, gaitLift=costume.z, waddle=costume.w;
+  float tuck=action.x, flop=action.y, hang=action.z, flare=action.w;
   float side=1.-mod(part,2.)*2.;
   float swing=sin(stride)*moving;
-  if(part==1.||part==2.){
-    // Distance phase: a half-cycle of stationary world-space support
-    // followed by a softer toe-off, swing and heel strike.
+  bool bag=part==6.||part>=12.;
+  // Suppress unused pieces before any motion. Every vertex of an
+  // omitted triangle goes to the same point, with no alpha pass.
+  bool omit=load==0. || (part==13.&&load==3.) || (part==14.&&load!=2.&&load!=4.)
+    || (part==15.&&load!=3.) || (part==16.&&load!=4.)
+    || (part==17.&&abs(gait.z)<.69);
+  if(bag&&omit){
+    p=vec3(0.);
+  }else if(part==1.||part==2.){
     float t=fract(stride/6.2831853+part*.5);
     float air=max(0.,2.*t-1.);
     float roll=sin(air*3.14159265);
     float travel=t<.5?.25-t:smoothstep(0.,1.,air)*.5-.25;
     float toe=step(1.5,part);
-    p.yz=turn(-.21*sin(air*6.283185)*moving)*(p.yz-vec2(3.,0.))+vec2(3.,0.);
-    p.z+=travel*gait.x+toe*gait.w;
-    p.y+=roll*moving*5.4+toe*gait.y;
+    p.yz=turn(-.27*sin(air*6.283185)*moving)*(p.yz-vec2(3.,0.))+vec2(3.,0.);
+    p.z+=travel*gait.x+toe*gait.w+hang*swing*side*6.8;
+    p.y+=roll*moving*gaitLift+toe*gait.y;
     p.z+=sit*11.;
-    p.y+=sit*1.;
+    p.y+=sit+hang*1.7;
+    if(hang>0.){
+      vec2 root=vec2(0.,faceY+20.);
+      p.xy=turn(tilt*.16)*(p.xy-root)+root;
+      p.yz=turn(lean)*(p.yz-root.yx)+root.yx;
+    }
   }else{
     if(part==3.||part==4.){
       float lift=side<0.?max(wave,arms):arms;
-      p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(27.,0.))+vec2(27.,0.);
-      vec2 pivot=vec2(side*12.,27.);
+      vec2 pivot=vec2(side*12.,faceY-12.);
+      p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
+      p.z+=tuck*7.;
     }
     if(part==5.||part==8.||part==10.||part==11.){
       p.x*=1.+.066*gait.z;
-      p.y+=max(0.,p.y-50.)*.091*gait.z;
-      p.y+=.11*p.z;
+      p.y+=max(0.,p.y-faceY-11.)*.091*gait.z;
+      p.y+=.092*p.z;
       if(part==5. && pigment.r>pigment.g*2.){
         pigment*=vec3(1.+.134*gait.z,1.+.34*gait.z,1.-.26*gait.z);
       }
       if(part==11.)pigment*=.937+.063*gait.z;
+      if(waddle>0.)p.xz*=1.+.18*flare;
+      if(gaitLift>7.)p.y+=.17*dot(p.xz,p.xz)*.008*(swing+3.*bounce+tilt);
       p.xz=turn(1.87*gait.z)*p.xz;
-      p.xy=turn(.065*gait.z+.042*swing+.025*sin(phase*2.)+.12*tilt)*(p.xy-vec2(0.,48.))+vec2(0.,48.);
-      p.y+=sin(stride*2.-.7)*moving*1.25+sin(phase*2.)*.42;
+      n.xz=turn(1.87*gait.z)*n.xz;
+      vec2 root=vec2(0.,faceY+9.);
+      p.xy=turn(.065*gait.z+.042*swing+.025*sin(phase*2.)+.12*tilt)*(p.xy-root)+root;
+      p.y+=sin(stride*2.-.7)*moving*1.25+sin(phase*2.)*.42-7.*tuck;
     }
-    if(part==6.){
-      p.xy=turn(.051*moving*sin(stride-.83))*(p.xy-vec2(0.,28.))+vec2(0.,28.);
-      p.z-=.84*moving*cos(stride*2.-1.83)+.42*arms;
-      p.y+=1.32*moving*sin(stride*2.-2.24)+.56*arms;
+    if(bag&&part!=12.&&part!=17.){
+      float size=load==4.?1.33:load==1.?.81:1.;
+      p.x*=size;
+      p.y=(p.y-21.)*size+21.;
+      p.z-=4.*(size-1.);
+      float lag=load==4.?1.78:1.;
+      p.xy=turn(.073*moving*sin(stride-.83)*lag)*(p.xy-vec2(0.,28.))+vec2(0.,28.);
+      p.z-=lag*(1.08*moving*cos(stride*2.-1.83)+.42*arms);
+      p.y+=lag*(1.32*moving*sin(stride*2.-2.24)+.56*arms);
       p.x+=1.15*tilt;
       pigment*=.95+.19*gait.z;
+      if(load==3.&&part==6.){
+        id=18.;
+        pigment=vec3(.55,.27,.075);
+      }
     }
+    if(part==9.)local.y+=39.-faceY;
     if(part==7.){
-      p.y=39.+(p.y-39.)*blink;
-      p.x-=look*.84;
+      p.y=faceY+(p.y-faceY)*blink;
+      p.x-=look*.93;
     }
-    float neck=part==6.||part==12.?0.:smoothstep(31.,35.,p.y);
-    p.yz=turn(nod*neck*.74)*(p.yz-vec2(32.,0.))+vec2(32.,0.);
+    float neck=bag?0.:smoothstep(faceY-8.,faceY-4.,p.y);
+    p.yz=turn(nod*neck*.74)*(p.yz-vec2(faceY-7.,0.))+vec2(faceY-7.,0.);
     p.xz=turn(look*neck)*p.xz;
-    p.y*=1.+bounce+.012*sin(phase*2.2);
+    p.y*=1.+bounce+.012*sin(phase*2.2)-.47*tuck;
     p.y+=swing*swing*2.05-sit*4.8;
-    p.x+=1.6*swing;
-    p.xy=turn(tilt*.16)*p.xy;
-    p.yz=turn(lean)*p.yz;
+    p.x+=(1.6+waddle)*swing;
+    p.xy=turn(tilt*.16+waddle*.043*swing)*p.xy;
+    // Suspend from the cap while held. Plant the feet during a stumble.
+    float pivotY=hang*(faceY+20.);
+    p.yz=turn(lean-flop)*(p.yz-vec2(pivotY,0.))+vec2(pivotY,0.);
+    p.x+=sin(tilt*.16)*pivotY;
+    p.y+=abs(flop)*12.;
   }
 `;
 const finish=`
@@ -80,7 +113,11 @@ const finish=`
     if(tag==1.||tag==2.)c*=.77+.23*smoothstep(0.,4.,local.y);
     c+=.036*rim*vec3(1.,.53,.16);
   }
-  if(tag==6.||tag==12.)c*=.87+.13*fibre+.04*sin(local.y*12.);
+  if(tag==18.){
+    float weave=sin(local.y*3.05+sin(local.x*1.18)*.65);
+    c*=.86+.24*weave+.12*cos(local.x*2.36);
+  }
+  if(tag==6.||tag==12.||tag==13.||tag==14.)c*=.87+.13*fibre+.04*sin(local.y*12.);
   if(tag==7.||tag==10.) c=pigment*vec3(1.21,1.19,1.12);
   if(tag==9.){
     vec2 eye=(vec2(abs(local.x)-5.2,local.y-39.))*vec2(.42,.31);
@@ -89,6 +126,9 @@ const finish=`
   }
   if(tag==5.){
     c*=.97+.04*fibre+.047*sin(local.z*.71+sin(local.x*.62));
+    float skin=sin(local.x*1.27+sin(local.y*.57)+.79*local.z);
+    c*=1.+.037*skin;
+    c+=vec3(.092,.054,.027)*rim;
     c+=vec3(.22,.15,.105)*pow(max(0.,dot(n,normalize(vec3(-.45,.75,.5)))),14.);
     if(pigment.b>pigment.r) c+=pigment*.52;
   }
@@ -115,25 +155,34 @@ export function travellers(root,uniforms){
   const behind=paint(uniforms,head,pose,finish,{
     stencilWrite:true,stencilWriteMask:0,stencilRef:128,stencilFuncMask:128,stencilFunc:EqualStencilFunc
   });
-  const dummy=new Object3D(),point=V();
+  const dummy=new Object3D(),point=V(),acting=new Vector4();
   for(const name in species){
-    batches[name]=[false,true,false].map((close,layer)=>{
-      const geo=mushroom(name,close);
-      for(const a of ['stepPose','gesture','balance','gait'])
+    // Both distant layers use identical static vertex and index buffers.
+    // Separate pose attributes keep their stencil submissions independent.
+    const far=mushroom(name,false),back=new BufferGeometry();
+    for(const key in far.attributes)back.setAttribute(key,far.attributes[key]);
+    back.setIndex(far.index);
+    batches[name]=[far,mushroom(name,true),back].map((geo,layer)=>{
+      for(const a of ['stepPose','gesture','balance','gait','costume','action'])
         geo.setAttribute(a,new InstancedBufferAttribute(new Float32Array(28*4),4).setUsage(DynamicDrawUsage));
       const b=batch(root,geo,layer===2?behind:mat,28);meshes.push(b);return b;
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
-  function put(s,type,p,yaw,scale,a,idx){
-    const near=a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.56:1);
+  function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
+    const held=a?.mode==='pinch';
+    const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
-    const waiting=a?.wait>.15,carried=mode==='palm',dangle=mode==='fall'||mode==='return'||mode==='bird';
-    const kind=a?.edge.kind,slide=kind==='spiral'||kind==='bank'||kind==='chute';
+    const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='bird';
+    const kind=a?.edge.kind,slide=mode==='walk'&&(kind==='spiral'||kind==='bank'||kind==='chute');
     const hop=mode==='flight',glide=hop&&type==='parasol';
-    const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call';
+    const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call'||s.bird.mode==='carry';
+    if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
+    const caught=carried&&a.caught&&a.age<.76;
+    const focus=a?.focus;
+    const puff=type==='puff',tall=type==='chanterelle';
     const sitting=slide||waiting&&(type==='brown'||idx%5===4&&a.wait>2);
     const test=hero?a.test:0;
     const probe=ease((test-.23)/.23)*ease((testEnd-test)/.23);
@@ -144,30 +193,41 @@ export function travellers(root,uniforms){
     const peek=hero?ease((a.wait-.12)*4)*ease((.86-a.wait)*4):0;
     const notice=a?.notice?Math.sin(Math.PI*clamp((t-a.notice)*2,0,1)):0;
     const pace=a?a.pace*TAU:f*4,run=a?(!slide && (mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
-    const turn=a&&!carried&&(lookUp||waiting && (idx%3===2||hero));
+    const turn=a&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(final?(1.28-a.bye)*4:hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
     orientFeet(dummy,a,yaw);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
-    const tilt=carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
+    const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
     const lean=(a?.lean||0)+.21*peek+.13*probe-(slide?.18:0)+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
-    const nod=hero?.46*peek-gaze*ease((a.wait-.53)*3)*(1-ease(test/.28))+.43*probe:
+    const danger=s.bird.mode==='carry'||s.bird.mode==='land'||s.bird.mode==='swoop';
+    const eye=focus||danger&&!dangle&&s.bird.p;
+    const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
+    const glance=eye?clamp(Math.atan2(Math.sin(aim),Math.cos(aim)),-.72,.72):
+      hero?.055*Math.sin(f*1.24):waiting?.24*Math.sin(f*1.8):.07*Math.sin(f*2);
+    const nod=held?-.12:eye?-clamp(Math.atan2(eye.y-p.y-.039,Math.hypot(eye.x-p.x,eye.z-p.z)),-.61,.96):
+      hero?.46*peek-gaze*ease((a.wait-.53)*3)*(1-ease(test/.28))+.43*probe:
       lookUp?-gaze:Math.sin(f*3)*.046-.29*notice;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
-    const waving=a?a.wave>0||carried && a.age<.85:
+    const waving=a?a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85):
       (s.world.time-3.58-(idx-25)*.42+31)%15.5<.88;
     const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):glide?1.1:hop||dangle?1.86+.25*Math.sin(f*14):slide?.83:0;
-    attr.stepPose.setXYZW(i,dangle?f*20:pace,run,-.14*(a?.squash||0)-(a?.charging>0?.12:0),lean);
-    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,lift,blink,
-      nod);
+    const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
+    const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
+    attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0)-(a?.charging>0?.12:0),lean-flinch);
+    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w,nod);
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);
     attr.gait.setXYZW(i,walking?a.spec.stride*mm:0,
       6*lifting+3*withdraw+probe*contact*mm,Math.sin(idx*5.13),17*probe);
-    attr.balance.setXYZW(i,f,sitting?1:0,hero?.055*Math.sin(f*1.24):waiting?.24*Math.sin(f*1.8):.07*Math.sin(f*2),tilt);
+    const sit=caught?ease((.69-a.age)*5):sitting?1:0;
+    attr.balance.setXYZW(i,f,sit,glance,tilt);
+    attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
+    const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
+    attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),dangle?1:0,inflate);
     if((mode==='fall'&&a.age>.21)||mode==='return'){
       const k=mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
@@ -196,7 +256,7 @@ export function travellers(root,uniforms){
       neighbour.pace=1.71*t/neighbour.spec.stride;
       neighbour.slope=(.263-.167*Math.PI*Math.cos(Math.PI*t))/1.71;
       const k=ease(t*8)*ease((1-t)*8)*(1-scene.mist);
-      put(s,village.first,point,Math.atan2(l.sign*1.71,.12),k,neighbour,24);
+      put(s,village.first,point,Math.atan2(l.sign*1.71,.12),k,neighbour,24,village.pack);
     }
     for(let i=0;i<3;i++){
       const appear=ease((world.time-3.58-i*.21)*4)*(1-scene.mist);
@@ -205,13 +265,14 @@ export function travellers(root,uniforms){
       // In the meadow the first settler joins the welcome party on
       // the dock. Only the later villages have a suspension walk.
       const resident=!world.map && i===2 && village.first;
-      put(s,resident || (i===1?'ink':'red'),point,Math.PI,appear,null,25+i);
+      put(s,resident || (i===1?'ink':'red'),point,Math.PI,appear,null,25+i,resident?village.pack:undefined);
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;
       m.instanceMatrix.needsUpdate=true;
       const attr=m.geometry.attributes;
       attr.stepPose.needsUpdate=attr.gesture.needsUpdate=attr.balance.needsUpdate=attr.gait.needsUpdate=true;
+      attr.costume.needsUpdate=attr.action.needsUpdate=true;
     }
     seeds.visible=!!seeds.count;seeds.instanceMatrix.needsUpdate=true;
   };

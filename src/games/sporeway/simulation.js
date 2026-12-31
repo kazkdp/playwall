@@ -4,6 +4,7 @@ import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
+import { obstruction,react } from './reactions.js';
 import { visit } from './visitor.js';
 
 const ahead=V(),tmp=V(),target=V();
@@ -11,8 +12,11 @@ const foot=V(),rim=V(),rotation=new Euler();
 const empty=[];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
+  // Roll once per trip. The visual load never changes the puzzle mass.
+  const roll=Math.random(),pack=roll<.35?0:roll<.60?1:roll<.75?2:roll<.90?3:4;
+  const cap=type==='chanterelle'?.073:type==='puff'?.052:type==='parasol'?.069:.061;
   const p=entry.start.clone().lerp(entry.end,u);
-  return {id,type,spec:species[type],edge:entry,u,mode:'walk',p,prev:p.clone(),from:p.clone(),
+  return {id,type,pack,cap,mark:V(),jam:false,spec:species[type],edge:entry,u,mode:'walk',p,prev:p.clone(),from:p.clone(),
     age:0,wait:0,speed:0,pace:0,yaw:0,lean:0,slope:0,squash:0,hand:null,
     px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
@@ -33,7 +37,7 @@ export function start(s,index){
   const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
   Object.assign(s,{def,level:index,track,folk,bird,clock:0,gate:null,gateCool:0,arrived:0,
     phase:'opening',cheer:0,nextHint:7,farewell:0,door:0,lit:false});
-  for(const h of s.palms) h.held=null;
+  for(const h of s.palms) h.held=h.passenger=null;
 }
 export function simulation(layout,emit=()=>{},index=0){
   const s={layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
@@ -48,17 +52,19 @@ function place(e,u,out){
     .applyEuler(rotation.set(held.tilt,held.rotation,0,'YXZ')).add(held.pos);
   return out;
 }
-function mode(a,name){a.mode=name;a.age=0;a.wait=0}
+function mode(a,name){a.mode=name;a.age=0;a.wait=0;a.hover=false}
 export function fall(s,a){
-  a.push=null;mode(a,'fall');a.from.copy(a.p);a.lock=.12;a.speed=0;a.hand=null;a.failures++;
+  a.push=a.drop=a.focus=a.gag=null;a.jam=false;a.lean=a.slope=0;
+  mode(a,'fall');a.from.copy(a.p);a.lock=.04;a.speed=0;a.hand=null;a.failures++;
   s.emit('surprise',a.p);
 }
 function land(s,a,e,u){
   a.edge=e;a.u=u;a.hand=null;a.lock=.46;a.squash=.7*a.spec.mass;
-  mode(a,'walk');s.emit('land',a.p,a.type);
+  a.deployed=false;a.jam=false;a.lean=0;
+  mode(a,'walk');react(a,'balance',s.clock,.46);s.emit('land',a.p,a.type);
 }
 function free(s,a,p){
-  for(const b of s.folk) if(b!==a && b.mode==='walk' && b.p.distanceToSquared(p)<.005) return false;
+  for(const b of s.folk)if(b!==a && b.mode==='walk' && b.p.distanceToSquared(p)<.005)return false;
   return true;
 }
 function clearPalm(s,a,h,x,z){
@@ -79,7 +85,10 @@ export function board(s,a,h){
     if(cost<best && clearPalm(s,a,h,u,v)){best=cost;a.px=u;a.pz=v;if(!cost)break}
   }
   if(!Number.isFinite(best))return false;
-  a.push=a.destination=null;a.test=0;a.tapped=false;
+  const caught=a.mode==='fall'||a.mode==='return'||a.mode==='flight'||a.mode==='pinch';
+  a.push=a.destination=a.gag=a.focus=a.drop=null;a.test=0;a.tapped=a.deployed=a.jam=false;
+  a.caught=caught;
+  if(caught)react(a,'catch',s.clock,.76);
   a.hand=h;a.speed=0;a.from.copy(a.p);a.squash=.65;a.slide=0;a.balance=0;
   a.boardTime=clamp(a.p.distanceTo(palmPoint(h,a.px,a.pz,target))/.32,.085,.29);
   mode(a,'palm');s.emit('palm',h.p,a.type);
@@ -90,6 +99,89 @@ function face(a,dx,dz,dt){
   const turn=Math.atan2(dx,dz)-a.yaw;
   a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*12);
 }
+// Instanced travellers have no individual Object3D handles. Resolve a
+// local cap pinch before timber assistance and keep ownership until release.
+function pick(s,h){
+  if(!h.seen||!h.press||h.locked||h.held||h.passenger)return;
+  let chosen,best=.055**2;
+  for(const a of s.folk){
+    if(a.mode==='done'||a.p.z<-.018||a.p.z>s.layout.depth)continue;
+    if(a.hand===h || a.edge===s.track.exit && a.mode==='walk')continue;
+    tmp.copy(a.p);tmp.y+=a.cap;
+    const distance=tmp.distanceToSquared(h.pinch);
+    if(distance<best){chosen=a;best=distance}
+  }
+  if(!chosen)return;
+  // Even a contested pinch targets a cap, never the log underneath.
+  h.press=false;
+  if(chosen.mode==='pinch')return;
+  const a=h.passenger=chosen;
+  a.from.copy(a.p);a.hand=a.push=a.destination=a.gag=a.focus=null;
+  a.speed=a.slope=a.test=a.squash=a.wave=0;a.tapped=a.deployed=a.jam=false;
+  a.lean=0;a.drop=null;mode(a,'pinch');
+  s.emit('pluck',a.p,a.type);h.buzz?.(.12,24);
+}
+
+// The same support query drives the little landing lights and release.
+// Include both docks even with zero boards. Reserve transfer destinations
+// so two simultaneous releases cannot put feet in the same place.
+function findLanding(s,a){
+  const {entry,exit,edges}=s.track;
+  let best=Infinity;
+  a.drop=null;
+  for(let i=-2;i<edges.length;i++){
+    const e=i===-2?exit:i===-1?entry:edges[i];
+    if(i>=0&&(e.gap||e.roof||!supported(e)))continue;
+    const steps=Math.ceil(e.length/.029);
+    for(let j=0;j<=steps;j++){
+      const u=j/steps;
+      place(e,u,tmp);
+      if(tmp.z<-.015||tmp.z>s.layout.depth+.025||tmp.y-a.p.y>.069)continue;
+      const dy=(tmp.y-a.p.y)*.67;
+      const d=Math.hypot(tmp.x-a.p.x,tmp.z-a.p.z,dy);
+      if(d>=.129||d>=best)continue;
+      let cost=d;
+      for(const b of s.folk)if(b!==a){
+        if(b.mode==='transfer' && b.mark.distanceToSquared(tmp)<.005){cost=Infinity;break}
+        if(b.mode==='walk' && b.p.distanceToSquared(tmp)<.005)cost=d+.15;
+      }
+      if(cost>=best)continue;
+      best=cost;a.drop=e;a.dropU=u;a.mark.copy(tmp);
+    }
+  }
+}
+
+function ferry(s,h,dt){
+  const a=h.passenger;
+  if(!a)return;
+  if(!h.seen && h.lost<=.14)return;
+  if(!h.seen||h.jumped){
+    h.passenger=null;h.locked=true;fall(s,a);return;
+  }
+  if(h.grip){
+    a.age+=dt;
+    target.copy(h.pinch);target.y-=a.cap;
+    target.y=Math.max(target.y,s.layout.floor+.005);
+    target.z=clamp(target.z,0,s.layout.depth);
+    a.p.lerpVectors(a.from,target,ease(a.age/.085));
+    face(a,s.eye.x-a.p.x,s.eye.z-a.p.z,dt*.49);
+    a.lean+=(clamp(h.velocity.z*.29,-.45,.45)-a.lean)*dt*12;
+    a.balance+=(clamp(h.velocity.x*2,-1,1)-a.balance)*dt*12;
+    findLanding(s,a);
+    return;
+  }
+  // Use the final held pose. Opening the fingers moves their midpoint.
+  h.passenger=null;
+  for(const other of s.palms)if(other!==h && other.seen && other.open &&
+    catches(other,a.p,a.p)&&board(s,a,other))return;
+  findLanding(s,a);
+  if(!a.drop){fall(s,a);return}
+  a.from.copy(a.p);a.edge=a.drop;a.u=a.dropU;a.drop=null;
+  a.duration=clamp(a.p.distanceTo(a.mark)/.55,.11,.32);
+  a.balance=a.lean=0;mode(a,'transfer');
+  a.hover=!free(s,a,a.mark);
+}
+
 function approach(s,a,goal,dt){
   const h=a.hand;
   foot.subVectors(goal,h.p);
@@ -135,7 +227,7 @@ function stepOff(s,a,dt){
   if(a.dwell<.1)return true;
   if(!approach(s,a,tmp,dt))return true;
   if(a.p.distanceTo(tmp)>.153)return false;
-  a.from.copy(a.p);a.edge=edge;a.u=u;a.push=h;a.hand=null;
+  a.mark.copy(tmp);a.from.copy(a.p);a.edge=edge;a.u=u;a.push=h;a.hand=null;
   a.duration=clamp(a.p.distanceTo(tmp)/.31,.17,.5);
   mode(a,'transfer');return true;
 }
@@ -153,7 +245,7 @@ function carry(s,a,dt){
   a.slope=0;
   if(a.age>=a.boardTime)palmPoint(h,a.px,a.pz,a.p);
   let stepping=false;
-  if(a.age>.34){
+  if(a.age>(a.caught?.72:.34)){
     stepping=stepOff(s,a,dt);
     if(a.mode!=='palm')return;
     if(!stepping)for(const other of s.palms)if(other!==h && other.open && other.seen &&
@@ -209,18 +301,36 @@ function walk(s,a,dt){
   const slide=e.kind==='chute'||e.kind==='bank'||e.kind==='spiral';
   let speed=a.spec.speed*(1+.072*Math.sin(a.seed))*(slide?2.24:1);
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
-  let room=left;
+  let room=left,behind=a.u*e.length,leader=null;
   // Reserve space across a seam too, including when two branches merge.
-  for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm'){
+  for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch'){
     const sep=a.type==='parasol'||b.type==='parasol'?.086:.077;
-    if(b.edge===e && (b.u>a.u || b.u===a.u && b.id<a.id))
-      room=Math.min(room,(b.u-a.u)*e.length-sep);
-    else if(next && b.edge===next) room=Math.min(room,left+b.u*next.length-sep);
-    else if(b.edge.b===e.b && b.edge!==e && b.id<a.id && (1-b.u)*b.edge.length<sep)
-      room=Math.min(room,left-sep);
+    // A walker already under a descending passenger has right of way.
+    if(b.hover && b.mark.distanceToSquared(a.p)<.005)continue;
+    let gap=Infinity;
+    if(b.edge===e){
+      if(b.u>a.u || b.u===a.u && b.id<a.id)gap=(b.u-a.u)*e.length-sep;
+      else behind=Math.min(behind,(a.u-b.u)*e.length-sep);
+    }else if(next && b.edge===next)gap=left+b.u*next.length-sep;
+    else if(b.edge.b===e.b && b.id<a.id && (1-b.u)*b.edge.length<sep)gap=left-sep;
+    if(gap<room){room=gap;leader=b}
   }
   let blocked=room<.00001 && room<left-.000001;
-  for(const h of s.palms) if(h.seen && !h.grip && !h.open && h.tip.distanceTo(a.p)<.085) blocked=true;
+  // A stop ripples back through the line. Open hands remain platforms.
+  const hand=obstruction(s,a),jam=hand||!!(blocked && leader?.jam);
+  if(jam&&!a.jam && a.p.z>-.08){
+    react(a,hand?'brake':'bump',s.clock,a.pack===4?.86:.53);
+    s.emit(hand?'skid':'bop',a.p,a.type);
+  }
+  a.jam=jam;
+  if(hand)blocked=true;
+  // Panic never crosses an unsupported seam or reverses into a follower.
+  const gag=s.clock>=a.cue&&s.clock<a.until?a.gag:null;
+  const back=gag==='reverse'&&!slide&&!last;
+  if(gag==='dash'||gag==='late'&&s.clock-a.cue>.76)speed*=1.82;
+  if(back)speed*=1.43;
+  if(gag==='freeze'||gag==='hide'||gag==='duck'||gag==='trip'||gag==='catch'||
+      gag==='late'&&s.clock-a.cue<.76)blocked=true;
   if(e.kind==='flower' && !e.lit){
     if(a.type==='glow'||s.lit || a.wait>2){e.lit=true;s.lit=true;s.emit('chime',a.p)}
     else if(a.u>.17) blocked=true;
@@ -234,7 +344,7 @@ function walk(s,a,dt){
   if(next?.kind==='air' && left<.025){
     const landing=choose(s,next.b,a);
     if(!landing) blocked=true;
-    for(const b of s.folk) if(b!==a && b.mode!=='done'){
+    for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='pinch' && b.mode!=='palm'){
       if(b.edge===next || b.edge===landing && b.u*b.edge.length<.09) blocked=true;
       if(b.edge.b===next.b && b.edge!==next && (1-b.u)*b.edge.length<.35) blocked=true;
     }
@@ -285,10 +395,12 @@ function walk(s,a,dt){
   const before=a.speed;
   a.speed+=(speed-a.speed)*Math.min(1,dt*12);
   a.lean+=(clamp((a.speed-before)/dt*.13,-.15,.19)-a.lean)*dt*8;
-  const step=blocked?0:Math.min(Math.max(0,room),a.speed*dt);
+  const step=back&&!jam?-Math.min(Math.max(0,behind-.004),speed*dt):
+    blocked?0:Math.min(Math.max(0,room),a.speed*dt);
+  if(back)a.speed=Math.abs(step)/dt;
   a.u=Math.min(1,a.u+step/e.length);
   const beat=Math.floor(a.pace*2);
-  a.pace+=step/a.spec.stride;
+  a.pace+=Math.abs(step)/a.spec.stride;
   if(beat!==Math.floor(a.pace*2) && a.p.z>-.12 && !slide)
     s.emit(e.kind==='entry'?'moss':'step',a.p,a.type);
   place(e,a.u,a.p);
@@ -300,6 +412,7 @@ function walk(s,a,dt){
   }
   if(next && left<.035 && !a.test) place(next,.035,ahead);
   ahead.sub(a.p);
+  if(back)ahead.negate();
   if(ahead.lengthSq()>1e-9){
     const turn=Math.atan2(ahead.x,ahead.z)-a.yaw;
     a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*16);
@@ -308,7 +421,7 @@ function walk(s,a,dt){
   if(last && a.u>.12) s.door=1;
   if(a.u<.99999 || blocked) return;
   if(last){
-    mode(a,'done');s.arrived++;arrive(s.world,a.type);s.emit('hello',a.p,a.type);
+    mode(a,'done');s.arrived++;arrive(s.world,a.type,a.pack);s.emit('hello',a.p,a.type);
     if(s.arrived===s.folk.length){s.phase='celebrate';s.emit('cheer',s.track.exit.start)}
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;
@@ -318,7 +431,7 @@ function walk(s,a,dt){
   }
 }
 function updateActor(s,a,dt){
-  if(a.mode==='done'||a.mode==='bird') return;
+  if(a.mode==='done'||a.mode==='bird'||a.mode==='pinch') return;
   if(a.cheerAt && s.clock>=a.cheerAt){
     a.cheerAt=0;a.notice=s.clock;if(a.id%3===1||s.level)a.wave=.49+.11*Math.sin(a.seed);
   }
@@ -330,6 +443,7 @@ function updateActor(s,a,dt){
     case 'transfer':
     case 'return': {
       const r=a.mode==='return',t=clamp(a.age/(r?1.55:a.duration),0,1);
+      if(!r && a.edge.a>=0 && a.edge!==s.track.exit && !supported(a.edge)){fall(s,a);break}
       place(a.edge,a.u,target);
       // Keep the rear foot on the moving palm through toe-off. Once
       // airborne, withdrawing that hand cannot drag the traveller back.
@@ -344,8 +458,16 @@ function updateActor(s,a,dt){
         a.speed=a.push?0:Math.min(.24,a.p.distanceTo(a.prev)/dt);
         a.pace+=a.speed*dt/a.spec.stride;
       }
-      if(t===1 && free(s,a,a.p)) land(s,a,a.edge,a.u);
-      else if(t===1 && a.age>2.5){a.edge=s.track.exit;a.u=.25;a.from.copy(a.p);a.age=0}
+      if(a.hover){
+        a.p.y+=ease(t*2)*(.089+.007*Math.sin(a.age*21));
+        if(t===1 && free(s,a,target)){
+          a.from.copy(a.p);a.hover=false;a.age=0;a.duration=.19;
+        }else if(a.age>2.5)fall(s,a);
+      }else if(t===1){
+        if(free(s,a,target))land(s,a,a.edge,a.u);
+        else if(r&&a.age>2.5){a.edge=s.track.exit;a.u=.25;a.from.copy(a.p);a.age=0}
+        else if(!r){a.mark.copy(target);a.hover=true}
+      }
       break;
     }
     case 'fall': rescue(s,a);break;
@@ -365,8 +487,11 @@ function updateActor(s,a,dt){
   // same feet on their way to the board.
   if(a.mode==='transfer' || a.mode==='done' || a.lock>0 || a.mode==='walk' && (a.p.z<0 || a.edge===s.track.exit)) return;
   for(const h of s.palms){
-    if(catches(h,a.prev,a.p) || h.open && h.seen && a.wait>.05 &&
-      h.p.distanceTo(a.p)<.134 && h.p.y<a.p.y+.035 && h.p.z>a.p.z){
+    // A waiting traveller can hop sideways onto a deliberately offered
+    // palm. A pass over a moving line should never sweep up the queue.
+    if(catches(h,a.prev,a.p) || h.open && h.seen && a.mode==='walk' && a.wait>.17 &&
+      h.p.distanceTo(a.p)<.134 && h.p.y<a.p.y+.025 && h.p.y>a.p.y-.082 &&
+      h.p.z>a.p.z-.018 && h.velocity.lengthSq()<.12){
       if(board(s,a,h)) break;
     }
   }
@@ -389,7 +514,9 @@ function tick(s,dt){
   if(old<call && s.clock>=call) s.emit('call',s.track.exit.start);
   if(s.clock>delay){
     s.phase='crossing';
+    for(const h of s.palms)pick(s,h);
     construct(s,dt);
+    for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){
       s.nextHint+=5;
       for(const p of s.track.pieces) if(p.home){s.emit('rustle',p.pos);s.folk[0].wave=1;break}

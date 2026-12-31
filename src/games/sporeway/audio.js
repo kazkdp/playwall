@@ -4,6 +4,8 @@ import { Matrix4, Vector3 } from 'three';
 // Render each transient once. The only one-shot nodes are the buffer
 // sources themselves. Pan in the headset frame: kit has its own context.
 const sounds={
+  pluck:[.155,392,2.24,.085,.19,2],skid:[.164,1041,.23,.41,.14,1],
+  bop:[.098,364,.39,.17,.16,0],
   moss:[.065,305,.62,.72,.075,0],step:[.079,617,.47,.28,.095,0],
   rustle:[.38,850,.63,.97,.14,1],snap:[.32,197,.69,.36,.48,3],
   test:[.185,325,.81,.21,.21,2],timber:[.3,119,.92,.075,.23,2],
@@ -78,7 +80,7 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=(type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
+    const rate=(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;

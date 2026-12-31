@@ -16,10 +16,10 @@ export function landscape(){
   return {time:0,map:0,entered:0,wind:0,rotor:0,
     villages:maps.map(()=>({count:0,first:null,arrivedAt:0}))};
 }
-export function arrive(world,type){
+export function arrive(world,type,pack){
   const village=world.villages[world.map];
   if(!village.count){
-    village.first=type;
+    village.first=type;village.pack=pack;
     village.arrivedAt=world.time;
   }
   village.count++;

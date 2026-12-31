@@ -221,7 +221,7 @@ test('a hand beside the gap can carry the queue before the leaf grows',()=>{
 
 test('the log is inert during its reveal and a stationary pinch never solves it',()=>{
   for(const duration of [12,23,45]){
-    const s=create(),p=s.track.pieces[0],h=hand(V(.27,s.layout.y-.08,.65),true,'left',V(0,-1,0));
+    const s=create(),p=s.track.pieces[0],h=hand(V(s.layout.stageX,s.layout.y-.08,.65),true,'left',V(0,-1,0));
     run(s,153);run(s,3,[h]);assert.equal(p.held,0);
     run(s,50);run(s,duration,[h]);assert.ok(p.held);
     assert.ok(!p.near && !p.slot && p.pos.distanceTo(p.base)<.001);
@@ -454,4 +454,112 @@ test('both glen thresholds stay on the room floor through the Bark Slide lift',a
     }
     banks.dispose();
   }
+});
+
+const pinch=(s,p,active=true,id='left')=>{
+  const mid=p.clone();mid.z+=s.layout.glassZ;
+  const input=hand(mid.clone().add(V(.09,.05,0)),active,id,V(0,-1,0));
+  input.shape.tip=mid;input.shape.pinch=active?1:0;
+  return input;
+};
+const top=a=>a.p.clone().add(V(0,a.cap,0));
+function movePinch(s,from,to){
+  for(let i=1;i<=32;i++){
+    const p=from.clone().lerp(to,i/32);p.y+=.11*Math.sin(i*Math.PI/32);
+    run(s,1,[pinch(s,p)]);
+  }
+}
+
+test('the entire party can be pinched across either way round without moving any timber',()=>{
+  for(const [x,z1,level] of [[.12,1.15,0],[-.12,3,3]]){
+    const s=simulation(survey(1.22,.75,V(x,.19,.87),{floorY:-1.23,scanned:true,z1},[],-.04),()=>{},level);
+    run(s,240);
+    for(const a of s.folk){
+      for(let j=0;j<170&&a.p.z<s.layout.sill-.02;j++)run(s,1);
+      const start=top(a),end=s.track.exit.start.clone().add(V(.018,a.cap+.038,.012));
+      run(s,5,[pinch(s,start)]);
+      assert.equal(s.palms[0].passenger,a);
+      movePinch(s,start,end);
+      assert.equal(a.drop,s.track.exit);
+      run(s,1,[pinch(s,end,false)]);run(s,22);
+      assert.equal(a.edge,s.track.exit);
+      assert(s.track.pieces.every(p=>p.home&&!p.held&&!p.slot));
+    }
+    for(let i=0;i<300 && s.phase!=='celebrate';i++)run(s,1);
+    assert.equal(s.arrived,s.folk.length);assert.equal(s.phase,'celebrate');
+  }
+});
+
+test('pinching a cap above the installed log leaves the log seated, including an airborne catch',()=>{
+  const s=create();build(s);run(s,296);
+  const a=s.folk[0],log=s.track.edges[0],start=top(a),middle=log.center.clone().add(V(0,a.cap+.05,0));
+  assert.equal(a.edge,log);
+  run(s,6,[pinch(s,start)]);assert.equal(a.mode,'pinch');
+  movePinch(s,start,middle);
+  run(s,1,[pinch(s,middle,false)]);
+  for(let i=0;i<58&&a.mode==='transfer';i++)run(s,1);
+  assert(a.edge===log && a.mode==='walk' && log.piece);
+  const pick=top(a),air=middle.clone().add(V(-.32,.12,0));
+  run(s,6,[pinch(s,pick)]);movePinch(s,pick,air);run(s,1,[pinch(s,air,false)]);
+  assert.equal(a.mode,'fall');
+  const palm=air.clone().add(V(0,-.26,0));
+  run(s,26,[hand(palm,false,'right')]);
+  assert(a.mode==='palm' && a.hand===s.palms[1] && a.caught && !a.deployed);
+  assert(log.piece);
+});
+
+test('two hands cannot claim the same cap, short tracking loss holds and longer loss rescues',()=>{
+  const s=create();run(s,231);
+  const a=s.folk[0],p=top(a),input=pinch(s,p);
+  run(s,6,[input,pinch(s,p,true,'right')]);
+  assert.equal(s.palms.filter(h=>h.passenger===a).length,1);
+  assert(s.palms.every(h=>!h.held));
+  const saved=a.p.clone();
+  run(s,5);assert(a.p.equals(saved) && a.mode==='pinch');
+  run(s,2,[input]);assert.equal(a.mode,'pinch');
+  run(s,8);assert.equal(a.mode,'fall');assert(!s.palms[0].passenger);
+  run(s,170);assert(!s.folk.some(b=>b.mode==='pinch'));
+});
+
+test('a palm across the path stops the line with fingers above it, then clears',()=>{
+  const s=create(1);build(s);
+  const p=s.track.edges[0].center.clone().add(V(0,.052,0));
+  const h=hand(p,false,'left',V(0,0,-1));
+  h.shape.wrist=p.clone().add(V(0,-.08,0));
+  for(let i=0;i<310;i++)advance(s,1/45,[h],[{id:'left',x:p.x,y:p.y+.16,d:p.z}]);
+  const [a,b]=s.folk;
+  assert(a.jam && b.jam && a.p.z<p.z && b.p.z<a.p.z && a.wait>1);
+  run(s,60);assert(a.p.z>p.z && !a.jam);
+});
+
+test('the return ring leaves space for a pinch on either flank of the wall',()=>{
+  for(const w of [.75,1.1,1.6]){
+    for(const side of [-1,1]){
+      const block=side===1?[{min:V(-1,-1,0),max:V(-.18,.5,2)}]:[];
+      const l=survey(w,.66,V(0,.43,.9),{},block);
+      assert.equal(l.sign,side);
+      assert(w/2+.045-(l.x+.08)>.22);
+    }
+  }
+});
+
+test('a bird alarm splits the queue and a cap pinch rescues the victim mid-flight',()=>{
+  const s=create(7);build(s);
+  let dash=0,back=0,still=0;
+  for(let j=0;j<900 && s.bird.mode!=='carry';j++){
+    advance(s,1/90);
+    for(const a of s.folk){
+      if(a.mode!=='walk'||s.clock<a.cue||s.clock>a.until)continue;
+      if(a.gag==='dash'&&a.speed>1.4*a.spec.speed)dash+=a.p.z-a.prev.z;
+      if(a.gag==='reverse')back+=Math.max(0,a.prev.z-a.p.z);
+      if(a.gag==='freeze'&&a.p.distanceToSquared(a.prev)<1e-9)still++;
+    }
+  }
+  assert(dash>.09 && back>.04 && still>30);
+  assert.equal(s.bird.mode,'carry');
+  run(s,13);
+  const a=s.bird.victim;
+  run(s,7,[pinch(s,top(a))]);
+  assert.equal(a.mode,'pinch');assert.equal(s.bird.mode,'retreat');
+  assert.equal(s.palms[0].passenger,a);assert.equal(a.failures,0);
 });
