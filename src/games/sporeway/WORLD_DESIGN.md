@@ -20,9 +20,17 @@ Before the station pass, the departure already had 31 background mushrooms in `g
 2. **Block in the view with simple shapes.** Stack a close lip, a distinctive landmark, an offset cluster partway back and a soft horizon. Step the cluster both upwards and away. Overlap a few forms at the edges so the habitat appears to continue beyond the opening.
 3. **Connect the layers.** Trace one line by eye from the landing into the scene. A curling root, arching stem, worn trail or string of lanterns can do the work of a village bridge. Keep scenic routes behind the opening and visually distinct from the playable timber.
 4. **Show scale twice.** Use an enormous familiar form such as a seed head or a blade with dew. Add a traveller-sized detail such as a handrail, step or little bundle beside it. Repeat the motif in loose groups at different ages, tilts and distances.
-5. **Ground the scene.** Carry roots and broken ledges down to the floor. Let moss spill over some edges and expose rock under others. Darken contact points under overhangs and at stem bases. Soften the landing’s bright rings and let its edges grow into the bank. Keep the walking surface level, clear and readable at both lift extremes.
+5. **Ground the scene.** Carry roots and broken ledges down to the floor. Let moss spill over some edges and expose rock under others. Darken contact points under overhangs and at stem bases. Soften the landing’s bright rings and let its edges grow into the bank. Keep the walking surface level, clear and readable at the surveyed height.
 6. **Direct the light.** Give upward faces a common wash of sun and sheltered faces cooler shade. Reserve warm pools for places the travellers use. Check the little caps against the landing and the doorway against the stem. A bright sky or deck can steal attention from both.
 7. **Choose one sign of life.** Let a gust travel between banks, lift a few seeds or bend the tallest stems in sequence. Leave still areas so players can spot a falling traveller.
+
+## Keep the crossing within reach
+
+Set both ledges to the same surveyed height once. The first and last nodes of every crossing have zero vertical offset. Keep changes of slope inside the route, including the spiral, seesaws and flower lifts. While celebrating, retire the timber and leave the platforms in place.
+
+Give each loose piece its own reachable resting place and enough space for fingertips on a compact rack. Grip at the visible wood or leaf, carry it from that point and release over the socket. Check both the silhouette and the actual pickup position after changing a piece’s profile.
+
+The playable ledge extends farther inwards than outwards from the walking lane. Leave room to set down a traveller beside the queue and walk back in. The landing lights should follow the highest supported surface below a held cap. Keep gaps under the spring flights open.
 
 ## Spend the Quest budget where a head turn reveals it
 
@@ -43,7 +51,7 @@ Before the station pass, the departure already had 31 background mushrooms in `g
 
 **Seed roost.** Leave cool air behind the great white head so the missing wedge and raised amber sockets stand out. The door in the green stalk opens onto a wraparound gallery. Follow the bridges to four terraces of lofts, leaf roofs and flower boxes. The first arrival lights the loft windows. Halfway through each party the neighbours come outside. A bird rustles the plants and sends them back in. The final delivery sends a band of gold across the clearing.
 
-**Underfoot.** A lantern hangs below the lip. The moving lip and shelf meet at Z=0 above a planted taproot. Keep the slope behind the room stones low enough to hide the cut from a sideways lean. Uneven ledges, forked roots, hanging moss and flowers in the cracks share a batch. Fit their depth to the sill on short surveys. Contact shade at the floor, backlit leaves and distant shafts use the existing surface shaders.
+**Underfoot.** A lantern hangs below the lip. The fixed lip and shelf meet at Z=0 above a planted taproot. Keep the slope behind the room stones low enough to hide the cut from a sideways lean. Uneven ledges, forked roots, hanging moss and flowers in the cracks share a batch. Fit their depth to the sill on short surveys. Contact shade at the floor, backlit leaves and distant shafts use the existing surface shaders.
 
 **Follow the wind.** A gust every 18 s moves from distant grass through the flowers to the nearest leaves. The roost follows 1.1 s later. Each large head has twelve detachable seeds. Six ride the wind, two lift after a nearby fall and four join the celebration. Three from the post can drift over the crossing toward the roost. They fade near the eyes and tracked hands. Keep the rescue parachutes independent.
 
@@ -53,4 +61,4 @@ Before the station pass, the departure already had 31 background mushrooms in `g
 
 ## Before calling a world finished
 
-Look from the room centre, straight into each bank, low down and obliquely from both sides. Repeat with the lane mirrored and the docks high and low. Can you see where to put a hand, where the party is going, what holds the scenery up and what is revealed by leaning? If a view feels empty, check the middle distance and the ground contact first.
+Look from the room centre, straight into each bank, low down and obliquely from both sides. Repeat with the lane mirrored and different initial eye heights. Can you see where to put a hand, where the party is going, what holds the scenery up and what is revealed by leaning? If a view feels empty, check the middle distance and the ground contact first.

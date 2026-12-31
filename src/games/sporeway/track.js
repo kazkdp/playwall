@@ -38,8 +38,8 @@ export function graph(layout,level) {
   for(const edge of edges){
     if(edge.gap || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
-    const floor=level.edges.length===1 && !layout.raised;
-    base.set(layout.stageX, floor?layout.floor+.107:y-.255,layout.depth/2);
+    // Contact pickup needs a reachable rest even for the first long log.
+    base.set(layout.stageX,y-.225,layout.depth/2);
     pieces.push({kind:edge.kind,design:edge,base,pos:base.clone(),aim:base.clone(),rotation:0,tilt:0,slot:null,
       near:null,held:0,settle:0,returning:false,home:true,cool:0});
   }
@@ -51,7 +51,8 @@ export function graph(layout,level) {
       // Fit transverse timber to a cradle by its extents, never arc length.
       const pitch=Math.min(.31,layout.depth*.26);
       const row=Math.floor(i/3),count=Math.min(3,pieces.length-row*3);
-      const width=Math.max(...p.design.points.map(v=>Math.abs(v.x-x)))+.07;
+      const rim=p.kind==='flower'?.119:p.design.roof?.139:.07;
+      const width=Math.max(...p.design.points.map(v=>Math.abs(v.x-x)))+rim;
       p.restScale=p.scale=Math.min(1,.66/(p.design.end.z-p.design.start.z),pitch*.48/width);
       p.base.z+=((i%3)-(count-1)*.5)*pitch;
       p.base.y=Math.max(layout.floor+.15,y-.225-row*.275);

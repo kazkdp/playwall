@@ -18,7 +18,7 @@ function actor(id,type,entry){
   const p=entry.start.clone().lerp(entry.end,u);
   return {id,type,pack,cap,mark:V(),jam:false,spec:species[type],edge:entry,u,mode:'walk',p,prev:p.clone(),from:p.clone(),
     age:0,wait:0,speed:0,pace:0,yaw:0,lean:0,slope:0,squash:0,hand:null,
-    px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
+    inset:0,released:false,px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
   if(s.world.map!==mapFor(index)){
@@ -52,7 +52,7 @@ function place(e,u,out){
     .applyEuler(rotation.set(held.tilt,held.rotation,0,'YXZ')).add(held.pos);
   return out;
 }
-function mode(a,name){a.mode=name;a.age=0;a.wait=0;a.hover=false}
+function mode(a,name){a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
 export function fall(s,a){
   a.push=a.drop=a.focus=a.gag=null;a.jam=false;a.lean=a.slope=0;
   mode(a,'fall');a.from.copy(a.p);a.lock=.04;a.speed=0;a.hand=null;a.failures++;
@@ -100,7 +100,7 @@ function face(a,dx,dz,dt){
   a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*12);
 }
 // Instanced travellers have no individual Object3D handles. Resolve a
-// local cap pinch before timber assistance and keep ownership until release.
+// local cap pinch before timber contact and keep ownership until release.
 function pick(s,h){
   if(!h.seen||!h.press||h.locked||h.held||h.passenger)return;
   let chosen,best=.055**2;
@@ -122,31 +122,64 @@ function pick(s,h){
   s.emit('pluck',a.p,a.type);h.buzz?.(.12,24);
 }
 
-// The same support query drives the little landing lights and release.
-// Include both docks even with zero boards. Reserve transfer destinations
-// so two simultaneous releases cannot put feet in the same place.
+// The landing lights and release use the same vertical projection. Rank
+// the surface under the feet ahead of lower decks on a looping route.
+// Check occupancy separately so a crowded lane cannot erase the floor.
+function consider(s,a,e,u,p,best){
+  const height=a.p.y-p.y;
+  if(height<-.069)return best;
+  const cost=Math.hypot(p.x-a.p.x,p.z-a.p.z)+Math.abs(height)*.025;
+  if(a.drop && p.y<a.mark.y-.085)return best;
+  const higher=a.drop && p.y>a.mark.y+.085;
+  if(!higher && cost>=best)return best;
+  let score=cost;
+  for(const b of s.folk)if(b!==a){
+    if(b.mode==='transfer' && b.mark.distanceToSquared(p)<.005 ||
+       b.mode==='walk' && b.p.distanceToSquared(p)<.005){
+      score+=.18;break;
+    }
+  }
+  if(!higher && score>=best)return best;
+  a.drop=e;a.dropU=u;a.mark.copy(p);
+  return score;
+}
 function findLanding(s,a){
-  const {entry,exit,edges}=s.track;
+  const {entry,exit,edges}=s.track,l=s.layout;
   let best=Infinity;
   a.drop=null;
-  for(let i=-2;i<edges.length;i++){
-    const e=i===-2?exit:i===-1?entry:edges[i];
-    if(i>=0&&(e.gap||e.roof||!supported(e)))continue;
-    const steps=Math.ceil(e.length/.029);
+  // The playable lips extend farther towards the centre of the room
+  // than towards the outer rail. Both banks mirror with the surveyed lane.
+  const side=(a.p.x-l.x)*l.sign;
+  const narrow=s.world.map===1||s.world.map===3;
+  const half=narrow?.225:.247;
+  if(Math.abs(side+.116)<=half+.012){
+    const home=a.p.z>l.depth*.5,e=home?exit:entry;
+    const z=home?l.depth-a.p.z:a.p.z;
+    const front=l.sill-(narrow?Math.min(.055,l.sill*.6)*ease((Math.abs(side)-.064)/.233):0);
+    if(z>=-.02 && z<=front+.017){
+      const depth=clamp(z,.012,front-.008);
+      tmp.set(l.x+l.sign*clamp(side,-.116-half+.037,half-.153),l.y,home?l.depth-depth:depth);
+      const u=(tmp.z-e.start.z)/e.length;
+      best=consider(s,a,e,u,tmp,best);
+      // Give a returning passenger a patch beside a full departure queue.
+      if(best>=.18 && Math.abs(side)<.09){
+        tmp.x=l.x-l.sign*.105;
+        best=consider(s,a,e,u,tmp,best);
+      }
+    }
+  }
+  for(const e of edges){
+    if(e.roof || e.kind==='air' || !supported(e))continue;
+    const steps=Math.ceil(e.length/.018);
+    const radius=e.width*.5+.014;
     for(let j=0;j<=steps;j++){
       const u=j/steps;
       place(e,u,tmp);
-      if(tmp.z<-.015||tmp.z>s.layout.depth+.025||tmp.y-a.p.y>.069)continue;
-      const dy=(tmp.y-a.p.y)*.67;
-      const d=Math.hypot(tmp.x-a.p.x,tmp.z-a.p.z,dy);
-      if(d>=.129||d>=best)continue;
-      let cost=d;
-      for(const b of s.folk)if(b!==a){
-        if(b.mode==='transfer' && b.mark.distanceToSquared(tmp)<.005){cost=Infinity;break}
-        if(b.mode==='walk' && b.p.distanceToSquared(tmp)<.005)cost=d+.15;
-      }
-      if(cost>=best)continue;
-      best=cost;a.drop=e;a.dropU=u;a.mark.copy(tmp);
+      const dx=tmp.x-a.p.x,dz=tmp.z-a.p.z;
+      if(dx*dx+dz*dz>radius*radius)continue;
+      // No invisible extension along a missing span.
+      if(e.kind!=='spiral' && (a.p.z<e.start.z-.018 || a.p.z>e.end.z+.018))continue;
+      best=consider(s,a,e,u,tmp,best);
     }
   }
 }
@@ -155,10 +188,8 @@ function ferry(s,h,dt){
   const a=h.passenger;
   if(!a)return;
   if(!h.seen && h.lost<=.14)return;
-  if(!h.seen||h.jumped){
-    h.passenger=null;h.locked=true;fall(s,a);return;
-  }
-  if(h.grip){
+  if(!h.seen||h.jumped)h.locked=true;
+  if(h.grip&&!h.locked){
     a.age+=dt;
     target.copy(h.pinch);target.y-=a.cap;
     target.y=Math.max(target.y,s.layout.floor+.005);
@@ -177,8 +208,9 @@ function ferry(s,h,dt){
   findLanding(s,a);
   if(!a.drop){fall(s,a);return}
   a.from.copy(a.p);a.edge=a.drop;a.u=a.dropU;a.drop=null;
-  a.duration=clamp(a.p.distanceTo(a.mark)/.55,.11,.32);
-  a.balance=a.lean=0;mode(a,'transfer');
+  a.duration=clamp(Math.sqrt(Math.max(0,a.p.y-a.mark.y)/2.6),.12,.78);
+  a.balance=a.lean=0;mode(a,'transfer');a.released=true;
+  if(a.edge===s.track.entry||a.edge===s.track.exit)a.inset=a.mark.x-s.layout.x;
   a.hover=!free(s,a,a.mark);
 }
 
@@ -295,6 +327,18 @@ function rescue(s,a){
 function walk(s,a,dt){
   const e=a.edge;
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
+  // Touch down where the fingers opened on a broad ledge, then walk
+  // sideways into a free space in the queue instead of sliding in midair.
+  if(a.inset){
+    place(e,a.u,target);
+    const step=clamp(-a.inset,-a.spec.speed*dt,a.spec.speed*dt);
+    target.x+=a.inset+step;
+    face(a,step,0,dt);
+    if(!free(s,a,target)){a.speed=0;return}
+    a.inset+=step;a.p.copy(target);a.speed=a.spec.speed;
+    a.pace+=Math.abs(step)/a.spec.stride;
+    return;
+  }
   const left=(1-a.u)*e.length;
   let next=e.b===s.track.last?s.track.exit:choose(s,e.b,a);
   const last=e===s.track.exit;
@@ -306,7 +350,7 @@ function walk(s,a,dt){
   for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch'){
     const sep=a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
-    if(b.hover && b.mark.distanceToSquared(a.p)<.005)continue;
+    if(b.inset || b.hover)continue;
     let gap=Infinity;
     if(b.edge===e){
       if(b.u>a.u || b.u===a.u && b.id<a.id)gap=(b.u-a.u)*e.length-sep;
@@ -445,15 +489,17 @@ function updateActor(s,a,dt){
       const r=a.mode==='return',t=clamp(a.age/(r?1.55:a.duration),0,1);
       if(!r && a.edge.a>=0 && a.edge!==s.track.exit && !supported(a.edge)){fall(s,a);break}
       place(a.edge,a.u,target);
+      target.x+=a.inset;
       // Keep the rear foot on the moving palm through toe-off. Once
       // airborne, withdrawing that hand cannot drag the traveller back.
       if(a.push){
         if(t>.24 || !a.push.open || a.push.jumped)a.push=null;
         else palmPoint(a.push,a.px,a.pz,a.from);
       }
-      const step=r?t:clamp((t-.24)/.76,0,1);
+      const step=r||a.released?t:clamp((t-.24)/.76,0,1);
       a.p.lerpVectors(a.from,target,ease(step));
-      a.p.y+=(r?.25:Math.min(.019,a.from.distanceTo(target)*.17))*Math.sin(Math.PI*step);
+      if(a.released)a.p.y=a.from.y+(target.y-a.from.y)*t*t;
+      else a.p.y+=(r?.25:Math.min(.019,a.from.distanceTo(target)*.17))*Math.sin(Math.PI*step);
       if(!r){
         a.speed=a.push?0:Math.min(.24,a.p.distanceTo(a.prev)/dt);
         a.pace+=a.speed*dt/a.spec.stride;
@@ -462,7 +508,7 @@ function updateActor(s,a,dt){
         a.p.y+=ease(t*2)*(.089+.007*Math.sin(a.age*21));
         if(t===1 && free(s,a,target)){
           a.from.copy(a.p);a.hover=false;a.age=0;a.duration=.19;
-        }else if(a.age>2.5)fall(s,a);
+        }else if(!a.released && a.age>2.5)fall(s,a);
       }else if(t===1){
         if(free(s,a,target))land(s,a,a.edge,a.u);
         else if(r&&a.age>2.5){a.edge=s.track.exit;a.u=.25;a.from.copy(a.p);a.age=0}

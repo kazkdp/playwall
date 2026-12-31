@@ -6,7 +6,6 @@ import { bluebells } from './habitats.js';
 import { dandelionMeadow } from './dandelion-meadow.js';
 import { lanternGrove } from './lantern-grove.js';
 import { horizon,horizons } from './horizons.js';
-import { levels } from './levels.js';
 import { butterfly } from './butterfly.js';
 import { dapple,petals,threshold } from './glen-light.js';
 import { clover } from './forest.js';
@@ -543,10 +542,9 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
 export function woodland(root,layout,uniforms){
   const skies=horizons(),plants=bluebells(),growth={value:null};
   const u={...uniforms,...skies.uniforms};
-  const lowest=end=>layout.y+Math.min(...levels.map(level=>level.nodes.at(end)[1]));
   const perches=[clover(layout,false),clover(layout,true)];
-  const a=portal(root,layout,false,u,plants,lowest(0),skies.art,perches,growth);
-  const b=portal(root,layout,true,u,plants,lowest(-1),skies.art,perches,growth);
+  const a=portal(root,layout,false,u,plants,layout.y,skies.art,perches,growth);
+  const b=portal(root,layout,true,u,plants,layout.y,skies.art,perches,growth);
   return {update(s,quality,scene){
     skies.update(s,scene);
     if(s.world.map===2)plants.setDrawRange(0,quality>.51?plants.index.count:plants.userData.essential);

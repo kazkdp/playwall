@@ -47,16 +47,17 @@ test('two split logs can swap, refuse occupied holes and survive removal',()=>{
   assert.ok(connect(q,a));disconnect(q);assert.ok(!a.piece);
   assert.ok(connect(q,a));
 });
-test('assisted floor pickup, handover, magnetic placement and floor clamp',()=>{
+test('contact pickup, handover, release to seat and floor clamp',()=>{
   const s=create();run(s,205);
   const p=s.track.pieces[0],goal=p.design.center;
-  const near=goal.clone().add(V(-.14,-.32,0));
+  const near=p.base.clone();
   run(s,9,[hand(near,true)]);assert.ok(p.held);
   run(s,8,[hand(near,true),hand(p.pos.clone(),true,'right')]);assert.equal(p.held,3);
   run(s,1,[hand(near),hand(p.pos.clone(),true,'right')]);
   assert.equal(p.held,2);
   for(let i=1;i<=36;i++)run(s,1,[hand(p.base.clone().lerp(goal,i/36),true,'right')]);
-  run(s,22,[hand(goal,true,'right')]);run(s,6);
+  run(s,22,[hand(goal,true,'right')]);assert.ok(!p.slot && p.held===2);
+  run(s,1,[hand(goal,false,'right')]);
   assert.equal(p.slot,p.design);
   assert.ok(p.pos.y>s.layout.floor);
 });
@@ -147,12 +148,12 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
     assert.equal(s.arrived,s.def.count,s.def.name);
     assert.equal(village.count,before+s.arrived);
     const time=world.time;
-    let dock=transition(s);
+    let dock;
     for(let j=0;j<300 && s.level===i;j++){
       advance(s,1/90);pose(s);
       const next=transition(s);
-      assert.ok(Math.abs(dock.departure-next.departure)<.005);
-      assert.ok(Math.abs(dock.destination-next.destination)<.005);
+      assert.equal(next.departure,s.layout.y);assert.equal(next.destination,s.layout.y);
+      assert.equal(s.track.entry.end.y,s.layout.y);assert.equal(s.track.exit.start.y,s.layout.y);
       dock=next;
     }
     assert.equal(s.world,world);
@@ -175,11 +176,12 @@ test('a held board can support a walker before release, removing it triggers a s
   const p=s.track.pieces[0],e=p.design;
   const a=hand(e.center.clone().add(V(0,-.02,-.12)),true);
   const b=hand(e.center.clone().add(V(0,-.02,.12)),true,'right');
-  // Pick up the floor log with both palms above opposite halves.
-  for(const h of [a,b])h.shape.palm.y-=.21;
+  // Both grips start on the log and move by the same displacement.
+  const lift=e.center.clone().sub(p.base);
+  for(const h of [a,b])h.shape.palm.sub(lift);
   run(s,15,[a,b]);
   for(let i=0;i<21;i++){
-    for(const h of [a,b])h.shape.palm.y+=.01;
+    for(const h of [a,b])h.shape.palm.addScaledVector(lift,1/21);
     run(s,1,[a,b]);
   }
   run(s,100,[a,b]);
@@ -199,7 +201,7 @@ test('the procession can take either finale route with the other left on its stu
     assert.equal(s.arrived,20,skip);
   }
 });
-test('a traveller bridges two palms then walks onto the raised destination',()=>{
+test('a traveller bridges two palms then walks onto the destination',()=>{
   const s=create(5),a=s.folk[0],end=s.track.exit.start;
   board(s,a,s.palms[0]);
   const p=end.clone().add(V(0,-.02,-.31)),q=end.clone().add(V(0,-.02,-.14));
@@ -221,7 +223,7 @@ test('a hand beside the gap can carry the queue before the leaf grows',()=>{
 
 test('the log is inert during its reveal and a stationary pinch never solves it',()=>{
   for(const duration of [12,23,45]){
-    const s=create(),p=s.track.pieces[0],h=hand(V(s.layout.stageX,s.layout.y-.08,.65),true,'left',V(0,-1,0));
+    const s=create(),p=s.track.pieces[0],h=hand(p.base.clone(),true,'left',V(0,-1,0));
     run(s,153);run(s,3,[h]);assert.equal(p.held,0);
     run(s,50);run(s,duration,[h]);assert.ok(p.held);
     assert.ok(!p.near && !p.slot && p.pos.distanceTo(p.base)<.001);
@@ -264,10 +266,10 @@ test('short clear pockets win over blocked lanes and full scans stage the log ne
     [{min:V(-1,-1,0),max:V(1,.5,3)}]);
   const s=simulation(solid),p=s.track.pieces[0];
   assert.ok(solid.unsafe && solid.raised && solid.depth<.9 && p.base.x===eye.x);
-  run(s,204);const grip=hand(p.base.clone().add(V(0,.08,0)),true);
+  run(s,204);const grip=hand(p.base.clone(),true);
   run(s,8,[grip]);
-  for(let i=0;i<15;i++){grip.shape.palm.y+=.011;run(s,1,[grip])}
-  run(s,35,[grip]);run(s,8);
+  for(let i=1;i<=25;i++){grip.shape.palm.lerpVectors(p.base,p.design.center,i/25);run(s,1,[grip])}
+  run(s,35,[grip]);grip.active=false;run(s,1,[grip]);
   assert.equal(p.slot,p.design);
 });
 test('staged timber fits the rack and lifting eases from the visible size',()=>{
@@ -281,7 +283,7 @@ test('staged timber fits the rack and lifting eases from the visible size',()=>{
 
 test('a low lift steers relative to the joined grips and holds through a missing wrist',()=>{
   const s=create(),p=s.track.pieces[0];run(s,205);
-  const left=p.base.clone().add(V(-.06,.04,-.035)),right=p.base.clone().add(V(.07,.06,.025));
+  const left=p.base.clone().add(V(-.055,.004,-.035)),right=p.base.clone().add(V(.055,.081,.025));
   const frame=(...input)=>advance(s,1/90,input);
   for(let i=0;i<50;i++){frame(hand(left,true));left.y+=.002}
   const pair=()=>frame(hand(left,true),hand(right,true,'right'));
@@ -415,7 +417,7 @@ test('the glen entrances clear the walking lane and close behind it',async()=>{
   }
 });
 
-test('both glen thresholds stay on the room floor through the Bark Slide lift',async()=>{
+test('both glen thresholds stay on the room floor through the Bark Slide transition',async()=>{
   const {woodland}=await import('./woodland.js');
   for(const [floorY,eyeY,z1] of [[-1.25,-.21,1.25],[-1.4,.3,3]]){
     const l=survey(1.22,.75,V(0,eyeY,.97),{floorY,scanned:true,z1});
@@ -508,7 +510,7 @@ test('pinching a cap above the installed log leaves the log seated, including an
   assert(log.piece);
 });
 
-test('two hands cannot claim the same cap, short tracking loss holds and longer loss rescues',()=>{
+test('two hands cannot claim the same cap, short tracking loss holds and longer loss sets down on the ledge',()=>{
   const s=create();run(s,231);
   const a=s.folk[0],p=top(a),input=pinch(s,p);
   run(s,6,[input,pinch(s,p,true,'right')]);
@@ -517,7 +519,8 @@ test('two hands cannot claim the same cap, short tracking loss holds and longer 
   const saved=a.p.clone();
   run(s,5);assert(a.p.equals(saved) && a.mode==='pinch');
   run(s,2,[input]);assert.equal(a.mode,'pinch');
-  run(s,8);assert.equal(a.mode,'fall');assert(!s.palms[0].passenger);
+  run(s,8);assert.equal(a.mode,'transfer');assert(!s.palms[0].passenger);
+  run(s,10);assert(a.mode==='walk' && a.edge===s.track.entry && !a.failures);
   run(s,170);assert(!s.folk.some(b=>b.mode==='pinch'));
 });
 
@@ -595,8 +598,7 @@ test(`${name} keeps both shelves on the sockets and a clear arch to the final fo
         }
         const grove=stage.getObjectByName(arrival?arrivalHall:boarding);
         assert(Math.abs(l.y+grove.material.uniforms.lift.value-p.y)<1e-6);
-        // Probe in the undeformed frame. The arch and sill translate by
-        // the same lift over the whole width and height of a traveller.
+        // Probe the fixed arch across the width and height of a traveller.
         for(const offset of [-.038,0,.038])for(const h of [.006,.055,.103]){
           const ray=new Raycaster(V(l.x+offset,l.y+h,arrival?l.depth:0),V(0,0,arrival?1:-1));
           const hit=ray.intersectObject(grove)[0];
@@ -675,4 +677,80 @@ test('room flights stay above the crossing, clear the eye and hands, and retire 
     root.traverseVisible(o=>assert.notEqual(o,room));
     banks.dispose();
   }
+});
+
+test('a pinch must start at the wood and stay attached until the player lets go',()=>{
+  const s=create(),p=s.track.pieces[0],end=p.base.clone().add(V(0,0,.43));
+  run(s,230);
+  for(const offset of [V(0,.06,0),V(.115,0,0),V(0,.48,0)]){
+    const far=end.clone().add(offset);
+    run(s,3,[pinch(s,far)]);assert.equal(p.held,0);
+    run(s,4,[pinch(s,end)]);assert.equal(p.held,0);
+    run(s,2,[pinch(s,end,false)]);
+  }
+  const input=pinch(s,end);
+  run(s,4,[input]);assert.equal(p.held,1);
+  input.shape.palm.x+=.08;run(s,10,[input]);
+  assert(p.pos.distanceTo(p.base)<.001);
+  const goal=p.design.center.clone().add(V(0,0,.43));
+  movePinch(s,end,goal);run(s,15,[pinch(s,goal)]);
+  assert(p.held&&!p.slot && p.pos.distanceTo(p.design.center)<.003);
+  run(s,1,[pinch(s,goal,false)]);assert.equal(p.slot,p.design);
+  run(s,20);
+  run(s,4,[pinch(s,goal.clone().add(V(0,.055,0)))]);
+  assert.equal(p.slot,p.design);
+});
+
+test('high releases use the whole width of either ledge in all four worlds',()=>{
+  for(const level of [0,5,10,15])for(const sign of [-1,1])for(const home of [false,true]){
+    const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},level);
+    const a=s.folk[0],e=home?s.track.exit:s.track.entry;
+    s.folk.length=1;run(s,235);
+    const from=top(a),to=V(s.layout.x-.267*s.layout.sign,s.layout.y+a.cap+.54,home?s.layout.depth-.08:.08);
+    run(s,5,[pinch(s,from)]);movePinch(s,from,to);
+    assert(a.drop===e && Math.abs(a.mark.x-to.x)<.001);
+    run(s,1,[pinch(s,to,false)]);
+    for(let i=0;i<60&&a.mode==='transfer';i++){
+      assert(a.p.y>=s.layout.y-1e-6);run(s,1);
+    }
+    assert(a.mode==='walk' && a.edge===e && a.failures===0);
+    assert(Math.abs(a.p.x-to.x)<.008);
+    run(s,200);
+    assert(home?s.arrived===1:Math.abs(a.p.x-s.layout.x)<.01);
+  }
+});
+
+test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
+  for(const [level,index,u] of [[0,0,.61],[2,1,.55],[3,1,.58],[9,1,.63],[10,1,.47],[18,1,.54]]){
+    const s=create(level),a=s.folk[0],e=s.track.edges[index];
+    s.folk.length=1;run(s,238);
+    const from=top(a);run(s,5,[pinch(s,from)]);
+    assert(connect(s.track.pieces.find(p=>p.design===e),e));
+    const goal=sample(e,u,V()).add(V(.01,.48+a.cap,0));
+    movePinch(s,from,goal);assert(a.drop===e,s.def.name);
+    run(s,1,[pinch(s,goal,false)]);
+    run(s,22);assert(a.mode==='walk' && a.edge===e && !a.failures,s.def.name);
+    assert(a.p.distanceTo(sample(e,a.u,V()))<.002);
+  }
+  for(const removed of [false,true]){
+    const s=create(),a=s.folk[0],p=s.track.pieces[0];
+    run(s,233);const from=top(a);run(s,5,[pinch(s,from)]);
+    if(removed)build(s);
+    const goal=p.design.center.clone().add(V(0,a.cap+.45,0));
+    movePinch(s,from,goal);run(s,1,[pinch(s,goal,false)]);
+    if(removed){assert.equal(a.mode,'transfer');disconnect(p);run(s,1)}
+    assert.equal(a.mode,'fall');
+  }
+});
+
+test('dropping onto the full departure ledge leaves space for the line to pass',()=>{
+  const s=create(),a=s.folk[0];run(s,250);
+  const from=top(a),above=from.clone().add(V(0,.42,0));
+  run(s,6,[pinch(s,from)]);movePinch(s,from,above);
+  run(s,1,[pinch(s,above,false)]);run(s,60);
+  assert(a.mode==='walk' && a.edge===s.track.entry && !a.failures);
+  assert(a.p.distanceTo(s.folk[1].p)>.07);
+  build(s);
+  for(let j=0;j<1400 && s.phase!=='celebrate';j++)advance(s,.05);
+  assert.equal(s.arrived,s.folk.length);
 });

@@ -37,18 +37,15 @@ export function weather(world,dt){
   world.rotor+=dt*(.5+.58*world.wind);
 }
 
-// The old route retires first. The two lifts then carry the empty docks
-// to the new sockets before the next party arrives. Only map changes mist over.
+// Only the timber retires. Both landings stay at the original survey height
+// through celebrations, map changes and replay.
 export function transition(s){
-  const next=nextLevel(s.level),nodes=levels[next].nodes;
+  const next=nextLevel(s.level);
   const left=celebration-s.cheer;
-  const liftTime=1.25,lift=ease(1-left/liftTime);
   const outgoing=mapFor(next)!==s.world.map?ease(1-left/1.16):0;
   const incoming=s.world.entered?ease(1-(s.world.time-s.world.entered)/1.04):0;
-  const height=(y,h)=>y+(s.layout.y+h-y)*lift;
-  return {departure:height(s.track.entry.end.y,nodes[0][1]),
-    destination:height(s.track.exit.start.y,nodes.at(-1)[1]),
-    timber:ease((left-liftTime)/.93),mist:Math.max(outgoing,incoming)};
+  return {departure:s.layout.y,destination:s.layout.y,
+    timber:ease((left-1.25)/.93),mist:Math.max(outgoing,incoming)};
 }
 
 // A shared survey of the little suspension walk behind the village.

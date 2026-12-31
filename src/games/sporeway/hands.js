@@ -1,11 +1,11 @@
 import { V,clamp } from './layout.js';
 import { compatible,connect,disconnect,sample } from './track.js';
 
-const scratch=V(),delta=V(),up=V(0,1,0);
+const scratch=V(),delta=V(),up=V(0,1,0),across=V(1,0,0),local=V(),point=V();
 export function palms(){
   return ['left','right'].map((id,i)=>({id,bit:1<<i,p:V(),prev:V(),n:V(0,1,0),prevN:V(0,1,0),
     tip:V(),pinch:V(),passenger:null,forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
-    lost:1,open:false,grip:false,press:false,held:null,seen:false,locked:false,travel:0}));
+    lost:1,open:false,grip:false,press:false,held:null,seen:false,locked:false,contact:null}));
 }
 
 // PlaySystem already measures grip, primary select and hand joints in the
@@ -43,7 +43,7 @@ export function read(h,hands,touches,z,dt){
   // PlaySystem supplies the midpoint of the thumb and index joints.
   // The controller fallback uses its grip centre rather than the far ray.
   if(s?.tip) h.pinch.set(s.tip.x,s.tip.y,s.tip.z-z);
-  else h.pinch.copy(tip?h.tip:h.p);
+  else h.pinch.copy(h.p);
   if(s?.wrist) h.forward.set(p.x-s.wrist.x,p.y-s.wrist.y,p.z-s.wrist.z);
   else h.forward.subVectors(h.tip,h.p);
   h.forward.addScaledVector(h.n,-h.forward.dot(h.n));
@@ -52,6 +52,9 @@ export function read(h,hands,touches,z,dt){
   h.forward.crossVectors(h.side,h.n).normalize();
   const grip=input.active||input.start||(s?.pinch??0)>(h.grip?.46:.78)||(s?.curl??0)>(h.grip?.54:.79);
   h.press=!!grip&&(!h.grip||h.press);
+  // Lock the contact source for the entire grip. A curl uses the palm,
+  // a pinch uses the two fingertips and controllers use the grip space.
+  if(!h.grip)h.contact=s?.tip && (input.active||input.start||s.pinch>.46)?h.pinch:h.p;
   h.grip=!!grip;
   h.open=!h.grip && h.n.y>.32 && (s?.curl??0)<.5 && !h.locked;
   if(!grip){h.locked=false;h.press=false}
@@ -72,72 +75,87 @@ export function catches(h,from,to){
   return Math.abs(delta.dot(h.side))<.076 && Math.abs(delta.dot(h.forward))<.102;
 }
 
-function gripDistance(p,h){
-  const e=p.design;
-  let d=Infinity;
-  const c=Math.cos(p.rotation),s=Math.sin(p.rotation);
-  for(let k=0;k<=12;k++){
-    const pt=sample(e,k/12,scratch,false).sub(e.center);
-    const x=pt.x*c+pt.z*s,z=pt.z*c-pt.x*s;
-    pt.set(x,pt.y,z).multiplyScalar(p.scale).add(p.pos);
-    d=Math.min(d,pt.distanceTo(h.p),pt.distanceTo(h.tip));
+// Measure contact in the rendered piece's own frame. The top of a deck
+// is its centreline, with all the bark below it. Test short segments so a
+// fingertip can hold either end of a long log without grabbing through air.
+function contactDistance(p,h){
+  const e=p.slot??p.design,kind=p.kind;
+  local.subVectors(h.contact,p.pos).applyAxisAngle(up,-p.rotation)
+    .applyAxisAngle(across,-p.tilt).divideScalar(p.scale);
+  const skin=(h.contact===h.pinch?.014:.022)/p.scale;
+  if(kind==='flower'){
+    if(p.slot)local.y-=(e.end.y-e.start.y)*(e.amount-.5);
+    const radius=Math.hypot(local.x,local.z);
+    return (Math.max(0,Math.min(Math.hypot(Math.max(0,radius-.09),local.y+.018)-.023,
+      Math.hypot(local.x,local.y+.026,Math.max(0,Math.abs(local.z)-e.length/2))-.026))-skin)*p.scale;
   }
-  return d;
+  let best=Infinity;
+  const steps=Math.max(8,Math.ceil(e.length/.039));
+  for(let j=0;j<=steps;j++){
+    sample(e,j/steps,point,!!p.slot).sub(e.center);
+    if(!p.slot && kind==='seesaw')point.y=0;
+    if(kind==='canopy'){
+      // Leaf blades sit above the walk. Only two stems reach the deck.
+      point.y+=.199;
+      if(j===Math.round(.21*steps)||j===Math.round(.8*steps)){
+        best=Math.min(best,Math.hypot(local.x-point.x-.092,local.z-point.z,
+          Math.max(0,Math.abs(local.y-point.y+.11)-.09))-.014);
+      }
+    }
+    if(j){
+      delta.subVectors(point,scratch);
+      const t=clamp(((local.x-scratch.x)*delta.x+(local.z-scratch.z)*delta.z)/
+        (delta.x*delta.x+delta.z*delta.z||1),0,1);
+      scratch.addScaledVector(delta,t);
+      const dx=local.x-scratch.x,dz=local.z-scratch.z,dy=local.y-scratch.y;
+      const span=Math.hypot(delta.x,delta.z)||1;
+      const along=Math.abs(dx*delta.x+dz*delta.z)/span;
+      const width=kind==='canopy'?.121:e.width*.5;
+      const side=Math.abs((dx*delta.z-dz*delta.x)/span);
+      const bottom=kind==='log'?.093:kind==='canopy'?.031:.053;
+      const top=kind==='canopy'?.024:0;
+      best=Math.min(best,Math.hypot(along,Math.max(0,side-width),Math.max(0,dy-top,-bottom-dy)));
+    }
+    scratch.copy(point);
+  }
+  return (best-skin)*p.scale;
 }
 function release(h){
   if(h.held) h.held.held&=~h.bit;
   h.held=null;
 }
-function reach(sim,p,h){
-  const d=gripDistance(p,h);
-  if(d<.12)return d;
-  const l=sim.layout;
-  if(p.home || p.held && sim.level===0){
-    const dx=Math.abs(h.p.x-p.pos.x),dz=Math.abs(h.p.z-p.pos.z);
-    if(h.p.y>p.pos.y && dx<(l.assist?.56:.41) && dz<(sim.level===0?l.depth*.52:.155))
-      return .13+dx*.07+dz*.045;
-  }
-  return d;
-}
 // Preserve the unconstrained target through grip changes. Feeding the
 // attracted position back into the grip would apply the magnet twice.
 function rebase(h,p){
-  h.offset.subVectors(p.aim,h.p);
-  h.origin.copy(h.p);h.travel=h.lift=0;
+  h.offset.subVectors(p.aim,h.contact).applyAxisAngle(up,-p.yaw)
+    .applyAxisAngle(across,-p.pitch).divideScalar(p.scale);
+  h.origin.copy(h.contact);
 }
 function grab(sim,h){
-  let picked,best=.208;
+  let picked,best=0;
   for(const p of sim.track.pieces){
     if(p.cool>0) continue;
-    const d=reach(sim,p,h);
+    const d=contactDistance(p,h);
     if(d<best){best=d;picked=p}
   }
   if(!picked) return;
   const p=picked;
-  if(p.slot) disconnect(p);
+  if(!p.held)p.original=p.slot;
+  if(p.slot)disconnect(p);
   h.held=p;p.held|=h.bit;
   if(p.held===h.bit){
     p.aim.copy(p.pos);p.intended=p.paired=p.recover=false;
     p.yaw=p.rotation;p.pitch=p.tilt;
   }
   rebase(h,p);
-  h.assisted=p.home && best>=.12 || p.held!==h.bit && h.offset.y<-.24;
   h.buzz?.(.08,18);
   p.returning=p.home=false;
   sim.emit('rustle',p.pos);
 }
 
-function follow(h,p,dt){
-  const rise=h.p.y-h.origin.y;
-  h.travel=Math.max(h.travel,h.origin.distanceTo(h.p));
-  h.lift=Math.max(h.lift,rise);
-  if(h.assisted){
-    // A pinch is a hold. Only upward movement recruits the assisted lift.
-    const k=clamp((h.lift-.018)/.058,0,1);
-    h.offset.lerp(scratch.set(0,.012,0),1-Math.exp(-dt*9*k*k));
-    if(h.lift>.045)p.intended=true;
-  }else if(h.travel>.041)p.intended=true;
-  return h.target.copy(h.p).add(h.offset);
+function follow(h,p){
+  return h.target.copy(h.offset).multiplyScalar(p.scale)
+    .applyAxisAngle(across,p.pitch).applyAxisAngle(up,p.yaw).add(h.contact);
 }
 
 export function construct(sim,dt){
@@ -158,8 +176,7 @@ export function construct(sim,dt){
   }
   for(const p of track.pieces){
     p.settle=Math.max(0,p.settle-dt);p.cool=Math.max(0,p.cool-dt);
-    let focus=p.held?1:0;
-    if(p.home)for(const h of palms)if(h.seen&&!h.held&&!h.passenger)focus=Math.max(focus,clamp(1-reach(sim,p,h)*3.1,0,1));
+    const focus=p.held?1:0;
     p.focus+=(focus-p.focus)*(1-Math.exp(-dt*8));
     if(p.slot || p.home) continue;
     let first,second;
@@ -176,10 +193,10 @@ export function construct(sim,dt){
         if(second)rebase(second,p);
         p.paired=p.recover=false;
       }
-      const target=follow(h,p,dt);
+      if(h.contact.distanceTo(h.origin)>.028 || second && second.contact.distanceTo(second.origin)>.028)
+        p.intended=true;
       if(second){
-        target.lerp(follow(second,p,dt),.5);
-        const d=delta.subVectors(second.p,h.p);
+        const d=delta.subVectors(second.contact,h.contact);
         const span=Math.hypot(d.x,d.z);
         const az=Math.atan2(d.x,d.z),el=-Math.atan2(d.y,span);
         // Steer by the change since joining, even across the atan2 seam.
@@ -190,25 +207,29 @@ export function construct(sim,dt){
         }
         p.az=az;p.el=el;p.paired=span>.075;
       }else if(p.rest && p.intended){
-        p.yaw=0;p.pitch=0;
+        const align=Math.exp(-dt*14);
+        p.yaw*=align;p.pitch*=align;
       }
+      if(p.intended)p.scale+=(1-p.scale)*(1-Math.exp(-dt*12));
+      const target=follow(h,p);
+      if(second)target.lerp(follow(second,p),.5);
       p.aim.copy(target);
       let yaw=p.yaw,pitch=p.pitch;
       let near=null,distance=Infinity;
       for(const e of track.edges) if(compatible(p,e)){
-        const d=target.distanceTo(e.center)-(e===p.near?.095:0);
+        const d=target.distanceTo(e.center)-(e===p.near?.018:0);
         if(d<distance){near=e;distance=d}
       }
-      const tolerance=sim.level===0?.48:layout.assist?.35:.26;
-      if(distance>tolerance+.1 || !p.intended) near=null;
-      if(p.intended)p.scale+=(1-p.scale)*(1-Math.exp(-dt*12));
+      const tolerance=layout.assist?.15:.115;
+      if(!p.intended)near=p.original;
+      else if(distance>tolerance)near=null;
       if(near){
-        if(p.near!==near){sim.emit('chime',near.center);h.buzz?.(.105,23)}
-        const k=clamp(1-distance/(tolerance+.1),0,1);
-        target.lerp(near.center,layout.unsafe?.93:.42+.58*k);yaw*=1-k;pitch*=1-k;
+        if(p.intended && p.near!==near){sim.emit('chime',near.center);h.buzz?.(.105,23)}
+        const k=clamp(1-distance/tolerance,0,1);
+        target.lerp(near.center,k);yaw*=1-k;pitch*=1-k;
       }
       p.near=near;p.support=null;
-      const blend=1-Math.exp(-dt*15);
+      const blend=1-Math.exp(-dt*32);
       p.pos.lerp(target,blend);p.pos.y=Math.max(layout.floor+.106,p.pos.y);
       p.rotation+=(yaw-p.rotation)*blend;p.tilt+=(pitch-p.tilt)*blend;
       // The long log can be centred while either end is still off the sill.
@@ -217,14 +238,11 @@ export function construct(sim,dt){
       if(near && p.scale>.98 && p.pos.distanceTo(near.center)<seated && Math.abs(p.rotation)<angle && Math.abs(p.tilt)<angle){
         near.temporary=p;p.support=near;
       }
-      if(near && !second && h.travel>.085 && p.scale>.98 && p.pos.distanceTo(near.center)<.037 &&
-          Math.abs(p.rotation)<.17 && Math.abs(p.tilt)<.15){
-        h.locked=true;h.buzz?.(.22,42);release(h);
-      }
     }
     if(!p.held){
       p.support=null;
-      if(p.intended && p.near && p.pos.distanceTo(p.near.center)<.19 && Math.abs(p.rotation)<.45 && Math.abs(p.tilt)<.4 && connect(p,p.near)){
+      const seat=p.intended?p.near:p.original;
+      if(seat && Math.abs(p.rotation)<.45 && Math.abs(p.tilt)<.4 && connect(p,seat)){
         p.cool=.36;sim.emit('snap',p.pos);
       } else {
         p.near=null;p.returning=true;
