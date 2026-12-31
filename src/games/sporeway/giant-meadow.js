@@ -1,8 +1,9 @@
+import { skyLight,groundMist } from './daylight.js';
 import { Clay,paint,random,TAU } from './craft.js';
 import { ease,V } from './layout.js';
 
 const {sin,cos,PI,abs}=Math;
-const BLADE=1,LEAF=2,PETAL=3,POLLEN=4,EARTH=5,DROP=6;
+const BLADE=1,LEAF=2,PETAL=3,POLLEN=4,EARTH=5,DROP=6,BEETLE=7;
 
 // Keep the sun in the same clearing even if the survey mirrors the lane.
 // The sky is the final opaque layer behind the blades, including side views.
@@ -14,16 +15,16 @@ function morning(parent,l,u,test){
   },false);
   const dome=sky.mesh(parent,paint(u,'','',`
     vec3 d=normalize(local);
-    vec3 lightDir=normalize(vec3(${-l.sign*.17},.09,-1.));
+    vec3 lightDir=normalize(vec3((sunPath.x+.04)*${l.sign}.,sunPath.y*.68-.06,-1.));
     float glow=max(0.,dot(lightDir,d));
     float noon=smoothstep(-.115,.44,d.y);
     vec3 horizon=mix(vec3(.24,.49,.25),vec3(.86,.845,.50),smoothstep(-.34,.04,d.y));
     c=mix(horizon,vec3(.106,.47,.88),noon);
     c+=vec3(.33,.15,.046)*pow(glow,43.);
-    c+=vec3(1.,.93,.59)*pow(glow,360.);
+    c=skyColour(c,d,lightDir,0.);
     c*=mix(vec3(1.),vec3(.34,.52,.78),night);
     c=mix(c,vec3(.58,.69,.71),veil);
-  `,test,'uniform float veil;'));
+  `,test,'uniform float veil;'+skyLight));
   dome.name='Grass valley';
   dome.position.y=l.eye.y;
   dome.renderOrder=5;
@@ -135,6 +136,19 @@ function field(g,l){
     const a=V(-s*x,bed(-s*x,d)-.2,-d);
     daisy(g,a,y-a.y,r,s*.22,false);
   }
+  // Two ladybirds, just 13 mm long, stay on their own upright stems.
+  for(let j=0;j<2;j++){
+    const x=-s*l.radius*(.7+.21*j),z=-.39-.29*j;
+    g.tag=LEAF;
+    g.cord([V(x,floor,z),V(x,.26+.13*j,z)],.005,0x79912d,6);
+    g.leaf(x,.24+.13*j,z,s*1.42,.119,.029,.072,0xb5d548);
+    g.tag=BEETLE+j;
+    const y=.065+.13*j;
+    g.bean(x,y,z+.006,.0054,.0065,.004,0xdf3114,9,6);
+    g.bean(x,y+.0056,z+.007,.0037,.003,.003,0x221623,7,4);
+    for(const side of [-1,1])for(const h of [-.0024,.0017])
+      g.bean(x+side*.0024,y+h,z+.0093,.001,.001,.0008,0x171629,5,3);
+  }
   let essential;
   for(let ring=0;ring<5;ring++){
     const d=[1.94,3.12,4.65,7.28,10.92][ring];
@@ -159,6 +173,7 @@ function field(g,l){
 
 function sunlight(u,test){
   return paint(u,'uniform float wind;',`
+    if(part>=${BEETLE}.)p.y+=.116*sin(.36*clock+3.*part);
     float pulse=clock*.93+p.x*1.8+p.z;
     float reach=part==${BLADE}.?color.y*color.y:smoothstep(-.42,.88,p.y)*.21;
     if(part!=${EARTH}.)p.x+=reach*(.044+.105*wind)*sin(pulse);
@@ -183,17 +198,20 @@ function sunlight(u,test){
     if(tag==${PETAL}.)c=pigment*(.75+.17*sun)+vec3(.07,.043,.024)*rim;
     if(tag==${POLLEN}.)c=pigment*(.69+.51*sun);
     if(tag==${DROP}.){
-      float glint=max(0.,dot(n,normalize(vec3(-.4,.55,.74))));
+      float glint=max(0.,dot(n,normalize(vec3(sunPath.x,.29+sunPath.y,.74))));
       c=mix(vec3(.036,.26,.16),vec3(.51,.91,1.),rim)+vec3(1.5)*pow(glint,22.);
     }
     float far=length(local.xz);
     float fog=1.-exp(-.165*max(0.,far-1.4));
     vec3 haze=mix(vec3(.43,.65,.29),vec3(1.,.94,.57),smoothstep(-.29,1.43,local.y));
     c=mix(c,haze,fog);
+    float sunbeam=.5+.5*sin(8.*local.x+3.*local.z-5.*local.y+.32*clock);
+    c+=vec3(.47,.29,.082)*harvest*sunbeam*sunbeam*smoothstep(.5,4.,far);
+    c=lowMist(c,local,-.12);
     c*=mix(vec3(1.),vec3(1.12,.83,.56),harvest);
     c*=mix(vec3(1.),vec3(.43,.58,.84),night);
     c=mix(c,vec3(.58,.69,.71),veil);
-  `,test,'uniform float veil;');
+  `,test,'uniform float veil;'+groundMist);
 }
 
 export function giantMeadow(parent,l,u,test){

@@ -1,3 +1,4 @@
+import { advanceLight } from './daylight.js';
 import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
@@ -24,6 +25,9 @@ export function start(s,index){
   if(s.world.map!==mapFor(index)){
     s.world.map=mapFor(index);
     s.world.entered=s.world.time;
+    const village=s.world.villages[s.world.map];
+    s.world.light.homes=Math.min(12,village.count);
+    s.world.light.festival=+village.celebrated;
   }
   const def=levels[index],track=graph(s.layout,def);
   const end=track.nodes.at(-1),begin=track.nodes[0];
@@ -37,6 +41,7 @@ export function start(s,index){
   const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
   Object.assign(s,{def,level:index,track,folk,bird,clock:0,gate:null,gateCool:0,arrived:0,
     phase:'opening',cheer:0,nextHint:7,farewell:0,door:0,lit:false});
+  advanceLight(s,0);
   for(const h of s.palms) h.held=h.passenger=null;
 }
 export function simulation(layout,emit=()=>{},index=0){
@@ -467,7 +472,10 @@ function walk(s,a,dt){
   if(last){
     a.enteredAt=s.world.time;mode(a,'done');
     s.arrived++;arrive(s.world,a);s.emit('hello',a.p,a.type);
-    if(s.arrived===s.folk.length){s.phase='celebrate';s.emit('cheer',s.track.exit.start)}
+    if(s.arrived===s.folk.length){
+      s.world.villages[s.world.map].celebrated=true;
+      s.phase='celebrate';s.emit('cheer',s.track.exit.start);
+    }
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;
     if(a.type==='glow'){s.lit=true;next.lit=true}
@@ -545,7 +553,7 @@ function updateActor(s,a,dt){
 }
 
 function tick(s,dt){
-  weather(s.world,dt);
+  weather(s.world,dt);advanceLight(s,dt);
   const old=s.clock;s.clock+=dt;
   if(s.phase==='celebrate'){
     s.cheer+=dt;

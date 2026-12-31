@@ -1,3 +1,4 @@
+import { daylight } from './daylight.js';
 import { levels } from './levels.js';
 import { ease } from './layout.js';
 
@@ -14,8 +15,8 @@ export const nextLevel=level=>level===levels.length-1?7:level+1;
 export const celebration=3.2;
 
 export function landscape(){
-  return {time:0,map:0,entered:0,wind:0,rotor:0,
-    villages:maps.map(()=>({count:0,residents:[],arrivedAt:0}))};
+  return {time:0,map:0,entered:0,wind:0,rotor:0,light:daylight(),
+    villages:maps.map(()=>({count:0,celebrated:false,residents:[],arrivedAt:0}))};
 }
 export function arrive(world,{id,type,pack,seed}){
   const village=world.villages[world.map];

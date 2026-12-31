@@ -45,7 +45,7 @@ function roof(g,x,y,z,r,tint){
   g.bean(x-.18*r,y+.88*r,z,.078*r,.13*r,.078*r,gold,6,3);
 }
 
-function house(g,x,y,z,k,yaw,tint,style){
+function house(g,x,y,z,k,yaw,tint,style,settlers=0){
   const first=g.pos.length;
   g.tag=STUCCO;
   g.lathe(0,0,0,[[-.038,.088],[.02,.142],[.106,.152],[.193,.132],[.222,.144]],
@@ -73,7 +73,7 @@ function house(g,x,y,z,k,yaw,tint,style){
   g.bean(.029,.064,.163,.007,.007,.007,gold,6,3);
   for(let i=first;i<g.pos.length;i+=3){
     const a=g.pos[i],h=g.pos[i+1],b=g.pos[i+2];
-    if(style==='loft'&&g.parts[i/3]===PANE)g.parts[i/3]=GLASS;
+    if((settlers||style==='loft')&&g.parts[i/3]===PANE)g.parts[i/3]=GLASS+settlers/32;
     if(g.parts[i/3]===STUCCO){
       const shade=h>.17?.46:h<.03?.49:1;
       for(let j=0;j<3;j++)g.colors[i+j]*=shade;
@@ -143,17 +143,17 @@ export function roost(g,x){
   for(let i=facade;i<g.parts.length;i++)g.parts[i]+=64;
 
   terrace(g,-.668,.156,-.814,.491,.342);
-  house(g,-.729,.154,-.827,1.11,.46,0xc94a21,'loft');
-  house(g,-.387,.153,-.849,.68,.13,0xe68224,'leaf');
+  house(g,-.729,.154,-.827,1.11,.46,0xc94a21,'loft',1);
+  house(g,-.387,.153,-.849,.68,.13,0xe68224,'leaf',2);
   terrace(g,-1.28,.53,-1.48,.629,.439);
-  house(g,-1.356,.526,-1.464,1.21,.73,0x318773,'leaf');
-  house(g,-.962,.526,-1.551,.81,.43,0xc34516);
+  house(g,-1.356,.526,-1.464,1.21,.73,0x318773,'leaf',5);
+  house(g,-.962,.526,-1.551,.81,.43,0xc34516,null,6);
   terrace(g,-.328,.416,-2.03,.574,.424);
-  house(g,-.452,.413,-2.093,.95,.114,0xe48222,'leaf');
-  house(g,-.104,.412,-2.123,.77,-.21,0xb23b20);
+  house(g,-.452,.413,-2.093,.95,.114,0xe48222,'leaf',8);
+  house(g,-.104,.412,-2.123,.77,-.21,0xb23b20,null,9);
   terrace(g,1.154,.076,-1.287,.48,.384);
-  house(g,1.041,.072,-1.245,1.04,-.46,0xc7451f,'loft');
-  house(g,1.418,.072,-1.391,.79,-.83,0xed9222);
+  house(g,1.041,.072,-1.245,1.04,-.46,0xc7451f,'loft',3);
+  house(g,1.418,.072,-1.391,.79,-.83,0xed9222,null,10);
   bridge(g,V(-.889,.16,-.634),V(-1.175,.54,-1.161),.035,15,true);
   bridge(g,V(-1.02,.536,-1.233),V(-.416,.422,-1.746),.114,10);
   const rightBridge=g.parts.length;

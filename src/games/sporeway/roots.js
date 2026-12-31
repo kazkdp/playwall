@@ -207,7 +207,21 @@ function patina(u,art,test,x,side,planted=false){
       float lamp=max(0.,1.-length(torch)*4.6);
       c+=vec3(.66,.198,.021)*(panes*panes+lamp*lamp)*(.33+.61*welcome);
     `:''}
-    if(tag==2.)c=pigment*(.92+welcome*1.36+village*.25+.04*sin(clock*3.));
+    if(tag==2.){
+      float window=step(.27,local.y);
+      float gate=local.x<${x.toFixed(5)}?1.:10.;
+      float lit=mix(1.,max(weather.w,smoothstep(gate-.86,gate,weather.z)),window);
+      vec2 uv=vec2(abs(local.x-(${x.toFixed(5)}))-.109,local.y-.332);
+      uv.x+=.016*v.x;
+      float drape=smoothstep(.017,.033,abs(uv.x)+.36*uv.y);
+      float room=1.-window*(.55*drape+.33*smoothstep(.013,.025,-uv.y));
+      c=mix(vec3(.044,.033,.017),pigment*room*(1.02+welcome*1.36+village*.25+.04*sin(clock*3.)),lit);
+    }
+    if(tag==${MOSS}. || tag==${BARK}.){
+      float roll=.5+.5*sin(6.*local.x+4.*local.z+.34*clock);
+      float fog=smoothstep(.09,.66,-local.z)*(1.-smoothstep(-.64,-.03,local.y));
+      c=mix(c,vec3(.72,.79,.56),fog*(.18+.21*roll)*weather.y);
+    }
     c*=mix(vec3(1.),vec3(1.08,.91,.72),harvest);
     c=mix(c,vec3(.58,.69,.71),veil);
   `,test,'uniform sampler2D bark,moss; uniform float village,veil,wind;'+dapple);

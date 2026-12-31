@@ -199,6 +199,15 @@ function facade(g,x){
   const path=promenade(1,x);
   walk(g,path,.119,.033,{cross:true});
   passage(g,path,OAK,0xb23821);
+  for(let i=0;i<6;i++){
+    const j=i*3+4;
+    const p=path[j],edge=path[j+1].clone().sub(path[j-1]);
+    const pin=V(edge.z,0,-edge.x).normalize().multiplyScalar(.06).add(p);
+    g.tag=OAK;g.cord([pin,pin.clone().add(V(0,.139,0))],.004,walnut,5);
+    const start=g.parts.length;
+    lantern(g,pin.clone().add(V(0,.096,0)),.014);
+    for(let k=start;k<g.parts.length;k++)if(g.parts[k]===PANE)g.parts[k]=PANE+.25+i*.02;
+  }
   // Only the near end of the suspension bridge follows the sill.
   for(let i=start;i<g.parts.length;i++)g.parts[i]+=32;
   for(const [dx,y,z,k] of flues)chimney(g,x+dx,y,z,k);
@@ -248,6 +257,7 @@ function cottage(g,x,y,z,k,seed){
   g.bean(.157*sin(facing+.155),.042,.157*cos(facing+.155),.006,.006,.006,0xffb53b,5,2);
   if(!distant && seed%2)chimney(g,-.116,.359,0,.39);
   for(let i=root*3;i<g.pos.length;i+=3){
+    if(g.parts[i/3]===PANE)g.parts[i/3]+=(seed+1)*.018;
     // Bake the ambient shade where the foot meets the ledge and
     // under the lip of each cap. Keep the lit panes untouched.
     if(g.parts[i/3]===STUCCO){
@@ -398,10 +408,24 @@ export const villageLight=`
       c=mix(c,vec3(.124,.221,.031),smoothstep(.34,.87,moss.g+.17*grit.a));
     }
     if(tag==${STUCCO}.)c*=.89+.36*shaft;
+    if(tag==${OAK}. && p.y<.41 && foot.y>.5){
+      float pool=.5+.5*cos(39.*p.x+5.*p.z);
+      c+=vec3(.57,.19,.03)*pool*pool*night*night*(1.-smoothstep(.27,.85,abs(p.x+.24)));
+    }
     if(tag==${ROOF}.)c+=vec3(.23,.123,.057)*pow(sideLight,8.);
     c*=k*(.76+.32*sideLight+.12*shaft);
   }else if(tag==${PANE}.){
-    c=pigment*vec3(1.91,1.23,.93)*(.91+.23*welcome+.054*sin(clock*2.+p.x*5.));
+    float group=id-tag;
+    float lit=1.;
+    if(group>.24){
+      float turn=.17+(group-.25)*3.8;
+      lit=.22+.78*smoothstep(turn,turn+.067,sunPath.w);
+    }else if(group>.009){
+      float gate=floor(group/.018+.5);
+      lit=.09+.91*max(weather.w,smoothstep(gate-.78,gate,weather.z));
+    }
+    c=mix(vec3(.042,.063,.099),pigment*vec3(1.91,1.23,.93)*(.96+.24*welcome+
+      .055*sin(clock*2.+p.x*5.)+.32*night),lit);
   }else if(tag==${TURF}.){
     c=turf(p,n,shaft,rim)*(.65+.38*shaft+.51*n.y)*pigment.r*dusk;
     c+=vec3(.19,.161,.012)*rim;
@@ -432,18 +456,22 @@ export const villageLight=`
     vec3 airLight=mix(vec3(.027,.193,.173),vec3(.981,.865,.374),gold);
     c=mix(c,airLight*dusk,.71*fog*foot.y);
     float sunbeam=gold*(.38+.69*shaft);
-    c+=vec3(.29,.204,.059)*sunbeam*smoothstep(.12,3.2,depth);
+    c+=vec3(.29,.204,.059)*sunbeam*smoothstep(.12,3.2,depth)*(1.-moon);
     c*=.93+.094*shaft;
   }
 `;
 
 // Two wisps share a single draw. Each is a swept volume that thins out
 // toward the edge in each eye. Only the central curl needs to move.
-export function wisps(bank,x,u,test){
+export function roofVents(g,vents){
+  for(const [x,y,z,k] of vents)chimney(g,x,y,z,k);
+}
+
+export function wisps(bank,x,u,test,chimneys=flues){
   const g=new Clay();
-  for(const [dx,y,z,k] of flues){
+  for(const [dx,y,z,k] of chimneys){
     g.grid(8,14,(a,t)=>{
-      const r=.014+.062*t;
+      const r=(.014+.062*t)*k;
       g.tag=t;
       g.vertex(x+dx+r*sin(a*TAU),y+.14*k+.418*t,z+r*cos(a*TAU),0xffffff);
     });
@@ -467,8 +495,9 @@ export function wisps(bank,x,u,test){
     fragmentShader:`
       varying float mist;
       uniform float veil;
+      uniform vec4 weather;
       void main(){
-        gl_FragColor=vec4(1.,.88,.69,mist*(1.-veil));
+        gl_FragColor=vec4(1.,.88,.69,mist*(1.-veil)*smoothstep(4.,5.,weather.z));
         #include <colorspace_fragment>
       }`
   });

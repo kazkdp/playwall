@@ -17,6 +17,8 @@ const sounds={
   flower:[.7,419,2.44,.15,.12,2],wing:[.46,226,.71,.97,.24,1],
   bird:[.56,1824,1.27,.084,.2,3],shoo:[.51,1320,.35,.14,.26,3],
   call:[.75,881,1.37,.13,.26,3],cheer:[.77,841,1.26,.17,.23,3],
+  lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
+  bell:[1.53,681,1,0,.154,2],grass:[1.14,1200,1,1,.078,0],
   creek:[.89,2012,.61,.985,.067,0],insect:[.58,4100,.94,.26,.036,0],
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
@@ -28,6 +30,21 @@ function sound(ctx,name,[duration,base,ratio,noise]){
     const t=i/sr,k=t/duration;
     const hz=base*ratio**k*(voice?1+.13*Math.sin(t*31)+.045*Math.sin(t*109):1);
     angle+=6.283185*hz/sr;
+    if(name==='bell'){
+      // A short brass attack, then a pair of slowly beating partials.
+      d[i]=Math.min(1,i/38)*(1-k)*(.51*Math.sin(angle)*Math.exp(-3*t)+
+        .19*Math.sin(angle*1.004)*Math.exp(-4*t)+.27*Math.sin(angle*2.76)*Math.exp(-8*t)+
+        .21*Math.sin(angle*4.17)*Math.exp(-15*t));
+      continue;
+    }
+    if(name==='lark'||name==='frog'){
+      const bird=name==='lark',pulse=(k*(bird?4:2))%1;
+      const arc=Math.sin(pulse*Math.PI);
+      const chirp=angle+(bird?16:4)*Math.sin(pulse*6.28);
+      d[i]=arc**4*(.58*Math.sin(chirp)+.23*Math.sin(chirp*2.04))*
+        (bird?.84+.14*Math.sin(57*t):.68+.3*Math.cos(227*t));
+      continue;
+    }
     const white=Math.random()*2-1;
     low+=(white-low)*.09;high+=(white-high)*.64;
     const tap=.68*Math.sin(angle)+.27*Math.sin(angle*2.013)+.19*Math.sin(angle*3.21)*Math.exp(-6*k);
@@ -39,9 +56,13 @@ function sound(ctx,name,[duration,base,ratio,noise]){
   }
   return buf;
 }
+// The two existing looping voices follow the near and far banks.
+const beds=[[620,1540],[358,726],[1480,818],[441,1080]];
+const calls=[['lark','creek'],['creak','insect'],['frog','insect'],['grass','lark']];
 export function audio(output){
   const toEar=new Matrix4(),ear=new Vector3(),pool=[],buffers={},loops=[];
-  let ctx,bus,next=0,lastStep=0,lastCall=0;
+  const landmark=new Vector3();
+  let ctx,bus,next=0,lastStep=0,lastCall=0,bells=0,previousMap=-1;
   function open(){
     const out=output();
     if(!out||ctx)return;
@@ -80,7 +101,7 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
+    const rate=name==='bell'?1:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;
@@ -94,17 +115,31 @@ export function audio(output){
     if(!ctx)return;
     if(head)toEar.copy(head.matrixWorld).invert().multiply(root.matrixWorld);
     for(const v of pool)if(v.until>ctx.currentTime)move(v.pan,v.point);
+    const {map,time,wind,rotor,light,villages}=s.world;
+    const {dark,rain}=light,l=s.layout;
+    if(previousMap!==map){previousMap=map;next=ctx.currentTime+1.4}
+    if(map===2 && villages[2].count!==bells){
+      bells=villages[2].count;
+      play('bell',landmark.set(l.x,l.y+.74,l.depth+.39),'',.083);
+    }
     for(let i=0;i<2;i++){
-      const l=loops[i];
-      move(l.pan,i?s.track.exit.start:s.track.entry.end);
-      const breeze=.052+.013*Math.sin(s.world.time+i)+.016*s.world.wind;
-      const level=i&&s.world.time<3.58?0:breeze*(s.def.mood==='rain'?1.46:.81);
-      l.gain.gain.setTargetAtTime(level,ctx.currentTime,.21);
-      l.filter.frequency.value=(i?1030:460)+91*Math.sin(s.world.time*.63);
+      const loop=loops[i],stream=map===0&&i===1,mill=map===2&&i===0;
+      if(stream)landmark.set(-l.sign*.39,l.y-.15,l.depth+.47);
+      else if(mill)landmark.set(-l.sign*.532,l.y-.19,-.52);
+      else landmark.copy(i?s.track.exit.start:s.track.entry.end);
+      move(loop.pan,landmark);
+      const swish=mill?.038+.019*Math.cos(20*.71*rotor):stream?.03+.01*Math.sin(12*rotor):0;
+      const breeze=.039+.009*Math.sin(time+i)+wind*(map===3?.057:.018);
+      const level=i&&time<3.58?0:swish+breeze+.039*rain;
+      loop.gain.gain.setTargetAtTime(level,ctx.currentTime,.21);
+      loop.filter.frequency.setTargetAtTime(beds[map][i]+123*Math.sin(time*.63)+rain*740,ctx.currentTime,.24);
     }
     if(ctx.currentTime>next){
-      next=ctx.currentTime+2+Math.random()*4;
-      play(s.def.mood==='night'?'insect':Math.random()<.48?'creek':'creak',s.track.entry.end);
+      next=ctx.currentTime+2.6+Math.random()*4.7;
+      const far=time>3.58&&Math.random()<.52;
+      const call=rain>.52?'creek':calls[map][+(map===1?dark>.49:Math.random()<.48)];
+      landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'?-.23:.45),far?l.depth+.43:-.56);
+      play(call,landmark);
     }
   }
   return {open,play,update,dispose(){

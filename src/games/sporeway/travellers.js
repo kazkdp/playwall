@@ -18,16 +18,17 @@ const pose=`
   float wave=gesture.x, arms=gesture.y, blink=gesture.z, nod=gesture.w;
   float phase=balance.x, sit=balance.y, look=balance.z, tilt=balance.w;
   float load=costume.x, faceY=costume.y, gaitLift=costume.z, waddle=costume.w;
-  float tuck=action.x, flop=action.y, hang=max(0.,action.z), flare=action.w;
+  float tuck=action.x, flop=action.y, hang=action.z==1.?1.:0., flare=action.w;
   float side=1.-mod(part,2.)*2.;
   float swing=sin(stride)*moving;
-  bool bag=part==6.||part>=12.;
+  bool lantern=part>=19.;
+  bool bag=part==6.||(part>=12.&&part<19.);
   // Suppress unused pieces before any motion. Every vertex of an
   // omitted triangle goes to the same point, with no alpha pass.
   bool omit=load==0. || (part==13.&&load==3.) || (part==14.&&load!=2.&&load!=4.)
     || (part==15.&&load!=3.) || (part==16.&&load!=4.)
     || (part==17.&&abs(gait.z)<.69);
-  if(bag&&omit){
+  if((bag&&omit)||(lantern&&action.z<1.5)){
     p=vec3(0.);
   }else if(part==1.||part==2.){
     float t=fract(stride/6.2831853+part*.5);
@@ -46,7 +47,8 @@ const pose=`
       p.yz=turn(lean)*(p.yz-root.yx)+root.yx;
     }
   }else{
-    if(part==3.||part==4.){
+    if(part==3.||part==4.||lantern){
+      if(lantern)side=1.;
       float lift=side<0.?max(wave,arms):arms;
       vec2 pivot=vec2(side*12.,faceY-12.);
       p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
@@ -114,6 +116,7 @@ const finish=`
     if(tag==1.||tag==2.)c*=.77+.23*smoothstep(0.,4.,local.y);
     c+=.036*rim*vec3(1.,.53,.16);
   }
+  if(tag==20.)c=vec3(2.4,1.17,.19)*(.39+.61*sunPath.w);
   if(tag==18.){
     float weave=sin(local.y*3.05+sin(local.x*1.18)*.65);
     c*=.86+.24*weave+.12*cos(local.x*2.36);
@@ -236,8 +239,10 @@ export function travellers(root,uniforms){
     attr.balance.setXYZW(i,f,sit,glance,tilt);
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
-    // The signed channel distinguishes suspended (+1) and entering (-1).
-    attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),dangle?1:kind==='exit'?-1:0,inflate);
+    // Reuse the motion state for lanterns, independent of luggage.
+    const lamp=kind==='village' && s.world.map===1;
+    const state=lamp?2:dangle?1:kind==='exit'?-1:0;
+    attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),state,inflate);
     if((mode==='fall'&&a.age>.21)||mode==='return'){
       const k=mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
@@ -267,12 +272,12 @@ export function travellers(root,uniforms){
       }else put(s,a.type,a.p,a.yaw,ease((a.p.z+.71)*10)*size,a,a.id);
     }
     const residents=world.villages[map].residents;
-    if(residents.length && s.eye.z<l.depth){
+    if(residents.length===3 && s.eye.z<l.depth){
       const walk=routes[map]??=outing(map,Math.abs(l.x));
       for(let i=0;i<residents.length;i++){
         const person=residents[i];
         neighbour.spec=species[person.type];
-        if(!walk(s,person,i,neighbour,point))continue;
+        if(!walk(s,i,neighbour,point))continue;
         put(s,person.type,point,neighbour.yaw,.96+.065*Math.sin(person.seed),
           neighbour,person.id,person.pack);
       }

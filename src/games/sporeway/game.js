@@ -1,3 +1,4 @@
+import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
 import { audioOut,disposeGame } from '../kit.js';
 import { group } from './craft.js';
@@ -22,7 +23,7 @@ export default {
     const eye=head?head.getWorldPosition(V()).applyMatrix4(inverse):V(0,.19,.97);
     const boxes=furnitureInGlass(room?.furniture?.()??[],inverse);
     const layout=survey(PW,PH,eye,space?.()??{},boxes,z);
-    const uniforms={clock:{value:0},night:{value:0},harvest:{value:0},welcome:{value:0}};
+    const uniforms={...skyUniforms(),clock:{value:0},night:{value:0},harvest:{value:0},welcome:{value:0}};
     const audioBus=audio(audioOut),mask=cutout(world),fx=effects(root);
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
@@ -37,8 +38,7 @@ export default {
       quality=clamp(quality+(dt>.017?-.017:.004),.35,1);
       const scene=transition(s);
       uniforms.clock.value=s.world.time;
-      uniforms.night.value+=((s.def.mood==='night'?1:s.def.mood==='rain'?.46:0)-uniforms.night.value)*dt*2;
-      uniforms.harvest.value+=((s.def.mood==='autumn'?1:0)-uniforms.harvest.value)*dt*2;
+      lightScene(s,uniforms);
       const progress=s.arrived/s.folk.length;
       const greeting=s.level===0?ease((s.clock-3.58)*3)*ease((4.65-s.clock)*2):0;
       const last=s.farewell?ease((s.clock-s.farewell)*2.2):0;

@@ -33,6 +33,9 @@ function flower(g,p,r,roll,tilt,hue,near){
     const d=at(a,w*(.92+.09*flute)+tip*(flute-.62)*.375,
       t+tip*(.34*flute-.14)+.038*v*cos(2*a));
     const tone=v<.21?0x39358e:v<.58?hue:v<.8?0x948afe:v<.98?0xb1ceff:0xe0faff;
+    // The fractional tag is petal travel in metres. Keep the throat
+    // anchored, and taper travel before the rolled edge turns back in.
+    g.tag=COROLLA+(near?r*.23*v*v*(1.36-.69*v):0);
     g.vertex(d.x,d.y,d.z,tone,(.46+.59*flute+.18*lobe**10)*(.71+.49*v));
   });
   for(let j=0;j<(near?6:3);j++){

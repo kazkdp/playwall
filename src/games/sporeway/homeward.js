@@ -66,12 +66,11 @@ export function outing(map,x){
   // stop while the whole party is still visible to the left of the bell.
   const end=[length.at(-1)-.052,length[18],length[10],length[12]][map];
   const speed=.153,leg=end/speed,pause=2.1,cycle=2*leg+pause+2.6;
-  return (s,person,index,actor,p)=>{
+  return (s,index,actor,p)=>{
     const l=s.layout,v=s.world.villages[map];
-    const age=s.world.time-v.arrivedAt-1.45;
+    const age=s.world.time-v.residents[2].ready;
     const t=age%cycle,offset=index*.123;
-    // A late arrival waits inside until the next outing.
-    if(age<0 || s.world.time-t+offset/speed<person.ready)return false;
+    if(age<0)return false;
     const distance=Math.min(t,leg,2*leg+pause-t)*speed-offset;
     if(distance<=0)return false;
     let i=1;

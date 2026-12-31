@@ -1,6 +1,7 @@
+import { skyLight,groundMist } from './daylight.js';
 import { Mesh,Shape,ShapeGeometry } from 'three';
 import { Clay,group,paint,random,TAU } from './craft.js';
-import { treeVillage,doorway,villageLight,wisps,OAK,TURF } from './acorn-village.js';
+import { treeVillage,doorway,villageLight,wisps,OAK,PANE,TURF } from './acorn-village.js';
 import { V,ease } from './layout.js';
 import { station,stationOffset } from './gathering-station.js';
 import { forebank,MOSS,STONE } from './grove-floor.js';
@@ -164,6 +165,7 @@ const motion=`
   if(part==${LEAF}.)p.x+=.018*sin(p.y*5.+p.z*3.+clock*1.37)*(.57+wind)*smoothstep(-.29,.4,p.y);
   if(part==${SPORE}.){
     p.x+=.107*sin(1.31*p.z+clock*.52)+wind*.074;
+    pigment*=.73+night*(.62+.57*sin(clock*2.6+31.*p.x));
     p.y+=.191*sin(clock*.61+p.z*12.);
   }
 `;
@@ -172,7 +174,9 @@ const shade=`
   vec3 dusk=mix(vec3(1.),vec3(.38,.57,.89),night);
   vec3 p=local;
   vec3 direction=normalize(p-vec3(0.,.41,.8));
-  float sun=max(0.,dot(direction,normalize(vec3(-.48,.48,-1.))));
+  float moon=smoothstep(.48,.93,sunPath.w);
+  vec3 source=normalize(vec3(sunPath.x-.19*moon,mix(sunPath.y,.32,moon),-1.));
+  float sun=max(0.,dot(direction,source));
   float gold=sun*sun;gold*=gold;gold*=gold;gold*=gold;
   float depth=max(0.,-p.z);
   vec3 haze=mix(vec3(.023,.142,.147),vec3(.224,.562,.52),smoothstep(-.62,3.15,p.y));
@@ -181,12 +185,11 @@ const shade=`
     vec3 sky=mix(vec3(.045,.238,.246),vec3(.55,.759,.568),smoothstep(-.16,.31,direction.y));
     c=mix(sky,vec3(.086,.53,.71),smoothstep(.1,.74,direction.y));
     c=mix(c,vec3(1.48,1.08,.54),gold);
-    c+=vec3(1.,.96,.75)*smoothstep(.9966,.9991,sun);
     c*=dusk;
   }else{
     // Project the same moving gaps in the canopy across the moss,
     // faces and both halves of the landing. No shadow maps or lights.
-    vec2 canopy=p.xz+p.y*vec2(.81,-.46);
+    vec2 canopy=p.xz+p.y*vec2(.52-sunPath.x,-.82+sunPath.y);
     float sunPatch=smoothstep(-.52,.85,sin(dot(canopy,vec2(6.3,4.7))
       +1.35*sin(9.1*canopy.y+3.1*canopy.x)+.38*sin(clock*.38+canopy.x*5.)));
     float sunlit=sunPatch*(.29+.71*key);
@@ -271,6 +274,22 @@ const shade=`
     c+=gold*vec3(.139,.086,.026)*smoothstep(.48,4.,depth);
   }
   ${villageLight}
+  if(tag==${SKY}.)c=skyColour(c,direction,source,moon);
+  else{
+    if(tag!=${PANE}. && tag!=${LIGHT}. && tag!=${SPORE}. && tag!=${ARCH}.){
+      float door=1.-smoothstep(.07,.36,length(p-vec3(foot.x,.11,-.07)));
+      float shelter=foot.y>.5?door:1.-smoothstep(.23,.76,length(p-vec3(foot.x-${stationOffset},.23,-.54)));
+      float cool=moon*(tag==${SHELF}.?.21:1.-.79*shelter);
+      c*=mix(vec3(1.),vec3(.165,.32,.76),cool);
+      c+=vec3(.024,.029,.072)*cool*rim;
+    }
+    c=lowMist(c,p,-.24);
+  }
+  if(tag==${GILLS}.)c+=vec3(.054,.52,.39)*pigment.r*moon*(.85+.15*sin(clock*1.3+p.x*5.));
+  if(tag==${SHELF}. && foot.y>.5){
+    float spill=1.-smoothstep(.02,.31,length(vec2(p.x-foot.x,p.z+.051)));
+    c+=vec3(.88,.31,.046)*spill*spill*welcome;
+  }
   // Amber pools stay local to the shelter, clock and village stair.
   if(tag!=${SKY}. && depth<1.75 && tag!=${SPORE}.){
     vec3 q=p-vec3(foot.x,0.,0.);
@@ -316,7 +335,7 @@ export function aperture(stage,interior,l,home,mask,field=false){
 export function lanternGrove(stage,interior,l,home,u,mask,test){
   const {x,w,bank,front}=aperture(stage,interior,l,home,mask);
   const uniforms={...u,foot:{value:V(x,+home,l.sill)},lift:{value:0}};
-  const surface=options=>paint(uniforms,shared,motion,shade,options,shared+velvet);
+  const surface=options=>paint(uniforms,shared,motion,shade,options,shared+velvet+skyLight+groundMist);
   const inner=surface(test),g=new Clay(),rand=random(home?793:99);
   if(home)sanctuary(g,x);
   else sentinel(g,x-stationOffset);
@@ -332,6 +351,12 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
   let hinge,smoke;
   if(home){
     treeVillage(g,x);
+    // Keep a sparse cloud of glowworms around the rope walk on low.
+    g.tag=SPORE;
+    for(let i=0;i<27;i++){
+      const t=i/26;
+      g.bean(x-.21-t*(x+.45),.27+.13*Math.sin(17*i),-.38-.52*t,.004,.004,.004,0xf6ff86,5,3);
+    }
     smoke=wisps(bank,x,uniforms,test);
     const door=new Clay();
     doorway(door);
@@ -362,7 +387,7 @@ export function lanternGrove(stage,interior,l,home,u,mask,test){
     if(!show)return;
     base.position.y=tip.position.y=uniforms.lift.value=height-l.y;
     if(hinge){
-      smoke.visible=quality>.51;
+      smoke.visible=quality>.51 && uniforms.weather?.value.z>4;
       hinge.position.y=height-l.y;
       hinge.rotation.y=1.54*ease(door*2);
     }

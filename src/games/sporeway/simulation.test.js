@@ -148,6 +148,7 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
     }
     assert.equal(s.arrived,s.def.count,s.def.name);
     assert.equal(village.count,before+s.arrived);
+    assert.equal(village.celebrated,true);
     // The first three deliveries become residents. They keep their
     // actual luggage even when the next crossing rolls a new party.
     assert.equal(village.residents.length,3);
@@ -160,8 +161,15 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
     const time=world.time;
     let dock;
     for(let j=0;j<300 && s.level===i;j++){
+      const {x,y,dark,rain}=world.light;
       advance(s,1/90);pose(s);
       const next=transition(s);
+      if(s.level!==i && world.map===Math.floor(i/5)){
+        // Within a valley the celebration must hand the next crossing
+        // the same sky, even if a short route completed early.
+        assert.deepEqual([world.light.x,world.light.y,world.light.dark,world.light.rain],[x,y,dark,rain]);
+        assert(world.light.festival>.99);
+      }
       assert.equal(next.departure,s.layout.y);assert.equal(next.destination,s.layout.y);
       assert.equal(s.track.entry.end.y,s.layout.y);assert.equal(s.track.exit.start.y,s.layout.y);
       dock=next;
@@ -178,7 +186,9 @@ test('all authored crossings, assisted gap, relay and replay arrangements can fi
 test('a retired simulation stops moving and a fresh game owns independent state',()=>{
   const s=create();run(s,30);fall(s,s.folk[0]);s.phase='disposed';
   const t=s.clock;run(s,70);assert.equal(s.clock,t);
-  const fresh=create();assert.equal(fresh.clock,0);assert.equal(fresh.folk[0].mode,'walk');
+  const fresh=create();
+  assert(fresh.world.villages.every(v=>!v.celebrated && !v.residents.length));
+  assert.equal(fresh.clock,0);assert.equal(fresh.folk[0].mode,'walk');
 });
 
 test('a held board can support a walker before release, removing it triggers a safe descent',()=>{

@@ -204,6 +204,18 @@ export function foliage(g,bed,x,home){
       leaf(g,V(X,bed(X,z)-.076,z),-sign*a,len,rise,w,arch,true);
     }
   }
+  // Three overlapping ridges beyond the roost. Only the top vertices
+  // catch the breeze. Keep them in the main opaque scenery draw.
+  for(let layer=0;layer<3;layer++){
+    const z=-4.6-2.7*layer;
+    g.tag=52+layer;
+    g.grid(144,1,(u,v,i)=>{
+      const X=(u-.5)*(-z)*2.74;
+      const top=.27+.26*layer+.17*sin(1.64*X+layer)+.14*cos(.91*X-2*layer);
+      g.vertex(X,v?top+(i%2?.153:.023)*(.71+.29*sin(171*u)):-1.63,z+.32*sin(2.*X),
+        [0x478148,0x92a85c,0xbab268][layer]);
+    },false);
+  }
   const essential=g.index.length;
   for(let i=0;i<17;i++){
     const X=rand()*5-2.5,z=-.55-rand()*3.36;

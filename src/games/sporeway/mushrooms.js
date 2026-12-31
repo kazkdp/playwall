@@ -270,5 +270,15 @@ export function mushroom(type,close=true){
     if(tall)g.pos[j+1]+=Math.min(1,Math.max(0,(y-5)/6))*8;
     if(puff)g.pos[j+1]*=.89;
   }
+  // Only the recessed walkers use a hand lantern. Its loop and lens
+  // share the distant body buffers and ride the non-waving sleeve.
+  if(!close){
+    const x=w+4,y=tall?23:puff?14:15;
+    g.tag=19;
+    g.cord([V(x,y,3),V(x+5,y+4,7),V(x+8,y,7)],.86,0x864220,4);
+    g.lathe(x+8,y,7,[[-10,0],[-9,5],[-7,4],[-2,4],[0,5],[1,0]],0xa85222,6);
+    g.tag=20;
+    g.lathe(x+8,y,7,[[-8,4.5],[-2,4.5]],0xffb939,6);
+  }
   return g.geometry();
 }

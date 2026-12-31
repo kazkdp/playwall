@@ -67,7 +67,7 @@ function cottage(g,x,y,z,k,hue,seed){
     const start=g.parts.length;
     porthole(g,(u,v,d)=>V(x+sin(a)*(r*.93+d)+cos(a)*u,y+.101*k+v,
       z+cos(a)*(r*.93+d)-sin(a)*u),.041*k);
-    for(let i=start;i<g.parts.length;i++)if(g.parts[i]===PANE)g.parts[i]=WINDOW;
+    for(let i=start;i<g.parts.length;i++)if(g.parts[i]===PANE)g.parts[i]=WINDOW+[1,2,5,6,8,9,10][seed]/32;
   }
   hood(g,x,y+.169*k,z,.231*k,.246*k,hue,false);
   g.tag=BLADE;

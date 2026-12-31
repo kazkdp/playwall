@@ -16,9 +16,9 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - cutout.js borrows SDK skinned geometry and bones. Only detach the clones and dispose their private material.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
 - visitor.js owns the bird, bird.js its articulation. Shoo gently or pinch the captive free. reactions.js assigns temporary roles on landing. Keep space behind the reversing runner. Unsupported drops lead to dandelion return.
-- mushrooms.js uses millimetres, +Z forward. Puffball joins at 2 and Chanterelle at 3. Great Migration uses all seven. Luggage rolls once per trip, independent of mass. Each village keeps its first three arrivals and their gear for the session.
+- mushrooms.js uses millimetres, +Z forward. Puffball joins at 2 and Chanterelle at 3. Great Migration uses all seven. Luggage rolls once per trip, independent of mass. Keep the first three arrivals and gear in villages. Light homes at 1 and 10, start walks at 3 and smoke at 5. The first win keeps the village lit.
 - travellers.js uses six vec4 pose attributes. Batches split by species, detail and stencil. Distant and recessed variants share static buffers. Gear shares the body draw. Keep close details on hands. Continue at full scale after credit at +.18 m until hidden. homeward.js supplies plank centres, covered exits and walking distance for all four villages. Use craft.js for indexed surfaces and effects.js for bounded sparks and contact shades.
-- audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
+- audio.js mixes ten spatial voices plus two filtered loops. Keep the soundscape tied to world.map and world.light. Positions use head-relative coordinates in the kit context.
 
 - The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s. All pieces rest on stumps. Require a new grip at the surface. Preserve the grasp in piece coordinates through scaling and turning. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
 - Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer. track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
@@ -29,19 +29,19 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 
 ## Shared landscapes
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lantern Grove (6–10), Bluebell Hollow (11–15) or Dandelion Meadow (16–20).
-- Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Both docks stay at layout.y across all crossings and celebrations. Only interior nodes vary in height. Mist covers map changes only.
+- Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Both docks stay at layout.y across all crossings and celebrations. Only interior nodes vary in height. daylight.js shares six sky stops per world. Surface mist follows the weather. The full veil covers map changes only.
 - meadow.js extends both glen openings to the floor. mushroom-home.js places the doorway at −.706 m at the surveyed height. Split room and stencil at Z=0. Mirror giant-meadow.js with the surveyed lane and draw three grass rings on low.
-- The lantern tree stays fixed. Its inward-opening door at −.184 m shares the dock height. horizons.js loads the four mill images and bluebells.webp on demand. Keep Clover Glen’s painted wheel static and grass.webp on the sides.
+- The lantern tree stays fixed. Its inward-opening door at −.184 m shares the dock height. horizons.js loads the four mill images and bluebells.webp on demand. meadow.js projects the rotating mill wheel over the painted axle and runs the stream. Keep grass.webp on the sides.
 - Each bank updates its own clover in forest.js. Delay the far gust by 1.1 s. Split petals at Z=0, shrink near the eye and drop pollen and petals on low. Only Bluebell Hollow uses habitats.js.
 
 ## Lantern Grove · crossings 6–10
 - woodland.js prepares one bank at a time during the fifth celebration. lantern-grove.js owns the mask, soil, sky, bracket and stencil split. Both banks share the glen’s noise, canopy lighting and grove-floor.js rock, moss and root relief. Keep the room face between the glass and timber.
 - gathering-station.js fits the clock, leaf shelter, packs, stairs and pennants to the red giant. Station boardwalk tags 28–29 retain the neutral shape at zero lift. Preserve the queue at Z −.71 to the sill. acorn-village.js supplies both banks’ walkways, lanterns and dandelions.
-- Arrival only. acorn-village.js builds the terraced tree and mushroom homes. The working door pivots inward on s.door. Quality <= .51 drops chimney wisps and optional undergrowth.
+- Arrival only. acorn-village.js builds the terraced tree and mushroom homes. Six bridge lamps follow dusk. The door pivots on s.door. Quality <= .51 drops chimney wisps and optional undergrowth.
 - giant-caps.js wallPoint() seats the timber against the curved stem. Local +X is the lane side. Tags above 32 retain the neutral gallery and bridge shape. Keep the final 180 mm of the path clear.
 
 ## Bluebell Hollow · crossings 11–15
-- bluebell-hollow.js prepares the mill and belfry during The Spiral Tree. bell-village.js seals the arch below the pier and joins the side walks to the front edge of the rope bridge. The wheel uses world.rotor. The bell follows village arrivals. moon-pool.js splits the level pier at the glass. habitats.js owns the bell flowers.
+- bluebell-hollow.js prepares the mill and belfry during The Spiral Tree. bell-village.js seals the arch below the pier and joins the side walks to the front edge of the rope bridge. The wheel, splashes and audio share world.rotor. Each rescue rings the bell. moon-pool.js splits the level pier at the glass. habitats.js owns the bell flowers.
 
 ## Dandelion Meadow · crossings 16–20
 - woodland.js prepares the pollen post then seed roost during Moon Garden’s celebration. dandelion-meadow.js reuses the grove mask, bed, bracket, forebank and hollow doorway. Keep the slope below the room rock at the glass and scale the foreground roots to the survey.
@@ -50,10 +50,10 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 
 ## Checks
-- Sporeway 47/47 including all 20 crossings, resident identity, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Hollow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
+- Sporeway 47/47 including all 20 crossings, sky continuity, resident identity, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Hollow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
 - Previous grip change at 12ae1cd. Quest 3 IWER hands passed on The Fallen Log. An air pinch missed, contact grabbed, release seated, and a traveller dropped 46 cm onto the far ledge and walked in. Returned to menu with no frame errors. External model requests logged certificate errors. Physical Quest untested.
-- Homecomings checked in mono WebGL. 1,152 sightlines into the four halls and covered walks were blocked. 204 walked plank centres clear. 649 full-size doorway samples kept the lead pack.
+- All four worlds checked in mono WebGL at full and reduced quality. Offline Web Audio produced bounded samples in all four worlds. 1,152 sightlines into the four halls and covered walks were blocked. 204 walked plank centres clear. 649 full-size doorway samples kept the lead pack.
 
 ## Next on Quest 3
-1. Watch the last pack clear each door from below and from the side. Check the three waving residents on the walks across puzzle changes.
+1. Check the Glen wheel from either side, night contrast on The Spiral Tree, bell level in the Hollow and sunset seed shimmer.
 2. Drop from shoulder height onto both ledges, tilted timber and a full queue. Check hand tracking and sustained stereo frame time through replay.

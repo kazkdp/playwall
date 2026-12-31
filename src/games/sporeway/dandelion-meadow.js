@@ -1,7 +1,8 @@
+import { skyLight,groundMist } from './daylight.js';
 import { Clay,group,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { meadowLife } from './meadow-life.js';
-import { doorway,BARK,OAK,PANE,STUCCO,TURF,BLADE,DEW,ROOF } from './acorn-village.js';
+import { roofVents,wisps,doorway,BARK,OAK,PANE,STUCCO,TURF,BLADE,DEW,ROOF } from './acorn-village.js';
 import { STEM,ARCH } from './giant-caps.js';
 import { aperture,ground,sky,bracket,SKY,BED,SHELF,PORE } from './lantern-grove.js';
 import { forebank,MOSS,STONE } from './grove-floor.js';
@@ -17,7 +18,11 @@ const common=`
   varying vec3 eyeLocal;
 `;
 const movement=`
-  if(part==${GEAR}.){
+  if(part>=52. && part<=54.){
+    float run=sin(clock*1.74+p.x*2.11+p.z*1.35);
+    p.x+=smoothstep(-1.,.14,p.y)*run*(.052+.27*breeze.z);
+    pigment*=.89+.18*run;
+  }else if(part==${GEAR}.){
     float theta=clock*.421+.66*breeze.y;
     vec2 axis=vec2(foot.x-.818,.16);
     mat2 rotation=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
@@ -64,7 +69,8 @@ const light=`
   vec3 p=local;
   float tag=floor(id+.5);
   vec3 dir=normalize(p-vec3(0.,.41,.8));
-  float glow=max(0.,dot(dir,normalize(vec3(-.55,.72,-1.))));
+  vec3 source=normalize(vec3(sunPath.xy,-1.));
+  float glow=max(0.,dot(dir,source));
   float gold=glow*glow; gold*=gold; gold*=gold; gold*=gold;
   vec3 air=mix(vec3(.016,.116,.133),vec3(.19,.54,.49),smoothstep(-.4,3.25,p.y));
   vec3 amber=vec3(1.29,.899,.386);
@@ -74,15 +80,18 @@ const light=`
     c=mix(vec3(.037,.245,.257),vec3(.278,.602,.559),smoothstep(.05,.77,dir.y));
     c+=vec3(.34,.26,.116)*smoothstep(.33,.83,gaps);
     c=mix(c,amber,.89*gold*gold);
-    c+=vec3(1.,.97,.68)*smoothstep(.991,.999,glow);
+    c=skyColour(c,dir,source,0.);
   }else{
-    vec2 a=p.xz+vec2(.81,-.47)*p.y;
+    vec2 a=p.xz+vec2(.47-sunPath.x,-.52-.92*harvest)*p.y;
+    a.x+=.063*clock;
     float sun=smoothstep(-.82,.73,sin(dot(a,vec2(5.8,3.76))
       +1.24*sin(9.1*a.y+2.9*a.x)+.42*sin(clock*.51+a.x*5.)));
     float beam=sun*(.29+.71*key);
     float dx=p.x-foot.x;
     vec3 shade=mix(vec3(.49,.678,.73),vec3(1.14,1.04,.79),.29+.71*sun);
-    if(tag==${RESIDENT}.||tag==${PORTER}.){
+    if(tag>=52. && tag<=54.){
+      c=pigment*(.53+.51*sun)+vec3(.53,.19,.048)*gold*harvest;
+    }else if(tag==${RESIDENT}.||tag==${PORTER}.){
       c=pigment*(.89+.42*key);
     }else if(tag==${STONE}.){
       c=granite(p,n,.17+.64*key,beam,pigment.g)*pigment.r*vec3(.78,.78,.69);
@@ -109,7 +118,9 @@ const light=`
     }else if(tag==${ARCH}.){
       c=mix(pigment,vec3(1.24,.55,.13),smoothstep(.062,.241,-p.z));
     }else if(tag==${GLASS}.){
-      c=mix(vec3(.026,.049,.049),pigment*vec3(2.1,1.5,1.),beacon);
+      float house=floor((id-tag)*32.+.5);
+      float lit=house<.5?beacon:max(weather.w,smoothstep(house-.87,house,weather.z));
+      c=mix(vec3(.026,.049,.049),pigment*vec3(2.1,1.5,1.),lit);
     }else if(tag==${PANE}.){
       c=pigment*vec3(2.18,1.27,.92)*(.97+.38*welcome+.066*sin(clock*1.9+p.x*6.));
     }else if(tag==${DEW}.){
@@ -144,6 +155,7 @@ const light=`
       float counter=length(vec3(dx+.818,p.y-.146,p.z+.517)*vec3(.56,1.,1.));
       c+=vec3(.272,.098,.013)*(1.-smoothstep(.071,.329,counter));
     }
+    c=lowMist(c,p,-.19);
     float far=smoothstep(.63,6.5,length(p*vec3(.74,.54,1.)));
     c=mix(c,mix(air,amber,.63*gold),.92*far);
     // The shafts are painted onto distant surfaces only. The bright
@@ -153,6 +165,7 @@ const light=`
     if(parade>-.8){
       float wave=1.-smoothstep(.02,.44,abs(.49-.54*p.x-.13*p.z-parade));
       c+=wave*(.28+.54*key)*vec3(.93,.501,.065);
+      c+=vec3(.52,.193,.014)*gold*harvest*sin(clamp(parade,0.,1.)*3.14159);
     }
   }
   c*=mix(vec3(1.),vec3(1.13,.889,.74),harvest);
@@ -216,7 +229,7 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
   flowers(g,seeds,home,bed,x);
   const life=meadowLife(l,home);
   const uniforms={...u,...life.uniforms,foot:{value:V(x,+home,l.sill)},lift:{value:0}};
-  const surface=options=>paint(uniforms,common+sway,movement,light,options,common+velvet);
+  const surface=options=>paint(uniforms,common+sway,movement,light,options,common+velvet+skyLight+groundMist);
   const inner=surface(test),outer=surface({});
 
   let hinge;
@@ -237,6 +250,9 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
     g.cord([V(x-.105,-.348,-.207),V(x-.11+sign*.14,-.189,-.106),
       V(x-.11+sign*.166,-.061,-.052)],[.079,.056,.044],0x925228,8);
   }
+  const vents=[[-.836,.497,-.827,.55],[1.154,.389,-1.245,.55]];
+  if(home)roofVents(g,vents);
+  const smoke=home?wisps(bank,0,uniforms,test,vents):null;
   sky(g);
   const essential=foliage(g,bed,x,home);
   const world=g.mesh(bank,inner);
@@ -251,6 +267,7 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
   return (show,height,quality,s)=>{
     bank.visible=front.visible=show;
     if(!show)return;
+    if(smoke)smoke.visible=quality>.51 && s.world.light.homes>4;
     life.update(s,drift);
     base.position.y=tip.position.y=uniforms.lift.value=height-l.y;
     if(hinge){

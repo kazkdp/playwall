@@ -104,6 +104,10 @@ export function water(g,x,home){
     }
   }
   if(!home){
+    for(let i=0;i<18;i++){
+      g.tag=43+i/18;
+      g.bean(-.532+.062*sin(5*i),-.236,-.503+.049*cos(4*i),.005,.009,.005,0xe3faff,4,2);
+    }
     // Mill race, wooden trough and twin falls behind the wheel.
     g.tag=OAK;
     for(const side of [-1,1]){

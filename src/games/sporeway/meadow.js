@@ -2,7 +2,7 @@ import { BufferGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry
   InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp,ease,V } from './layout.js';
 import { giantMeadow } from './giant-meadow.js';
-import { group,random } from './craft.js';
+import { Clay,paint,TAU,group,random } from './craft.js';
 
 // UVs use the artist's top-left origin. Each sheet shares its grid vertices.
 function sheet(cols,rows,sample,count=1){
@@ -42,6 +42,7 @@ function ink(uniforms,test,fragment,vertex='',declarations='',shared=''){
       varying vec2 st;
       varying float level;
       uniform float clock,night,harvest,veil,welcome,village;
+      uniform vec4 sunPath,weather;
       void main(){
         vec2 q=vec2(st.x,1.-st.y);
         vec3 c;
@@ -65,6 +66,57 @@ function add(parent,name,g,material){
 // an independent angular UV set, with no folded or mirrored edge texels.
 // Keep enough headroom for the low arch when the locked wall is below eye level.
 const crown=l=>Math.max(l.height+.064,l.y+.875);
+
+// Match the axle to the mill on the curved backdrop. The wheel has
+// actual depth and a shadowed housing so a lean reveals its buckets.
+function millWheel(parent,sign,u,test,distance,eye,radius,w,h){
+  const dx=(.336-.5)*w,dy=(.5-.657)*h-eye;
+  // Intersection of the survey ray with the valley sphere.
+  const a=dx*dx+dy*dy+distance*distance,b=distance*distance;
+  const k=(b+Math.sqrt(b*b+a*(radius*radius-b)))/a*.91;
+  const g=new Clay(),oak=0x754321,gold=0xc38736;
+  const at=(i,r,d)=>V(r*Math.cos(i*TAU/12),r*Math.sin(i*TAU/12),d);
+  g.bean(0,0,-.16,1.02,1.03,.07,0x3e2918,24,6);
+  g.tag=1;
+  for(const d of [0,.31]){
+    const ring=Array.from({length:33},(_,j)=>at(j*12/32,.88,d));
+    g.cord(ring,.078,d?gold:oak,6);
+    for(let i=0;i<12;i+=2)g.cord([at(i,.11,d),at(i,.91,d)],.056,oak,5);
+  }
+  for(let i=0;i<12;i++){
+    g.grid(4,1,(s,v,j)=>{
+      const p=at(i+(j%3?.08:0),j<2?.78:1.04,-.05+.42*v);
+      g.vertex(p.x,p.y,p.z,j<2?oak:gold);
+    });
+    const pin=at(i,.88,.38);
+    g.bean(pin.x,pin.y,pin.z,.045,.045,.04,0xffd67c,5,3);
+  }
+  g.cord([V(0,0,-.1),V(0,0,.44)],.19,oak,12);
+  g.bean(0,0,.456,.162,.162,.06,0xe29633,10,5);
+  for(let i=0;i<15;i++){
+    g.tag=2+i/16;
+    g.bean(.54+.28*Math.sin(i*9),-.76,.21+.23*Math.sin(i*4),.023,.038,.022,0xd2fffb,4,2);
+  }
+  const rotor={value:0};
+  const wheel=g.mesh(parent,paint({...u,rotor},'uniform float rotor;',`
+    if(part==1.){
+      mat2 spin=mat2(cos(rotor),-sin(rotor),sin(rotor),cos(rotor));
+      p.xy=spin*p.xy;n.xy=spin*n.xy;
+    }else if(part>=2.){
+      float age=fract(rotor*1.91+fract(part));
+      p.y+=age*(1.-age)*1.15;p.x+=age*.34;
+    }
+  `,`
+    c*=.78+.21*key;
+    if(id>=2.)c=pigment;
+    c=mix(c,vec3(.58,.69,.71),veil);
+  `,test,'uniform float veil;'));
+  wheel.scale.set(sign*k*w*.044,k*h*.068,k*h*.062);
+  wheel.position.set(sign*dx*k,eye+dy*k,distance*(1-k));
+  wheel.rotation.y=sign*.28;
+  wheel.name='Clover mill wheel';
+  return rotor;
+}
 
 function valley(parent,l,sign,u,test){
   const distance=clamp(l.depth*.5,.68,1.1),eye=l.eye.y;
@@ -98,13 +150,34 @@ function valley(parent,l,sign,u,test){
     float pole=smoothstep(.41,.497,abs(across.y-.5));
     grass=mix(grass,mix(vec3(.012,.047,.023),vec3(.38,.53,.12),across.y),pole);
     c=texture2D(page,st).rgb;
-    // The mill and the wheel are entirely in the painting. Keep
-    // moving reflections in the water below the mill.
-    float wet=smoothstep(.715,.87,q.y)*smoothstep(.02,.25,c.b);
+    float wet=smoothstep(.608,.74,q.y)*smoothstep(.03,.20,c.b)*smoothstep(.02,.12,c.g-c.r);
     float ripple=sin(q.y*183.-clock*3.1+sin(q.x*52.+clock*.4)*1.6);
-    c+=wet*vec3(.31,.25,.11)*smoothstep(.58,1.,ripple);
+    if(wet>.001){
+      float flow=sin(104.*q.x+173.*q.y-4.*clock+2.1*ripple);
+      vec2 refraction=vec2(flow,.82*ripple)*.0022;
+      c=mix(c,texture2D(page,st+refraction).rgb,wet);
+      c+=wet*vec3(.39,.38,.23)*smoothstep(.18,1.,ripple+.48*flow);
+    }
+    // Keep the wheel's recess dark between the moving spokes.
+    vec2 hub=(q-vec2(.336,.657))/vec2(.044,.068);
+    c=mix(c,vec3(.044,.024,.007),1.-smoothstep(.84,1.05,length(hub)));
+    float shaft=.5+.5*sin(39.*q.x+25.*q.y+.26*clock+sin(71.*q.x+.42*clock));
+    c*=.85+.15*shaft;
+    c+=vec3(.59,.39,.098)*shaft*shaft*harvest*(1.-smoothstep(.38,.77,q.y));
+    float fog=1.-smoothstep(.01,.176,abs(q.y-.68-.027*sin(12.*q.x+clock*.31)));
+    c=mix(c,vec3(.74,.81,.56),weather.y*fog*.34);
+    vec2 windowUV=(q-vec2(.224,.603))*vec2(1.5,1.);
+    float first=1.-smoothstep(.012,.024,length(windowUV));
+    float second=1.-smoothstep(.009,.022,length((q-vec2(.113,.596))*vec2(1.5,1.)));
+    c+=vec3(.96,.32,.058)*(first*smoothstep(.1,1.,weather.z)+second*smoothstep(4.,5.,weather.z));
+    float plume=(.46-q.y)*5.;
+    float bend=.242-.041*plume+.014*plume*sin(8.*plume-clock*1.45);
+    float smoke=1.-smoothstep(.0,.004+.026*max(0.,plume),abs(q.x-bend));
+    c=mix(c,vec3(.89,.81,.57),.49*smoke*smoothstep(4.,5.,weather.z)*smoothstep(0.,.09,plume)
+      *(1.-smoothstep(.15,1.,plume))*(.66+.34*sin(16.*plume-clock*2.)));
     c=mix(grass*.83,c*vec3(.88,.93,.94),centre);
   `, 'across=grassUV;', 'attribute vec2 grassUV;', 'varying vec2 across; uniform sampler2D page,sides;'));
+  return millWheel(parent,sign,u,test,distance,eye,radius,w,h);
 }
 
 // Sample the same bend at a blade vertex and at a bead's attachment
@@ -226,7 +299,7 @@ function canopy(parent,edge,u,arrival){
     float lens=smoothstep(-.28,.61,-st.y);
     c=mix(vec3(.012,.079,.066),vec3(.52,.73,.12),lens);
     c+=vec3(.58,.78,.72)*(level*.81+smoothstep(.16,.85,st.y)*.68);
-    c+=vec3(2.6,2.3,1.6)*shine;
+    c+=vec3(2.6,2.3,1.6)*shine*(1.1+.56*harvest-.48*weather.x);
   `,`
     p=(instanceMatrix*vec4(p,1.)).xyz+bend(instanceMatrix[3].x,along);
     vec3 n=normalize(normalMatrix*normal);
@@ -282,8 +355,9 @@ export function clearing(l,b){
 
 export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   const inside=group(interior),rim=group(stage),side=Math.sign(x);
+  let rotor;
   if(b){
-    valley(inside,l,side,{...u,page:art.mill,sides:art.grass},test);
+    rotor=valley(inside,l,side,{...u,page:art.mill,sides:art.grass},test);
     thicket(inside,l,u,test);
   }
   const field=b?null:giantMeadow(inside,l,u,test);
@@ -295,7 +369,8 @@ export function meadow(stage,interior,l,edge,x,b,u,test,art,aperture){
   }
   canopy(rim,edge,u,b);
   const seeds=pollen(inside,l,u,test,b);
-  return (active,quality)=>{
+  return (active,quality,turn)=>{
+    if(rotor)rotor.value=turn;
     inside.visible=rim.visible=active;
     seeds.visible=quality>.51;
     if(field)field(quality);

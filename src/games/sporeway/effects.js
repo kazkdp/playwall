@@ -43,20 +43,25 @@ export function effects(root){
     o.rotation.set(0,0,stretch>1?0:x*32);o.updateMatrix();
     sparks.setColorAt(sparks.count,color.set(col));sparks.setMatrixAt(sparks.count++,o.matrix);
   }
-  function shadow(p,w,d,a){
+  function shadow(p,w,d,a,stretch=0){
     const h=a?.hand??a?.push;
     orientFeet(o,a,a?.yaw??0);
     o.position.copy(p);
     if(h && a.age<a.boardTime)palmPoint(h,a.px,a.pz,o.position);
     o.translateY(h?.0007:.0014);
+    if(a && !h){
+      o.position.z-=.014*stretch;
+      d*=1+.88*stretch;
+    }
     o.rotateX(-Math.PI/2);o.scale.set(w,d,1);o.updateMatrix();
     shade.setMatrixAt(shade.count++,o.matrix);
   }
   function update(s,dt,quality){
     const l=s.layout,t=s.world.time;
+    const {dark,rain,amber}=s.world.light;
     sparks.count=shade.count=0;
     for(const a of s.folk) if((a.mode==='walk'||a.hand||a.push) && a.p.z>=0 && a.p.z<=l.depth)
-      shadow(a.p,(a.hand||a.push)?.036:.049,.038,a);
+      shadow(a.p,(a.hand||a.push)?.036:.049,.038,a,amber*(1-dark));
     for(const p of s.track.pieces) if(p.home && p.base.y<l.floor+.12 && s.clock>3.8)
       shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
     if(s.bird.mode!=='away'&&!s.bird.done)shadow(v.set(l.x,l.y+.007,s.bird.p.z),.23,.145);
@@ -104,12 +109,17 @@ export function effects(root){
       }
     }
     // Leave the socket lights legible through Clover Glen's breeze.
-    const motes=s.world.map===0 && s.def.mood!=='rain'?16:52;
+    const motes=s.world.map===0?16:42;
     for(let i=0;i<motes*quality;i++){
       const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q)+s.world.wind*.062*Math.sin(q*.86),z=l.sill+l.span*((i*.618)%1);
       const y=l.y+.117+.211*Math.sin(t*.35+i);
-      if(s.def.mood==='rain')dot(x,l.y+.58-((i*.57+t*1.2)%1),z,.0015,0xa7d0f4,9);
-      else dot(x,y,z,(s.def.mood==='night'?.0039:.00185)*(.61+.38*Math.sin(q*5)),s.def.mood==='night'?0x86fff0:0xffea8b);
+      dot(x,y,z,(.0017+.0018*dark)*(.61+.38*Math.sin(q*5))*(1-rain),
+        dark>.55&&s.world.map===2?0x86fff0:amber>.64?0xffad49:0xffea8b);
+    }
+    for(let i=0;i<56*quality && rain>.01;i++){
+      const y=l.y+.68-((i*.57+t*1.15)%1.05);
+      const x=l.x+.42*Math.sin(i*2.1)+(.045+.09*s.world.wind)*(l.y-y);
+      dot(x,y,l.sill+l.span*((i*.618)%1),.00155*rain,0xa7d0f4,9);
     }
     // Warm pin lights follow the Guide, even on moving surfaces.
     if(s.lit && s.phase==='crossing')for(const e of s.track.edges) if(e.piece && !e.roof){

@@ -513,7 +513,7 @@ function portal(root,l,b,u,minDock,art,growth){
     lantern?.(inGrove,b?scene.destination:scene.departure,quality,s.door);
     if(inGlen)plant.update(time);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
-    glen(inGlen,quality);
+    glen(inGlen,quality,turn);
     if(drift)drift(s,inGlen,quality,scene.mist);
     grove.visible=verge.visible=gate.visible=opening.visible=inGlen;
     if(ledge){

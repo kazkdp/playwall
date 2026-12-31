@@ -25,6 +25,8 @@ const fibres=room=>`
   varying vec3 disc;
   varying float visibility,depth;
   uniform float veil;
+  uniform vec4 sunPath;
+  varying float lightThrough;
   void main(){
     if(depth${room?'<0.':'>=0.'})discard;
     float k=abs(disc.z);
@@ -49,6 +51,7 @@ const fibres=room=>`
       alpha=tip*(.157+.74*hair+.36*heart)*(.72+.4*k);
       col+=vec3(.41,.23,.065)*r*r*k;
     }
+    col=mix(col,col*vec3(1.22,.86,.54)+vec3(.62,.27,.071)*lightThrough,sunPath.z);
     gl_FragColor=vec4(col,clamp(alpha,0.,1.)*visibility*(1.-veil));
     #include <colorspace_fragment>
   }
@@ -108,6 +111,8 @@ export function silk(){
         uniforms,...(room?{}:test),side:DoubleSide,transparent:true,forceSinglePass:true,depthWrite:false,vertexColors:true,
         vertexShader:`
           uniform float clock;
+          uniform vec4 sunPath;
+          varying float lightThrough;
           ${sway}
           uniform mat4 poses[12];
           attribute float part;
@@ -123,6 +128,8 @@ export function silk(){
             }else p+=bend(p);
             visibility=1.-.7*smoothstep(1.65,5.8,-p.z);
             depth=p.z;
+            vec3 dir=normalize(p-vec3(0.,.41,.8));
+            lightThrough=smoothstep(.62,.985,dot(dir,normalize(vec3(sunPath.xy,-1.))));
             gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
           }`,
         fragmentShader:fibres(room)

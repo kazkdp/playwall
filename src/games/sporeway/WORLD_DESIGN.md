@@ -36,7 +36,7 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The lantern tree and belfry fall into shade. The two mushroom passages fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
 
-The first three arrivals in each valley keep their cap, size and luggage throughout the session. They emerge from a covered walk, pause to face the player, wave in turn and head back under cover. A late arrival waits for the next outing. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
+The first three arrivals in each valley keep their cap, size and luggage throughout the session. They emerge from a covered walk, pause to face the player, wave in turn and head back under cover. The first outing starts 1.4 seconds after the third rescue. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
 
 | World | Where to look |
 | --- | --- |
@@ -44,6 +44,21 @@ The first three arrivals in each valley keep their cap, size and luggage through
 | Lantern Grove | The party crosses from the stem gallery toward the terraced cottages. |
 | Bluebell Hollow | Look through the gap beside the belfry, above the water. |
 | Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
+
+## Time, weather and village life
+
+Each valley has five connected periods of light. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. A new valley changes its sky behind the transition veil.
+
+| Valley | Crossing sequence | What to watch and hear |
+| --- | --- | --- |
+| Clover Glen | Sunrise, mist, sunshine, a shower, warm afternoon | Sun on dew, two ladybirds on stems, larks, a wooden wheel turning beside the stream |
+| Lantern Grove | Afternoon, rain, gold, dusk, lantern night | The bridge lamps light in order, the gills glow and the returning party carries hand lanterns. Listen for timber and night insects. |
+| Bluebell Hollow | Twilight, moonrise, rain, clearing skies, starlight | Ripples, reflected light, flexing petals, water beating against the paddles, frogs and a brass bell on arrival |
+| Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |
+
+Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of the grove. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
+
+The first rescue lights a home. Three start the village walk, five bring chimney smoke and ten occupy more homes. Finishing the first crossing lights the village for the rest of the session, including replay. Lanterns along the Grove bridge follow dusk independently. Room-scale scenery stays behind the stencil and the floor stays fixed.
 
 ## Spend the Quest budget where a head turn reveals it
 

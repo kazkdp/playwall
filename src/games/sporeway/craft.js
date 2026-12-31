@@ -82,6 +82,7 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
     varying vec3 pigment, norm, local, viewDir;
     varying float id;
     uniform float clock, night, harvest, welcome;
+    uniform vec4 sunPath,weather;
     ${header}
     void main(){
       vec3 p=position,n=normal;
@@ -102,6 +103,7 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
     varying vec3 pigment,norm,local,viewDir;
     varying float id;
     uniform float clock,night,harvest,welcome;
+    uniform vec4 sunPath,weather;
     ${fragmentHeader}
     float hash(vec2 p){
       vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -109,8 +111,9 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
     }
     void main(){
       vec3 n=normalize(norm),v=normalize(viewDir);
-      float key=max(0.,dot(n,normalize(vec3(-.49,.82,.38))));
+      float key=max(0.,dot(n,normalize(vec3(-.32+sunPath.x*.63,.55+sunPath.y*.53,.38))));
       vec3 light=mix(vec3(.42,.42,.48),vec3(.72,.76,.79),.5+.5*n.y)+key*vec3(.62,.51,.37);
+      light*=mix(vec3(1.),vec3(1.19,.91,.71),harvest*(.35+.65*key));
       vec3 c=pigment*light*mix(vec3(1.),vec3(.47,.64,.86),night);
       float rim=pow(1.-abs(dot(normalize(mat3(viewMatrix)*n),v)),3.);
       c+=.082*rim*vec3(1.,.91,.7);
