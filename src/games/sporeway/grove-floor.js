@@ -9,14 +9,14 @@ import { BARK,BLADE,ROOF } from './acorn-village.js';
 export const MOSS=10,STONE=16;
 const {sin,cos,abs}=Math;
 
-export function forebank(l,w,bed,rand){
+export function forebank(l,w,bed,rand,field=false){
   const g=new Clay(),floor=l.floor-l.y;
   const depth=Math.min(.192,.79*l.sill);
   const rim=x=>Math.max(floor+.092,bed(x,0)+.02);
   const height=(x,v)=>floor+v*(rim(x)-floor);
   const contour=x=>.74+.109*sin(14*x)+.061*cos(28*x+2);
   g.tag=STONE;
-  g.grid(54,5,(u,t)=>{
+  g.grid(field?38:54,field?3:5,(u,t)=>{
     const x=(2*u-1)*w;
     g.vertex(x,height(x,t),.003+.018*contour(x)*sin(t*Math.PI),0xffffff,.19+.15*t);
   },false);
@@ -27,7 +27,7 @@ export function forebank(l,w,bed,rand){
     const phase=rand()*TAU,tilt=rand()*.28-.14;
     const base=height(x,lo),h=height(x,hi)-base;
     const fluff=Math.min(.061,h*.21)*cover;
-    const n=14;
+    const n=field?10:14;
     function point(a,t,extra){
       const s=sin(a),c=cos(a);
       const q=1+.092*cos(3*a+phase)+.06*sin(5*a+.31*phase);
@@ -39,7 +39,7 @@ export function forebank(l,w,bed,rand){
       const z=.022+(front*profile*q+extra)*v;
       return V(px,y,z);
     }
-    const toe=a=>.79+.093*sin(4*a+phase)-.34*ease((cos(3*a+phase)-.33)/.67);
+    const toe=a=>.79+.093*sin(4*a+phase)-(field?.54:.34)*ease((cos(3*a+phase)-.33)/.67);
     g.tag=STONE;
     g.grid(n,cover?5:6,(u,v,i,j)=>{
       const t=[0,.08,.28,.76,.94,1,1][j],a=u*TAU;
@@ -62,12 +62,20 @@ export function forebank(l,w,bed,rand){
   }
   // Stagger the joints. The last course breaks up into smaller stones
   // against the floor, with more ground exposed between groups.
-  for(const [row,span] of [[0,.47],[1,.355],[2,.408],[3,.214]]){
+  const courses=field?[[0,.596],[1,.491],[2,.358]]:[[0,.47],[1,.355],[2,.408],[3,.214]];
+  for(const [row,span] of courses){
     let left=-w-.13*rand();
     while(left<w){
       const width=span*(.68+.57*rand()),x=left+width*.5;
       const lo=[.42,.167,-.17,-.24][row],hi=[1,.72,.41,.16][row];
-      crag(x,width*.608,lo,hi+(rand()-.5)*.166,(.059+row*.025)*contour(x),
+      if(field){
+        // Tip the bedding across the bank and interrupt it with broad
+        // shoulders and low, half-buried stones at the foot.
+        const slope=.143*sin(x*5.2)+.072*cos(x*9.8);
+        crag(x,width*.646,[.31,.026,-.21][row]+slope,
+          [1,.653,.319][row]+slope*(row?.93:.39),(.094+.023*row)*contour(x),
+          row===0||rand()>.41?.73+rand()*.48:0);
+      }else crag(x,width*.608,lo,hi+(rand()-.5)*.166,(.059+row*.025)*contour(x),
         (row===0||rand()>.38)?.64+.49*rand():0);
       left+=width;
     }
@@ -90,17 +98,34 @@ export function forebank(l,w,bed,rand){
         [.005,r,.72*r,0xefa239],[.016,r*.64,.52*r],[.019,0]],0x9d4017,9,.11);
     }
   }
-  root(-w*.55,1);
-  root(w*.61,-1);
-  for(let j=0;j<17;j++){
-    const x=w*(j/8-1),y=rim(x);
-    g.tag=MOSS;
-    cushion(g,x,y,.029,w*.119,.041+.046*rand(),.072,rand()*TAU,8);
-    if(j%4===1){
-      const tip=V(x+.035,y+.097,.107);
-      g.tag=BLADE;
-      g.cord([V(x,y-.05,.042),V(x+.008,y+.058,.076),tip],[.006,.004,.003],0x749332,5);
-      trefoil(g,tip,.079,j,.53,BLADE);
+  if(field){
+    // Skirts connect to the same soil rim as the stones. Deep scallops
+    // expose patches of granite and occasionally trail down to the roots.
+    for(let j=0;j<5;j++){
+      const x=w*(j*.4-.8),r=w*(.186+.077*rand()),phase=rand()*TAU;
+      g.tag=MOSS;
+      g.grid(13,5,(u,t,i,k)=>{
+        const a=x+(2*u-1)*r,h=rim(a);
+        const drop=(.056+.176*(.5+.5*cos(10*u+phase))**3+.024*sin(18*u+phase))*sin(Math.PI*u);
+        const y=h+.034*sin(Math.PI*u)+.017*sin(8*u+phase);
+        g.vertex(a,y-[.04,0,.012,.68*drop,drop,drop*.89][k],
+          [.002,.061,.109,.117,.108,.053][k]*(.87+.16*sin(u*9)),
+          0xffffff,[.66,1.07,.96,.85,.49,.19][k]);
+      },false);
+    }
+  }else{
+    root(-w*.55,1);
+    root(w*.61,-1);
+    for(let j=0;j<17;j++){
+      const x=w*(j/8-1),y=rim(x);
+      g.tag=MOSS;
+      cushion(g,x,y,.029,w*.119,.041+.046*rand(),.072,rand()*TAU,8);
+      if(j%4===1){
+        const tip=V(x+.035,y+.097,.107);
+        g.tag=BLADE;
+        g.cord([V(x,y-.05,.042),V(x+.008,y+.058,.076),tip],[.006,.004,.003],0x749332,5);
+        trefoil(g,tip,.079,j,.53,BLADE);
+      }
     }
   }
   // Soften the toe into the physical floor. Short furniture surveys

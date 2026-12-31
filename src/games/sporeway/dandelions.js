@@ -18,7 +18,7 @@ export function leaf(g,root,angle,length,rise,w,arch,near,tag=BLADE){
       root.z+cos(angle)*d-sin(angle)*side);
   }
   g.tag=tag;
-  const rows=near?26:9;
+  const rows=near?20:7;
   g.grid(near?4:2,rows,(u,t,i,j)=>{
     const edge=abs(2*u-1),tooth=j%3===1 && t<.81?edge**3:0;
     const b=(u*2-1)*(.59+.56*tooth+.4*t**5);
@@ -28,8 +28,8 @@ export function leaf(g,root,angle,length,rise,w,arch,near,tag=BLADE){
   },false);
   if(!near)return;
   const rib=[];
-  for(let j=0;j<=13;j++)rib.push(point(j/13,0));
-  g.cord(rib,rib.map((_,j)=>.003+w*.052*(1-j/13)),0xcadd57,5);
+  for(let j=0;j<=10;j++)rib.push(point(j/10,0));
+  g.cord(rib,rib.map((_,j)=>.003+w*.052*(1-j/10)),0xcadd57,3);
   for(const j of [4,10,16]){
     const t=j/rows;
     for(const sign of [-1,1]){
@@ -48,14 +48,14 @@ export function leaf(g,root,angle,length,rise,w,arch,near,tag=BLADE){
 // A curved scape ends in a ring of recurved green bracts. Even the
 // underside of the blossom has a silhouette from below the landing.
 function stalk(g,base,tip,r,bow,near){
-  const path=[],radii=[],n=near?15:7;
+  const path=[],radii=[],n=near?12:6;
   for(let i=0;i<=n;i++){
     const t=i/n,s=sin(t*PI),p=base.clone().lerp(tip,t);
     p.x+=bow*s;p.z-=abs(bow)*.68*s;
     path.push(p);radii.push(r*(1.28-.54*t+.24*t**9));
   }
   g.tag=STALK;
-  g.cord(path,radii,0x89aa38,near?12:6);
+  g.cord(path,radii,0x89aa38,near?10:5);
 }
 function bracts(g,p,r,n){
   g.tag=STALK;
@@ -82,7 +82,7 @@ function bloom(g,p,r,tilt,near,rand){
       const a=TAU*(k+.35*rand())/n+j*2.4;
       const len=(.91+.14*rand())*(1-.85*v),h=.05+.42*v+.093*rand();
       const curl=.18*rand(),base=.24*(1-v);
-      g.grid(near?3:2,near?5:3,(u,t)=>{
+      g.grid(2,near?5:2,(u,t)=>{
         const b=2*u-1,w=(.018+.056*t)*(.97-.24*v)*b;
         const d=base+(len-base)*t+.046*sin(PI*t)-(u===.5?.02:0)*t**12;
         const y=h*t+.095+.049*abs(b)*t+curl*t**4-.096*sin(PI*t)*(1-v);
@@ -106,33 +106,53 @@ function bloom(g,p,r,tilt,near,rand){
 function bud(g,p,r){
   bracts(g,p,r,9);
   g.tag=STALK;
-  g.grid(24,6,(u,t,i,j)=>{
+  g.grid(16,6,(u,t,i,j)=>{
     const a=u*TAU,w=r*[.28,.81,1,.91,.66,.55,0][j]*(i%2?1:.91);
     g.vertex(p.x+sin(a)*w,p.y+r*(2.41*t-.45),p.z+cos(a)*w,
       j>4?0xffbe13:i%2?0x9cba38:0x548132,.54+.45*t);
   });
 }
 
-// As in the grove, a golden-angle spiral spaces radial seeds over the
-// sphere. A single missing wedge exposes the pitted honeycomb beneath.
-function clockHead(g,silk,p,r,count,loss,rand){
-  const near=count>100;
-  const core=.227*r;
-  bracts(g,p,core*1.82,near?14:6);
+// Use a sunflower spiral for the seed sockets, with the windward rim
+// torn away in small scallops. Larger empty cells expose amber lips and
+// dark recessed centres instead of a collection of sawn-off shafts.
+function clockHead(g,silk,p,r,count,loss,rand,hero){
+  const near=count>100,core=.209*r;
+  bracts(g,p,core*1.82,near?12:5);
   g.tag=HEART;
-  g.bean(p.x,p.y,p.z,core,core,core,0xca903e,near?20:10,near?11:5);
+  g.bean(p.x,p.y,p.z,core,core,core,0xcb8435,near?17:8,near?9:4);
+  const fixed=[],loose=[];
   for(let j=0;j<count;j++){
     const a=j*2.39996,y=(j+.5)*2/count-1,w=Math.sqrt(1-y*y);
-    const dir=V(w*cos(a),y,w*sin(a)),base=p.clone().addScaledVector(dir,core*.94);
+    const dir=V(w*cos(a),y,w*sin(a)),base=p.clone().addScaledVector(dir,core*.976);
     if(y<-.94)continue;
-    const bare=dir.x*.72+dir.z*.63+dir.y*.29+.096*sin(5*a)>1-loss;
-    if(near){
-      const q=base.clone().addScaledVector(dir,r*(bare?.017:.115));
-      const k=r*(bare?.024:.034);
-      g.cord([base,q],[k,k*.52],bare?0xffda83:j%3?0x934d1a:0xc37924,5);
+    const bare=dir.x*.69+dir.z*.64+dir.y*.32+.119*sin(5*a)+.05*cos(21*y)>1-loss;
+    if(bare&&near){
+      const across=V(sin(a),0,-cos(a)),out=V().crossVectors(dir,across),q=V();
+      g.grid(5,2,(u,v,i,k)=>{
+        const angle=u*TAU+a,d=r*[.034,.026,.012][k];
+        q.copy(base).addScaledVector(dir,r*[0,.021,.008][k])
+          .addScaledVector(across,d*sin(angle)).addScaledVector(out,d*cos(angle));
+        g.vertex(q.x,q.y,q.z,[0xbd6a22,0xffcf72,0x64331d][k]);
+      });
     }
-    if(!bare)silk.parachute(base,dir,r*(.593+.094*rand()),r*(near?.169:.289),near?9:6,.57+.34*y+.16*rand());
+    if(bare)continue;
+    const length=r*(.566+.146*rand()+.028*sin(a*3)),radius=r*(near?.144:.276)*(.84+.41*rand());
+    const seed=[base,dir,length,radius,near?8:6,.62+.265*y+.22*rand()];
+    if(hero&&dir.z>.23&&dir.y>-.12&&loose.length<12)loose.push(seed);
+    else {
+      fixed.push(seed);
+      if(near){
+        const q=base.clone().addScaledVector(dir,r*(.083+.042*rand()));
+        const k=r*.033;
+        g.cord([base,q],[k,k*.31],j%3?0x914217:0xe5922c,3);
+      }
+    }
   }
+  // Keep the room subset first in the index buffer. Choose facing seeds
+  // from different latitudes so a release leaves distinct small gaps.
+  for(const seed of loose)silk.parachute(...seed,true);
+  for(const seed of fixed)silk.parachute(...seed);
 }
 export function flowers(g,silk,home,bed,x){
   const rand=random(home?684:106);
@@ -141,33 +161,27 @@ export function flowers(g,silk,home,bed,x){
     stalk(g,V(bx,bed(bx,z)-.24,z-.08),p,r*(style==='bud'?.35:.102),bow,near);
     if(style==='sun')bloom(g,p,r,near?.84:.54,near,rand);
     else if(style==='bud')bud(g,p,r);
-    else clockHead(g,silk,p,r,near?198:r>.31?64:42,loss,rand);
+    else clockHead(g,silk,p,r,near?(loss>.7?114:213):47,loss,rand,near&&loss<.7);
     return p;
   }
-  let launch;
+
   if(home){
-    launch=grow(-.408,1.064,-1.084,.481,-.282,'seed',true,.194);
-    grow(.95,.906,-1.79,.374,.21,'seed',true,.83);
+    grow(-.487,1.15,-1.20,.646,-.244,'seed',true,.235);
+    grow(1.056,1.122,-1.68,.407,.242,'seed',true,.85);
     grow(-1.38,.69,-.84,.301,-.18,'sun');
     grow(.99,.41,-.762,.089,.153,'bud');
   }else{
     grow(x-.861,.827,-1.06,.554,-.249,'sun',true);
-    launch=grow(.646,1.021,-1.51,.371,.202,'seed',true,.31);
+    grow(.664,1.054,-1.46,.464,.219,'seed',true,.355);
     grow(1.12,.432,-1.15,.331,.18,'sun');
     grow(-1.24,.54,-.754,.112,-.114,'bud');
   }
-  grow(-1.61,1.32,-1.89,.46,-.32,'seed',false,.55);
+  grow(-1.91,1.51,-2.36,.384,-.32,'seed',false,.49);
   grow(.088,1.52,-3.68,.418,-.31,home?'sun':'seed');
   grow(1.89,1.46,-.963,.41,.26,'seed',false,.29);
   grow(-2.42,.73,-2.91,.47,.38,'sun');
   grow(-.86,1.66,-4.05,.123,-.21,'bud');
   grow(1.72,1.5,-3.64,.534,.4,home?'seed':'sun');
-  // Loose seeds share the same batch and movement as the nearest head.
-  for(let i=1;i<=6;i++){
-    const r=.044+.016*rand();
-    silk.parachute(V(0,-r*1.68,0),V(0,1,0),r*1.68,r,12,.98,i);
-  }
-  return launch.add(V(home?.208:-.183,.035,.153));
 }
 
 export function foliage(g,bed,x,home){
@@ -183,7 +197,7 @@ export function foliage(g,bed,x,home){
     for(let j=0;j<5;j++){
       const X=sign*(1.18+rand()*.46),z=-.49-.29*j;
       leaf(g,V(X,bed(X,z)-.21,z),-sign*1.67,.24+rand()*.41,
-        1.03+rand()*1.52,.138+rand()*.17,.41,true);
+        1.03+rand()*1.52,.138+rand()*.17,.41,j<2);
     }
     const X=x+(sign<0?-1.26:.674),z=-.41;
     for(const [a,len,rise,w,arch] of [[1.01,.384,.21,.169,.28],[1.83,.45,.64,.14,.18],[2.64,.603,.334,.155,.29]]){

@@ -44,15 +44,15 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 
 ## Dandelion Meadow · crossings 16–20
 - woodland.js prepares the pollen post then seed roost during Moon Garden’s celebration. dandelion-meadow.js reuses the grove mask, bed, bracket, forebank and hollow doorway. Keep the slope below the room rock at the glass and scale the foreground roots to the survey.
-- seed-houses.js fits the door, gallery and stairs to wallPoint(). Tags 28–29 follow the boarding ramp. Add 64 for the gallery and left bridge or 96 for the right bridge. The remote terraces stay fixed.
-- dandelions.js and seed-silk.js share bend() and gust(). Delay arrival by 1.1 s. Preserve the seed cups, cut leaves and main blooms on low. Drop the secondary rosettes. Keep the existing rescue parachutes and traveller batches separate.
+- seed-houses.js fits the door, gallery and stairs to wallPoint(). Tags 28–29 follow the ramp. Add 64 for the gallery and left bridge or 96 for the right bridge. seed-trade.js uses 44–51 for the workshop, lifts, washing and villagers.
+- meadow-life.js watches arrivals, falls, bird and cheer. The 18 s wind reaches the roost 1.1 s later. dandelions.js and seed-silk.js share bend(). Three post seeds cross above the route and shrink near eyes and hands. Keep rescue parachutes separate.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 
 ## Checks
-- Sporeway 40/40 including both hand-delivery doors and all 20 CPU crossings with connected timber. Full npm test passed 691/691. Production build passed with existing Zod, source map and chunk size warnings. Input unchanged. No IWER rerun or physical Quest check.
-- 18 surveys, 13,500 foot probes, 1,260 low rays and 432 lane and arch rays. Visible geometry and transforms for all prior crossings and three revisits matched 0e2e316 in the CPU harness.
-- Isolated mono WebGL, mirrored 1.22 m survey. Post 6 draws and 63,744 triangles, low 6 and 61,440. Roost 7 and 76,659, low 7 and 74,211. One shared texture. Zero remaining geometries or textures after harness cleanup.
+- Sporeway 41/41 including room flights, both hand-delivery doors and all 20 CPU crossings with connected timber. Full npm test passed 692/692. Production build passed with existing Zod, source map and chunk size warnings. Input unchanged. No IWER rerun or physical Quest check.
+- 18 surveys, 13,500 foot probes, 1,260 low rays and 432 lane and arch rays. Visible geometry and transforms for all prior crossings and three revisits matched e16a936 in the CPU harness.
+- Isolated mono WebGL, mirrored 1.22 m survey. During flight the post used 7 draws and 56,001 triangles, low 7 and 54,209. Roost 7 and 66,655, low 7 and 64,751. One shared texture. Zero remaining geometries or textures after harness cleanup.
 
 ## Next on Quest 3
 1. Check the 15→16 and 20→8 transitions, hand clearance on 19 and both branches on 20.
-2. Lean and crouch to check the roots, door and seed shimmer. Measure sustained stereo frame time with the party in view.
+2. Lean and crouch to check the roots, door, seed shimmer and overhead flights. Measure sustained stereo frame time with the party in view.

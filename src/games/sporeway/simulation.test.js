@@ -636,3 +636,43 @@ test(`the ${name} door clears an arriving traveller and closes after they enter`
   banks.dispose();
 });
 }
+
+test('room flights stay above the crossing, clear the eye and hands, and retire on replay',async()=>{
+  const {woodland}=await import('./woodland.js');
+  for(const side of [-1,1]){
+    const l=survey(1.22,.75,V(.13*side,.2,.93),{floorY:-1.25,z1:side<0?.59:3,scanned:true});
+    const root=new Group(),banks=woodland(root,l,{}),s=simulation(l,()=>{},15);
+    const draw=()=>{
+      banks.update(s,1,transition(s));
+      root.updateMatrixWorld(true);
+    };
+    s.world.time=6;draw();
+    const room=root.getObjectByName('Room seeds');
+    const poses=room.material.uniforms.poses.value;
+    const p=V(),h=s.palms[0],flying=new Set();
+    for(let frame=0;frame<=140;frame++){
+      s.world.time=8+frame*.05;draw();
+      if(!room.visible)continue;
+      for(let i=0;i<3;i++){
+        p.setFromMatrixPosition(poses[i]).applyMatrix4(room.matrixWorld);
+        if(p.z<0||poses[i].getMaxScaleOnAxis()<.01)continue;
+        assert(p.z<l.depth && p.y>l.y+.7);
+        if(flying.has(i))continue;
+        flying.add(i);
+        for(const target of [s.eye,h.p]){
+          h.seen=target===h.p;
+          target.copy(p);draw();
+          assert.equal(poses[i].getMaxScaleOnAxis(),0);
+          s.eye.copy(l.eye);h.seen=false;draw();
+        }
+      }
+    }
+    assert.equal(flying.size,3);
+    s.world.time=12.3;draw();
+    const replay=simulation(l,()=>{},7);
+    replay.world.time=18;
+    banks.update(replay,.4,transition(replay));
+    root.traverseVisible(o=>assert.notEqual(o,room));
+    banks.dispose();
+  }
+});

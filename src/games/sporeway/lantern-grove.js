@@ -69,8 +69,8 @@ export function ground(g,l,x,home,rand,field=false){
   // Quadratic spacing keeps the detail at the sill. The near face runs
   // right up to the mask, including at child height in a short room.
   const X=u=>9*(u-.5)*(1+5*(u-.5)**2);
-  const columns=field?52:70;
-  g.grid(columns,field?18:home?22:28,(u,v)=>{
+  const columns=field?46:70;
+  g.grid(columns,field?16:home?22:28,(u,v)=>{
     const a=X(u),z=-v*(2.41+12*v);
     g.vertex(a,height(a,z),z,0x648944,.51+.42*rand());
   },false);
@@ -78,15 +78,16 @@ export function ground(g,l,x,home,rand,field=false){
     const a=X(u);
     g.vertex(a,bottom*v+(1-v)*height(a,0),0,0x5c4634,.59-.47*v);
   },false);
-  for(let i=0;i<33;i++){
-    const X=(i-16)*.081,z=-.128-.074*rand(),r=.096+.087*rand();
+  const lip=field?10:16;
+  for(let i=0;i<=2*lip;i++){
+    const X=(i-lip)*(field?.117:.081),z=-.128-.074*rand(),r=.096+.087*rand();
     const Y=height(X,z),base=bottom-Y;
     g.tag=BED;
-    g.lathe(X,Y,z,[[base,r*.89,.112],[-.11,r,.114],[0,r*.88,.107],[.04,0]],0x736049,9,.063);
+    g.lathe(X,Y,z,[[base,r*.89,.112],[-.11,r,.114],[0,r*.88,.107],[.04,0]],0x736049,field?7:9,.063);
     g.tag=MOSS;
-    cushion(g,X,Y-.008,z,r,.059+.092*rand(),.093,rand()*TAU,10);
+    cushion(g,X,Y-.008,z,r,.059+.092*rand(),.093,rand()*TAU,field?7:10);
   }
-  for(let i=0;i<(field?27:home?48:59);i++){
+  for(let i=0;i<(field?18:home?48:59);i++){
     const X=(rand()-.5)*6,z=-.23-rand()**2*4.4,r=.064+rand()*.25;
     const lane=abs(X-x+.11)<.38+r&&z>-(home?.45:1.04)-r;
     if(lane||home&&X<-.49&&z< -1.23)continue;

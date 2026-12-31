@@ -510,7 +510,7 @@ function portal(root,l,b,u,plants,minDock,art,perches,growth){
     if(!field && (inField || s.level===14 && s.cheer>(b?.32:.09))){
       field=dandelionMeadow(stage,interior,l,b,{...glenUniforms,growth},mask.material,test);
     }
-    field?.(inField,b?scene.destination:scene.departure,quality,s.door,time);
+    field?.(inField,b?scene.destination:scene.departure,quality,s);
     lantern?.(inGrove,b?scene.destination:scene.departure,quality,s.door);
     glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
     glen(inGlen,quality);

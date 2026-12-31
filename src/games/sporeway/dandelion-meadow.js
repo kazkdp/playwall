@@ -1,6 +1,6 @@
 import { Clay,group,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { gust } from './landscape.js';
+import { meadowLife } from './meadow-life.js';
 import { doorway,BARK,OAK,PANE,STUCCO,TURF,BLADE,DEW,ROOF } from './acorn-village.js';
 import { STEM,ARCH } from './giant-caps.js';
 import { aperture,ground,sky,bracket,SKY,BED,SHELF,PORE } from './lantern-grove.js';
@@ -8,14 +8,38 @@ import { forebank,MOSS,STONE } from './grove-floor.js';
 import { velvet } from './moss.js';
 import { silk,sway } from './seed-silk.js';
 import { flowers,foliage,STALK,RAY,HUSK,HEART } from './dandelions.js';
+import { dockLight,cascade,GEAR,CABIN,GLASS,RESIDENT,PORTER,PULLEY,CORD,LAUNDRY } from './seed-trade.js';
 import { roost,post } from './seed-houses.js';
 
 const common=`
-  uniform float lift,veil;
+  uniform float lift,veil,neighbours,beacon,parade,hoist;
   uniform vec3 foot;
+  varying vec3 eyeLocal;
 `;
 const movement=`
-  if(part>=96.){
+  if(part==${GEAR}.){
+    float theta=clock*.421+.66*breeze.y;
+    vec2 axis=vec2(foot.x-.818,.16);
+    mat2 rotation=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+    p.xy=axis+rotation*(p.xy-axis);
+    n.xy=rotation*n.xy;
+    id=${OAK}.;
+  }else if(part==${RESIDENT}.||part==${PORTER}.){
+    float visible=part==${PORTER}.?1.-alarm:neighbours;
+    p.z-=.128*(1.-visible);
+    p.y-=.031*(1.-visible);
+    p.y+=.004*visible*sin(5.*clock+9.*p.x);
+    if(visible<.01)p=vec3(0.);
+  }else if(part==${PULLEY}. || part>=${CORD}.&&part<${LAUNDRY}.){
+    float weight=part==${PULLEY}.?1.:(part-${CORD}.)*2.;
+    p.y+=weight*hoist*.232;
+    id=${OAK}.;
+  }else if(part>=${LAUNDRY}. && part<${RESIDENT}.){
+    float loose=(part-${LAUNDRY}.)*2.;
+    p.z+=loose*(.022*sin(clock*3.4+position.x*8.)+.047*breeze.y);
+    p.x+=loose*.031*breeze.y;
+    id=${HUSK}.;
+  }else if(part>=96.){
     id-=96.;
     p.y+=lift*(1.-smoothstep(foot.x+.367,1.04,p.x))*(1.-smoothstep(.237,.667,p.y));
   }else if(part>=64.){
@@ -31,6 +55,7 @@ const movement=`
   }else if(part==${BLADE}. || part==${DEW}. || part==${STALK}. || part==${RAY}. || part==${HEART}.){
     p+=bend(p);
   }
+  eyeLocal=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-p;
 `;
 
 // Local light is independent of the room rig. The same slanting bands of
@@ -57,7 +82,9 @@ const light=`
     float beam=sun*(.29+.71*key);
     float dx=p.x-foot.x;
     vec3 shade=mix(vec3(.49,.678,.73),vec3(1.14,1.04,.79),.29+.71*sun);
-    if(tag==${STONE}.){
+    if(tag==${RESIDENT}.||tag==${PORTER}.){
+      c=pigment*(.89+.42*key);
+    }else if(tag==${STONE}.){
       c=granite(p,n,.17+.64*key,beam,pigment.g)*pigment.r*vec3(.78,.78,.69);
     }else if(tag==${MOSS}. || tag==${BED}. || tag==${TURF}.){
       vec3 moss=turf(p,n,beam,rim)*(.57+.57*beam)*pigment.r;
@@ -74,24 +101,28 @@ const light=`
         float feet=length(vec2(dx+.093+guest*.076,1.31*(p.z-foot.z+.097)));
         c*=.46+.54*smoothstep(.006,.032,feet);
       }
-    }else if(tag==${STEM}.){
+    }else if(tag==${STEM}.||tag==${CABIN}.){
       float flutes=.5+.5*sin(64.*p.x+63.*p.z+1.6*sin(p.y*8.));
       vec3 skin=mix(vec3(.041,.147,.084),vec3(.403,.508,.119),.42*flutes+.46*key);
       c=skin*(.77+.26*texture(growth,p*3.).r)*(.62+.38*sun);
       c+=vec3(.23,.133,.021)*rim;
     }else if(tag==${ARCH}.){
       c=mix(pigment,vec3(1.24,.55,.13),smoothstep(.062,.241,-p.z));
+    }else if(tag==${GLASS}.){
+      c=mix(vec3(.026,.049,.049),pigment*vec3(2.1,1.5,1.),beacon);
     }else if(tag==${PANE}.){
       c=pigment*vec3(2.18,1.27,.92)*(.97+.38*welcome+.066*sin(clock*1.9+p.x*6.));
     }else if(tag==${DEW}.){
-      float glint=max(0.,dot(n,normalize(vec3(-.62,.71,.38))));
-      c=vec3(.036,.176,.114)+vec3(.49,.82,.71)*rim+1.34*pow(glint,16.);
+      vec3 halfSun=normalize(vec3(-.62,.71,.38)+.44*normalize(eyeLocal));
+      float glint=max(0.,dot(n,halfSun));
+      c=vec3(.036,.176,.114)+vec3(.49,.82,.71)*rim+1.34*pow(glint,16.)+vec3(.66,.58,.43)*pow(glint,52.);
       c+=vec3(.41,.73,.28)*pow(max(0.,-n.y),5.);
     }else if(tag==${RAY}.){
       c=pigment*(.77+.39*abs(n.y)+.18*rim)+vec3(.24,.084,.002)*key;
     }else if(tag==${BLADE}. || tag==${STALK}. || tag==${HUSK}.){
       c*=shade;
-      c+=pigment*(.24+.42*rim+.19*gold);
+      float back=max(0.,dot(-n,normalize(vec3(-.55,.72,-1.))));
+      c+=pigment*(.19+.42*rim+.19*gold)+pigment*vec3(.87,.68,.18)*back*sun;
       c*=.7+.3*smoothstep(-.41,.16,p.y);
     }else if(tag==${BARK}. || tag==${OAK}. || tag==${PORE}. || tag==${ROOF}. || tag==${STUCCO}.){
       vec4 grain=texture(growth,p*vec3(2.73,1.2,2.41));
@@ -99,18 +130,30 @@ const light=`
       if(tag==${BARK}. || tag==${PORE}.){
         c=mix(c,vec3(.051,.124,.033)*(.51+.47*grain.r),smoothstep(.5,.91,grain.g-p.y*.39));
         c*=.43+.57*smoothstep(-.28,.028,p.y);
+        float cavity=1.-smoothstep(.07,.298,length(vec2(dx+.11,p.y+.131)));
+        c*=1.-.71*cavity;
       }
     }
     if(foot.y>.5){
+      vec3 terrace=p-vec3(-.729,.262,-.688);
+      float hearth=1.-smoothstep(.06,.38,length(terrace));
+      c+=vec3(.34,.122,.012)*beacon*hearth*hearth;
       float door=1.-smoothstep(.05,.305,length(vec3(dx,p.y-.082,p.z+.06)));
       c+=vec3(.89,.328,.048)*door*door*(.68+welcome);
     }else{
       float counter=length(vec3(dx+.818,p.y-.146,p.z+.517)*vec3(.56,1.,1.));
-      c+=vec3(.42,.149,.017)*(1.-smoothstep(.071,.329,counter));
+      c+=vec3(.272,.098,.013)*(1.-smoothstep(.071,.329,counter));
     }
     float far=smoothstep(.63,6.5,length(p*vec3(.74,.54,1.)));
     c=mix(c,mix(air,amber,.63*gold),.92*far);
-    c+=gold*vec3(.093,.064,.031)*smoothstep(.51,3.,-p.z);
+    // The shafts are painted onto distant surfaces only. The bright
+    // band travels across the clearing as the last traveller steps in.
+    float shaft=smoothstep(.42,.93,sin(7.8*dir.x+5.2*dir.y+.64*sin(.47*clock)));
+    c+=gold*vec3(.226,.166,.067)*(.36+.64*shaft)*smoothstep(.44,3.,-p.z);
+    if(parade>-.8){
+      float wave=1.-smoothstep(.02,.44,abs(.49-.54*p.x-.13*p.z-parade));
+      c+=wave*(.28+.54*key)*vec3(.93,.501,.065);
+    }
   }
   c*=mix(vec3(1.),vec3(1.13,.889,.74),harvest);
   c*=mix(vec3(1.),vec3(.44,.64,.83),night);
@@ -120,32 +163,49 @@ const light=`
 // Fine descending taproots cross the joints of the ledges. The small
 // rosettes sit on the room face, below the timber even in a short survey.
 function verge(l,w,bed,home){
-  const rand=random(home?389:101),g=forebank(l,w,bed,rand);
+  const rand=random(home?389:101),g=forebank(l,w,bed,rand,true);
   const start=g.pos.length,depth=.192,floor=l.floor-l.y;
   for(const sign of [-1,1]){
-    const x=w*sign*(home?.73:.64);
+    const x=w*sign*(sign>0?.56:home?.49:.39);
     const top=Math.max(floor+.09,bed(x,0));
     const at=(dx,t,z)=>V(x+sign*dx,top+(floor-top)*t,z*depth);
+    const path=[at(-.219,-.032,.29),at(-.197,.108,.61),at(-.127,.263,.73),at(.043,.352,.74),
+      at(.093,.51,.81),at(.06,.756,.84),at(.213,.92,.72),at(.263,1,.55)];
     g.tag=BARK;
-    const path=[at(-.233,.07,.21),at(-.155,.17,.39),at(-.106,.31,.56),at(.03,.38,.61),
-      at(.089,.56,.77),at(.063,.79,.76),at(.146,.96,.54)];
-    g.cord(path,[.036,.036,.027,.021,.014,.009,.002],0x994c1a,6);
-    g.cord([path[3],at(-.04,.52,.67),at(-.011,.67,.69),at(-.117,.73,.48)],
-      [.019,.014,.01,.001],0x874222,5);
+    g.cord(path,[.048,.079,.061,.047,.044,.033,.017,.002],0x9f5122,9);
+    g.cord([path[2],at(-.227,.36,.771),at(-.271,.61,.79),at(-.482,.72,.78),at(-.59,.872,.42)],
+      [.044,.039,.028,.019,.003],0x753520,7);
+    g.cord([path[4],at(.16,.65,.79),at(.204,.77,.47)],[.032,.021,.004],0xb06533,6);
+    g.cord([path[5],at(-.044,.88,.85),at(-.19,.98,.77)],[.018,.011,.002],0x854325,5);
+    cascade(g,at(.05,.348,.788),Math.min(.397,.56*(top-floor)),sign);
+    cascade(g,at(-.236,.386,.81),Math.min(.196,.51*(top-floor)),-sign);
     for(let i=0;i<5;i++){
-      const p=at((i-2)*.062,.14+.19*rand(),.43);
+      const p=at((i-2)*.062,.27+.104*rand(),.756);
       g.tag=HUSK;
       for(let j=0;j<3;j++){
-        g.leaf(p.x,p.y,p.z,j%2?1.4:-1.39,.049+.043*rand(),.017,.079*rand(),j?0x88c034:0x4f9633);
+        g.leaf(p.x,p.y,p.z,j%2?1.49:-1.54,.049+.043*rand(),.017,.079*rand(),j?0x88c034:0x4f9633);
       }
       const h=.043+rand()*.055;
       g.cord([p,V(p.x,p.y+h,p.z+.01)],.003,0x7f9a34,4);
       g.tag=ROOF;
       g.lathe(p.x,p.y+h,p.z+.01,[[-.01,.004],[.002,.018],[.011,.014],[.015,0]],0xffb91a,7,.15);
+      for(let k=0;k<6;k++){
+        const a=k*Math.PI/3;
+        g.grid(2,2,(u,t)=>{
+          const d=.006+.024*t,b=.021*(u-.5)*Math.sin(Math.PI*t);
+          g.vertex(p.x+d*Math.cos(a)-b*Math.sin(a),p.y+h+d*Math.sin(a)+b*Math.cos(a),
+            p.z+.014+.009*t,i%2?0xffe294:0xfff2ce,.67+.4*t);
+        },false);
+      }
     }
   }
   const scale=Math.min(1,.79*l.sill/depth);
-  for(let i=start+2;i<g.pos.length;i+=3)g.pos[i]*=scale;
+  for(let i=start;i<g.pos.length;i+=3){
+    const h=g.pos[i+1]=Math.max(floor,Math.min(-.205,g.pos[i+1]));
+    g.pos[i+2]=Math.max(.002,Math.min(depth*.99,g.pos[i+2]))*scale;
+    const shade=.29+.71*ease((h-floor)/.116);
+    for(let j=0;j<3;j++)g.colors[i+j]*=shade;
+  }
   return g;
 }
 
@@ -153,9 +213,9 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
   const {x,w,bank,front}=aperture(stage,interior,l,home,mask,true);
   const g=new Clay(),seeds=silk();
   const bed=ground(g,l,x,home,random(home?127:831),true);
-  const origin=flowers(g,seeds,home,bed,x);
-  const uniforms={...u,foot:{value:V(x,+home,l.sill)},launch:{value:origin},
-    wind:{value:0},season:{value:0},lift:{value:0}};
+  flowers(g,seeds,home,bed,x);
+  const life=meadowLife(l,home);
+  const uniforms={...u,...life.uniforms,foot:{value:V(x,+home,l.sill)},lift:{value:0}};
   const surface=options=>paint(uniforms,common+sway,movement,light,options,common+velvet);
   const inner=surface(test),outer=surface({});
 
@@ -167,7 +227,7 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
     hinge=group(bank,x-.081,0,-.071);
     door.mesh(hinge,inner).name='Seed door';
   }else post(g,seeds,x);
-  seeds.mesh(bank,uniforms,test);
+  const drift=seeds.mesh(bank,front,l,home,uniforms,test);
   // Flared taproot and two diagonal knees under the landing.
   g.tag=PORE;
   const d=home?.27:.695;
@@ -184,19 +244,18 @@ export function dandelionMeadow(stage,interior,l,home,u,mask,test){
   const back=new Clay(),lip=new Clay();
   bracket(back,x,home,home?-.284:-.816,0,l.sill);
   bracket(lip,x,home,0,l.sill,l.sill);
+  dockLight(lip,x,l.sill);
   verge(l,w,bed,home).mesh(front,outer).name='Meadow foothold';
   const base=back.mesh(bank,inner),tip=lip.mesh(front,outer);
   base.name='Meadow shelf';tip.name='Meadow lip';
-  return (show,height,quality,door,time)=>{
+  return (show,height,quality,s)=>{
     bank.visible=front.visible=show;
     if(!show)return;
-    const season=time-(home?1.1:0);
-    uniforms.season.value=season%18;
-    uniforms.wind.value=gust(season);
+    life.update(s,drift);
     base.position.y=tip.position.y=uniforms.lift.value=height-l.y;
     if(hinge){
       hinge.position.y=height-l.y;
-      hinge.rotation.y=1.54*ease(door*2);
+      hinge.rotation.y=1.54*ease(s.door*2);
     }
     world.geometry.setDrawRange(0,quality>.51?world.geometry.index.count:essential);
   };
