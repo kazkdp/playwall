@@ -319,6 +319,8 @@ function trim(g,l,edge,seed){
 function portal(root,l,b,u,plants,minDock,art,perches){
   const plant=perches[+b];
   const glenUniforms={...u,nod:{value:plant.nod},leaf:{value:plant.tip},rest:plant.rest,wind:{value:0}};
+  // The departure can open without waiting for the mill's textures.
+  delete glenUniforms.painting;
   const stage=group(root,0,0,b?l.depth:0);
   if(b) stage.rotation.y=Math.PI;
   const interior=group(stage),edge=[],shape=new Shape(),x=b?-l.x:l.x;
@@ -451,7 +453,7 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   const trunk=tree.mesh(recess,inner);
   const grove=group(interior,0,l.y,0);
   const verge=group(stage,0,l.y,0);
-  const {gate,planted,hill,branch}=rootBank(grove,verge,recess,dock,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
+  const {gate,planted,hill,ledge}=rootBank(grove,verge,recess,dock,l,x,b,glenUniforms,test,art,lamp,windowpane,plant);
   const backDock=new Mesh(sillGeo,surface('if(local.z>=0.) discard;'+deck,test));
   recess.add(backDock);
   const panel=new Clay();
@@ -499,36 +501,36 @@ function portal(root,l,b,u,plants,minDock,art,perches){
   planted.geometry.boundingSphere.center.y-=l.y;
   const glen=meadow(stage,interior,l,outline,x,b,glenUniforms,test,art,opening.geometry.boundingSphere);
   threshold(verge,l,hill,glenUniforms);
-  const fly=b?null:butterfly(stage,l,u,perches);
-  const drift=b?null:petals(stage,interior,l,plant.flower,u,test);
+  const fly=b?null:butterfly(stage,l,glenUniforms,perches);
+  const drift=b?null:petals(stage,interior,l,plant.flower,glenUniforms,test);
   return (s,scene,quality)=>{
     const {map,time,rotor:turn,villages}=s.world;
-    const painted=map===0 && art.ready && (b || !!art.bough.value?.image);
-    glenUniforms.wind.value=painted?plant.wind:s.world.wind;
-    glen(painted,quality);
-    if(fly)fly(s,painted,scene.mist);
-    if(drift)drift(s,painted,quality,scene.mist);
-    grove.visible=verge.visible=gate.visible=opening.visible=painted;
-    if(branch){
-      branch(painted,scene.departure-l.y);
-      frontDock.visible=backDock.visible=!painted;
+    const inGlen=map===0 && (!b || art.ready);
+    glenUniforms.wind.value=inGlen?plant.wind:s.world.wind;
+    glen(inGlen,quality);
+    if(fly)fly(s,inGlen && art.ready,scene.mist);
+    if(drift)drift(s,inGlen,quality,scene.mist);
+    grove.visible=verge.visible=gate.visible=opening.visible=inGlen;
+    if(ledge){
+      ledge(inGlen,scene.departure-l.y);
+      frontDock.visible=backDock.visible=!inGlen;
     }
-    mask.visible=!painted;
-    sillGeo.setDrawRange(0,painted?onRoots:sillGeo.index.count);
-    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!painted;
+    mask.visible=!inGlen;
+    sillGeo.setDrawRange(0,inGlen?onRoots:sillGeo.index.count);
+    frame.visible=trunk.visible=rotor.visible=backMesh.visible=sky.visible=!inGlen;
     for(let i=0;i<layers.length;i++)layers[i].visible=i+1===map;
     dock.position.y=recess.position.y=b?scene.destination:scene.departure;
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
     // Part the grass sideways. Scaling about the wall centre would lift
     // the threshold off the room floor during the reveal.
-    stage.scale.set(Math.max(.001,k),painted?1:Math.max(.001,k),1);
+    stage.scale.set(Math.max(.001,k),inGlen?1:Math.max(.001,k),1);
     interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
-    chimney.visible=!painted && b && villages[map].count>0;
+    chimney.visible=!inGlen && b && villages[map].count>0;
     rotor.rotation.z=turn;
-    hinge.position.z=painted?-.18:-.144;
-    hinge.scale.y=painted?1.16:1;
-    hinge.rotation.y=(painted?Math.PI/2:-1.49)*ease(s.door*2);
+    hinge.position.z=inGlen?-.18:-.144;
+    hinge.scale.y=inGlen?1.16:1;
+    hinge.rotation.y=(inGlen?Math.PI/2:-1.49)*ease(s.door*2);
   };
 }
 export function woodland(root,layout,uniforms){
@@ -542,7 +544,7 @@ export function woodland(root,layout,uniforms){
     skies.update(s,scene);
     const geo=plants[s.world.map-1];
     if(geo)geo.setDrawRange(0,quality>.51?geo.index.count:geo.userData.essential);
-    if(s.world.map===0 && skies.art.ready)for(const p of perches)p.update(s.world.time);
+    if(s.world.map===0)for(const p of perches)p.update(s.world.time);
     a(s,scene,quality);b(s,scene,quality);
   },dispose:skies.dispose};
 }

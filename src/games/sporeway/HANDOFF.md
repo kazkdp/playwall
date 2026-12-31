@@ -35,24 +35,24 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 ## Shared landscapes
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lotus Reach (6–10) or Bluebell Hollow (11–15). Moon Garden returns to Lotus Reach at 8.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Retire timber, then ease empty docks to new heights during the existing 3.2 s celebration. Mist covers map changes only.
-- Map 0 only. meadow.js extends the opening down to layout.floor and reveals horizontally. upstream.webp shows the brook beside the fallen branch. Reflect its UVs with the lane and keep the taller crown on this side. clover.webp includes the static mill and wheel. Side views still use grass.webp.
+- Map 0 only. meadow.js extends both openings down to layout.floor and reveals horizontally. The departure has a higher crown. Keep the mill on clover.webp, including its static wheel. grass.webp still covers its sides.
 - forest.js joins the two strips of terrain at local Z=0. The larger bank is stencilled. The clover, root, fallen leaf and mushrooms grow outside the pickup lane. The floor comes from PlayWall at creation, with layout.js fallback if missing.
-- bough.js owns the departure only. The fallen limb stays planted above a recess at Z −.706 m. The tunnel, moss shoulder and ledge follow the 16 cm lift. Pin the bank foot to the floor. Split triangle indices and clip at Z=0 for the room and stencil draws.
-- bough.webp holds three painted strips in order from top to bottom, bark, moss, boards. Keep sampling off the band boundaries. The colour attribute carries UV and shade for textured bark, vault and planks.
+- mushroom-home.js builds the stem, recessed doorway at Z −.706 m, gills, cap and landing in walking-surface coordinates. Follow the 16 cm lift, pin the bank foot to the floor and split the board and bank triangles at Z=0 for stencil and room.
+- giant-meadow.js builds the departure sky, hills, giant blades, clover and daisies. Mirror the clearing with the surveyed lane. Draw three of five grass rings at quality <= .51. All departure surfaces use vertex colours and procedural shaders.
 - roots.js keeps the lantern tree fixed on the mill side. The door at −.184 m opens inward by 90°. Its surround and dock follow the lift.
-- horizons.js loads five shared paintings and the upstream atlas. Keep the original mask and scenery for loading, errors and later maps. The mill can open without the atlas.
+- horizons.js loads four mill images and one horizon for each later map as needed. Only the mill needs the loading fallback in the glen. Open the departure immediately. The butterfly needs both perches.
 - The shared 18 s gust reaches the far clover 1.1 s later. forest.js updates both leaf centres before butterfly.js moves the visitor between them at 7.35–13 s. Use world time so a new puzzle cannot reset the flight.
 - glen-light.js shares sunlight across timber, moss and a soft floor strip. Split drifting petals at Z=0. Both petals and butterfly shrink near the eye. Keep pollen and petals off at quality <= .51.
 - Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
 
 ## Checks
-- Production build on base ef97904 passed with existing Zod, source map and chunk warnings. Full npm test passed 709/709.
+- Production build on base 36bde42 passed with existing Zod, source map and chunk warnings. Full npm test passed 719/719.
 - 30/30 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and stubbed texture loads.
 - Isolated geometry across three eye heights. All 7,056 low sightlines covered through ±83°, all 1,908 seam vertices matched. No ground drift during lifts. 3,000 doorway samples cleared at least 193 mm. Procedural stream clearance at least 101 mm over 360 samples.
-- In 18 layouts including compact surveys, 522 plank centres matched the walking surface and all 324 extra lane rays cleared at least 206 mm inside the hollow.
-- Isolated mono WebGL at Bark Slide, departure 16 draws / 61,126 triangles, mill 16 / 37,412 including ambient meshes. All three habitats loaded and disposal released the geometry and textures.
+- In 18 layouts including compact surveys, 522 plank centres matched the walking surface and all 324 extra lane rays cleared at least 205 mm inside the mushroom.
+- Isolated mono WebGL at Bark Slide, departure 15 draws / 69,576 triangles with no image samplers, mill 16 / 37,412 including ambient meshes. All three habitats loaded and disposal released the geometry and textures.
 - No input changes or IWER rerun. No full wall end-to-end or physical Quest verification this pass.
 
 ## Next on Quest 3
-1. Lean towards each cheek of the hollow. Check for gaps, repeating moss, or any sudden shift between the wood, 3D grass and painted brook. Verify floor contact and the first log pickup.
+1. Lean either way at the mushroom home. Check grass parallax, clarity behind the Scouts, cap framing, raised spots and window joins. Check the room floor and first log pickup.
 2. Watch clearance as the dock lifts and returns at 3→4→5. Check 5→6, stereo comfort, room clearance and sustained frame time.

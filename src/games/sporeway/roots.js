@@ -1,6 +1,6 @@
 import { Clay,TAU,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { fallenBranch } from './bough.js';
+import { mushroomHome,groundMaterial } from './mushroom-home.js';
 import { dapple } from './glen-light.js';
 import { BARK,MOSS,HOLLOW,BLADE,CLOVER,oak,forestFloor } from './forest.js';
 
@@ -128,7 +128,7 @@ function groveDetails(g,x,z,side,rand,lamp,windowpane){
 }
 // Shaded paint and contact light in local coordinates, shared across
 // the threshold. Stencilling applies only behind the opening.
-function patina(u,art,test,x,side,planted=false,home=false){
+function patina(u,art,test,x,side,planted=false){
   return paint({...u,bark:art.bark,moss:art.moss},'uniform float wind; uniform vec3 nod;',`
     if(part>=${CLOVER}.)p+=nod*((part-${CLOVER}.)*2.5);
     if(part==${BLADE}.){
@@ -170,7 +170,6 @@ function patina(u,art,test,x,side,planted=false,home=false){
       vec3 bounce=mix(vec3(.57,.84,1.18),vec3(1.22,1.04,.76),sun);
       c=bed*pigment*bounce*(.48+.58*sun+.37*shade)*(1.-.46*shelter)*dusk;
       c+=vec3(.004,.025,.019)*(1.-sun);
-      ${home?'':'c=mix(c*vec3(.91,.72,.68),vec3(.13,.089,.024),.17);'}
     }
     if(tag>=${BLADE}.)c=mix(c,pigment*(.89+.38*shade)*dusk,.54);
     if(tag==${CLOVER}.){
@@ -183,7 +182,7 @@ function patina(u,art,test,x,side,planted=false,home=false){
       c*=.91+.33*patchLight;
       c+=vec3(.074,.054,.009)*patchLight*max(0.,n.y)*(1.-night);
     }
-    ${planted && home?`
+    ${planted?`
       // The two windows and lamp spill amber light onto nearby bark.
       vec3 lightPos=local-vec3(${x.toFixed(5)},.332,-.164);
       lightPos.x=abs(lightPos.x)-.109;
@@ -207,10 +206,10 @@ export function rootBank(grove,verge,recess,dock,l,x,home,u,test,art,lamp,window
     groveDetails(inside,x,z,side,rand,lamp,windowpane);
   }
   const hill=forestFloor(inside,outside,l,x,home,rand,plant);
-  const planted=inside.mesh(grove,patina(u,art,test,x,side,true,home));
+  const planted=inside.mesh(grove,home?patina(u,art,test,x,side,true):groundMaterial(u,l,test));
   planted.name='Planted bank';
-  outside.mesh(verge,patina(u,art,{},x,side,false,home)).name='Room moss';
-  if(!home)return {planted,hill,...fallenBranch(grove,recess,dock,l,u,art,test)};
+  outside.mesh(verge,home?patina(u,art,{},x,side):groundMaterial(u,l,{})).name='Room moss';
+  if(!home)return {planted,hill,...mushroomHome(recess,dock,l,u,test)};
   entrance(lift,x,z);
   for(const dir of [-1,1]){
     const X=x-side*.116+dir*.14,Z=-.129;
