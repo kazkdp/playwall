@@ -3,7 +3,7 @@ import { Matrix4 } from 'three';
 import { audioOut,disposeGame } from '../kit.js';
 import { group } from './craft.js';
 import { V,survey,furnitureInGlass,clamp,ease } from './layout.js';
-import { simulation,advance } from './simulation.js';
+import { simulation,advance,start } from './simulation.js';
 import { construction } from './pieces.js';
 import { transition } from './landscape.js';
 import { woodland } from './woodland.js';
@@ -27,7 +27,7 @@ export default {
     const audioBus=audio(audioOut),mask=cutout(world),fx=effects(root);
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
-      if(state.level && event==='snap')for(const a of state.folk)
+      if(state.level && (event==='snap'||event==='click'))for(const a of state.folk)
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
     });
     const groves=woodland(root,layout,uniforms),bridge=construction(root,uniforms);
@@ -47,6 +47,9 @@ export default {
       groves.update(s,quality,scene);bridge(s,scene);crowd(s,scene);robin(s);fx.update(s,dt,quality);
     }
     draw(0);
+    // Dev probe for emulator checks, e.g. __sporeway.go(1) for The Rope Walk.
+    const probe={state,z,go:i=>start(state,i)};
+    if(import.meta.env?.DEV)window.__sporeway=probe;
     return {
       state,
       opened(){
@@ -61,6 +64,7 @@ export default {
       },
       dispose(){
         if(state.phase==='disposed')return;
+        if(import.meta.env?.DEV && window.__sporeway===probe)delete window.__sporeway;
         playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
         root.removeFromParent();disposeGame(root);
       },

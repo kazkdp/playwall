@@ -1,4 +1,5 @@
 import { V,clamp,ease } from './layout.js';
+import { chain,sampleLink } from './links.js';
 
 const steps=72;
 const mix=(x,y,t)=>x+(y-x)*t;
@@ -36,7 +37,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -62,7 +63,8 @@ export function graph(layout,level) {
     p.rest=p.rotation;
     p.pos.copy(p.base);
   }
-  return {nodes,edges,pieces,last:nodes.length-1};
+  return {nodes,edges,pieces,last:nodes.length-1,
+    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links)};
 }
 
 // The vertex shader flexes along local Z, which differs from distance
@@ -72,6 +74,7 @@ function flex(edge,out){
   out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*along)*edge.load;
 }
 export function sample(edge,u,out,dynamic=true){
+  if(dynamic && edge.link)return sampleLink(edge,u,out);
   const shape=edge.piece?.design??edge.temporary?.design;
   if(dynamic && shape && shape!==edge){
     sample(shape,u,out,false).sub(shape.center).add(edge.center);
@@ -112,7 +115,7 @@ export function disconnect(p){
 }
 
 export function supported(e) {
-  return e.piece || e.temporary || e.kind==='air' || e.assist;
+  return e.linked || e.piece || e.temporary || e.kind==='air' || e.assist;
 }
 export function choose(sim,node,actor){
   let first,other;
