@@ -2,6 +2,7 @@ import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
 import { boat } from './boat.js';
+import { scales } from './scales.js';
 import { wheels,samplePetals } from './wheels.js';
 import { drawbridge,sampleDraw } from './drawbridge.js';
 
@@ -15,6 +16,8 @@ export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
   const {x,y,sign,span,sill}=layout;
   const nodes=level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
+  // The cup needs the same room on a short crossing.
+  if(level.scales)nodes[1].z=sill+Math.min(.224,span*.5);
   const edges=level.edges.map(([kind,a,b,bow=0],id)=>{
     const start=nodes[a],end=nodes[b], center=start.clone().lerp(end,.5);
     const points=[],dist=[0];
@@ -41,7 +44,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || level.scales || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -71,9 +74,14 @@ export function graph(layout,level) {
   if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
   const draw=level.draw&&drawbridge(layout,nodes[0],nodes.at(-1));
   if(draw)edges[0].live=(u,out)=>sampleDraw(draw,u,out);
+  const weights=level.scales&&scales(layout,nodes[0],nodes[1]);
+  if(weights){
+    const e=edges[1];e.linked=true;
+    e.live=(u,out)=>{out.lerpVectors(e.start,e.end,u);out.y-=(.05+.004*e.load)*Math.sin(Math.PI*u);return out};
+  }
   const turning=level.wheels&&wheels(layout,nodes[0],nodes.at(-1));
   if(turning)edges[0].live=(u,out)=>samplePetals(turning,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
+  return {nodes,edges,pieces,last:nodes.length-1,scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 

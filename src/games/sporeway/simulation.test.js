@@ -1,3 +1,4 @@
+import { slot } from './scales.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3,Group,Matrix4,Raycaster } from 'three';
@@ -92,7 +93,26 @@ const turnAll=s=>{
   for(const f of s.track.wheels.list)if(!f.fixed)turn(s,f,f.goal-f.angle);
   run(s,40);assert.ok(s.track.wheels.closed);
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+const dropNut=(s,n,goal)=>{
+  const from=n.pos.clone(),over=goal.clone().add(V(0,.15,0));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(n.held);
+  for(const [a,b] of [[from,over],[over,goal]])for(let i=1;i<=25;i++)run(s,1,[hand(a.clone().lerp(b,i/25),true)]);
+  run(s,4,[hand(goal.clone(),true)]);run(s,3,[hand(goal.clone())]);
+};
+// Leave the acorns in and pull the empty cup down for the next party.
+const liftAll=s=>{
+  const w=s.track.scales;while(s.clock<1.2)run(s,1);
+  const riders=()=>s.folk.filter(m=>m.mode==='ride').length,left=()=>s.folk.filter(m=>m.mode==='walk'&&m.edge===s.track.entry).length;
+  for(let trip=0;trip<4&&riders()+left();trip++){
+    if(w.at>0){
+      const from=w.knob.clone(),low=from.clone().add(V(0,-.24,0));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(w.held);
+      for(let i=1;i<=40;i++)run(s,1,[hand(from.clone().lerp(low,i/40),true)]);
+      run(s,150,[hand(low,true)]);run(s,2,[hand(low)]);
+    }else for(let i=0;i<300&&riders()<w.seats&&left();i++)run(s,1);
+    for(const n of w.nuts)if(n.slot<0)dropNut(s,n,slot(w,w.nuts.filter(o=>o.slot>=0).length,V()));
+    for(let i=0;i<500&&riders();i++)run(s,1);
+  }
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -148,7 +168,7 @@ test('ordered scouts queue without overlap at the edge and progress to level two
   build(s);run(s,920);assert.equal(s.level,1);
 });
 test('gate chooses two complete routes and Inkcaps can use their separate steep branch',()=>{
-  for(const i of [9,11]){
+  for(const i of [11,19]){
     const s=create(i);build(s);const a=s.folk[0];
     s.gate=false;const left=choose(s,1,a);s.gate=true;const right=choose(s,1,a);
     assert.notEqual(left,right);assert.ok(left&&right);
@@ -375,7 +395,7 @@ test('short clear pockets win over blocked lanes and full scans stage the log ne
   assert.equal(p.slot,p.design);
 });
 test('staged timber fits the rack and lifting eases from the visible size',()=>{
-  const s=create(9),p=s.track.pieces[1];
+  const s=create(11),p=s.track.pieces[1];
   run(s,60);
   const loc=sample(p.design,.5,V(),false).sub(p.design.center).multiplyScalar(p.scale);
   const grip=hand(V(loc.z,loc.y,-loc.x).add(p.base),true);
@@ -829,7 +849,7 @@ test('high releases use the whole width of either ledge in all four worlds',()=>
 });
 
 test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[9,1,.63],[10,1,.47],[18,1,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[10,1,.47],[18,1,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -1052,4 +1072,24 @@ test('each flower fits only one way round, clicks in the hand and can be turned 
   const p=V();for(const u of [1/3,2/3]){s2.track.edges[0].live(u,p);assert.ok(Math.abs(p.x-s2.layout.x)<.012)}
   for(let i=0;i<3000&&s2.phase!=='celebrate';i++)run(s2,1);
   assert.equal(s2.arrived,s2.folk.length);
+});
+
+test('two acorns never lift a full cup, three do, and clearing them brings it back down',()=>{
+  const s=create(9),w=s.track.scales;run(s,300);
+  assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);assert.equal(w.at,-1);
+  const put=n=>dropNut(s,n,slot(w,w.nuts.filter(o=>o.slot>=0).length,V()));
+  put(w.nuts[0]);put(w.nuts[1]);run(s,120);assert.equal(w.at,-1,'still too light');
+  put(w.nuts[2]);let lift=0;while(w.at<1&&lift<400){run(s,1);lift++}
+  assert.ok(lift<130,`lifts within three seconds, took ${lift/45}`);run(s,60);
+  for(let i=0;i<500&&s.folk.some(m=>m.mode==='ride');i++)run(s,1);
+  assert.equal(w.at,1);assert.ok(s.folk.filter(m=>m.edge!==s.track.entry).length===3);
+  // Take every acorn out again and the empty cup sinks by itself.
+  for(const n of w.nuts){
+    const from=n.pos.clone(),out=from.clone().add(V(.02,.25,.25));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(n.held);
+    for(let i=1;i<=30;i++)run(s,1,[hand(from.clone().lerp(out,i/30),true)]);run(s,3,[hand(out)]);
+  }
+  run(s,330);assert.equal(w.at,-1);assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  assert.ok(w.nuts.every(n=>n.home));
+  liftAll(s);for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,6);
 });
