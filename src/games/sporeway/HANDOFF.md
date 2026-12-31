@@ -1,6 +1,7 @@
 # Sporeway
 
 Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem owns the locked wall, pull ring, passthrough and return.
+Use Lantern Grove’s arrival village as the visual benchmark for future worlds. Read [World design](WORLD_DESIGN.md) for the Quest observations, composition checks and dandelion concept.
 
 ## Mushroom bank · Clover Glen departure only
 - In forest.js and roots.js, home === false selects crossings 1–5 on the mushroom side. Keep the giant folded blades, clear sky, daisies, clover, dew and perches. The short curls, stunted blades, slope fans and grass fringe are gone.

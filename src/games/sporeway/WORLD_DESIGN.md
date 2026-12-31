@@ -1,0 +1,42 @@
+# Designing Sporeway worlds
+
+Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visual benchmark. Aim for a miniature place you can imagine exploring at a traveller’s height. Give each bank its own reason to be there. Keep the real crossing easy to see and reach.
+
+## What the five Quest views taught us
+
+| View | What to carry forward |
+| --- | --- |
+| Both banks across the room | The open room makes the crossing feel daring. Keep that gap, the hands and the tiny silhouettes clear. Concentrate detail inside the banks. |
+| Red mushroom seen head-on | The cap and gills read beautifully. Below them the eye jumps from a big bright landing and bare stem straight to hazy giants. The small plants sit below that gap. Give the middle distance something to follow at eye level. |
+| Village from across the room | The amber doorway is legible even at a distance. Small windows and rails give the giant mushroom a familiar scale. Let the brightest inhabited spot mark the goal. |
+| Village up close | The eye can climb from the doorway around the stem, across the sagging bridge and up the terraced homes. A pocket of cool green behind the ropes makes the curve visible. Preserve these quiet gaps. |
+| Village from the side | The stair, lower window and balcony come into view as other homes disappear behind the stem. Reward a lean with a discovery. Give major forms sides, undersides and convincing supports. |
+
+The departure already has 31 background mushrooms in `giant-caps.js` (`towers`). The village in `acorn-village.js` arranges twelve cottages on six ledges. The important difference is how the village connects objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
+
+## Build the next world in this order
+
+1. **Give each bank a job.** Describe where the party sets out and what welcomes them home. Share a plant family, light direction and weather. Let the two silhouettes differ.
+2. **Block in the view with simple shapes.** Stack a close lip, a distinctive landmark, an offset cluster partway back and a soft horizon. Step the cluster both upwards and away. Overlap a few forms at the edges so the habitat appears to continue beyond the opening.
+3. **Connect the layers.** Trace one line by eye from the landing into the scene. A curling root, arching stem, worn trail or string of lanterns can do the work of a village bridge. Keep scenic routes behind the opening and visually distinct from the playable timber.
+4. **Show scale twice.** Use an enormous familiar form such as a seed head or a blade with dew. Add a traveller-sized detail such as a handrail, step or little bundle beside it. Repeat the motif in loose groups at different ages, tilts and distances.
+5. **Ground the scene.** Carry roots and broken ledges down to the floor. Let moss spill over some edges and expose rock under others. Darken contact points under overhangs and at stem bases. Soften the landing’s bright rings and let its edges grow into the bank. Keep the walking surface level, clear and readable at both lift extremes.
+6. **Direct the light.** Give upward faces a common wash of sun and sheltered faces cooler shade. Reserve warm pools for places the travellers use. Check the little caps against the landing and the doorway against the stem. A bright sky or deck can steal attention from both.
+7. **Choose one sign of life.** Let a gust travel between banks, lift a few seeds or bend the tallest stems in sequence. Leave still areas so players can spot a falling traveller.
+
+## Spend the Quest budget where a head turn reveals it
+
+- Use real depth for silhouettes, intersections and nearby details that move against each other as the player leans. Use simpler profiles, softer contrast and haze for distant repetitions.
+- Group static surfaces with `Clay` in `craft.js`. Reuse the mipmapped noise in `moss.js`, vertex shading and local colour gradients for surface variation, contact shade and warm spill. Avoid a light or draw call per window.
+- Preserve the landmark, middle layer and route on low quality. Thin tiny filaments, secondary foliage and drifting effects first. Check fine lines for shimmer and overlapping translucent surfaces for fill cost.
+- The recorded isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
+
+## Two ideas to try
+
+**Mushroom departure · a gathering place.** Keep the red giant and the long view. Curl a mossy root around one flank of the stem to a shaded waiting ledge. Add a little cluster of half-grown caps, a lantern and a couple of packs tucked beneath the root. Leave sky between the giants and clear space behind the queue. The party has somewhere to set out from, and the village keeps its distinctive welcome.
+
+**Dandelion meadow · follow the wind.** Start among low, deeply toothed leaves and yellow blooms. Let a bowed stalk lead the eye to one enormous backlit seed head, with a few bare patches where seeds have left. Repeat smaller, partly stripped heads in the distance. On the other bank, catch a loose seed in a curled leaf above the shelter. Use the shared gust in `landscape.js` to carry a few seeds across in sequence, echoing the travellers’ existing dandelion rescue. Try the near head with the radial geometry in `acorn-village.js` first. Check that its white tufts hold together in motion before multiplying them.
+
+## Before calling a world finished
+
+Look from the room centre, straight into each bank, low down and obliquely from both sides. Repeat with the lane mirrored and the docks high and low. Can you see where to put a hand, where the party is going, what holds the scenery up and what is revealed by leaning? If a view feels empty, check the middle distance and the ground contact first.
