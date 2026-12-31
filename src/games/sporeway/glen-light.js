@@ -16,19 +16,29 @@ export const dapple=`
 // moss contour, including the clear pocket at the pickup end of the log.
 export function threshold(verge,l,hill,u){
   const g=new Clay(),span=Math.min(.24,l.depth*.19);
-  g.grid(52,1,(v,t)=>{
+  g.grid(hill.columns,1,(v,t)=>{
     const x=l.radius*(v*2-1),z=hill.border(x);
     g.tag=z;
     g.vertex(x,hill.floor+.0007,t?0:z+span,0xffffff);
   },false);
+  // Reuse the contact draw for the outlying floor patches. Encode a
+  // local radial coordinate in colour only for these small quads.
+  g.tag=-1;
+  for(const {x,z,w,d} of hill.islands)g.grid(1,1,(u,v)=>{
+    const a=2*u-1,b=2*v-1;
+    g.vertex(x+1.53*w*a,hill.floor+.0006,z+1.53*d*b,0xffffff);
+    g.colors[g.colors.length-3]=a;
+    g.colors[g.colors.length-2]=b;
+  },false);
   const mat=new ShaderMaterial({
+    vertexColors:true,
     side:DoubleSide,transparent:true,depthWrite:false,
     uniforms:{...u,reach:{value:span}},
     vertexShader:`
       attribute float part;
       varying vec3 footprint;
       void main(){
-        footprint=vec3(position.xz,part);
+        footprint=vec3(part<0.?color.xy:position.xz,part);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
@@ -38,6 +48,11 @@ export function threshold(verge,l,hill,u){
       ${dapple}
       void main(){
         vec2 p=footprint.xy;
+        if(footprint.z<0.){
+          float a=.47*(1.-smoothstep(.17,1.,dot(p,p)))*(1.-veil);
+          gl_FragColor=vec4(.016,.011,.006,a);
+          return;
+        }
         float d=p.y-footprint.z;
         float fade=(1.-smoothstep(.47,1.,d/reach))*(1.-veil);
         fade*=smoothstep(0.,.024,p.y)*(1.-smoothstep(${(.78*l.radius).toFixed(5)},${l.radius.toFixed(5)},abs(p.x)));

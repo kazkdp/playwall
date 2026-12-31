@@ -1,22 +1,23 @@
 # Sporeway
 
-Main wall order 250, room game. Keep both banks in the same habitat.
-The normal pull ring, passthrough and return belong to PlaySystem.
+Main wall order 250, room game. Keep both banks in the same habitat. PlaySystem owns the locked wall, pull ring, passthrough and return.
+
+## Mushroom bank · Clover Glen departure only
+- In forest.js and roots.js, home === false selects crossings 1–5 on the mushroom side. Keep the giant folded blades, clear sky, daisies, clover, dew and perches. The short curls, stunted blades, slope fans and grass fringe are gone.
+- mushroom-home.js knoll() uses the same chipped profile for interlocking grey boulders and overhanging moss. Stone red stores baked shade, green stores metres to the moss hem. Keep the moving bank behind the socket and the lowest vertices pinned.
+- moss.js generates one mipmapped 32³ noise volume per game. roots.js shares it across both halves of the terrain and landing. Sample in undeformed model space. disposeGame releases texture uniforms. No external images on this side.
+- forest.js shares 77 departure seam vertices at Z=0. Carpet patches taper short of the sill and leave space at stageX. glen-light.js batches their contact shadows with the threshold strip.
 
 ## Ownership
-- index.js is the only eager module. game.js owns the single room root, cutout and sound buses.
-- The first audible and playable frame is gated by opened(). Hidden warm-up calls do nothing.
-- Layout is frozen at create. layout.js converts world furniture AABBs to glass space.
-- All simulation coordinates are metres from room.glassZ. Positive Z goes to the opposite bank.
-- Woodland masks face inward, both using only 0x80. Recessed meshes test that bit, including the rear portion of each dock.
-- The opaque mask is front-sided. The opposed windows cannot overlap on a view ray from between them.
+- index.js is the only eager module. game.js owns the single room root, cutout and sound buses. Gate sound and play on opened(). Hidden warm-up calls do nothing.
+- Freeze layout at create. layout.js converts furniture AABBs to glass space. Coordinates are metres from room.glassZ. Positive Z goes to the opposite bank.
+- Both opaque front-sided masks face inward and use only 0x80. Recessed meshes including rear docks test that bit. The windows cannot overlap on a view ray from between them.
 - No extra camera, renderer, lights, physics or XR session. Keep the game under its own folder.
 
 ## Play
 - levels.js contains twelve crossings then Leapfrog, Chestnut Run and Moon Garden. The loop resumes at The Little Menace.
 - Raise a hand over the log and pinch or curl. Lift to sill height, move toward the fireflies, then relax the grip.
-- Use two grips to steer, an open palm to catch, a fingertip to stop, and a small hand movement to shoo.
-- The gate switches branches. The leaf shelters only travellers underneath. For Leapfrog move the short trailing board ahead.
+- Use two grips to steer, an open palm to catch, a fingertip to stop, and a small hand movement to shoo. The gate switches branches. The leaf shelters only travellers underneath. For Leapfrog move the short trailing board ahead.
 - hands.js consumes PlaySystem's select, palm, normal, curl, wrist and tips. Ordinary one-hand grabbing cannot preserve a two-hand offset, temporarily join a route or walk passengers off an oriented moving palm.
 - cutout.js borrows SDK skinned geometry and bones. Only detach the clones and dispose their private material.
 - simulation.js steps at 90 Hz. track.js supplies sockets, load, distance samples and branch selection to both movement and pieces.js.
@@ -46,13 +47,12 @@ The normal pull ring, passthrough and return belong to PlaySystem.
 - Maps 1 and 2 retain the original habitats.js plants, woodland.js towns, villageWalk() neighbour and shared lotus.webp or bluebells.webp horizons.
 
 ## Checks
-- Production build on base 36bde42 passed with existing Zod, source map and chunk warnings. Full npm test passed 719/719.
-- 30/30 Sporeway tests. Simulated all 15 crossings and return to 8 over 8,614 CPU updates with harness-connected boards and stubbed texture loads.
-- Isolated geometry across three eye heights. All 7,056 low sightlines covered through ±83°, all 1,908 seam vertices matched. No ground drift during lifts. 3,000 doorway samples cleared at least 193 mm. Procedural stream clearance at least 101 mm over 360 samples.
-- In 18 layouts including compact surveys, 522 plank centres matched the walking surface and all 324 extra lane rays cleared at least 205 mm inside the mushroom.
-- Isolated mono WebGL at Bark Slide, departure 15 draws / 69,576 triangles with no image samplers, mill 16 / 37,412 including ambient meshes. All three habitats loaded and disposal released the geometry and textures.
-- No input changes or IWER rerun. No full wall end-to-end or physical Quest verification this pass.
+- Full npm test passed 681/681 on base 634b623. Production build passed with the existing Zod, source map and chunk size warnings.
+- Sporeway 30/30 including all 15 CPU crossings with harness-connected boards and the return to 8. No input changes or IWER rerun.
+- 18 layouts including compact and mirrored. 1,386 matching seam vertices, 2,646 low sightlines through ±83°, 522 plank centres on height and 648 doorway rays with at least 206 mm beyond the entry. Under 1 µm of simulated foot drift through the lift.
+- Isolated mono WebGL at Bark Slide, same camera and 9.2 s. Departure 16 draws and 66,737 triangles vs 16 and 69,512 on 634b623. Low quality 13 and 64,297. Mill unchanged at 16 and 37,412. Loaded all habitats, released geometries and textures.
+- Wide and low oblique views inspected before final moss edge refinement. No full-wall or physical Quest verification.
 
 ## Next on Quest 3
-1. Lean either way at the mushroom home. Check grass parallax, clarity behind the Scouts, cap framing, raised spots and window joins. Check the room floor and first log pickup.
-2. Watch clearance as the dock lifts and returns at 3→4→5. Check 5→6, stereo comfort, room clearance and sustained frame time.
+1. Lean and crouch to check flank coverage, moss thickness, floor contact, shimmer, stereo comfort and sustained frame time.
+2. Pick up the first log. Check the stationary foot during the 3→4→5 lift and the change of landscape at 5→6.

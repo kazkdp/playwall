@@ -8,7 +8,7 @@ const BLADE=1,LEAF=2,PETAL=3,POLLEN=4,EARTH=5,DROP=6;
 // The sky is the final opaque layer behind the blades, including side views.
 function morning(parent,l,u,test){
   const sky=new Clay();
-  sky.grid(44,24,(a,b)=>{
+  sky.grid(36,18,(a,b)=>{
     const angle=(a-.5)*PI,tilt=(b-.5)*PI,r=16*cos(tilt);
     sky.vertex(r*sin(angle),16*sin(tilt),-.001-r*cos(angle),0xffffff);
   },false);
@@ -97,10 +97,10 @@ function daisy(g,base,h,r,lean,detail){
   }
   g.tag=POLLEN;
   g.bean(p.x,p.y,p.z+.06*r,.303*r,.276*r,.208*r,0xffab0a,16,8);
-  if(detail)for(let j=0;j<97;j++){
-    const a=2.4*j,k=Math.sqrt(j/97);
+  if(detail)for(let j=0;j<55;j++){
+    const a=2.4*j,k=Math.sqrt(j/55);
     g.bean(p.x+.278*r*k*cos(a),p.y+.26*r*k*sin(a),p.z+(.061+.21*Math.sqrt(1-k*k))*r,
-      r*.032,r*.031,r*.031,j%3?0xffc51d:0xffe254,5,3);
+      r*.041,r*.041,r*.04,j%3?0xffc51d:0xffe254,5,2);
   }
 }
 
@@ -111,7 +111,7 @@ function field(g,l){
   const floor=l.floor-l.y;
   const bed=(x,d)=>floor+ease((d-.31)/3.75)*(-floor-.16+.19*sin(x*1.5+d)+.128*cos(3.1*d-x));
   g.tag=EARTH;
-  g.grid(44,33,(u,v)=>{
+  g.grid(38,28,(u,v)=>{
     const d=.34+13.5*v*v,x=(2*u-1)*(2.8+d*.87);
     g.vertex(x,bed(x,d)-.045,-d,0x91bb33,.85+.14*cos(6*x+d*4));
   },false);
@@ -123,12 +123,6 @@ function field(g,l){
   ]){
     const X=-s*x*l.radius;
     blade(g,V(X,floor-.03,-d),h-floor-.52,w,s*lean,s*curl,.08,.79,rand(),20);
-  }
-  // Shorter curled tips break the line where the meadow rolls downhill.
-  for(let j=0;j<9;j++){
-    const x=-s*(.28+j*.11),d=1.54+.41*sin(j*5.1);
-    const root=V(x,bed(x,d)-.08,-d);
-    blade(g,root,.52+.27*cos(j*2.8),.043+.016*sin(j*1.1),.11*sin(j),.19*cos(j*3),.35,.57,j*.11,14);
   }
   const flower=V(-s*l.radius*1.34,bed(-s*l.radius*1.34,1.19)-.17,-1.19);
   daisy(g,flower,.68-flower.y,.238,s*.222,true);
@@ -152,8 +146,11 @@ function field(g,l){
       const gap=abs(x/(z+1)+s*.19);
       const h=(.8+rand()*2.1+.18*d)*(.25+.75*ease((gap-.06)/.24));
       const width=(.049+.123*rand())*(1+.081*d);
-      blade(g,V(x,bed(x,z)-.43,-z),h,width,h*(rand()-.5)*.7,h*(rand()-.5)*.66,
-        a*.76+.57*rand(),rand()*1.6-.8,rand(),ring<2?14:10);
+      // Leave gaps in the canopy instead of filling them with short blades.
+      // Consume the full seed sequence so the tall silhouettes stay put.
+      const lean=h*(rand()-.5)*.7,curl=h*(rand()-.5)*.66;
+      const angle=a*.76+.57*rand(),twist=rand()*1.6-.8,seed=rand();
+      if(h>1.24)blade(g,V(x,bed(x,z)-.43,-z),h,width,lean,curl,angle,twist,seed,ring<2?13:8);
     }
     if(ring===2)essential=g.index.length;
   }
