@@ -250,7 +250,7 @@ export function travellers(root,uniforms){
     if(world.map===2 && village.first && age>3 && age<16 && s.eye.z<l.depth){
       const t=(age-3)/13;
       villageWalk(-l.sign,t,point);
-      point.set(-point.x,point.y,l.depth-point.z);
+      point.set(-point.x,l.y+point.y,l.depth-point.z);
       neighbour.spec=species[village.first];
       neighbour.speed=1.71/13;
       neighbour.pace=1.71*t/neighbour.spec.stride;

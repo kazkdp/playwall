@@ -20,20 +20,18 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - travellers.js uses six vec4 pose attributes. Batches split by species, detail and stencil. Distant and recessed variants share static buffers. Gear shares the body draw. Keep close details on hands. Foot phase follows distance. Use craft.js for indexed surfaces and effects.js for bounded sparks and contact shades.
 - audio.js mixes generated buffers into audioOut() with ten spatial voices. Positions use head-relative coordinates in the kit context.
 
-## The Fallen Log
 - The lead looks down, greets the player at 2.91 s and hears the village at 3.58 s. readyTime(0) is 4.24 s. All pieces rest on stumps. Require a new grip at the surface. Preserve the grasp in piece coordinates through scaling and turning. Paired steering is relative to joining. Freeze up to 140 ms of missing input, then release conservatively.
 - Palm passengers stand 17 mm along the joint normal. orientFeet() aligns soles and shade. Check the rim before walking, keep the pushing foot on the moving hand for the first 24% of transfer. track.js and pieces.js share local Z flex. tapTime triggers a single wooden test and 3 mm lip deflection. Followers notice in sequence. The last wave lights the village.
 - The short hand bridge has single-file boarding and a rescue leaf after 16 seconds. An obstructed scan brings the rack closer but cannot guarantee clear space.
 
-## Clover Glen departure
-- forest.js and roots.js use home === false for the mushroom side. Preserve the 77 shared seam vertices at Z=0, folded blades, perches and clear pickup lane at stageX. Keep the ground pinned to the room floor.
+- In Clover Glen, forest.js and roots.js use home === false for the mushroom side. Preserve the 77 shared seam vertices at Z=0, folded blades, perches and clear pickup lane at stageX. Keep the ground pinned to the room floor.
 - mushroom-home.js knoll() interlocks rock and turf. Red stores shade, green stores distance to the moss hem. Sample moss.js in undeformed space. The procedural landscapes share one mipmapped 32³ volume via roots.js and woodland.js. disposeGame releases it.
 
 ## Shared landscapes
 - landscape.js groups the existing routes by five. Both banks share Clover Glen (1–5), Lantern Grove (6–10), Bluebell Hollow (11–15) or Dandelion Meadow (16–20).
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Both docks stay at layout.y across all crossings and celebrations. Only interior nodes vary in height. Mist covers map changes only.
 - meadow.js extends both glen openings to the floor. mushroom-home.js places the doorway at −.706 m at the surveyed height. Split room and stencil at Z=0. Mirror giant-meadow.js with the surveyed lane and draw three grass rings on low.
-- The lantern tree stays fixed. Its inward-opening door at −.184 m shares the dock height. horizons.js loads the four mill images and bluebells.webp on demand. Keep the mill wheel static and grass.webp on the sides.
+- The lantern tree stays fixed. Its inward-opening door at −.184 m shares the dock height. horizons.js loads the four mill images and bluebells.webp on demand. Keep Clover Glen’s painted wheel static and grass.webp on the sides.
 - The butterfly needs both perches. Update them in forest.js before flight at 7.35–13 s. Delay the far gust by 1.1 s. Split petals at Z=0, shrink near the eye and drop pollen and petals on low. Only Bluebell Hollow uses habitats.js.
 
 ## Lantern Grove · crossings 6–10
@@ -42,6 +40,9 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Arrival only. acorn-village.js builds the terraced tree and mushroom homes. The working door pivots inward on s.door. Quality <= .51 drops chimney wisps and optional undergrowth.
 - giant-caps.js wallPoint() seats the timber against the curved stem. Local +X is the lane side. Tags above 32 retain the neutral gallery and bridge shape. Keep the final 180 mm of the path clear.
 
+## Bluebell Hollow · crossings 11–15
+- bluebell-hollow.js prepares the mill and belfry during The Spiral Tree. bell-village.js shares villageWalk with the first settler at layout.y. The wheel uses world.rotor. The bell follows village arrivals. moon-pool.js splits the level pier at the glass. habitats.js owns the bell flowers.
+
 ## Dandelion Meadow · crossings 16–20
 - woodland.js prepares the pollen post then seed roost during Moon Garden’s celebration. dandelion-meadow.js reuses the grove mask, bed, bracket, forebank and hollow doorway. Keep the slope below the room rock at the glass and scale the foreground roots to the survey.
 - seed-houses.js fits the door, gallery and stairs to wallPoint(). Tags 28–29 follow the ramp. Add 64 for the gallery and left bridge or 96 for the right bridge. seed-trade.js uses 44–51 for the workshop, lifts, washing and villagers.
@@ -49,10 +50,10 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 
 ## Checks
-- Sporeway 45/45 including all 20 crossings, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Meadow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
-- Quest 3 IWER hands passed on The Fallen Log. An air pinch missed, contact grabbed, release seated, and a traveller dropped 46 cm onto the far ledge and walked in. Returned to menu with no frame errors. External model requests logged certificate errors. Physical Quest untested.
-- Dandelion Meadow in isolated mono WebGL during flight used 7 draws and 56,001 triangles for the post, 7 and 66,655 for the roost. One shared texture.
+- Sporeway 47/47 including all 20 crossings, replay and high drops. Build passed with existing Zod, source map and chunk size warnings. Simulated 324/324 rack pickups and placements. 18 Hollow surveys passed 13,500 foot probes, 432 lane and arch rays and 1,260 ground rays.
+- Previous grip change at 12ae1cd. Quest 3 IWER hands passed on The Fallen Log. An air pinch missed, contact grabbed, release seated, and a traveller dropped 46 cm onto the far ledge and walked in. Returned to menu with no frame errors. External model requests logged certificate errors. Physical Quest untested.
+- Isolated mono WebGL measured 6 draws per Hollow bank. Mill 63,150 triangles, low 52,910. Belfry 72,592, low 62,232. Two textures. Other scenery matched 12ae1cd on 15 crossings and four revisits.
 
 ## Next on Quest 3
-1. Check pinch and fist contact at the log ends, release over a socket and two-hand steering. Check the compact rack on Moon Garden and The Pollen Lift.
+1. Check the 10→11 and 15→16 transitions and lean under both piers. Check the compact rack on Moon Garden and The Pollen Lift.
 2. Drop from shoulder height onto both ledges, tilted timber and a full queue. Check hand tracking and sustained stereo frame time through replay.

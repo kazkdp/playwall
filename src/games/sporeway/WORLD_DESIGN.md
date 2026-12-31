@@ -45,6 +45,16 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 **Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
 
+## Bluebell Hollow · crossings 11–15
+
+**Why the change.** The old hollow used a smaller fallback window. Its cabin and bridge were legible, but the ground stopped in midair and most bluebells were hidden at the sides. Extend both banks to the floor. Keep the water below the path and the strongest flower silhouettes against open sky.
+
+**Moonwater mill.** Follow the timber sluice down to the wheel and the pool of pink water lilies. The wheel turns with the shared wind. The drying loft above has a wraparound gallery and a stair to the departure pier. Keep the stair clear of the narrowest right-hand lane. The approach has to stay level through the full 710 mm queue.
+
+**Belfry.** A warm passage under the clock leads into the village. The clock hand turns, the brass bell swings on each delivery and the cottage windows brighten as the party arrives. Seven houses are linked by sagging rope walks. Use the same villageWalk curve for the first settler and the planks under their feet. Measure both from the fixed sill and mirror them together.
+
+**From below.** Real six-lobed bells flare out around gold stamens. Small sprays emerge among the rocks and roots beside a narrow overflow. Keep all the recessed geometry behind the glass and fit the foreground to the available sill depth. Water reflections and splashes use opaque surfaces. The low setting keeps the wheel, belfry, walks and main flowers, trimming distant foliage and fireflies.
+
 ## Dandelion Meadow · crossings 16–20
 
 **Pollen post.** The queue passes the workshop under the giant golden bloom. Follow the wheel, pollen baskets and folded canopy up to the laundry, lookout and homes in the leaves. A hanging basket travels between the counter and the roots. Keep the flower tilted toward the room so a low eye sees the curled tips and bracts.

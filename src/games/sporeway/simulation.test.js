@@ -569,12 +569,16 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
 
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Lantern Grove',5,'Grove','Mushroom avenue','Mushroom sanctuary','Grove door'],
+  ['Bluebell Hollow',10,'Hollow','Moonwater mill','Bluebell belfry','Hollow door'],
   ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
 ]){
 test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
-  for(const side of [-1,1]){
-    const l=survey(1.22,.75,V(.15*side,.22,.92),{scanned:true,z1:2.8,floorY:-1.25});
+  const layouts=[[-1,1.22,2.8],[1,1.22,2.8]];
+  // A narrow, right-hand lane puts the mill stair closest to the queue.
+  if(bank==='Hollow')layouts.push([-1,.68,.55]);
+  for(const [side,width,z1] of layouts){
+    const l=survey(width,.75,V(.15*side,.22,.92),{scanned:true,z1,floorY:-1.25});
     const root=new Group(),banks=woodland(root,l,{});
     for(let level=first;level<first+5;level++){
       const s=simulation(l,()=>{},level);
@@ -597,9 +601,11 @@ test(`${name} keeps both shelves on the sockets and a clear arch to the final fo
           assert(hit&&Math.abs(hit.distance-.125)<1e-6);
         }
         const grove=stage.getObjectByName(arrival?arrivalHall:boarding);
-        assert(Math.abs(l.y+grove.material.uniforms.lift.value-p.y)<1e-6);
+        const lift=grove.material.uniforms.lift?.value??0;
+        assert(Math.abs(grove.getWorldPosition(V()).y+lift-p.y)<1e-6);
         // Probe the fixed arch across the width and height of a traveller.
-        for(const offset of [-.038,0,.038])for(const h of [.006,.055,.103]){
+        const offsets=bank==='Hollow'&&!arrival?[-.07,-.038,0,.038,.07]:[-.038,0,.038];
+        for(const offset of offsets)for(const h of [.006,.055,.103]){
           const ray=new Raycaster(V(l.x+offset,l.y+h,arrival?l.depth:0),V(0,0,arrival?1:-1));
           const hit=ray.intersectObject(grove)[0];
           assert(!hit || hit.distance>distance);

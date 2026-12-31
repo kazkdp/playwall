@@ -298,7 +298,8 @@ export function aperture(stage,interior,l,home,mask,field=false){
   const x=abs(l.x),side=home?-l.sign:l.sign;
   const bank=group(interior,0,l.y,0),front=group(stage,0,l.y,0);
   bank.scale.x=front.scale.x=side;
-  const edge=[],w=home?Math.max(1.016,l.radius+.19):Math.max(.74,l.radius+.115);
+  const hollow=field==='hollow';
+  const edge=[],w=home?Math.max(1.016,l.radius+.19):Math.max(hollow?.89:.74,l.radius+.115);
   const top=Math.max(field?1.49:1.34,l.height-l.y+.16);
   for(let i=0;i<=72;i++){
     const a=TAU*i/72,t=cos(a);
@@ -307,7 +308,7 @@ export function aperture(stage,interior,l,home,mask,field=false){
     edge.push(V(X,y,0));
   }
   const opening=new Mesh(new ShapeGeometry(new Shape(edge)),mask);
-  opening.name=field?'Dandelion opening':'Grove opening';opening.renderOrder=-90;
+  opening.name=hollow?'Hollow opening':field?'Dandelion opening':'Grove opening';opening.renderOrder=-90;
   bank.add(opening);
   return {x,w,bank,front};
 }
