@@ -1,6 +1,7 @@
 import { transition } from './landscape.js';
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
+import { linkage } from './linkage.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
 
 const bark=0x79422a,wood=0xefaf61,gold=0xffca65,rope=0xdfac63;
@@ -194,7 +195,7 @@ export function construction(root,u){
   const mat=paint({...u,tap:{value:0},span:{value:1},flex:{value:0},focus:{value:0}},
     'uniform float span,flex,focus,tap;',motion,grain);
   const still=paint(u);
-  let track,stage,models,flag,reed,rack;
+  let track,stage,models,flag,reed,rack,links;
   function rebuild(s){
     if(stage){
       stage.traverse(o=>o.geometry?.dispose());
@@ -203,7 +204,19 @@ export function construction(root,u){
     stage=group(root);track=s.track;
     models=track.pieces.map(p=>buildPiece(stage,p.design,mat));
     flag=reed=null;
+    links=track.chain?linkage(stage,s,u):null;
     const l=s.layout,g=new Clay();
+    // Fresh-cut tops with growth rings, for pieces seen this close.
+    for(const p of track.chain?.pieces??[]){
+      const {x,y,z}=p.base,h=y-l.floor-.034,cut=[];
+      for(let i=0;i<=13;i++)cut.push([h+.0012*(i%2),.079*(1-i/13),undefined,i%2?0xc98a48:0xe9b46d]);
+      g.lathe(x,l.floor,z,[[0,.119],[.08,.082],[h*.5,.056],[h*.83,.053],[h-.05,.068],[h-.008,.084],[h,.083],...cut],bark,30,.03);
+      for(let i=0;i<11;i++){
+        const a=i*2.4,r=.071+.011*(i%3);
+        g.bean(x+r*Math.sin(a),l.floor+h-.022-.011*(i%4),z+r*Math.cos(a),.019,.008,.019,i%2?0x6f9a34:0x93b944,8,5,.2);
+        g.leaf(x+.072*Math.sin(a),l.floor+h-.03,z+.072*Math.cos(a),a,.07,.012,-.028,0x5d8f38);
+      }
+    }
     for(const p of track.pieces){
       const {x,y,z}=p.base;
       if(y<l.floor+.12) continue;
@@ -228,6 +241,7 @@ export function construction(root,u){
     if(track!==s.track) rebuild(s);
     const k=scene.timber*ease((s.clock-readyTime(s.level)+.62)/.62);
     stage.visible=k>.001;
+    links?.(k);
     rack.scale.y=k;rack.position.y=s.layout.floor*(1-k);
     for(let i=0;i<models.length;i++){
       const p=track.pieces[i],m=models[i],e=p.slot??p.design;

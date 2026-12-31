@@ -9,10 +9,34 @@ import { simulation,advance,board,fall } from './simulation.js';
 import { travellers } from './travellers.js';
 import { sheltered } from './visitor.js';
 import { catches,read } from './hands.js';
+import { component,socketPoint,sockets } from './links.js';
 
 const create=(level=0,emit)=>simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level);
 const run=(s,n,hands=[])=>{for(let i=0;i<n;i++) advance(s,1/45,hands)};
-const build=s=>{for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Carry a piece by one end to a joint and never open the hand near it.
+const carryEnd=(s,p,end,goal,id='left')=>{
+  const from=p.x[end?12:0].clone();
+  run(s,2,[hand(from,false,id)]);run(s,2,[hand(from,true,id)]);
+  assert.ok(p.held,'grips the end');
+  const lift=from.clone().add(V(0,.16,0)),over=goal.clone().add(V(0,.1,0));
+  for(const [a,b] of [[from,lift],[lift,over],[over,goal]])
+    for(let i=1;i<=24;i++)run(s,1,[hand(a.clone().lerp(b,i/24),true,id)]);
+};
+const buildLinks=(s,order=[0,1,2])=>{
+  const c=s.track.chain;
+  while(s.clock<1.2)run(s,1);
+  for(const i of order){
+    const p=c.pieces[i],open=component(c.pieces.find(q=>q.link.some(l=>l?.peg&&l===c.near))??p);
+    const goal=c.near.link?(()=>{const q=open.at(-1);return q.x[q.flip?0:12].clone()})():c.near.p.clone();
+    carryEnd(s,p,p.flip?1:0,goal);run(s,3);
+  }
+  if(!c.closed){
+    const p=component(c.near.link.p).at(-1);
+    carryEnd(s,p,p.flip?0:1,c.far.p.clone());
+  }
+  run(s,60);
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -42,7 +66,7 @@ test('all paths start and finish on their sockets, including the helix and bank'
   }
 });
 test('two split logs can swap, refuse occupied holes and survive removal',()=>{
-  const s=create(1),[p,q]=s.track.pieces,[a,b]=s.track.edges;
+  const s=create(7),[p,q]=s.track.pieces,[a,b]=s.track.edges;
   assert.ok(connect(p,b));assert.ok(!compatible(q,b));assert.ok(!connect(p,a));
   assert.ok(connect(q,a));disconnect(q);assert.ok(!a.piece);
   assert.ok(connect(q,a));
@@ -545,7 +569,7 @@ test('two hands cannot claim the same cap, short tracking loss holds and longer 
 });
 
 test('a palm across the path stops the line with fingers above it, then clears',()=>{
-  const s=create(1);build(s);
+  const s=create(12);build(s);
   const p=s.track.edges[0].center.clone().add(V(0,.052,0));
   const h=hand(p,false,'left',V(0,0,-1));
   h.shape.wrist=p.clone().add(V(0,-.08,0));
@@ -779,4 +803,79 @@ test('dropping onto the full departure ledge leaves space for the line to pass',
   build(s);
   for(let j=0;j<1400 && s.phase!=='celebrate';j++)advance(s,.05);
   assert.equal(s.arrived,s.folk.length);
+});
+
+test('any order of pieces snaps into a taut bridge while each is still in the hand',()=>{
+  for(const order of [[0,1,2],[2,0,1],[1,2,0]]){
+    const events=[],s=create(1,(name,p,step)=>events.push([name,step]));
+    buildLinks(s,order);
+    const c=s.track.chain;
+    assert.ok(c.closed,order.join());
+    assert.deepEqual(events.filter(e=>e[0]==='click').map(e=>e[1]),[0,1,2,3]);
+    const parts=component(c.pieces[0]);
+    assert.equal(parts.length,3);
+    let sag=0;
+    for(const p of parts)for(const v of p.x){
+      assert.ok(Number.isFinite(v.x+v.y+v.z));
+      sag=Math.max(sag,s.layout.y-v.y);
+      assert.ok(Math.abs(v.x-s.layout.x)<.05);
+    }
+    assert.ok(sag>.02&&sag<.16,`sag ${sag}`);
+    for(const e of s.track.edges.slice(1))
+      assert.ok(sample(e,0,V()).distanceTo(sample(s.track.edges[e.id-1],1,V()))<.004);
+    for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
+    assert.equal(s.arrived,s.folk.length);
+  }
+});
+test('loose pieces join in mid-air, drift home, and nobody walks on half a bridge',()=>{
+  const s=create(1),c=s.track.chain,[p,q]=c.pieces;run(s,60);
+  const from=p.x[12].clone();run(s,2,[hand(from,true)]);
+  for(let i=1;i<=20;i++)run(s,1,[hand(from.clone().add(V(0,.01*i,0)),true)]);
+  assert.ok(!p.home);
+  run(s,200);
+  assert.ok(p.home&&!p.link.some(Boolean));
+  const near=q.x[p.flip?12:0];
+  // Bring one free piece to another free piece held in the other hand.
+  const l=p.x[6].clone(),r=q.x[6].clone(),half=c.length/2;
+  run(s,2,[hand(l,true),hand(r,true,'right')]);
+  assert.ok(p.held&&q.held);
+  const at=V(s.layout.stageX,s.layout.y,s.layout.depth/2);
+  for(let i=1;i<=50;i++)run(s,1,[hand(l.clone().lerp(at.clone().add(V(0,0,-half)),i/50),true),
+    hand(r.clone().lerp(at.clone().add(V(0,0,half)),i/50),true,'right')]);
+  run(s,30,[hand(at.clone().add(V(0,0,-half)),true),hand(at.clone().add(V(0,0,half)),true,'right')]);
+  assert.equal(component(p).length,2);
+  run(s,200);
+  assert.ok(s.folk.every(a=>a.p.z<=s.layout.sill+.001));
+  assert.ok(component(p).every(v=>v.x.every(x=>x.y>s.layout.floor)));
+  // Lost tracking never builds.
+  const e=component(p)[0],x=e.x[e.flip?12:0].clone();
+  run(s,2,[hand(x,true)]);
+  const goal=c.near.p.clone().add(V(0,.12,.02));
+  for(let i=1;i<=40;i++)run(s,1,[hand(x.clone().lerp(goal,i/40),true)]);
+  run(s,20);
+  assert.ok(!c.near.link);
+});
+
+test('either end of any piece can be carried to either bank or an open joint',()=>{
+  for(const end of [0,1])for(const i of [0,1,2])for(const side of ['near','far']){
+    const s=create(1),c=s.track.chain;run(s,60);
+    const p=c.pieces[i];
+    carryEnd(s,p,end,c[side].p.clone());run(s,2);
+    assert.ok(c[side].link,`${side} ${i} ${end}`);
+    // The next piece meets the open end, whichever end is in the hand.
+    const q=c.pieces[(i+1)%3],open=p.x[p.link[0]?12:0].clone();
+    carryEnd(s,q,end,open);run(s,2);
+    assert.equal(component(p).length,2,`second ${side} ${i} ${end}`);
+  }
+});
+
+test('a tracking jump slides the piece back into the fingers so the end still clicks',()=>{
+  const s=create(1),c=s.track.chain;run(s,60);
+  const p=c.pieces[0],from=p.x[0].clone();
+  run(s,2,[hand(from,true)]);
+  run(s,3,[hand(from.clone().add(V(0,.06,0)),true)]);
+  const near=c.near.p.clone();
+  assert.ok(from.distanceTo(near)>.4);
+  run(s,40,[hand(near.clone().add(V(0,.03,0)),true)]);
+  assert.ok(c.near.link);
 });

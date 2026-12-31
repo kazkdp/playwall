@@ -9,6 +9,9 @@ const sounds={
   moss:[.065,305,.62,.72,.075,0],step:[.079,617,.47,.28,.095,0],
   rustle:[.38,850,.63,.97,.14,1],snap:[.32,197,.69,.36,.48,3],
   test:[.185,325,.81,.21,.21,2],timber:[.3,119,.92,.075,.23,2],
+  // A joint: soft wooden body, two ratchet teeth, then one bar of a tune.
+  clack:[.3,139,.52,.31,.55,3],lock:[.12,610,1.42,.34,.21,2],note:[1.1,392,1,0,.26,3],
+  lean:[.3,690,1.36,.12,.07,1],
   creak:[.24,385,.61,.32,.15,1],seesaw:[.39,284,1.49,.38,.14,1],
   chime:[.47,1712,1.17,.04,.095,1],slide:[.59,749,.42,.72,.14,1],
   bounce:[.32,201,4.3,.13,.25,2],land:[.12,271,.6,.42,.14,1],
@@ -23,7 +26,7 @@ const sounds={
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
   const sr=24000,buf=ctx.createBuffer(1,sr*duration,sr),d=buf.getChannelData(0);
-  const wooden=/^(snap|test|timber|step)$/.test(name);
+  const wooden=/^(snap|clack|lock|test|timber|step)$/.test(name);
   const voice=/hello|surprise|shoo|call|bird|cheer|insect/.test(name);
   let angle=0,low=0,high=0;
   for(let i=0;i<d.length;i++){
@@ -45,6 +48,12 @@ function sound(ctx,name,[duration,base,ratio,noise]){
         (bird?.84+.14*Math.sin(57*t):.68+.3*Math.cos(227*t));
       continue;
     }
+    if(name==='note'){
+      // A struck wooden bar: warm fundamental, quick fourth partial.
+      d[i]=Math.min(1,i/60)*(1-k)*(.66*Math.sin(angle)*Math.exp(-4.2*t)+.2*Math.sin(angle*3.93)*Math.exp(-13*t)+
+        .11*Math.sin(angle*2.002)*Math.exp(-6*t)+.09*Math.sin(angle*9.2)*Math.exp(-42*t));
+      continue;
+    }
     const white=Math.random()*2-1;
     low+=(white-low)*.09;high+=(white-high)*.64;
     const tap=.68*Math.sin(angle)+.27*Math.sin(angle*2.013)+.19*Math.sin(angle*3.21)*Math.exp(-6*k);
@@ -59,10 +68,12 @@ function sound(ctx,name,[duration,base,ratio,noise]){
 // The two existing looping voices follow the near and far banks.
 const beds=[[620,1540],[358,726],[1480,818],[441,1080]];
 const calls=[['lark','creek'],['creak','insect'],['frog','insect'],['grass','lark']];
+// G, C, E, G. The last joint lands on the octave and the chord opens above.
+const tune=[1,4/3,5/3,2];
 export function audio(output){
   const toEar=new Matrix4(),ear=new Vector3(),pool=[],buffers={},loops=[];
   const landmark=new Vector3();
-  let ctx,bus,next=0,lastStep=0,lastCall=0,bells=0,previousMap=-1;
+  let ctx,bus,hum,next=0,lastStep=0,lastCall=0,bells=0,previousMap=-1;
   function open(){
     const out=output();
     if(!out||ctx)return;
@@ -75,6 +86,9 @@ export function audio(output){
       gain.connect(pan);pan.connect(bus);
       pool.push({pan,gain,until:0,rank:-1,point:new Vector3()});
     }
+    const osc=ctx.createOscillator(),level=ctx.createGain(),pan=ctx.createPanner();
+    osc.type='triangle';level.gain.value=0;osc.connect(level);level.connect(pan);pan.connect(bus);osc.start();
+    hum={src:osc,gain:level,pan};
     for(let i=0;i<2;i++){
       const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),pan=ctx.createPanner();
       src.buffer=out.noise;src.loop=true;src.playbackRate.value=i?.74:.43;
@@ -89,6 +103,16 @@ export function audio(output){
   }
   function play(name,point,type='',delay=0,mul=1){
     if(!ctx)return;
+    if(name==='click'){
+      play('clack',point);play('lock',point,'',.1);play('lock',point,'',.17,1.2);
+      play('note',point,'',.05,tune[type%tune.length]);
+      return;
+    }
+    if(name==='tight'){
+      play('creak',point,'',.12,.62);
+      [2,2.5,3,4].forEach((m,i)=>play('note',point,'',.5+i*.115,m));
+      return;
+    }
     const now=ctx.currentTime,[duration,,, ,vol,rank]=sounds[name];
     if(!rank && now-lastStep<.057)return;
     if(!rank)lastStep=now;
@@ -101,7 +125,7 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=name==='bell'?1:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
+    const rate=name==='bell'?1:name==='note'?mul:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;
@@ -122,6 +146,11 @@ export function audio(output){
       bells=villages[2].count;
       play('bell',landmark.set(l.x,l.y+.74,l.depth+.39),'',.083);
     }
+    // The joint sings higher as two ends come together.
+    const near=s.track.chain?.hum??0,point=s.track.chain?.lean;
+    if(point)move(hum.pan,point.from.x[point.end?12:0]);
+    hum.gain.gain.setTargetAtTime(s.phase==='crossing'?.1*near:0,ctx.currentTime,.03);
+    hum.src.frequency.setTargetAtTime(196*2**(near*1.35),ctx.currentTime,.03);
     for(let i=0;i<2;i++){
       const loop=loops[i],stream=map===0&&i===1,mill=map===2&&i===0;
       if(stream)landmark.set(-l.sign*.39,l.y-.15,l.depth+.47);
@@ -143,7 +172,7 @@ export function audio(output){
     }
   }
   return {open,play,update,dispose(){
-    for(const v of [...pool,...loops]){
+    for(const v of [...pool,...loops,...(hum?[hum]:[])]){
       v.src?.stop();v.src?.disconnect();v.filter?.disconnect();v.pan.disconnect();v.gain.disconnect();
     }
     bus?.disconnect();ctx=null;pool.length=loops.length=0;

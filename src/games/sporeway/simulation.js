@@ -3,6 +3,7 @@ import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
+import { link } from './links.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { obstruction,react } from './reactions.js';
@@ -570,11 +571,12 @@ function tick(s,dt){
   if(s.clock>delay){
     s.phase='crossing';
     for(const h of s.palms)pick(s,h);
-    construct(s,dt);
+    if(s.track.chain)link(s,dt);
+    else construct(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){
       s.nextHint+=5;
-      for(const p of s.track.pieces) if(p.home){s.emit('rustle',p.pos);s.folk[0].wave=1;break}
+      for(const p of s.track.chain?.pieces??s.track.pieces) if(p.home){s.emit('rustle',p.pos);s.folk[0].wave=1;break}
     }
   }
   s.door=Math.max(0,s.door-dt*.66);

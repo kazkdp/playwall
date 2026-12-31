@@ -2,6 +2,7 @@ import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
 import { orientFeet,palmPoint } from './hands.js';
+import { component,sockets,socketPoint } from './links.js';
 import { compatible,sample } from './track.js';
 
 export function effects(root){
@@ -22,12 +23,17 @@ export function effects(root){
   const pool=Array.from({length:52},()=>({p:V(),vel:V(),life:0}));
   let index=0;
   function emit(name,p){
-    if(name!=='snap'&&name!=='cheer'&&name!=='rustle'&&name!=='palm') return;
-    const count=name==='cheer'?44:name==='palm'?4:name==='snap'?23:13;
+    if(name!=='snap'&&name!=='click'&&name!=='cheer'&&name!=='rustle'&&name!=='palm') return;
+    const count=name==='cheer'?44:name==='palm'?4:name==='snap'?23:name==='click'?30:13;
     for(let i=0;i<count;i++){
       const q=pool[index++%pool.length];
       q.p.copy(p);q.life=.56+Math.random()*.38;
       q.vel.set(Math.random()-.5,Math.random()*.58+.13,Math.random()-.5).multiplyScalar(count>20?1:.58);
+      if(name==='click'){
+        // A flat ring bursts out of the joint, square to the bridge.
+        const angle=i/count*Math.PI*2,speed=.5+.16*Math.random();
+        q.vel.set(speed*Math.cos(angle),speed*Math.sin(angle)+.12,(Math.random()-.5)*.14);
+      }
       q.wood=name==='snap'||name==='rustle';
       q.bounced=false;
       if(q.wood){
@@ -90,7 +96,7 @@ export function effects(root){
         }
       }
       for(const e of s.track.edges){
-        if(e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
+        if(e.kind==='link'||e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
         let active=false,near=false;
         for(const p of s.track.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
         if(!active && e.kind!=='hand' && s.clock<7) continue;
@@ -98,6 +104,28 @@ export function effects(root){
           const p=i%2?e.start:e.end,a=t*2.7+i*2.4;
           dot(p.x+.049*Math.cos(a),p.y+.03+.022*Math.sin(i+t*4),p.z+.039*Math.sin(a),
             (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
+        }
+      }
+      const chain=s.track.chain;
+      if(chain&&!chain.closed){
+        const ends=sockets(chain),held=chain.pieces.some(p=>p.held);
+        const ring=(p,near)=>{
+          const count=near?16:7,r=near?.03+.022*(1-chain.hum):.045;
+          for(let i=0;i<count;i++){
+            const q=i/count*Math.PI*2+t*(near?6:1.8);
+            dot(p.x+r*Math.cos(q),p.y-.024+r*Math.sin(q),p.z,near?.0052:.0036,i%3?0xffd336:0xfff3ae);
+          }
+        };
+        for(const q of ends)ring(socketPoint(q.to),q===chain.lean||chain.lean?.to===q.to);
+        if(!held&&s.clock>4){
+          // Show one next move: a waiting piece, or the end still in the gap.
+          const root=chain.near.link,parts=root&&component(root.p);
+          const tail=parts?.at(-1),open=tail?tail.x[tail.flip?0:tail.x.length-1]:chain.near.p;
+          const p=chain.pieces.find(p=>p.home);
+          const k=(t*.55)%1;
+          v.lerpVectors(p?p.pos:open,p?open:chain.far.p,ease(k*1.3));
+          dot(v.x,v.y+.05+.09*Math.sin(Math.PI*Math.min(1,k*1.3)),v.z,.0075*ease((1-k)*5),0xffea75);
+          ring(p?open:chain.far.p,false);
         }
       }
       if(s.clock>6)for(const p of s.track.pieces)if(p.home){
