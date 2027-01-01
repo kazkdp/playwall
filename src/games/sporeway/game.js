@@ -5,7 +5,7 @@ import { group } from './craft.js';
 import { V,survey,furnitureInGlass,viewer,clamp,ease } from './layout.js';
 import { simulation,advance,start } from './simulation.js';
 import { construction } from './pieces.js';
-import { transition } from './landscape.js';
+import { maps,transition } from './landscape.js';
 import { woodland } from './woodland.js';
 import { travellers } from './travellers.js';
 import { scares } from './scares.js';
@@ -36,6 +36,16 @@ export default {
     const crowd=travellers(root,uniforms),scare=scares(root,uniforms);
     const warmMaterials=later(uniforms,bending);
     laterClocks(root,uniforms);
+    // These worlds are heavy to draw. A headset that shows 90 pictures a second
+    // leaves 11 ms for each, and a late one is shown again, smeared, as the head
+    // turns. At 72 there are 14 ms, for the same picture. Put back on leaving.
+    let usualRate=0;
+    function calmScreen(on){
+      const session=world?.renderer?.xr?.getSession?.(),want=on?72:usualRate;
+      if(!session?.updateTargetFrameRate||!want||on&&(!(session.frameRate>72)||!session.supportedFrameRates?.includes(72)))return;
+      usualRate=on?session.frameRate:0;
+      session.updateTargetFrameRate(want).catch(()=>{});
+    }
     let playing=false,quality=1;
     function draw(dt){
       const s=state;
@@ -56,9 +66,11 @@ export default {
     if(import.meta.env?.DEV)window.__sporeway=probe;
     return {
       state,warmMaterials,
+      // Words for the readout above the play area (src/readout.js).
+      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}`}),
       opened(){
         if(playing||state.phase==='disposed')return;
-        playing=true;audioBus.open();
+        playing=true;audioBus.open();calmScreen(true);
       },
       update(dt,time,touches,hands){
         if(!playing)return;
@@ -72,7 +84,7 @@ export default {
       dispose(){
         if(state.phase==='disposed')return;
         if(import.meta.env?.DEV && window.__sporeway===probe)delete window.__sporeway;
-        playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
+        calmScreen(false);playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
         for(const m of warmMaterials)m.dispose();
         root.removeFromParent();disposeGame(root);
       },

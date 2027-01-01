@@ -2,7 +2,7 @@ import { BufferGeometry,Mesh,Vector4 } from 'three';
 import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
-import { aperture,backdrop,behindGlass,shelves } from './bank.js';
+import { aperture,backdrop,behindGlass,shelves,still } from './bank.js';
 import { ICE,FERN,iceMap,frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
 import { iceHome,iceDoor,frozenWave,lake,below,flakes,deck,foothold,rim } from './frost-garden.js';
 
@@ -23,7 +23,7 @@ export function* frostlightLake(stage,interior,l,home,u,mask,test){
   const sheet=new Clay();
   sheet.grid(24,16,(a,b)=>sheet.vertex((2*a-1)*(2+14*b),ICE,-15.4*b*b,0xffffff),false);
   const ice=sheet.mesh(bank,lakeMaterial(uniforms,test));
-  ice.name='Frost lake';ice.renderOrder=-60;
+  ice.name='Frost lake';
 
   // Everything tall enough to be mirrored goes first.
   const g=new Clay(),haze=yield* lake(g,home,x,rand);
@@ -43,7 +43,7 @@ export function* frostlightLake(stage,interior,l,home,u,mask,test){
   for(let i=haze;i<mirrored;i+=3)if(g.parts[g.index[i]]!==FERN)glassy.index.push(g.index[i],g.index[i+1],g.index[i+2]);
   twin.setIndex(nearFirst(glassy,glassy.index.length,-1));twin.boundingSphere=world.geometry.boundingSphere;
   const mirror=new Mesh(twin,frostMirror(uniforms,test));
-  mirror.name='Frost reflection';mirror.renderOrder=-50;
+  mirror.name='Frost reflection';still(ice,mirror);
   bank.add(mirror);yield;
   world.geometry.setIndex(order);yield;
 

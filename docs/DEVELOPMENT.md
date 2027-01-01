@@ -89,3 +89,7 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - The acorn only works as a chase because somebody trips first: everyone can outrun it, and the one on the ground is who the player runs to.
 - A breaking bridge is a lock coming undone, not a broken piece, so the repair is the move the player already knows. It is the one trouble that waits for the player for ever, because no bridge may lock itself.
 - The wind blows away from the player: nothing flies at the face, and the ones left hanging look at the player over the rim.
+
+## 2027-01-01 — the readout, and Sporeway's speed
+- Kas: a permanent debug readout above the play area in every game, off before the store submission. It wraps the SDK's frame from outside (`src/readout.js`) instead of an SDK system, because it has to time all systems and the draw; letters are one picture, refreshed once a second by moving texture coordinates, so it costs one draw and no uploads of pictures. One switch in `src/testing.js`.
+- Sporeway looks fuzzy when the head moves. Working theory: missed frames from per-pixel cost. First round changes nothing visible. Open until Kas's Quest numbers arrive: whether 72 Hz is held, and if not, sharpness 1.2 or simpler reflections (both Kas's choice).

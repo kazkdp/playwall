@@ -411,13 +411,15 @@ const living=`
   if(p.z<0.){
     float reach=max(0.,length(vec3(p.x*.7,p.y*.5,p.z))-1.1);
     float f=1.-exp(-reach*(.052+.055*weather.y));
-    vec3 far=airTone(normalize(vec3(d.x,max(d.y,.0),d.z)));
-    c=mix(c,far,f*(1.-.4*self));
+    vec3 far=vec3(0.);
+    if(f>0.){far=airTone(normalize(vec3(d.x,max(d.y,.0),d.z)));c=mix(c,far,f*(1.-.4*self));}
     // A low morning mist lies between the stalks.
-    float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
-    float lake=smoothstep(low+.20+.7*(roll-.30),low-.05,p.y)*smoothstep(1.2,3.,away)*(1.-smoothstep(5.,9.,away));
-    c=mix(c,far*vec3(.58,.80,.84)+shine*.08,lake*weather.y*.40);
-    c+=shine*beams(d)*.11*smoothstep(.9,5.,away);
+    if(away>1.2&&away<9.&&p.y<low+.72){
+      float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
+      float lake=smoothstep(low+.20+.7*(roll-.30),low-.05,p.y)*smoothstep(1.2,3.,away)*(1.-smoothstep(5.,9.,away));
+      c=mix(c,far*vec3(.58,.80,.84)+shine*.08,lake*weather.y*.40);
+    }
+    if(away>.9)c+=shine*beams(d)*.11*smoothstep(.9,5.,away);
   }
 `;
 export function meadowMaterial(uniforms,options={}){

@@ -588,9 +588,9 @@ const skin=`
     c=mix(c,deepTone(d),1.-exp(-(tag==${WHALE}.?.16:.75)*max(0.,length(vec3(p.x*.4,p.y*.2,p.z))-.08)));
   }else if(p.z<0.){
     float murk=1.-exp(-(.060+.045*weather.y)*max(0.,length(p)-1.));
-    c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${SPIRE}.?.82:.94));
+    if(murk>0.)c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${SPIRE}.?.82:.94));
     float mist=weather.y*smoothstep(.9,5.,away)*(1.-smoothstep(.0,.55+.35*grain,p.y));
-    c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
+    if(mist>0.)c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
   }
 `;
 export function frostMaterial(uniforms,options={}){

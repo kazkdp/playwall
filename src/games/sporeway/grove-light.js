@@ -399,14 +399,16 @@ const living=`
   if(p.z<0.){
     float reach=max(0.,length(vec3(p.x*.7,p.y*.5,p.z))-1.1);
     float f=1.-exp(-reach*(.055+.060*weather.y+.10*wet));
-    vec3 far=airTone(normalize(vec3(d.x,max(d.y,-.10),d.z)));
-    float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
-    float level=${MIST}+.80*(roll-.40);
-    float lake=smoothstep(level+.34,level-.16,p.y)*smoothstep(1.3,3.2,away);
-    vec3 milk=airTone(normalize(vec3(d.x,.05,d.z)))*mix(.80,1.14,smoothstep(.35,.75,roll));
-    c=mix(c,far,f*(1.-.55*self));
-    c=mix(c,milk,lake*(.74+.16*weather.y)*(1.-.5*self));
-    c+=shine*beams(d)*mix(.09,.06,dark)*smoothstep(.6,5.,away);
+    if(f>0.)c=mix(c,airTone(normalize(vec3(d.x,max(d.y,-.10),d.z))),f*(1.-.55*self));
+    // Each layer of air only costs something where it can be seen.
+    if(away>1.3&&p.y<${(MIST+.80*.64+.35).toFixed(2)}){
+      float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
+      float level=${MIST}+.80*(roll-.40);
+      float lake=smoothstep(level+.34,level-.16,p.y)*smoothstep(1.3,3.2,away);
+      vec3 milk=airTone(normalize(vec3(d.x,.05,d.z)))*mix(.80,1.14,smoothstep(.35,.75,roll));
+      c=mix(c,milk,lake*(.74+.16*weather.y)*(1.-.5*self));
+    }
+    if(away>.6)c+=shine*beams(d)*mix(.09,.06,dark)*smoothstep(.6,5.,away);
   }
 `;
 export function groveMaterial(uniforms,options={}){

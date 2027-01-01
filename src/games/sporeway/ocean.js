@@ -2,7 +2,7 @@ import { BufferGeometry,Mesh } from 'three';
 import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
-import { aperture,backdrop,behindGlass,shelves } from './bank.js';
+import { aperture,backdrop,behindGlass,shelves,still } from './bank.js';
 import { voyage,aboardSince } from './homeward.js';
 import { WATER,FILM,skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
 import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,petalBoat,motes,reef } from './ocean-garden.js';
@@ -30,7 +30,7 @@ export function* lilyOcean(stage,interior,l,home,u,mask,test){
   const sheet=new Clay();
   sheet.grid(24,16,(a,b)=>sheet.vertex((2*a-1)*(2+14*b),WATER,-15.4*b*b,0xffffff),false);
   const water=sheet.mesh(bank,waterMaterial(uniforms,test));
-  water.name='Ocean surface';water.renderOrder=-60;
+  water.name='Ocean surface';
 
   // Everything tall enough to be mirrored goes first.
   const haze=yield* forest(g,home,rand);
@@ -50,7 +50,7 @@ export function* lilyOcean(stage,interior,l,home,u,mask,test){
   for(const key in world.geometry.attributes)twin.setAttribute(key,world.geometry.attributes[key]);
   twin.setIndex(g.index.slice(haze,mirrored));twin.boundingSphere=world.geometry.boundingSphere;
   const mirror=new Mesh(twin,mirrorMaterial(uniforms,test));
-  mirror.name='Ocean reflection';mirror.renderOrder=-50;
+  mirror.name='Ocean reflection';still(water,mirror);
   bank.add(mirror);yield;
   world.geometry.setIndex(order);yield;
 
