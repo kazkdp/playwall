@@ -9,7 +9,7 @@ Aim for a miniature place you can imagine exploring at a traveller’s height. G
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean, Honeycomb Heights, Bluebell Hollow, Dandelion Meadow and the Lantern Grove are all made this way. The world changes after every crossing, in that order.
+The Lily Ocean, Honeycomb Heights, Bluebell Hollow, Dandelion Meadow, the Lantern Grove and Frostlight Lake are all made this way. The world changes after every crossing, in that order.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -59,6 +59,15 @@ The Lily Ocean, Honeycomb Heights, Bluebell Hollow, Dandelion Meadow and the Lan
 - Keep haze teal and only the air round the sun orange. Orange haze everywhere washed the red caps out.
 - Small blue caps glow nicely at night, but by day they must be duller than the travellers.
 
+### What Frostlight Lake showed
+- Real bent light makes ice. Each flat facet looks up the sky along its own bent ray, so crystals flash and change with every step, for a few dozen triangles each.
+- Warm light at the root and cold light at the tip. Amber in the foot of a crystal, northern lights in its point, and it looks lit from inside.
+- A smooth dome with a lamp in it looked like a clay pot. Laid in blocks, each leaning a little, it became an igloo at once.
+- Northern lights need a dark sky round them and a smooth hem. Noise in the hem drew zigzag mountains.
+- Cracks that hang down into clear ice give it a metre of depth. Look the same picture up again at two depths.
+- Keep snow dim and blue. White snow pulls the eye off the bridge.
+- Cost is in the pixels. Draw near things first, and give reflections a cheaper sky.
+
 ## What the five Quest views taught us
 Seen in the first Lantern Grove. The lessons still hold.
 
@@ -103,6 +112,7 @@ The first three arrivals in each valley keep their cap, size and luggage through
 | Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
 | Dandelion Meadow | They sink out of the sky under three seeds, drift past the bud and are lifted away again. |
 | Lantern Grove | They stroll out over the rope walk with lanterns in hand, stop to wave and go back in. |
+| Frostlight Lake | They skate out from behind the ice home in single file, wave, and glide away between the crystals. |
 
 ## Time, weather and lamps
 
@@ -115,6 +125,7 @@ Each valley has five connected periods of light, shared out over its three or fo
 | Bluebell Hollow | Rose dusk, moonrise, rain, clearing skies, starlight | A huge moon climbing out of the flowers, mist sliding through the valley, wind crossing the carpet in waves, more bells lit each time somebody gets home. Every arrival rings them. Frogs and tiny far bells. |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Giant clocks lit from behind, gusts that cross the silver down and carry seeds over the crossing, more lamps in the clocks and a wider flower for each arrival, then the sun going down behind them under the first stars |
 | Lantern Grove | Sunset, dusk, lantern night, rain, morning | The sun going down between the caps, strings of paper lanterns swinging, windows lighting one by one, gills glowing under a thin moon, mist in the valley. Insects and tiny bells. |
+| Frostlight Lake | Last embers, long night, rose dawn | Curtains of northern light that brighten when somebody gets home, more crystals lit from the root, a narwhal passing under the ice and its shadow above, loose snow snaking over the lake in a gust, the ice singing far off |
 
 Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
 

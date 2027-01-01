@@ -6,11 +6,12 @@ import { bluebellHollow } from './hollow.js';
 import { dandelionMeadow } from './meadow.js';
 import { honeycombHeights } from './hive.js';
 import { lanternGrove } from './grove.js';
+import { frostlightLake } from './frost.js';
 import { V,ease } from './layout.js';
 import { mapFor,nextLevel } from './landscape.js';
 
 // One for each entry of `maps`, in the same order.
-const worlds=[lilyOcean,honeycombHeights,bluebellHollow,dandelionMeadow,lanternGrove];
+const worlds=[lilyOcean,honeycombHeights,bluebellHollow,dandelionMeadow,lanternGrove,frostlightLake];
 
 // Is any part of the window at depth z within 75 degrees of the gaze? Each
 // eye of the headset sees about 55, so a bank is only left out once it is

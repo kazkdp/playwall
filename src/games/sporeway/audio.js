@@ -22,6 +22,8 @@ const sounds={
   call:[.75,881,1.37,.13,.26,3],cheer:[.77,841,1.26,.17,.23,3],
   lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
   bell:[1.53,681,1,0,.154,2],tinkle:[1.25,1487,1,0,.042,0],grass:[1.14,1200,1,1,.078,0],
+  // A frozen lake sings: a crack far off, heard through a mile of ice.
+  ice:[1.5,1750,.11,0,.052,0],
   whale:[3.1,172,1.62,0,.12,0],drip:[.26,820,1.9,0,.07,0],
   creek:[.89,2012,.61,.985,.067,0],insect:[.58,4100,.94,.26,.036,0],
 };
@@ -74,8 +76,8 @@ function sound(ctx,name,[duration,base,ratio,noise]){
   return buf;
 }
 // The two existing looping voices follow the near and far banks.
-const beds=[[340,560],[358,726],[520,818],[441,1080],[372,690]];
-const calls=[['drip','whale'],['insect','insect'],['frog','tinkle'],['grass','lark'],['insect','tinkle']];
+const beds=[[340,560],[358,726],[520,818],[441,1080],[372,690],[290,1420]];
+const calls=[['drip','whale'],['insect','insect'],['frog','tinkle'],['grass','lark'],['insect','tinkle'],['ice','tinkle']];
 // G, C, E, G. The last joint lands on the octave and the chord opens above.
 const tune=[1,4/3,5/3,2];
 export function audio(output){
@@ -174,7 +176,7 @@ export function audio(output){
       next=ctx.currentTime+2.6+Math.random()*4.7;
       const far=time>3.58&&Math.random()<.52;
       const call=rain>.52?'creek':calls[map][+(map===1?dark>.49:Math.random()<.48)];
-      landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'||call==='drip'?-.23:call==='whale'?-.1:.45),far?l.depth+.43:-.56);
+      landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'||call==='drip'?-.23:call==='whale'||call==='ice'?-.1:.45),far?l.depth+.43:-.56);
       play(call,landmark);
     }
   }

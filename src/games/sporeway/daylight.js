@@ -20,10 +20,14 @@ const skies=[
   // The sun goes down behind the village at once, and the lamps take over.
   [[-.10,.150,.92,.10,.22],[-.07,.060,1,.44,.34],[-.04,-.02,.62,.80,.46],
    [-.02,-.10,.10,1,.52],[.05,.02,.50,.72,.66],[.16,.20,.70,.14,.34]],
+  // Last embers, then the long night of the northern lights, then a rose dawn.
+  [[-.46,.02,1,.72,.30],[-.40,-.02,.45,.92,.24],[-.20,-.09,.10,1,.20],
+   [.14,-.07,.20,.97,.30],[.30,.0,.85,.66,.36],[.40,.05,1,.20,.30]],
 ];
 
-// Between which two stops it rains in each valley. The meadow stays dry.
-const showers=[3,1,2,-1,2];
+// Between which two stops it rains in each valley. The meadow and the
+// lake stay dry, over the ice it always snows a little.
+const showers=[3,1,2,-1,2,-1];
 const visits=map=>Math.ceil((levels.length-map)/skies.length);
 
 export function daylight(){
