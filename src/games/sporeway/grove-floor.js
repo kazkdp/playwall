@@ -1,9 +1,9 @@
-// Relief on the room side of Lantern Grove's stencil. The continuous
+// Relief on the room side of a bank's stencil. The continuous
 // dark earth behind the rocks meets the recessed bed at the glass.
 import { Clay,TAU } from './craft.js';
 import { ease,V } from './layout.js';
 import { cushion } from './moss.js';
-import { BARK,BLADE,ROOF } from './acorn-village.js';
+import { BARK,BLADE,ROOF } from './village.js';
 
 export const MOSS=10,STONE=16;
 const {sin,cos,abs,PI}=Math;

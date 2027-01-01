@@ -4,7 +4,7 @@ import { lilyOcean } from './ocean.js';
 import { cloudMap } from './ocean-light.js';
 import { bluebellHollow } from './bluebell-hollow.js';
 import { dandelionMeadow } from './dandelion-meadow.js';
-import { lanternGrove } from './lantern-grove.js';
+import { honeycombHeights } from './hive.js';
 import { horizons } from './horizons.js';
 import { mossVolume } from './moss.js';
 import { V,ease } from './layout.js';
@@ -34,16 +34,16 @@ function portal(root,l,b,u){
     stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
   const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
   const {cloudy,...shared}=u;
-  let ocean,lantern,hollow,field;
+  let ocean,hive,hollow,field;
   return (s,scene,quality)=>{
     const {map,time}=s.world;
     const height=b?scene.destination:scene.departure;
     if(!ocean && map===0)ocean=lilyOcean(stage,interior,l,b,u,mask,test);
     ocean?.(map===0,quality,s);
     // Each later valley is built during the celebration before it.
-    if(!lantern && (map===1 || s.level===4 && s.cheer>(b?.22:.06)))
-      lantern=lanternGrove(stage,interior,l,b,shared,mask,test);
-    lantern?.(map===1,height,quality,s.door);
+    if(!hive && (map===1 || s.level===4 && s.cheer>(b?.22:.06)))
+      hive=honeycombHeights(stage,interior,l,b,u,mask,test);
+    hive?.(map===1,quality,s);
     if(!hollow && (map===2 || s.level===9 && s.cheer>(b?.32:.09)))
       hollow=bluebellHollow(stage,interior,l,b,shared,mask,test);
     hollow?.(map===2,quality,s);

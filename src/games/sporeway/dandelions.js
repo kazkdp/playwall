@@ -1,6 +1,6 @@
 import { TAU,random } from './craft.js';
 import { V } from './layout.js';
-import { BLADE,DEW } from './acorn-village.js';
+import { BLADE,DEW } from './village.js';
 
 const {sin,cos,PI,abs}=Math;
 export const STALK=40,RAY=41,HUSK=42,HEART=43;

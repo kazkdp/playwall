@@ -2,11 +2,11 @@ import { daylight } from './daylight.js';
 import { levels } from './levels.js';
 import { ease } from './layout.js';
 
-// Both ends of a crossing are in the same valley. A return to the grove
+// Both ends of a crossing are in the same valley. A return to the heights
 // after A Thousand Wishes brings back the neighbours that settled there.
 export const maps=[
   {name:'Lily Ocean'},
-  {name:'Lantern Grove'},
+  {name:'Honeycomb Heights'},
   {name:'Bluebell Hollow'},
   {name:'Dandelion Meadow'},
 ];
