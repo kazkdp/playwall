@@ -1,5 +1,7 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,random,paint } from './craft.js';
+import { Clay,TAU,group,random } from './craft.js';
+import { BRASS,CUT,GREEN,finish } from './joinery.js';
+import { bollard,whipping } from './parts.js';
 import { RING } from './drawbridge.js';
 import { bender,ends,lash,outward,ropeLay,twig,tag } from './linkage.js';
 
@@ -52,12 +54,14 @@ function spring(g,x,y,z,side,dir){
     const t=i/52,q=t*TAU*2.4,r=.034*(1-.82*t);
     p.push(V(x+side*(.004+.006*t),y+r*Math.cos(q)-.012,z+dir*r*Math.sin(q)));
   }
-  g.cord(p,p.map((_,i)=>.0072*(1-.45*i/52)),0x86ac3b,9);
+  g.tag=GREEN;g.cord(p,p.map((_,i)=>.0072*(1-.45*i/52)),0x86ac3b,12);
+  // Brown down on its back, like a real one.
+  for(let i=3;i<48;i+=2){const e=p[i];g.bean(e.x+side*.0055,e.y,e.z,.0028,.0017,.0030,0xb9874a,6,4,.1)}
   g.bean(p.at(-1).x,p.at(-1).y,p.at(-1).z,.008,.008,.008,0xb5cf57,10,7,0);
 }
 export function bascule(parent,s,u){
   const d=s.track.draw,root=group(parent),bend=bender(root,u),L=d.length;
-  const cross=V(1,0,0),decks=[],coils=[];
+  const cross=V(1,0,0),decks=[],coils=[],still=finish(u);
   for(const leaf of d.leaves){
     // Both decks are drawn from the departure side, so the acorn halves meet.
     const x=leaf.i?[...leaf.x].reverse():leaf.x,none=[0,0];
@@ -65,19 +69,26 @@ export function bascule(parent,s,u){
     bend.view(deck(L,p.end),p);decks.push(p);
     const g=new Clay();
     for(const side of [-1,1])spring(g,side*.066,0,0,side,leaf.dir);
-    const coil=g.mesh(root,paint(u));coil.position.copy(leaf.hinge);coils.push(coil);
+    const coil=g.mesh(root,still.mat);coil.position.copy(leaf.hinge);coils.push(coil);
     const R=leaf.reach-RING;
     const r={x:leaf.rope,side:leaf.rope.map(()=>V(.707,0,.707)),length:R,spin:none,open:none,focus:0,wave:9,from:-R/2,leaf};
     bend.view(pull(R),r);leaf.view=r;
   }
-  // One peg, turned from a branch, with a wide head that keeps loops on.
-  const g=new Clay(),{x,y,z}=d.peg;
-  g.lathe(x,y-.05,z,[[0,.021],[.028,.019],[.036,.0165],[.05,.0148],[.082,.0148],[.092,.0185],[.1,.0225],[.109,.0225],[.117,.016],[.12,.007],[.12,0]],0xb9783c,26,.012);
-  g.lathe(x,y-.012,z,[[0,.0225],[.004,.0245],[.008,.0225]],0xe0a03c,26);
-  const pin=g.mesh(root,paint(u));
+  // One stout post on the stump, with a wide head that keeps the loops on.
+  const {x,y,z}=d.peg,own=finish(u),post=new Clay();
+  bollard(post,V(x,y-.032,z),.082,.80,0xf0a02c);const pin=post.mesh(root,own.mat);
+  // Each half turns on an axle let into its beam.
+  const axles=new Clay();
+  for(const leaf of d.leaves){
+    const h=leaf.hinge,r=V(h.x,h.y-.012,h.z);
+    axles.tag=CUT;axles.cord([-.079,-.06,0,.06,.079].map(q=>V(r.x+q,r.y,r.z)),.0078,0xe0a661,16);
+    for(const q of [-1,1]){axles.tag=BRASS;axles.bean(r.x+q*.080,r.y,r.z,.0035,.0105,.0105,0xf0b64e,18,8,0);whipping(axles,V(r.x+q*.060,r.y,r.z),V(1,0,0),.0084,3,0xd2402c,.0030)}
+  }
+  axles.mesh(root,still.mat);
   return k=>{
     const grow=ease(k);bend.grow(grow);root.visible=k>.001;
-    pin.scale.setScalar(1);
+    pin.position.y=-.05*(1-grow);
+    own.focus.value=d.leaves.some(l=>l.held)&&!d.closed?.7+.6*Math.sin(s.clock*6):0;
     d.leaves.forEach((leaf,i)=>{
       const p=decks[i],r=leaf.view;
       coils[i].scale.setScalar(grow);coils[i].rotation.x=-leaf.dir*(leaf.angle-1.2)*.9;

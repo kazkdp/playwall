@@ -7,25 +7,25 @@ import { BARK,BRASS,CAP,CUT,GREEN,RINGS,SEED,YARN,barkSkin,blend,limb } from './
 // part better here and every bridge that uses it gets better.
 
 // A smooth folded leaf that arches out and over.
-export function blade(g,at,q,len,wide,col,{rise=.5,fall=.75,rib=0xb4d868,point=.62}={}){
-  const s=Math.sin(q),c=Math.cos(q);g.tag=GREEN;
-  g.grid(6,11,(u,t)=>{
+export function blade(g,at,q,len,wide,col,{rise=.5,fall=.75,rib=0xb4d868,point=.62,tag=GREEN}={}){
+  const s=Math.sin(q),c=Math.cos(q);g.tag=tag;
+  g.grid(4,8,(u,t)=>{
     const e=u*2-1,w=e*Math.sin(Math.PI*Math.min(1,.04+.96*t**point))*wide,d=len*t;
     g.vertex(at.x+d*s+w*c,at.y+len*(rise*t-fall*t*t)+Math.abs(w)*.42+.0016*Math.sin(t*26)*Math.abs(e),at.z+d*c-w*s,Math.abs(e)<.2?rib:col,.62+.38*t-.08*Math.abs(e));
   },false);
 }
 // A cushion of moss lying on whatever `at(i)` finds.
-export function moss(g,count,at,rand,size=1,greens=[0x6f9a34,0x93b944,0x54822f]){
-  g.tag=GREEN;
-  for(let i=0;i<count;i++){const p=at(i),k=(.007+.009*rand())*size;g.bean(p.x,p.y,p.z,k*1.35,k*.62,k*1.35,greens[i%3],9,6,.18)}
+export function moss(g,count,at,rand,size=1,greens=[0x6f9a34,0x93b944,0x54822f],tag=GREEN){
+  g.tag=tag;
+  for(let i=0;i<count;i++){const p=at(i),k=(.007+.009*rand())*size;g.bean(p.x,p.y,p.z,k*1.35,k*.62,k*1.35,greens[i%3],7,5,.18)}
 }
 // A small toadstool on a bent stalk.
 export function button(g,at,k,lean,[deep,light]=[0xd8261c,0xf2492c]){
   const top=V(at.x+.02*k*Math.sin(lean),at.y+.045*k,at.z+.02*k*Math.cos(lean)),p=spline([at.clone(),V(at.x-.004*k,at.y+.022*k,at.z),top],5);
   g.tag=CAP;g.cord(p,p.map((_,i)=>(.0062-.0022*i/p.length)*k),0xfff0d4,10);
-  g.grid(20,8,(u,v)=>{const q=u*TAU,b=v*Math.PI/2,r=.0185*k*Math.cos(b)*(1+.02*Math.sin(q*3));g.vertex(top.x+r*Math.sin(q),top.y-.003*k+.0155*k*Math.sin(b),top.z+r*Math.cos(q),blend(deep,light,v),.74+.26*v)});
-  g.grid(20,2,(u,v)=>{const q=u*TAU,r=.0185*k*(1-v*.8);g.vertex(top.x+r*Math.sin(q),top.y-.003*k+.003*k*v,top.z+r*Math.cos(q),0xffedcb,.8-.25*v)});
-  for(let i=0;i<8;i++){const q=i*2.4,b=.35+1.05*i/8,r=.0185*k*Math.cos(b);g.bean(top.x+r*Math.sin(q),top.y-.003*k+.0155*k*Math.sin(b),top.z+r*Math.cos(q),.0024*k,.0015*k,.0024*k,0xfff3d6,7,4,.1)}
+  g.grid(16,6,(u,v)=>{const q=u*TAU,b=v*Math.PI/2,r=.0185*k*Math.cos(b)*(1+.02*Math.sin(q*3));g.vertex(top.x+r*Math.sin(q),top.y-.003*k+.0155*k*Math.sin(b),top.z+r*Math.cos(q),blend(deep,light,v),.74+.26*v)});
+  g.grid(16,2,(u,v)=>{const q=u*TAU,r=.0185*k*(1-v*.8);g.vertex(top.x+r*Math.sin(q),top.y-.003*k+.003*k*v,top.z+r*Math.cos(q),0xffedcb,.8-.25*v)});
+  for(let i=0;i<8;i++){const q=i*2.4,b=.35+1.05*i/8,r=.0185*k*Math.cos(b);g.bean(top.x+r*Math.sin(q),top.y-.003*k+.0155*k*Math.sin(b),top.z+r*Math.cos(q),.0024*k,.0015*k,.0024*k,0xfff3d6,5,3,.1)}
 }
 // A tree stump to rest something on, `h` tall with a top `r` wide. It stands
 // at the origin, so its rings run round its own heart.
@@ -50,7 +50,7 @@ export function stump(h,r,seed=0){
   }
   // Moss creeps up the damp side.
   const damp=seed*1.9+.6;
-  moss(g,26,i=>{const t=.02+.34*(i/26)**1.4,a=damp+(rand()-.5)*(1.5-t),k=w[Math.round(t*rows)]*.97;return V(k*Math.sin(a),h*t+.01,k*Math.cos(a))},rand,1.1);
+  moss(g,20,i=>{const t=.02+.34*(i/20)**1.4,a=damp+(rand()-.5)*(1.5-t),k=w[Math.round(t*rows)]*.97;return V(k*Math.sin(a),h*t+.01,k*Math.cos(a))},rand,1.1);
   moss(g,9,i=>{const a=damp+2.6+(i-4)*.13,k=r*.95;return V(k*Math.sin(a),h-.010-.008*rand(),k*Math.cos(a))},rand,.72);
   // Shelf fungi in a little flight of steps.
   g.tag=CAP;
@@ -90,14 +90,14 @@ export function whipping(g,p,dir,r,turns,col,step=.0030){
   g.tag=YARN;g.cord(q,step*.56,col,6);
 }
 // A turned post with a broad head that keeps a loop on. `p` is its foot.
-export function bollard(g,p,h=.072,k=1){
+export function bollard(g,p,h=.072,k=1,cap=0xd6402c){
   const {x,y,z}=p,row=(t,r,col,s)=>[h*t,r*k,undefined,col,s];
   g.tag=CUT;
-  g.lathe(x,y-.006,z,[row(0,.027,0xc98f52),row(.06,.0285,0xe2a964),row(.13,.026,0xe2a964),row(.17,.019,0xb97b43),row(.24,.0168,0xe0a661),row(.5,.0162,0xe6ae69),row(.62,.0170,0xdfa25a),row(.70,.0245,0xe8b26c),row(.78,.0290,0xf0bd76),row(.90,.0285,0xf0bd76),row(.99,.0235,0xffd99a)],0xe2a964,34);
-  g.tag=CAP;g.lathe(x,y-.006,z,[[h*.985,.0235*k],[h*1.05,.021*k],[h*1.13,.0135*k],[h*1.17,.005*k],[h*1.175,0]],0xd6402c,28);
-  g.tag=BRASS;for(const [t,r] of [[.145,.0262],[.985,.0240]]){const q=[];for(let i=0;i<=32;i++)q.push(V(x+r*k*Math.sin(i/32*TAU),y-.006+h*t,z+r*k*Math.cos(i/32*TAU)));g.cord(q,.0021,0xe8ad48,8)}
+  g.lathe(x,y-.006,z,[row(0,.027,0xc98f52),row(.06,.0285,0xe2a964),row(.13,.026,0xe2a964),row(.17,.019,0xb97b43),row(.24,.0168,0xe0a661),row(.5,.0162,0xe6ae69),row(.62,.0170,0xdfa25a),row(.70,.0245,0xe8b26c),row(.78,.0290,0xf0bd76),row(.90,.0285,0xf0bd76),row(.99,.0235,0xffd99a)],0xe2a964,24);
+  g.tag=CAP;g.lathe(x,y-.006,z,[[h*.985,.0235*k],[h*1.05,.021*k],[h*1.13,.0135*k],[h*1.17,.005*k],[h*1.175,0]],cap,22);
+  g.tag=BRASS;for(const [t,r] of [[.145,.0262],[.985,.0240]]){const q=[];for(let i=0;i<=24;i++)q.push(V(x+r*k*Math.sin(i/24*TAU),y-.006+h*t,z+r*k*Math.cos(i/24*TAU)));g.cord(q,.0021,0xe8ad48,6)}
   // Seated in a collar of moss and leaves.
-  const rand=random(61);moss(g,13,i=>V(x+.031*k*Math.sin(i*2.4),y+.001,z+.031*k*Math.cos(i*2.4)),rand,.62);
+  const rand=random(61);moss(g,9,i=>V(x+.031*k*Math.sin(i*2.4),y+.001,z+.031*k*Math.cos(i*2.4)),rand,.62);
   for(let i=0;i<6;i++)blade(g,V(x+.024*k*Math.sin(i*1.05),y+.001,z+.024*k*Math.cos(i*1.05)),i*1.05+.3,.034,.0095,i%2?0x7fae37:0x5f9630,{rise:.42,fall:.5});
 }
 // The button a finger pushes home to lock something. Its seat is the origin.
@@ -135,4 +135,93 @@ export function eyelet(g,p,out){
   whipping(g,knee[9],knee[10].clone().sub(knee[9]).normalize(),.0102,5,0xd2402c,.0028);
   g.tag=BRASS;const q=[];for(let i=0;i<=26;i++){const a=i/26*TAU;q.push(V(p.x+.0085*Math.sin(a),p.y+.0085*Math.cos(a)-.001,p.z))}g.cord(q,.0024,0xf0b64e,8);
   const rand=random(19);moss(g,7,i=>V(p.x+.014*Math.sin(i*2.4),p.y-.002,p.z-out*(.044+.008*Math.cos(i*2.4))),rand,.6);
+}
+// The beam a bridge meets its bank on: a log laid along the lip, sawn flat on
+// top for feet and flat in front for the bridge. Modelled lying along z, with
+// its front at x=SEAT and its top at y=TREAD. Everything else is optional:
+// `posts` stand at the ends, `ties` belay two ropes to them, `arms` reach out
+// underneath to carry a weight.
+export const SEAT=.026,TREAD=.027;
+export function doorstep({half=.084,posts=[-1,1],ties=false,arms=false,cap=0xd6402c,seed=0}={}){
+  const g=new Clay(),R=.040,n=56,rows=14,rand=random(313+seed),skin=barkSkin(0x4a2e1e,0x9a6b45,seed*3.1+2,.15);
+  const edge=(a,j)=>{
+    const [k,col,shade]=skin(a,j),r=R*k,x=r*Math.sin(a),y=r*Math.cos(a),top=y>TREAD-.001,front=x>SEAT-.001;
+    return [Math.min(SEAT,x),Math.min(TREAD,y),top||front,col,shade];
+  };
+  for(const pass of [0,1]){
+    // Bark first, then the two sawn faces with a pale worn corner.
+    g.tag=pass?CUT:BARK;
+    g.grid(n,rows,(u,v,_,j)=>{
+      const a=u*TAU,[x,y,cut,col,shade]=edge(a,j),z=-half+2*half*v,worn=x>SEAT-.005&&y>TREAD-.006;
+      // Whichever face the other pass draws is tucked away underneath.
+      const k=cut===!!pass?1:.97;
+      g.vertex(x*k,y*k,z,pass?worn?0xffe0a8:0xe6ad66:col,pass?1:shade);
+    });
+  }
+  for(const end of [-1,1]){
+    g.tag=CUT;g.grid(n,5,(u,v)=>{const a=u*TAU,[x,y]=edge(a,end<0?0:rows),k=1-v;g.vertex(x*k,y*k,end*(half+.0012*ease(v*9)),v<.1?0x8a5b38:v<.3?0xf6d292:0xe9b46d,1)});
+    // Two turns of red cord keep the end from splitting.
+    for(const back of [.010,.0158]){
+      const p=[];for(let i=0;i<=36;i++){const a=i/36*TAU;p.push(V(Math.min(SEAT+.0016,R*1.04*Math.sin(a)),Math.min(TREAD+.0012,R*1.04*Math.cos(a)),end*(half-back)))}
+      g.tag=YARN;g.cord(p,.0029,0xd2402c,6);
+    }
+  }
+  for(const d of posts){
+    bollard(g,V(-.006,TREAD,d*(half-.030)),.046,.60,cap);
+    if(!ties)continue;
+    // The rope comes up over the front edge and is made fast round the post.
+    const z=d*(half-.030),p=[V(SEAT+.004,.0095,d*.041),V(SEAT+.0005,TREAD-.004,d*.043),V(SEAT-.010,TREAD+.0085,d*.047)];
+    for(let i=0;i<=40;i++){const q=-.9*d+d*i/40*TAU*2.6;p.push(V(-.006+.0172*Math.cos(q),TREAD+.0125+.0105*i/40*2,z+.0172*Math.sin(q)))}
+    laid(g,[...spline(p.slice(0,4),6),...p.slice(4)],.0052,0xcf9a58,3,.018,5);
+    const e=p.at(-1);whipping(g,e.clone().add(V(.004,0,0)),V(1,0,0),.0055,4,0xd2402c,.0024);
+  }
+  if(arms)for(const d of [-1,1]){
+    // A knee that grows out from under the beam and cups the log.
+    const p=spline([V(-.018,-.030,d*.050),V(.006,-.064,d*.046),V(SEAT+.030,-.072,d*.041),V(SEAT+.062,-.058,d*.046),V(SEAT+.078,-.030,d*.062)],9);
+    g.tag=BARK;limb(g,p,p.map((_,i)=>.0160-.0085*i/p.length),18,skin);
+    const e=p.at(-1);g.tag=CUT;g.bean(e.x,e.y,e.z,.0072,.0030,.0072,0xf0bd76,12,6,0);
+    for(let i=0;i<2;i++)blade(g,p[20+i*8],(d>0?0:Math.PI)+(i?.7:-.5),.040,.013,i?0x7fae37:0x5f9630);
+  }
+  // Moss and seedlings in the corner behind, never in the way of feet.
+  moss(g,16,i=>{const d=i%2?1:-1;return V(-.030+.010*rand(),TREAD-.006-.006*rand(),d*(half-.004-.034*rand()))},rand,.72);
+  for(let i=0;i<8;i++){const d=i%2?1:-1;blade(g,V(-.026,TREAD-.004,d*(half-.006-.006*i)),d*.4+(d>0?0:Math.PI)+.5*(rand()-.5)+(i>3?-1:0)*d,.030+.014*rand(),.0085,i%3?0x7fae37:0x5f9630,{rise:.75,fall:.6})}
+  button(g,V(-.030,TREAD-.004,-(half-.014)),.62,2.4);button(g,V(-.034,TREAD-.006,-(half-.027)),.42,4);
+  return g;
+}
+// Give everything added since `from` another material or carrier.
+export function retag(g,from,tag){for(let i=from;i<g.parts.length;i++)g.parts[i]=tag}
+// The root crown a leaf grows from, gripping the lip it stands on. The stem
+// leaves towards +z at the origin, and its top stays level with y=0.
+export function crown(seed=0){
+  const g=new Clay(),rand=random(511+seed),skin=barkSkin(0x3c2a18,0x8a6238,seed+4,.2);
+  g.tag=BARK;
+  const body=spline([V(0,-.030,-.052),V(0,-.026,-.030),V(0,-.034,0),V(0,-.040,.030),V(0,-.036,.058)],8);
+  limb(g,body,body.map((_,i)=>.012+.026*Math.sin(Math.PI*(.12+.76*i/body.length))),30,skin);
+  // Papery brown scales lap over one another towards the stem.
+  for(let row=0;row<5;row++)for(let i=0;i<13;i++){
+    const a=(i+row*.5)/13*TAU,top=Math.cos(a),R=.040-.003*Math.abs(row-2),z=-.024+.017*row;
+    if(top>.55)continue;
+    blade(g,V(R*Math.sin(a),-.034+R*.92*top,z),Math.atan2(Math.sin(a)*.55,1)+.2*(rand()-.5),.036+.010*rand(),.0095,[0xa9763f,0x8b5a2e,0xc49456][(i+row)%3],{rise:.16*top+.10,fall:.20,rib:0xd9b277,tag:BARK});
+  }
+  // A green sheath carries feet from the bank onto the stem.
+  g.tag=GREEN;
+  g.grid(20,18,(u,v)=>{
+    const e=u*2-1,z=-.062+.100*v,w=.050*Math.sqrt(Math.max(0,1-(1-Math.min(1,v*1.5))**2.4))*(1-.28*ease((v-.45)/.55));
+    g.vertex(e*w,.0026-.0026*ease((v-.7)/.3)+.0016*Math.abs(Math.sin(e*9))*(1-v)-.020*Math.max(0,Math.abs(e)-.78)**1.5*4,z,Math.abs(Math.sin(e*12))>.9?0xb9d468:blend(0x6a9434,0x93b64a,v),.8+.2*v);
+  },false);
+  // Roots creep back over the bank and down its face.
+  for(let i=0;i<8;i++){
+    const d=i%2?1:-1,k=.6+.5*rand(),back=i<5;
+    const p=back?spline([V(d*.026,-.016,-.014-.006*i),V(d*(.050+.010*k),-.002,-.030-.010*i),V(d*(.072+.030*k),.002,-.040-.014*i*k),V(d*(.095+.045*k),-.005,-.052-.020*i*k)],7):
+      spline([V(d*.022,-.042,.010),V(d*(.040+.012*k),-.060,.014),V(d*(.046+.020*k),-.100*k-.02,.012),V(d*(.040+.030*k),-.150*k-.02,.008)],7);
+    g.tag=BARK;limb(g,p,p.map((_,j)=>.0092-.0078*j/p.length),12,skin);
+  }
+  moss(g,18,i=>{const d=i%2?1:-1;return V(d*(.050+.030*rand()),.001,-.060+.050*rand())},rand,.8);
+  // Two young croziers, still curled.
+  for(const [d,h,z] of [[-1,.085,-.034],[1,.060,-.046]]){
+    const p=[];for(let i=0;i<=56;i++){const t=i/56;if(t<.5)p.push(V(d*(.056+.010*t*2),h*t*2,z));else{const q=(t-.5)*2,r=.016*(1-.86*q),a=q*TAU*1.45;p.push(V(d*.066,h+r*Math.sin(a),z+.016-r*Math.cos(a)))}}
+    g.tag=GREEN;g.cord(p,p.map((_,i)=>.0062-.0036*i/57),0x86ab40,10);
+    for(let i=8;i<54;i+=3){const e=p[i];g.bean(e.x+d*.004,e.y,e.z,.0030,.0016,.0030,0xb9874a,6,4,.1)}
+  }
+  return g;
 }
