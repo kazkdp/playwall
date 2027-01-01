@@ -268,7 +268,7 @@ export function travellers(root,uniforms){
     if(map===4)recess.value.set(1.2,.62,.19,l.depth+.262);
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
     for(const a of s.folk){
-      if(a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
+      if(a.inside||a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
       const size=.96+.065*Math.sin(a.seed);
       if(a.mode==='done'){
         // The crossing is credited at the original mark. Finish the walk
