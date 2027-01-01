@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3,Group,Matrix4,Raycaster } from 'three';
 import { V,survey,furnitureInGlass } from './layout.js';
-import { transition } from './landscape.js';
+import { transition,mapFor,nextLevel,landscape } from './landscape.js';
 import { levels } from './levels.js';
 import { connect,disconnect,sample } from './track.js';
 import { simulation,advance,board,fall,start } from './simulation.js';
@@ -38,7 +38,7 @@ const fitting=(c,i=0,left=c.units)=>{
   if(!left)return [];if(left<0||i>=c.pieces.length)return null;
   const rest=fitting(c,i+1,left-c.pieces[i].size);return rest?[i,...rest]:fitting(c,i+1,left);
 };
-const buildLinks=(s,order=s.level===2?[0,1,2]:fitting(s.track.chain))=>{
+const buildLinks=(s,order=s.level===9?[0,1,2]:fitting(s.track.chain))=>{
   const c=buildLinksPart(s,order);
   if(!c.closed){
     const p=component(c.near.link.p).at(-1);
@@ -220,10 +220,10 @@ test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
 test('all authored crossings, assisted gap and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
   // Bird calls also update the village greeters, who have no walker state.
-  const pose=travellers(new Group(),{}),s=create(),world=s.world;
+  const pose=travellers(new Group(),{}),s=create(),world=s.world,skies=[];
   for(let i=0;i<levels.length;i++){
     assert.equal(s.level,i);
-    assert.equal(world.map,Math.floor(i/5));
+    assert.equal(world.map,i%4);
     const village=world.villages[world.map],before=village.count;
     const original=village.residents.slice();
     build(s);
@@ -248,11 +248,15 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
       const {x,y,dark,rain}=world.light;
       advance(s,1/90);pose(s);
       const next=transition(s);
-      if(s.level!==i && world.map===Math.floor(i/5)){
-        // Within a valley the celebration must hand the next crossing
-        // the same sky, even if a short route completed early.
-        assert.deepEqual([world.light.x,world.light.y,world.light.dark,world.light.rain],[x,y,dark,rain]);
-        assert(world.light.festival>.99);
+      if(s.level!==i){
+        // The celebration ends at the sky this valley has on the next visit,
+        // even if a short route completed early.
+        skies[i%4]=[x,y,dark,rain];
+        const then=skies[world.map];
+        if(then&&i+1<levels.length){
+          assert.deepEqual([world.light.x,world.light.y,world.light.dark,world.light.rain],then);
+          assert(world.light.festival>.99);
+        }
       }
       assert.equal(next.departure,s.layout.y);assert.equal(next.destination,s.layout.y);
       assert.equal(s.track.entry.end.y,s.layout.y);assert.equal(s.track.exit.start.y,s.layout.y);
@@ -261,11 +265,23 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
     assert.equal(s.world,world);
     assert.ok(world.time>time+3 && s.clock<.02);
     assert.equal(s.arrived,0);
-    assert.equal(dock.mist>.99,(i+1)%5===0);
+    // Every crossing ends in the veil that hides the change of valley.
+    assert(dock.mist>.99);
   }
-  assert.equal(s.level,7);
-  assert.equal(world.map,1);
-  assert.equal(world.villages[1].count,levels.slice(5,10).reduce((sum,l)=>sum+l.count,0));
+  assert.equal(s.level,0);
+  assert.equal(world.map,0);
+  for(const [map,v] of world.villages.entries())
+    assert.equal(v.count,levels.reduce((sum,l,i)=>sum+(i%4===map)*l.count,0));
+});
+test('four crossings show every valley and eight show every kind of crossing',()=>{
+  const kind=l=>['links','fern','wheels','draw','boat','vine','scales'].find(k=>l[k])??'log';
+  const all=new Set(levels.map(kind));
+  assert.equal(new Set(levels.slice(0,all.size).map(kind)).size,all.size);
+  assert.equal(new Set([0,1,2,3].map(mapFor)).size,landscape().villages.length);
+  // No design comes back before all of them were seen.
+  const seen=new Set();let at=0;
+  do{seen.add(at);at=nextLevel(at)}while(!seen.has(at));
+  assert.equal(seen.size,levels.length);assert.equal(at,0);
 });
 test('a retired simulation stops moving and a fresh game owns independent state',()=>{
   const s=create();run(s,30);fall(s,s.folk[0]);s.phase='disposed';
@@ -518,9 +534,9 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
 
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Lily Ocean',0,'Ocean','Turban shell','Lotus home','Lotus door'],
-  ['Honeycomb Heights',5,'Hive','Honey falls','Comb city','Hive door'],
-  ['Bluebell Hollow',10,'Hollow','Fallen bell','Bulb home','Hollow door'],
-  ['Dandelion Meadow',15,'Meadow','Hollow stalk','Golden bud','Meadow door'],
+  ['Honeycomb Heights',1,'Hive','Honey falls','Comb city','Hive door'],
+  ['Bluebell Hollow',2,'Hollow','Fallen bell','Bulb home','Hollow door'],
+  ['Dandelion Meadow',3,'Meadow','Hollow stalk','Golden bud','Meadow door'],
 ]){
 test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
@@ -835,24 +851,24 @@ test('a tracking jump slides the piece back into the fingers so the end still cl
 });
 test('pieces of different lengths: short of the gap never ties, exact is taut, one extra hangs slack',()=>{
   const sag=s=>Math.max(...component(s.track.chain.near.link.p).flatMap(p=>p.x.map(v=>s.layout.y-v.y)));
-  const exact=create(2);buildLinks(exact,[2,1,0]);
+  const exact=create(9);buildLinks(exact,[2,1,0]);
   assert.ok(exact.track.chain.closed);assert.ok(sag(exact)<.16);
   assert.equal(component(exact.track.chain.pieces[0]).length,3);
-  const slack=create(2);buildLinks(slack,[1,2,3]);
+  const slack=create(9);buildLinks(slack,[1,2,3]);
   assert.ok(slack.track.chain.closed);assert.ok(sag(slack)>.25);
   for(const s of [exact,slack]){
     for(let i=0;i<3000&&s.phase!=='celebrate';i++)run(s,1);
     assert.equal(s.arrived,s.folk.length);
   }
   // Two, two and one leave a gap. The end reaches out but has nothing to meet.
-  const short=create(2),c=short.track.chain;
+  const short=create(9),c=short.track.chain;
   buildLinksPart(short,[2,3,0]);
   const end=component(c.near.link.p).at(-1);
   carryEnd(short,end,end.flip?0:1,c.far.p.clone());run(short,20);
   assert.ok(!c.closed);
 });
 test('a firm pull takes the last piece off again and it can be used elsewhere',()=>{
-  const s=create(2),c=s.track.chain;buildLinksPart(s,[2,3]);run(s,30);
+  const s=create(9),c=s.track.chain;buildLinksPart(s,[2,3]);run(s,30);
   const p=c.pieces[3];assert.equal(component(p).length,2);
   const from=p.x[6].clone();
   run(s,2,[hand(from,true)]);
@@ -951,7 +967,7 @@ test('each flower fits only one way round, clicks in the hand and can be turned 
 });
 
 test('two acorns never lift a full cup, three do, and clearing them brings it back down',()=>{
-  const s=create(9),w=s.track.scales;run(s,300);
+  const s=create(2),w=s.track.scales;run(s,300);
   assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);assert.equal(w.at,-1);
   const put=n=>dropNut(s,n,slot(w,w.nuts.filter(o=>o.slot>=0).length,V()));
   put(w.nuts[0]);put(w.nuts[1]);run(s,120);assert.equal(w.at,-1,'still too light');
@@ -1069,7 +1085,7 @@ test('the boat sails three settlers away from the flower and never back',async()
 
 test('the snail carries three settlers round the hollow, clear of the bulb',async()=>{
   const {outing,amble}=await import('./homeward.js');
-  const s=create(10),l=s.layout,x=Math.abs(l.x),ride=outing(2),p=V(),snail=V(),actor={};
+  const s=create(2),l=s.layout,x=Math.abs(l.x),ride=outing(2),p=V(),snail=V(),actor={};
   s.world.villages[2].residents=[0,1,2].map(id=>({id,ready:3}));
   let seen=0,waves=0;
   for(let time=4;time<180;time+=.1){
@@ -1088,7 +1104,7 @@ test('the snail carries three settlers round the hollow, clear of the bulb',asyn
 
 test('three settlers sink out of the sky on seeds and drift clear of the glass and the bud',async()=>{
   const {outing}=await import('./homeward.js');
-  const s=create(15),l=s.layout,x=Math.abs(l.x),ride=outing(3),p=V(),actor={};
+  const s=create(3),l=s.layout,x=Math.abs(l.x),ride=outing(3),p=V(),actor={};
   s.world.villages[3].residents=[0,1,2].map(id=>({id,ready:3}));
   let low=0,waves=0;
   for(let time=4;time<140;time+=.1){
@@ -1179,7 +1195,7 @@ test('turning pieces and hanging boats take a dropped traveller too',()=>{
 
 test('the next valley is grown in small parts before anyone needs it',async()=>{
   const {woodland}=await import('./woodland.js');
-  const s=create(4),root=new Group(),banks=woodland(root,s.layout,{});
+  const s=create(0),root=new Group(),banks=woodland(root,s.layout,{});
   const names=()=>{const found=[];root.traverse(o=>{if(o.isMesh&&o.name)found.push(o.name)});return found};
   const draw=()=>banks.update(s,1,transition(s));
   draw();const ocean=names();
@@ -1188,9 +1204,9 @@ test('the next valley is grown in small parts before anyone needs it',async()=>{
   for(let i=0;i<200;i++)draw();
   const grown=names();
   assert(grown.includes('Hive sky')&&!grown.includes('Hollow sky'));
-  start(s,5);draw();assert.deepEqual(names(),grown);
+  start(s,1);draw();assert.deepEqual(names(),grown);
   // Jumping ahead to a valley that is only half grown finishes it at once.
-  s.level=9;s.arrived=1;draw();draw();start(s,10);draw();
+  s.arrived=1;draw();draw();start(s,2);draw();
   const all=names();draw();assert.deepEqual(names(),all);
   assert(all.includes('Hollow door'));
   banks.dispose();

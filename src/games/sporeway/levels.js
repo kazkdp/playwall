@@ -2,27 +2,29 @@
 // Only interior nodes vary. 'hand' is a deliberate gap, never a piece.
 // `wheels` turn on the spot (wheels.js), a `vine` swings (vine.js) and `links`
 // snap together in any order (links.js).
+// The first eight are eight different kinds of crossing, so a short visit sees
+// them all (Kas, 2027-01-01). The other twelve are new designs of those kinds.
 export const levels=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope']}],
+  ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
+  ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true}],
+  ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
+    [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
+  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
+  ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,count:9}],
+  ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
+  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],
   // Six units wide. Three, two and one fit exactly. Another two hangs slack.
   ['Short and Long','red chanterelle red',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
     {links:[['cane',1],['rope',3],['shell',2],['rope',2]],units:6}],
-  ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true,rain:true}],
-  ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
-    [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
-  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
-  ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,rain:true,count:9}],
-  ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
-  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],
-  ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
   ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],bird:true,count:20}],
   ['The Two Bells','ink glow',[[0,0],[.42,0],[.58,0],[1,0]],
-    [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},rain:true,count:6}],
+    [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},count:6}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['toadstool','toadstool','toadstool']}}],
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],

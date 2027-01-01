@@ -68,8 +68,8 @@ export function woodland(root,layout,uniforms){
   return {update(s,quality,scene){
     u.veil.value=scene.mist;u.wind.value=s.world.wind;
     a.update(s,quality);b.update(s,quality);
-    // Once the last crossing of a valley has its first arrival, the next
-    // valley grows a little each frame, so the change never holds one up.
+    // Once a crossing has its first arrival, the next valley grows a little
+    // each frame, so the change never holds one up.
     const next=mapFor(nextLevel(s.level));
     if(s.arrived&&next!==s.world.map)a.prepare(next)||b.prepare(next);
   },dispose(){
