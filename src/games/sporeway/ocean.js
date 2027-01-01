@@ -1,5 +1,5 @@
 import { BufferGeometry,Mesh } from 'three';
-import { Clay,group,random } from './craft.js';
+import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
@@ -42,15 +42,17 @@ export function* lilyOcean(stage,interior,l,home,u,mask,test){
   const essential=g.index.length;
   motes(g,rand);
   const inner=livingMaterial(uniforms,test),outer=livingMaterial(uniforms);
+  const order=nearFirst(g,essential);yield;
   const world=yield* g.pourInto(bank,inner);
   world.name=home?'Lotus home':'Turban shell';
   // The reflection borrows the same buffers and covers only the tall, near things.
   const twin=new BufferGeometry();
   for(const key in world.geometry.attributes)twin.setAttribute(key,world.geometry.attributes[key]);
-  twin.setIndex(world.geometry.index);twin.boundingSphere=world.geometry.boundingSphere;
+  twin.setIndex(g.index.slice(haze,mirrored));twin.boundingSphere=world.geometry.boundingSphere;
   const mirror=new Mesh(twin,mirrorMaterial(uniforms,test));
   mirror.name='Ocean reflection';mirror.renderOrder=-50;
-  mirror.geometry.setDrawRange(haze,mirrored-haze);bank.add(mirror);yield;
+  bank.add(mirror);yield;
+  world.geometry.setIndex(order);yield;
 
   shelves(view,deck,l,home,inner,outer,'Ocean');
   const ground=new Clay(),film=new Clay();
