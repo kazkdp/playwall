@@ -2,7 +2,7 @@ import {
   AlwaysStencilFunc, ReplaceStencilOp, MeshBasicMaterial, ShaderMaterial,
   PlaneGeometry, Matrix4, Vector2,
 } from '@iwsdk/core';
-import { scenery,ramp } from './chart.js';
+import { scenery,ramp,hold,chorusBeat } from './chart.js';
 import { garden } from './garden.js';
 import { lagoon } from './lagoon.js';
 import { mesh, stencil, finish } from './toys.js';
@@ -75,7 +75,7 @@ function water(root,time,h,journey,deep){
         float ceiling=smoothstep(1.74,4.8,p.y);
         col+=ceiling*lace(vec2(.77*p.x,p.y*5.))*.31;
         col*=1.-.12*ceiling;
-        col*=1.-.58*smoothstep(1.,1.48,deep);
+        col*=mix(vec3(1.),vec3(.095,.166,.43),smoothstep(.25,1.31,deep));
         gl_FragColor=vec4(col,1.);
         ${finish}
       }`,
@@ -108,6 +108,7 @@ function water(root,time,h,journey,deep){
         sand*=1.-.40*smoothstep(.12,.48,abs(q.x)+q.z*.24);
         sand=mix(sand,vec3(.008,.30,.44),.69*beds+.1);
         sand=mix(sand,vec3(.003,.092,.26),smoothstep(.75,4.3,-q.z));
+        sand*=mix(vec3(1.),vec3(.11,.26,.55),smoothstep(.21,1.21,deep));
         gl_FragColor=vec4(sand,1.);
         ${finish}
       }`,
@@ -117,21 +118,34 @@ function water(root,time,h,journey,deep){
 export function reef(root,w,h,time){
   const journey={value:0},deep={value:0};
   water(root,time,h,journey,deep);
-  const passage={value:0};
-  garden(root,time,w,h,journey,passage);
+  const passage={value:0},glow={value:new Vector2()},drive={value:0};
+  garden(root,time,w,h,journey,passage,glow,drive);
   const life=lagoon(root,time,w,h);
   const {channel,deep:trench,sunrise}=scenery;
-  return (t,b,run,current,scene)=>{
-    const swim=ramp(b,channel[0],channel[1]),sink=ramp(b,trench[0],trench[1]);
-    const returnToSun=ramp(b,sunrise[0],sunrise[1]);
-    journey.value=(swim+.95*sink)*(1-returnToSun);
-    deep.value=sink*(1-returnToSun);
-    passage.value=0;
-    if(scene){
-      const whale=scene==='whale';
-      const submerge=ramp(b,0,5)*(1-ramp(b,whale?36:32,whale?40:36));
-      passage.value=submerge;journey.value=1.14*submerge;deep.value=(whale?1.48:.87)*submerge;
+  return (t,b,run,current)=>{
+    const swim=ramp(b,...channel),sink=ramp(b,...trench);
+    const returnToSun=ramp(b,...sunrise);
+    const ravine=sink*(1-returnToSun);
+    const chase=hold(b,268,278,307,314);
+    const calm=hold(b,309,315,338,347);
+    const phrase=chorusBeat(b);
+    const bloom=hold(phrase,19,22,22.8,24);
+    const release=hold(b,385,390,392,395)+hold(b,440,443,447,454);
+    const finale=hold(b,387,393,448,456);
+    const sparks=hold(b-current.butterfly,0,.4,1,3)+hold(b,157,158,159,161);
+    const demo=hold(b,242,245,259,262);
+    const lifeLight=hold(b,239,246,263,270);
+    const wave=.5+.5*Math.sin((b-243)*Math.PI/8);
+    for(let i=0;i<2;i++){
+      const age=b-(i?current.right:current.left);
+      const wake=hold(age,0,.27,.66,1.8);
+      glow.value.setComponent(i,.16*finale+.46*bloom+.59*release+.38*sparks+
+        demo*(i?1-wave:wave)*.42+wake*(.34+.95*lifeLight+.21*finale));
     }
-    life(t,b,run,current,scene);
+    drive.value=hold(b,70,76,108,114)*(.68+.32*current.energy)+chase;
+    journey.value=(swim+.93*ravine+.12*drive.value*Math.sin(.38*b+current.travel))*(1-returnToSun);
+    deep.value=ravine*1.33-.38*chase+.15*calm;
+    passage.value=ravine+.24*hold(b,112,114,155,160);
+    life(t,b,run,current);
   };
 }

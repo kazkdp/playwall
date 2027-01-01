@@ -2,19 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3,Group,Euler} from 'three';
-import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,END,plays,canSpeak} from './chart.js';
+import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,sections,PAIR,END,chorusBeat,turnOut,turnHome,plays,canSpeak} from './chart.js';
 import {transport,watchVisibility} from './transport.js';
 import {pose} from './poses.js';
-import {backing,melody} from './groove.js';
-import {fishSpine,fishGirth,fishTurn,mirrorHand,highFive,tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP,reachProfile,offerPalm,salute,tryPop} from './score.js';
+import {pops,melody} from './groove.js';
+import {fishSpine,fishGirth,fishTurn,mirrorHand,highFive,tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP,reachProfile,offerPalm,salute,greet,tryPop} from './score.js';
 
 const base={x:0,y:.12,z:1.6};
 const room={x0:-2,x1:2,z1:3.5,floorY:-1.35};
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 
-test('32 bars, four sections, warning and response time before each pass',()=>{
-  assert.equal(tempo.seconds(END),64);
-  assert.deepEqual([0,32,64,96,127].map(b=>phraseAt(b).section),['meet','swim','groove','pass','finish']);
+test('116 bars, twelve sections, warning and response time before each pass',()=>{
+  assert.equal(tempo.seconds(END),232);
+  assert.deepEqual(sections.map(s=>s.beat),[0,24,72,112,160,192,240,272,312,344,392,440]);
+  assert.deepEqual(sections.map(s=>phraseAt(s.beat).section),
+    ['intro','chorus1','swim','bubbles','fish','chorus2','deep','shark','whale','combination','finalchorus','finale']);
   for(let i=1;i<events.length;i++)assert.ok(events[i].start>=events[i-1].start);
   for(const e of fish){
     assert.ok(e.start<e.warn&&e.end<=END);
@@ -35,25 +37,26 @@ test('transport follows audio through stalls, repeated pauses, finish and replay
   assert.ok(c.pause());assert.equal(c.pause(),false);
   ctx.currentTime+=700;near(c.beat,63.25);assert.ok(c.resume());assert.equal(c.resume(),false);
   ctx.currentTime+=1.5;near(c.beat,66.25);
-  ctx.currentTime+=80;near(c.beat,128);c.finish();
+  ctx.currentTime+=210;near(c.beat,464);c.finish();
   assert.equal(c.resume(),false);assert.equal(c.playing,false);
   c.start();near(c.beat,0);ctx.currentTime+=.5;near(c.beat,1);
 });
-test('fallback mix is finite, bounded and exactly matches the chart length',()=>{
+test('interactive pop buffers are finite, bounded and independent of any backing',()=>{
   const ctx={createBuffer(ch,n,rate){
     const data=new Float32Array(n);return {duration:n/rate,getChannelData:()=>data};
   }};
-  const song=backing(ctx);
-  near(song.duration,tempo.seconds(END));
-  const data=song.getChannelData(0);
-  assert.ok(data.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
-  for(let i=0;i<32;i++)assert.ok(data.subarray(i*48000,(i+1)*48000).some(x=>Math.abs(x)>.15));
+  for(const tone of pops(ctx)){
+    near(tone.duration,.6);
+    const data=tone.getChannelData(0);
+    assert.ok(data.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+    assert.ok(data.some(x=>Math.abs(x)>.15));
+  }
 });
 test('reachable targets launch inside before arrival, clear the eyes, and drift past misses',()=>{
-  assert.equal(bubbles[0].start,65);
-  assert.equal(bubbles.filter(e=>e.arrival===87).length,2);
+  assert.equal(bubbles[0].start,112);
+  assert.equal(bubbles.filter(e=>e.arrival===PAIR).length,2);
   for(const e of bubbles){
-    assert.ok(e.start>=64&&e.start<e.arrival&&e.end<(e.pass?END:96));
+    assert.ok(e.start>=112&&e.start<e.arrival&&e.end<END);
     assert.ok(bubbleAt({},e,e.start,base,base).z<0);
     const p=bubbleAt({},e,e.arrival,base,base);
     near(p.z,base.z-e.reach);near(p.x,e.lane);near(p.y,base.y-e.drop);
@@ -210,7 +213,7 @@ test('released music covers 32 bars and voice lines fit the cue windows',()=>{
     assert.ok(header>0&&last>header);
     return Number(raw.readBigUInt64LE(last+6))/raw.readUInt32LE(header+11);
   }
-  near(duration('dive'),tempo.seconds(END));
+  near(duration('dive'),64);
   near(duration('bop'),36);
   assert.ok(duration('water')>10.92);
   for(let k=1;k<calls.length;k++){
@@ -220,7 +223,7 @@ test('released music covers 32 bars and voice lines fit the cue windows',()=>{
   }
 });
 test('a two-hand chord survives out-of-order pops, and replay resets the phrase',()=>{
-  const tune=melody(),pair=bubbles.filter(e=>e.arrival===87);
+  const tune=melody(),pair=bubbles.filter(e=>e.arrival===PAIR);
   assert.equal(tune.hit(70,bubbles[0]),0);
   assert.equal(tune.hit(74,bubbles[1]),1);
   assert.equal(tune.hit(87,pair[1]),0);
@@ -231,7 +234,7 @@ test('a two-hand chord survives out-of-order pops, and replay resets the phrase'
 });
 test('both look-backs leave the lean cues readable and finish before the next move',()=>{
   const d=rig(),direction=new Vector3();
-  for(const b of [98,109,119]){
+  for(const b of [162,173.6,178,189.6]){
     pose(d,b,b/2,{});
     d.head.getWorldDirection(direction);
     assert.ok(direction.z>.55,'face should turn toward the player');
@@ -252,7 +255,7 @@ test('the copy window mirrors each palm independently in all axes without a scri
       sample(hands[k],p,.017,0,base.y);
       mirrorHand(hands[k],base,k,.017);
     }
-    pose(d,19,9.5,{hands});
+    pose(d,8,4,{hands});
   };
   const left={x:-.18,y:-.22,z:1.44},right={x:.25,y:-.12,z:1.31};
   drive(left,right);
@@ -261,7 +264,7 @@ test('the copy window mirrors each palm independently in all axes without a scri
   const moved=d.sides[0].hand.position;
   assert.ok(moved.x<a.x-75&&moved.y>a.y+120&&moved.z>a.z+25);
   assert.ok(d.sides[1].hand.position.distanceTo(b)<.2);
-  assert.equal(phraseAt(22).pose,'copy');
+  assert.equal(phraseAt(10).pose,'copy');
   assert.ok(!calls.some(c=>c.voice==='oops'));
   drive(null,right);
   assert.ok(hands[0].confidence<.01);
@@ -323,7 +326,7 @@ test('every strike has a readable leading glove before, at and after contact',()
     for(const offset of [-.20,0,.2]){
       const beat=e.arrival+offset;
       pose(d,beat,tempo.seconds(beat),{run:2,popAt:e.arrival-.2,popSide:e.side});
-      const pair=e.pattern==='butterfly'||!e.hand;
+      const pair=['sweep','butterfly'].includes(e.pattern)||!e.hand;
       const lead=d.sides[e.hand===1?0:1],other=d.sides[e.hand===1?1:0];
       for(const arm of d.sides){
         if(!pair&&arm!==lead)continue;
@@ -395,7 +398,7 @@ test('one solo dodge, then safe-side reaches. Replay keeps directions and adds t
 
 test('soles stay planted during copy, swim, demonstration and dodge. Turning feet lift at most 26mm',()=>{
   const d=rig(),pos=new Vector3();
-  for(let b=-1;b<=128;b+=.0625){
+  for(let b=-1;b<=END;b+=.0625){
     pose(d,b,b/2,{run:2});
     let grounded=0;
     for(const {foot,s} of d.sides){
@@ -403,10 +406,10 @@ test('soles stay planted during copy, swim, demonstration and dodge. Turning fee
       assert.ok(pos.y>=-1e-7&&pos.y*1.332<=26);
       near(foot.rotation.x,0);
       if(pos.y<1e-6)grounded++;
-      if(b>=27&&b<=120){near(pos.x,-s*46);near(pos.z,0);}
+      if(b>=turnOut[1]&&b<=turnHome[0]){near(pos.x,-s*46);near(pos.z,0);}
     }
     assert.ok(grounded>0);
-    if(b<=23||b>=27&&b<=120||b>=124)assert.equal(grounded,2);
+    if(b<=turnOut[0]||b>=turnOut[1]&&b<=turnHome[0]||b>=turnHome[1])assert.equal(grounded,2);
   }
 });
 test('reach adapts to eye height and short or narrow rooms without overhead or floor targets',()=>{
@@ -425,12 +428,12 @@ test('reach adapts to eye height and short or narrow rooms without overhead or f
 
 // Sample palms at 72 Hz. Interpolate between authored destinations in body
 // space, never reading a moving bubble to steer a hand or choosing hit times.
-function simulate(height,z,amplitude,run=1,withTip=false){
+function simulate(height,z,amplitude,run=1,withTip=false,delay=0,only=0){
   const b={...base,y:height+room.floorY,z},fit=reachProfile(b,room);
   const list=bubbles.filter(e=>plays(e,run)),hit=new Set();
   const hands=[-1,1].map(s=>{
     const rest={x:s*.19*fit.size,y:b.y-.24*fit.size,z:z-.32*fit.depth};
-    const keys=[{...rest,beat:64}];
+    const keys=[{...rest,beat:106}];
     for(const e of list){
       if(e.hand&&s!==e.hand)continue;
       const last=keys.at(-1);
@@ -440,18 +443,18 @@ function simulate(height,z,amplitude,run=1,withTip=false){
       keys.push({beat:e.arrival,x:rest.x+amplitude*(span-rest.x),
         y:rest.y+amplitude*(-e.drop+.24)*fit.size,z:rest.z+amplitude*(.32-e.reach)*fit.depth});
     }
-    keys.push({...rest,beat:125});
+    keys.push({...rest,beat:END});
     return {p:tracker(),tip:tracker(),keys,i:1};
   });
   const prev=list.map(()=>null);
-  for(let frame=0;frame<30*72;frame++){
-    const beat=64+frame/36;
+  for(let frame=0;frame<139*72;frame++){
+    const beat=108+frame/36,handBeat=beat-delay*2;
     for(const h of hands){
-      while(beat>h.keys[h.i].beat)h.i++;
-      const from=h.keys[h.i-1],to=h.keys[h.i],u=ramp(beat,from.beat,to.beat);
+      while(handBeat>h.keys[h.i].beat)h.i++;
+      const from=h.keys[h.i-1],to=h.keys[h.i],u=ramp(handBeat,from.beat,to.beat);
       const p={x:from.x+(to.x-from.x)*u,y:from.y+(to.y-from.y)*u,z:from.z+(to.z-from.z)*u};
       if(amplitude===0&&run===3)p.x+=.03*Math.sin(frame*.15);
-      sample(h.p,amplitude===null?null:p,1/72,0,b.y);
+      sample(h.p,amplitude===null||only&&hands[only-1]!==h?null:p,1/72,0,b.y);
       if(withTip)sample(h.tip,{x:p.x,y:p.y+.036,d:p.z-.075},1/72,0,b.y,true);
     }
     for(let i=0;i<list.length;i++){
@@ -468,10 +471,16 @@ test('stationary, deliberate, reduced and untracked participation at 72 Hz',t=>{
   for(const [height,z] of [[1.47,1.6],[1.16,1.55],[.96,1.34],[.88,.68]]){
     const still=simulate(height,z,0),moving=simulate(height,z,1),small=simulate(height,z,.56);
     const lost=simulate(height,z,null),repeat=simulate(height,z,1,2,true);
-    t.diagnostic(height+' m eyes, '+z+' m from glass. Of 15, still '+still+', moving '+moving+', 56% '+small+', unavailable '+lost+'. Replay with tips '+repeat+'/17');
-    const wiggle=simulate(height,z,0,3,true);t.diagnostic("3cm sideways only "+wiggle+"/17");assert.ok(wiggle<=3);
+    const wiggle=simulate(height,z,0,3,true),total=bubbles.filter(e=>plays(e,1)).length;
+    const late=simulate(height,z,1,1,false,.5),slight=simulate(height,z,1,1,false,.25);
+    const left=simulate(height,z,1,1,false,0,1),right=simulate(height,z,1,1,false,0,2);
+    t.diagnostic(JSON.stringify({height,z,total,still,moving,small,lost,repeat,wiggle,late,slight,left,right}));
+    assert.ok(wiggle<=3);
     assert.ok(still<=2&&simulate(height,z,0,1,true)<=2);
-    assert.equal(lost,0);assert.equal(moving,15);assert.ok(small>=13);assert.equal(repeat,17);
+    assert.equal(lost,0);assert.equal(moving,total);assert.ok(small>=total*.86);assert.equal(repeat,total+2);
+    assert.equal(slight,total);assert.ok(late>=total*.94);
+    assert.ok(left>=total*.4&&right>=total*.4);
+
   }
 });
 test('a resting palm cannot chain pops with its fingertip, jitter, or a tracking dropout',()=>{
@@ -552,41 +561,47 @@ test('deformed passes clear grounded helmet, hands, boots and the safe target la
   }
 });
 
-import {itinerary,stageAt,stillness,direction,whalePath,sharkPath} from './scenes.js';
-test('the main wall plays the dive, shark and whale in one continuous run before replay',()=>{
+import {itinerary,stillness,direction,whalePath,sharkPath} from './scenes.js';
+test('all twelve sections stay on a single clock across skips, pauses and replay',()=>{
   const plan=itinerary(null),ctx={currentTime:30},clock=transport(ctx,plan);
-  assert.equal(plan.playSong,true);
-  assert.equal(plan.duration,102);
-  clock.start();
-  for(const [elapsed,name] of [[63.99,null],[64,'shark'],[81.99,'shark'],[82,'whale'],[101.99,'whale']]){
-    ctx.currentTime=30+elapsed;
-    const scene=plan.at(clock.seconds);
-    assert.equal(scene?.name??null,name);
-    if(elapsed===64||elapsed===82)near(scene.map.beat(clock.seconds-scene.start),0);
-    assert.ok(clock.playing&&clock.seconds<plan.duration);
-  }
-  ctx.currentTime=132;
-  assert.equal(plan.at(clock.seconds),undefined);
-  clock.finish();clock.start();
-  near(clock.seconds,0);assert.equal(plan.at(clock.seconds),undefined);
-});
-test('individual previews, both continuations and tour have their own editable clocks',()=>{
-  for(const [mode,duration] of [['whale',20],['shark',18],['tour',102],['dive-shark',82],['dive-whale',84],['dive',64]]){
-    const p=itinerary(mode),ctx={currentTime:300},c=transport(ctx,p);
-    assert.equal(p.duration,duration);
-    c.start();assert.equal(p.at(0)==null,p.playSong);
-    for(const scene of p.scenes){
-      ctx.currentTime=300+scene.start;
-      assert.equal(p.at(c.seconds),scene);
-      const name=scene.name;
-      assert.equal(stageAt(scene,0),name==='shark'?'fin':'shadow');
-      assert.ok(c.pause());ctx.currentTime+=10;c.resume();
-      assert.equal(p.at(c.seconds),scene);
-      ctx.currentTime=300;c.start();
-      assert.equal(stageAt(scene,scene.map.beat(scene.end-scene.start)),name==='shark'?'escape':'retreat');
+  assert.equal(plan.duration,232);assert.equal(plan.start,0);
+  for(let run=0;run<2;run++){
+    clock.start();
+    let previous=null;
+    for(let tick=0;tick<232*72;tick++){
+      ctx.currentTime=clock.origin+tick/72;
+      const s=plan.at(clock.seconds);
+      assert.equal(s.name,phraseAt(clock.beat).section);
+      if(previous!==s){
+        near(clock.seconds,s.start);near(clock.bar,s.beat/4);
+        if(previous)near(previous.end,s.start);
+        previous=s;
+      }
     }
-    ctx.currentTime=300+duration;assert.ok(!p.at(c.seconds));
-    c.finish();c.start();near(c.seconds,0);
+    assert.equal(previous.name,'finale');
+    ctx.currentTime=clock.origin+241;
+    near(clock.seconds,232);assert.ok(!plan.at(clock.seconds));clock.finish();
+  }
+  for(const s of sections){
+    const preview=itinerary(s.name);near(preview.start,s.start);
+    clock.start(preview.start);assert.equal(plan.at(clock.seconds),s);
+    assert.ok(clock.pause());ctx.currentTime+=3;clock.resume();near(clock.beat,s.beat);
+    clock.seek(102);assert.equal(plan.at(clock.seconds).name,'chorus2');
+    clock.seek(64);assert.equal(plan.at(clock.seconds).name,'bubbles');
+    clock.seek(-1);near(clock.seconds,0);clock.seek(500);near(clock.seconds,232);
+  }
+});
+test('each refrain repeats the same two left-first phrases and plants the boots',()=>{
+  const d=rig(),v=new Vector3();
+  for(const b of [24,48,192,216,392,416]){
+    for(const k of [0,2,6,10,17,19,22])near(chorusBeat(b+k),k);
+    for(const k of [2,6]){
+      pose(d,b+k,0,{});
+      assert.ok(d.head.getWorldPosition(v).x*(k===2?-1:1)>90);
+    }
+    assert.equal(phraseAt(b+8).pose,'crawl');
+    assert.equal(phraseAt(b+16).pose,'bounce');
+    assert.equal(phraseAt(b+20).pose,'fins');
   }
 });
 test('freeze ignores grace movements, jitter, breathing and missing hands, then reacts once',()=>{
@@ -594,13 +609,13 @@ test('freeze ignores grace movements, jitter, breathing and missing hands, then 
   for(let i=0;i<280;i++){
     sample(h,i===90?null:{x:i<90?0:.44,y:.022*Math.sin(i),z:.78},1/72,0,0);
     eye.x=i<40?.18:.018*Math.sin(i*.14);
-    assert.ok(!monitor.tick(15+i/36,eye,[h],1/72));
+    assert.ok(!monitor.tick(12+i/36,eye,[h],1/72));
   }
   let moved=false;
   for(let i=0;i<45;i++)moved=monitor.tick(23+i/36,{...eye,x:.19},[h],1/72);
   assert.ok(moved);
-  assert.ok(direction('whale',26.8,moved).peek>0);
-  assert.equal(direction('whale',26.8,false).peek,0);
+  assert.ok(direction('whale',19.8,moved).peek>0);
+  assert.equal(direction('whale',19.8,false).peek,0);
   monitor.reset();assert.ok(!monitor.tick(20,eye,[h],1/72));
 });
 test('whale takes a slow look from the glass and the shake ends on both branches',()=>{
@@ -617,18 +632,100 @@ test('whale takes a slow look from the glass and the shake ends on both branches
   }
   for(const moved of [false,true]){
     assert.equal(direction('whale',22,moved).stop,1);
-    assert.ok(direction('whale',30,moved).slip>.97);
-    assert.ok(direction('whale',32.5,moved).reaction>.8);
+    assert.ok(direction('whale',26,moved).slip>.97);
+    assert.ok(direction('whale',28.5,moved).reaction>.8);
     near(direction('whale',40,moved).slip,0);
   }
 });
 test('shark never exits the portal. Strokes buy distance, both paths finish together',()=>{
-  for(let b=0;b<=36;b+=.02){
+  for(let b=0;b<=40;b+=.02){
     const p=sharkPath({},b,0),q=sharkPath({},b,1);
     assert.ok(q.z<=p.z&&p.z<-.65);
     if(b>14&&b<23)assert.ok(p.z-q.z>1);
   }
   assert.ok(direction('shark',15).swim>.98);
-  assert.ok(direction('shark',34).joy>.9);
-  assert.deepEqual(sharkPath({},36,0),sharkPath({},36,1));
+  assert.ok(direction('shark',38.5).joy>.9);
+  assert.deepEqual(sharkPath({},40,0),sharkPath({},40,1));
+});
+
+test('a curling approach wins over a wave, either palm can press or sweep the visible pad',()=>{
+  for(const side of [-1,1]){
+    const hands=[tracker(),tracker()],h=hands[side<0?0:1],point={};
+    const target=offerPalm({},base,room,null,side);
+    const shown={...target,z:target.z-.135};
+    function frame(dx,dz,pad=target){
+      sample(h,dx==null?null:{...target,x:target.x+dx*side,z:target.z+dz},1/72,0,base.y);
+      return greet(hands,pad,target,point,1/72,true,true);
+    }
+    for(const [x,z] of [[0,.3],[.05,.23],[.11,.2],[.079,.17],[.022,.124],[0,.08]]){
+      assert.equal(frame(x,z),null);
+    }
+    assert.equal(frame(0,.03),h);
+    for(let i=0;i<24;i++)assert.equal(frame(0,0,shown),null);
+    assert.ok(h.latched);
+    frame(null);frame(0,0);assert.equal(frame(0,0),null);
+    frame(0,.19);frame(0,.21);
+    assert.equal(frame(0,0,shown),null,'future pad is not active');
+    assert.equal(frame(0,-.25,shown),h);
+    near(point.z,shown.z);
+    frame(0,.25);frame(0,.24);
+    let taps=0;
+    for(let i=0;i<120;i++)if(frame(0,.18-.0015*i))taps++;
+    assert.equal(taps,1);
+  }
+});
+test('an extending glove and tracking reacquisition cannot start a resting palm',()=>{
+  const h=tracker(),target=offerPalm({},base,room,null,1),point={};
+  for(let i=0;i<100;i++){
+    const shown={...target,z:target.z-.35*(1-ramp(i,0,72))};
+    sample(h,i===65?null:target,1/72,0,base.y);
+    assert.equal(greet([h],shown,target,point,1/72,true,true),null);
+  }
+  sample(h,null,.02);
+  let wave=null;
+  for(const x of [-.31,-.23,-.21,-.28]){
+    sample(h,{x,y:base.y,z:base.z-.11},.04,0,base.y);
+    wave=greet([h],target,target,point,.04,true,true);
+  }
+  assert.equal(wave,'wave');
+});
+test('the moving glove converges to the visible pad and direct contact owns the gaze',()=>{
+  for(const side of [-1,1]){
+    const d=rig(),anchor=placement(base,room);
+    d.root=new Group();new Group().add(d.root);d.root.add(d.base);
+    d.root.position.copy(anchor);d.root.scale.setScalar(anchor.scale);d.base.scale.setScalar(.001);
+    const point=offerPalm(new Vector3(),base,room,null,side);
+    const pad=new Vector3(),wrist=d.sides[side<0?0:1].hand;
+    let last=Infinity;
+    for(let i=0;i<=72;i++){
+      const reach=ramp(i/72,.16,.85);
+      pose(d,-1,i/72,{offer:side,five:{point,reach,attention:0}});
+      wrist.localToWorld(pad.set(0,28,22));
+      if(reach>.15)assert.ok(pad.distanceTo(point)<=last+.0001);
+      if(reach===1)near(pad.distanceTo(point),0);
+      last=pad.distanceTo(point);
+    }
+    pose(d,0,0,{offer:side,five:{point,reach:1,recoil:.5,joy:1},dart:{weight:1,look:2,high:1}});
+    assert.ok(d.head.getWorldDirection(pad).z>.88);
+    assert.equal(d.face.mood.value.x,1);
+  }
+});
+test('fingertip and palm contacts use separate swept radii and share the latch',()=>{
+  const h=tracker(),tip=tracker(),e=bubbles[2],p={x:0,y:0,z:.57};
+  for(const x of [-.26,.24]){
+    sample(h,{x,y:-.31,z:p.z},.04,0,0);
+    sample(tip,{x,y:0,d:p.z},.04,0,0,true);
+  }
+  assert.ok(tryPop(h,tip,p,p,e));
+  assert.ok(h.spent&&tip.spent);assert.ok(!tryPop(h,tip,p,p,e));
+  sample(h,p,.04,0,0);assert.ok(tryPop(h,null,p,p,e));
+});
+test('Bop holds his freeze between the signal and slip, even with tracking noise',()=>{
+  const d=rig(),v=new Vector3();
+  function capture(local){
+    pose(d,312+local,156+local/2,{act:direction('whale',local),yaw:.24*Math.sin(local),pitch:.36});
+    return [d.body,d.head,...d.sides.map(a=>a.hand)].flatMap(o=>[...o.getWorldPosition(v).toArray(),...o.getWorldDirection(v).toArray()]);
+  }
+  const held=capture(13);
+  for(let k=13.1;k<22;k+=.1)capture(k).forEach((v,i)=>near(v,held[i]));
 });

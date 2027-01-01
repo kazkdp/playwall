@@ -4,7 +4,7 @@ import {
 } from '@iwsdk/core';
 import { mesh, group, finish, tau } from './toys.js';
 import { crossingVertex, crossingFragment } from './bay.js';
-import { fish,bubbles,clamp,ramp,hold,PAIR,plays,reactions,moves } from './chart.js';
+import { fish,bubbles,clamp,ramp,hold,PAIR,plays,reactions,chorusBeat } from './chart.js';
 import { bubbleAt,tryPop,reachProfile,fishAt,fishLength,fishTurn,clearGuide,leaned } from './score.js';
 import { surface } from './wake.js';
 import { melody } from './groove.js';
@@ -138,44 +138,73 @@ function spray(root){
 }
 
 export function encounters(root,pane,time,w,h,sound,alive){
-  const swimmers=fish.map(()=>group(root));
+  const swimmers=[group(root),group(root)];
   const fry=group(root),dart={};
   const ready=loadFish(swimmers,time,pane,alive).then(()=>{
     if(alive()&&swimmers[0].children.length)fry.add(swimmers[0].children[0].clone(true));
   });
-  // Enter on the free side. Skirt the crown, duck under a grab and
-  // disappear into the reef without gating either start gesture.
-  function visitor(t,input){
+  // The same little fish introduces the reef, leads the channel, flees
+  // the fin and finally nudges the helmet. Keep the glove invitation clear.
+  function visitor(b,input){
     const a=input.anchor,s=-input.offer;
-    fry.visible=t>.88&&t<5.14;
-    input.dart=null;
+    const intro=hold(b,10,11.4,18.4,20);
+    const guide=hold(b,71,74,94,102);
+    const dance=hold(b,195,198,234,238)+hold(b,395,399,444,450);
+    const panic=hold(b,260,262,266,269);
+    const nudge=hold(b,442,446.7,447,450);
+    const k=intro+guide+dance+panic;
+    fry.visible=k>0;input.dart=null;
     if(!fry.visible)return;
-    const k=ramp(t,.88,1.99),leave=ramp(t,4.1,5.14);
-    const arc=tau*ramp(t,1.66,4.12);
-    const x=s*(.334*Math.cos(arc)),y=.344*a.scale+.21+.096*Math.sin(arc*2);
-    const z=.29*Math.sin(arc);
-    fry.position.set((a.x+x)*k-.44*s*leave,
-      (.08*(1-k)+k*(a.y+y))*(1-leave)+.08*leave,
-      -1.1*(1-k)+k*(a.z+z)+.13*hold(t,3.65,4,4.21,4.52)-leave*(a.z+1.35));
-    fry.rotation.set(.08*Math.sin(t*9),-Math.PI/2-s*arc+leave*Math.PI,.2*Math.sin(t*6));
-    fry.scale.setScalar(.625*k*(1-leave));
-    dart.weight=hold(t,1,1.65,4.08,4.57);
-    dart.look=s*.79*Math.cos(arc);dart.high=Math.sin(arc*2);
-    dart.catch=hold(t,3.38,3.96,4.11,4.54);dart.grin=hold(t,4.08,4.39,4.92,5.14);
-    input.dart=dart;
-  }
-  const parts=Array.from({length:12},()=>new Vector3());
-  function bounds(hero){
-    let i=0;
-    function at(bone,y,radius){
-      const p=parts[i++];
-      bone.localToWorld(p.set(0,y,0)).applyMatrix4(pane.inverseGlass.value);
-      p.radius=radius*hero.root.scale.x;
+    const sway=Math.sin(b*Math.PI/4),variant=.045*Math.cos(input.run*3.2);
+    fry.position.set(.39*sway,.17+.12*Math.sin(b*1.35)+variant,-.64-.27*Math.sin(b*.72));
+    fry.rotation.set(0,Math.PI*(1-ramp(Math.cos(b*Math.PI/4),-.35,.35)),.23*Math.sin(b));
+    if(guide){
+      fry.position.set(.53*Math.sin(b*.45),.23*Math.cos(.96*b),-1.16-.62*Math.cos(.43*b));
+      fry.rotation.y=Math.PI*ramp(-Math.cos(.45*b),-.41,.41)+.57;
     }
-    at(hero.head,0,.175);at(hero.body,58,.146);
+    if(intro){
+      const arc=tau*ramp(b,11.6,16.8);
+      const approach=hold(b,10,12,16.75,19.6);
+      const y=.344*a.scale+.235+.075*Math.sin(arc*2)+variant;
+      fry.position.set(a.x+s*.355*Math.cos(arc),a.y+y,a.z+.29*Math.sin(arc));
+      fry.position.z+=.16*hold(b,15.65,16,16.7,17.2);
+      fry.position.y+=(.08-fry.position.y)*(1-approach);
+      fry.position.z+=(-1.55-fry.position.z)*(1-approach);
+      fry.rotation.y=-Math.PI/2-s*arc+Math.PI*ramp(b,16,17);
+      dart.weight=hold(b,10.8,11.72,16.4,17);
+      dart.look=s*.79*Math.cos(arc);dart.high=Math.sin(arc*2);
+      dart.catch=hold(b,15.31,16.38,16.6,16.96);dart.grin=hold(b,16.6,16.89,17.62,18.24);
+      input.dart=dart;
+    }else if(nudge){
+      fry.position.lerp(wrist.set(a.x-.214,a.y+.354*a.scale,a.z+.056),nudge);
+      fry.rotation.y=Math.PI*ramp(b,447,448);
+    }else if(panic){
+      const u=ramp(b,260,268);
+      fry.position.set(.45*Math.sin(u*5.7),.15+(.65+a.y)*u,-3+u*(3.16+a.z));
+      fry.rotation.y=-Math.PI/2-u;
+    }
+    fry.scale.setScalar(k*(intro?.75:1.02+.18*guide));
+  }
+  const parts=Array.from({length:14},()=>new Vector3());
+  function at(i,bone,y,radius){
+    const p=parts[i];
+    bone.localToWorld(p.set(0,y,0)).applyMatrix4(pane.inverseGlass.value);
+    p.radius=radius;
+  }
+  function bounds(hero){
+    const scale=hero.root.scale.x;
+    at(0,hero.head,0,.175*scale);at(1,hero.body,58,.146*scale);
+    let i=2;
     for(const {arm,foot,hand} of hero.sides){
-      at(arm.a,0,.045);at(arm.b,0,.091);at(hand,28,.069);
-      at(foot,31,.09);at(arm.b,-30,.062);
+      at(i,arm.a,0,.045*scale);at(i+1,arm.b,0,.055*scale);
+      at(i+2,hand,28,.069*scale);at(i+3,foot,31,.09*scale);
+      // Include both extended sleeve spans, even during a safe-side sweep.
+      for(let j=0;j<2;j++){
+        const middle=parts[i+4+j],from=parts[i+j],to=parts[i+j+1];
+        middle.lerpVectors(from,to,.5);
+        middle.radius=Math.hypot(.029*scale,.5*from.distanceTo(to));
+      }
+      i+=6;
     }
   }
   const geometry=new SphereGeometry(1,28,18);
@@ -199,16 +228,26 @@ export function encounters(root,pane,time,w,h,sound,alive){
     previous=-1;trail=nextSpray=strokes=stairs=rainbow=duetMask=0;acknowledged=false;
     sprayFx.clear();ripples(null);tune.reset();
     for(const q of pool){q.order=q.burst=-1;q.m.visible=q.flash.visible=false;}
+    for(const obj of swimmers)obj.visible=false;
     for(const [i,f] of fish.entries()){
-      swimmers[i].visible=false;
       Object.assign(passes[i],{held:0,participated:false,reacted:false,avoid:0,length:fishLength(w,h,space,base,f.side)});
     }
   }
-  function swim(dt,b,now,input){
+  function swim(dt,b,now,input,eye){
     const mask=input.swimming.tick(input.hands,b,now,dt);
+    const trace=input.scene.name==='deep';
     if(mask){
-      sound.splash(mask);strokes++;
-      if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]&&!input.scene){
+      if(trace)sound.glint(mask);
+      else sound.splash(mask);
+      if(mask===3){
+        // A shared splash at the midpoint, safely below the child's face.
+        wrist.lerpVectors(input.hands[0],input.hands[1],.5);
+        wrist.y-=.12;
+        wrist.z=Math.min(wrist.z,eye.z-.40);
+        sprayFx.toss(wrist,12,.042);
+      }
+      strokes++;
+      if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]){
         acknowledged=true;sound.say('splash');
       }
     }
@@ -224,12 +263,19 @@ export function encounters(root,pane,time,w,h,sound,alive){
   function update(dt,b,base,eye,input,state,hero){
     state.bubble=null;state.fish=null;ripples(null);
     const now=time.value;
-    if(state.phase==='swim')swim(dt,b,now,input);
+    input.paddling=state.phase==='swim'||chorusBeat(b)>=0||input.act?.swim>0||
+      b>=242&&b<262||b>=380&&b<392||b>=440&&b<445;
+    if(input.paddling)swim(dt,b,now,input,eye);
+    else input.current.energy*=Math.exp(-dt*4);
+    if(b-previous>.55)for(const q of pool)if(q.order>=0&&b>=bubbles[q.order].end){
+      q.order=-1;q.m.visible=q.flash.visible=false;
+    }
     for(let i=0;i<bubbles.length;i++){
       const e=bubbles[i];
       if(b<e.start||b>e.end+.83||!plays(e,input.run))continue;
       const q=pool[i%pool.length],m=q.m,p=m.position;
       const fresh=q.order!==i;
+      if(fresh&&b>=e.end)continue;
       if(fresh){
         q.order=i;q.burst=-1;q.rupture.value=0;m.visible=true;
         q.hue.value=i*.8+.73*(input.run%3);
@@ -260,6 +306,9 @@ export function encounters(root,pane,time,w,h,sound,alive){
             if(e.pattern==='stairs'&&++stairs===3)sound.flourish();
             if(e.pattern==='rainbow'&&++rainbow===3)input.current.ribbon=b;
             if(e===bubbles[0])sound.say('giggle');
+            if(e.pattern==='drum'&&bubbles[i+1]?.pattern!=='drum'){
+              sound.flourish();input.current.butterfly=b;
+            }
             if(e.arrival===PAIR){
               duetMask|=e.side<0?1:2;
               if(duetMask===3)input.current.butterfly=input.duetAt=b;
@@ -275,10 +324,11 @@ export function encounters(root,pane,time,w,h,sound,alive){
       }
     }
     for(const q of pool)if(q.order>=0&&b>bubbles[q.order].end+.83)q.m.visible=q.flash.visible=false;
+    for(const obj of swimmers)obj.visible=false;
     for(let i=0;i<fish.length;i++){
-      const f=fish[i],obj=swimmers[i],run=passes[i];
-      obj.visible=b>=f.start&&b<f.end;
-      if(!obj.visible)continue;
+      const f=fish[i],obj=swimmers[f.model],run=passes[i];
+      if(b<f.start||b>=f.end)continue;
+      obj.visible=true;
       if(b>=f.warn&&b<=f.arrival)
         run.participated||=leaned(run,eye.x-base.x,f.side,dt);
       // A missed lean produces a gentle outward bank. Keep the accepted
@@ -314,8 +364,8 @@ export function encounters(root,pane,time,w,h,sound,alive){
     sprayFx.update(dt);previous=b;
   }
   // Emit from the posed gloves independently of the player's tracking.
-  function paddle(hero,b){
-    if(b<moves.swim[1]-1||b>=moves.swim[3]||time.value<nextSpray)return;
+  function paddle(hero,input){
+    if(!input.scene||!input.paddling||time.value<nextSpray)return;
     nextSpray=time.value+.084;
     for(const {hand,s} of hero.sides){
       hand.getWorldPosition(wrist).applyMatrix4(pane.inverseGlass.value);
@@ -323,9 +373,5 @@ export function encounters(root,pane,time,w,h,sound,alive){
     }
   }
   function interrupt(){for(const p of passes)p.held=0;previous=-1;}
-  function chase(dt,b,input){
-    if(input.act.swim>0)swim(dt,b,time.value,input);
-    sprayFx.update(dt);
-  }
-  return {ready,reset,update,paddle,interrupt,visitor,chase};
+  return {ready,reset,update,paddle,interrupt,visitor,contact:p=>sprayFx.toss(p,7,.045)};
 }

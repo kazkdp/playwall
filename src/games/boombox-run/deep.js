@@ -1,11 +1,10 @@
 import { InstancedMesh, Object3D, ShaderMaterial, Color, SphereGeometry,
   IcosahedronGeometry, Vector3 } from '@iwsdk/core';
-import {disposeGame} from '../kit.js';
-import {group,stencil,finish} from './toys.js';
+import {stencil,finish} from './toys.js';
 import {swimmer} from './swimmers.js';
 import {crossingVertex,crossingFragment} from './bay.js';
 import {ramp,hold} from './chart.js';
-import {direction,sharkPath,whalePath,stageAt,stillness} from './scenes.js';
+import {direction,sharkPath,whalePath,stillness} from './scenes.js';
 import {surface} from './wake.js';
 
 function pearls(parent,pane){
@@ -37,12 +36,13 @@ function pearls(parent,pane){
   pool.frustumCulled=false;parent.add(pool);
   const m=new Object3D();
   return (b,eye,nose,whale)=>{
+    if(b<0){pool.visible=false;return;}
     let count=0;
-    const spray=whale?32:29;
-    for(let i=0;i<80;i++){
+    const spray=whale?28:36;
+    for(let i=0;i<(whale?80:38);i++){
       const a=i*2.4;
-      const sleepy=i<10&&whale&&b>9&&b<17;
-      const t=sleepy?((b-9)*.28+.19*i)%1:(b-spray-(i%8)*.113)/4.32;
+      const sleepy=i<10&&whale&&b>6&&b<13;
+      const t=sleepy?((b-6)*.28+.19*i)%1:(b-spray-(i%8)*.113)/4.32;
       if(t<=0||t>=1)continue;
       if(sleepy){
         m.position.set(nose.x-.89+.14*Math.sin(a+7*t),nose.y+.32+1.31*t,nose.z-.14);
@@ -51,10 +51,10 @@ function pearls(parent,pane){
         m.position.set(.023+Math.cos(a)*r,.029+Math.sin(a)*r+.68*t*t,
           Math.min(eye.z-.46,(whale?.02:-.77)+t*(.82+.48*Math.sin(3*a))));
       }
-      const k=(.025+.046*(i%5)/4)*Math.sin(Math.PI*t);
+      const k=(.025+.046*(i%5)/4)*Math.sin(Math.PI*t)*(whale?1:.7);
       m.scale.setScalar(k);m.updateMatrix();pool.setMatrixAt(count++,m.matrix);
     }
-    pool.count=count;pool.instanceMatrix.needsUpdate=true;
+    pool.visible=count>0;pool.count=count;pool.instanceMatrix.needsUpdate=true;
   };
 }
 
@@ -93,10 +93,11 @@ function channel(parent){
   for(let i=0;i<64;i++)walls.setColorAt(i,tint.setHex(palette[(i*7)%5]));
   const m=new Object3D();
   return (b,current)=>{
-    const close=ramp(b,19,28.9)*(1-ramp(b,32,36));
+    if(b<0){walls.visible=false;return;}
+    const close=ramp(b,28,36)*(1-ramp(b,39,40.8));
     const drive=.76*(b-6)+current.travel;
-    const join=hold(b,18,20,34.8,36);
-    const progress=hold(b,5,8,24,29);
+    const join=hold(b,27,29,39,40.8);
+    const progress=hold(b,3,8,32,36);
     let count=0;
     for(let i=0;i<48;i++){
       const k=((Math.floor(i/6)+drive)%8+8)%8;
@@ -109,7 +110,7 @@ function channel(parent){
     }
     for(let i=0;i<16;i++){
       const a=(i/15)*Math.PI,lower=i<2||i>13;
-      m.position.set(.83*Math.cos(a),-.47+1.39*Math.sin(a),-.52-7.35*(1-close));
+      m.position.set(.76*Math.cos(a),-.54+1.32*Math.sin(a),-1.06-6.82*(1-close));
       m.rotation.set(i*.29,i*.16,a);
       m.scale.set(lower?.53:.47,.395,.31).multiplyScalar(join);
       m.updateMatrix();walls.setMatrixAt(count++,m.matrix);
@@ -120,55 +121,74 @@ function channel(parent){
 }
 
 export function deepWater(level,pane,w,h,sound){
-  let active=null,animal,bubbles,rocks,ring;
-  const freeze=stillness(),position=new Vector3();
+  // Prepare both skins and the shared effects during pod creation, before
+  // the invitation. They stay attached for PlaySystem's one disposal pass.
+  const shark=swimmer(level,pane,true),whale=swimmer(level,pane);
+  const bubbles=pearls(level,pane),rocks=channel(level),ring=surface(level,w,h);
+  const freeze=stillness(),position=new Vector3(),weights={};
   function exit(){
-    if(!active)return;
-    active.removeFromParent();disposeGame(active);
-    active=animal=bubbles=rocks=ring=null;
+    shark.root.visible=whale.root.visible=false;
+    ring(null);rocks(-10);bubbles(-10);
     freeze.reset();
   }
-  function update(scene,b,eye,input,state,dt){
-    const whale=scene.name==='whale';
-    if(!active||active.name!==scene.name){
-      exit();active=group(level);active.name=scene.name;
-      animal=swimmer(active,pane,!whale);
-      bubbles=pearls(active,pane);
-      if(whale)ring=surface(active,w,h);
-      else rocks=channel(active);
-    }
-    const {root,gaze,grin,breath,openEye,phase,shadow}=animal;
-    const moved=whale&&freeze.tick(b,eye,input.hands,dt);
-    state.moved=moved;
-    state.pose=stageAt(scene,b);
-    const act=direction(scene.name,b,moved);
-    if(whale){
+  exit();
+  function update(scene,local,eye,input,state,dt){
+    const name=scene?.name;
+    const fin=name==='deep'&&local>=28;
+    const chase=name==='shark',quiet=name==='whale';
+    const retreat=name==='combination'&&local<3.5;
+    const party=name==='finalchorus'||name==='finale'||name==='combination'&&local>43;
+    const b=fin?local-32:retreat?local+32:local;
+    state.moved=quiet&&freeze.tick(b,eye,input.hands,dt);
+    const act=chase||quiet||retreat?direction(chase?'shark':'whale',b,state.moved,weights):null;
+    shark.root.visible=fin||chase||quiet&&b<.8;
+    whale.root.visible=quiet||retreat||party;
+    if(!quiet)freeze.reset();
+    ring(null);
+    if(shark.root.visible){
+      const k=quiet?b+40:b;
+      sharkPath(position,k,input.current.energy);
+      rocks(k,input.current);
+      const wedged=hold(k,35.6,36.1,39,40);
+      shark.phase.value=2.26*k+wedged*Math.sin(k*6);
+      shark.grin.value=.76-.73*wedged;
+      shark.gaze.value.set(.24*Math.sin(.64*k)+wedged*.21*Math.sin(5*k),-.14+.46*wedged);
+      shark.openEye.value=1-.89*hold(k,36,36.35,36.57,37);
+      shark.root.rotation.set(0,position.yaw,.13*Math.sin(k*1.23)+wedged*.5*Math.sin(k*4.37+input.run));
+      shark.root.position.copy(position);
+      if(!quiet){state.nose=position;sound.wash(position);}
+      bubbles(k,eye,position,false);
+    }else rocks(-10,input.current);
+    if(quiet||retreat){
       whalePath(position,b,eye,w,h);
-      const out=ramp(b,34,39);
-      const wake=ramp(b,14.65,15.57);
-      const blink=hold(b,30.15,30.41,30.52,30.81);
-      phase.value=.92*b+.66*Math.sin(.47*b);
-      breath.value=Math.sin(1.66*b);
-      shadow.value=Number(position.shadow);
-      openEye.value=wake*(1-blink)*(1-.75*hold(b,32,32.43,33.17,33.65));
-      grin.value=hold(b,31.03,31.84,34,36);
-      const check=hold(b,22,24.36,28.79,29.56);
-      gaze.value.set(.15*Math.sin(b*.73)+.14*act.peek,
-        -.32+.46*check+.21*out+.095*act.jolt);
-      root.rotation.z=.05*Math.sin(b*.8)+.11*act.jolt;
-      ring(position,.74);
-    }else{
-      sharkPath(position,b,input.current.energy);
-      rocks(b,input.current);
-      phase.value=2.26*b;
-      grin.value=.5+.44*act.stop;
-      gaze.value.set(.22*Math.sin(.64*b),-.14+.46*act.stop);
-      openEye.value=1-.89*hold(b,29,29.35,29.57,30);
-      root.rotation.z=.13*Math.sin(b*1.23)+act.stop*.56*Math.sin(b*4.37);
+      whale.phones.visible=false;
+      const wake=ramp(b,11.84,12.85);
+      const blink=hold(b,26.15,26.41,26.52,26.81);
+      whale.phase.value=.92*b+.66*Math.sin(.47*b);
+      whale.breath.value=Math.sin(1.66*b);
+      whale.shadow.value=Number(position.shadow);
+      whale.openEye.value=wake*(1-blink)*(1-.75*hold(b,28,28.43,29.17,29.65));
+      whale.grin.value=hold(b,27.03,27.84,30,34);
+      const check=ramp(b,state.moved?14:17.7,state.moved?16:20.6);
+      whale.gaze.value.set(.13*Math.sin(b*.73)+.14*act.peek,-.32+.46*check+.095*act.jolt);
+      whale.root.rotation.set(0,position.yaw,.05*Math.sin(b*.8)+.11*act.jolt);
+      whale.root.position.copy(position);
+      state.nose=position;
+      ring(position,.74);sound.wash(position);
+      if(b>=.8)bubbles(b,eye,position,true);
+    }else if(party){
+      const k=state.beat-392,enter=ramp(k,-5,3),leave=ramp(k,56,65);
+      const sway=Math.sin(k*Math.PI/4);
+      whale.phones.visible=true;
+      whale.phase.value=k*1.28;whale.breath.value=Math.cos(k*Math.PI);
+      whale.openEye.value=.94-.78*hold((k+24)%24,21.4,21.8,22.2,22.6);
+      whale.shadow.value=0;whale.grin.value=1;
+      whale.gaze.value.set(-.22*sway,-.13);
+      whale.root.position.set(-5.3*(1-enter)-.55*sway+5.8*leave,.13-.093*Math.cos(k*Math.PI)+leave,
+        -2.57-.35*Math.cos(k*.46)-2.2*(1-enter+leave));
+      whale.root.rotation.set(.06*Math.cos(k*Math.PI),.43*Math.sin(k*.42)+leave,.18*sway);
     }
-    root.position.copy(position);root.rotation.y=position.yaw;
-    state.nose=position;
-    bubbles(b,eye,position,whale);sound.wash(position);
+    if(!shark.root.visible&&!quiet&&!retreat)bubbles(-10);
     return act;
   }
   return {update,exit,interrupt:freeze.reset};

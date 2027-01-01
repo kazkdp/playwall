@@ -9,7 +9,13 @@ export function transport(ctx,map){
     get origin(){return origin;},
     get seconds(){return playing?Math.max(0,Math.min(duration,ctx.currentTime-origin)):offset;},
     get beat(){return map.beat(this.seconds);},
-    start(){offset=0;origin=ctx.currentTime;playing=true;paused=false;},
+    get bar(){return this.beat/4;},
+    start(at=0){playing=true;paused=false;this.seek(at);},
+    seek(at){
+      if(!Number.isFinite(at))return;
+      offset=Math.max(0,Math.min(duration,at));
+      origin=ctx.currentTime-offset;
+    },
     pause(){
       if(!playing)return false;
       offset=this.seconds;playing=false;paused=true;return true;

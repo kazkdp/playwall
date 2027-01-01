@@ -10,7 +10,7 @@ import { deepWater } from './deep.js';
 import { currents } from './swimming.js';
 import { invitation,passthrough } from './palms.js';
 import { watchVisibility } from './transport.js';
-import { END,phraseAt,fish,clamp } from './chart.js';
+import { END,phraseAt,fish,finalOffer,tempo } from './chart.js';
 import { music } from './audio.js';
 import { encounters } from './encounters.js';
 
@@ -59,7 +59,9 @@ export default {
     const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
     const eye=new Vector3(),base=new Vector3(),target=new Vector3();
     const greeting=invitation(level,target),mask=passthrough(world);
-    let calibrated=false;
+    let invitationKind='',calibrated=false,finalHit=false;
+    let replayLock=false;
+
     const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
     const swimming=currents(),current=swimming.flow;
     const input={run:0,hands,tips,current,swimming,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
@@ -101,20 +103,26 @@ export default {
       offerPalm(target,base,space,null,input.offer);
       action.reset(base,space);placed=true;
     }
+    function resetRun(){
+      action.reset(base,extents());deep.exit();swimming.clear();
+      state.lastPop=state.lean=state.fish=state.bubble=null;
+      input.popAt=input.duetAt=-10;input.reply=input.miss=0;
+      input.scene=null;invitationKind='';finalHit=false;
+      for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
+    }
     function start(h){
-      greeting.begin(age,h);
       state.startGesture=h?'palm':'wave';
       base.copy(eye);
-      action.reset(base,extents());
-      swimming.clear();
+      resetRun();
       state.run=++input.run;
-      state.lastPop=null;state.lean=null;
-      for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
-      state.fish=state.bubble=null;
-      input.popAt=input.duetAt=-10;input.reply=1;input.miss=0;state.phase='meet';
+      input.reply=1;state.phase='intro';
       sound.start();
-      if(h)sound.slap(greeting.point);
     }
+    if(preview)state.seek=seconds=>{
+      if(dead||!sound.clock.playing||!Number.isFinite(seconds))return;
+      resetRun();sound.seek(seconds);
+      greeting.cancel();
+    };
     function update(dt,_t,_touches=[],sources=[]){
       if(dead||!opened)return;
       if(!readHead()){if(tracked)interrupt();level.visible=false;return;}
@@ -145,66 +153,78 @@ export default {
         hand.buzz=raw?.buzz;
       }
       const clock=sound.clock;
-      const playhead=clock.beat;
-      if(state.phase!=='replay'&&clock.seconds>=plan.duration){
-        // A long last frame can skip the end of an encounter entirely.
-        action.reset(base,extents());
-        state.fish=state.bubble=null;
-        deep.exit();swimming.clear();sound.finish();state.phase='replay';offerAt=age;
-        calibrated=false;base.copy(eye);
-        sound.say('five');
+      if((clock.playing||clock.paused)&&clock.seconds>=plan.duration){
+        action.reset(base,extents());deep.exit();swimming.clear();sound.finish();
+        state.fish=state.bubble=null;state.phase='replay';
+        replayLock=finalHit;base.copy(eye);
+        if(finalHit)sound.say('five');
       }
       const replay=state.phase==='replay';
-      const offered=waiting||replay,elapsed=age-offerAt;
+      const finale=clock.playing&&clock.beat>=finalOffer;
+      const kind=waiting?'waiting':replay?'replay':finale?'finale':'';
+      if(kind!==invitationKind){
+        // Keep an unreturned glove out across the end of the music.
+        const keep=replay&&invitationKind==='finale'&&!finalHit;
+        if(!keep){
+          offerAt=age;calibrated=false;
+          if(finale)offerAt-=clock.seconds-tempo.seconds(finalOffer);
+        }
+        for(const h of hands)h.wave=h.direction=h.travel=h.grace=h.intent=0;
+        invitationKind=kind;
+      }
+      const offered=waiting||replay||finale&&!finalHit,elapsed=age-offerAt;
       if(offered&&!calibrated&&elapsed>.14){
         const left=hands[0],right=hands[1];
         input.offer=left.valid&&(!right.valid||left.y>right.y+.085)?-1:1;
-        offerPalm(target,base,extents(),input.offer<0?left:right,input.offer);
+        offerPalm(target,eye,extents(),input.offer<0?left:right,input.offer);
         calibrated=true;
       }
-      const hit=greeting.check(hands,offered&&state.ready&&elapsed>=.85);
-      const wave=offered&&state.ready&&elapsed>.36&&hands.some(h=>h.wave);
-      if(hit||wave)start(hit);
-      const scene=!offered&&plan.at(clock.seconds);
+      if(replayLock&&hands.every(h=>!h.valid||!h.latched))replayLock=false;
+      const gesture=greeting.check(hands,dt,offered&&!replayLock&&state.ready&&elapsed>.36,!finale);
+      if(gesture){
+        const hit=gesture==='wave'?null:gesture;
+        greeting.begin(age,hit);
+        if(finale){finalHit=true;input.reply=1;}
+        else start(hit);
+        if(hit){sound.slap(greeting.point);action.contact(greeting.point);}
+      }
+      const running=clock.playing;
+      const seconds=clock.seconds;
+      const b=running?plan.beat(seconds):replay?END:-1;
+      const scene=running?plan.at(seconds):null;
       if(input.scene!==scene){
-        if(scene){
-          action.reset(base,extents());swimming.clear();
-          state.fish=state.bubble=null;
-          input.popAt=input.duetAt=-10;
-        }
+        if(scene)swimming.clear();
         input.scene=scene;
       }
-      const b=waiting?-1:replay?END:scene?scene.map.beat(clock.seconds-scene.start):playhead;
-      state.beat=b;state.time=clock.seconds;
-      time.value=waiting?age:replay?state.time+age-offerAt:state.time;
+      state.beat=b;state.time=seconds;state.finalHit=finalHit;
+      state.localBeat=scene?b-scene.beat:0;
+      time.value=running?state.time:age;
       input.reply=Math.max(0,input.reply-2.4*dt);
       input.miss=Math.max(0,input.miss-1.7*dt);
-      input.act=null;
       state.nose=null;state.moved=false;
       if(scene){
-        state.phase=scene.name;
-        input.act=deep.update(scene,b,eye,input,state,dt);
-        if(scene.name==='shark')action.chase(dt,b,input);
-      }else if(!offered){
-        const event=phraseAt(b);
-        state.phase=event.section;state.pose=event.pose;
+        state.phase=scene.name;state.pose=phraseAt(b).pose;
       }else state.pose='high-five';
+      input.act=deep.update(scene,state.localBeat,eye,input,state,dt);
       const p=hero.root.position;
-      input.five=greeting.update(age,elapsed,offered&&!hit&&!wave,eye,hands);
+      input.five=greeting.update(age,elapsed,offered&&!gesture,eye,hands);
       state.extension=input.five.reach;
       state.recoil=input.five.recoil;
       input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
       input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
       input.bass=sound.pulse(dt);input.talk=sound.talking;
-      action.visitor(scene?10:age-offerAt,input);
-      pose(hero,input.act?.puppet??b,time.value,input);
-      if(!offered&&!scene)action.update(dt,b,base,eye,input,state,hero);
-      shoal(time.value,b,input.run,current,scene?.name);
+      action.visitor(b,input);
+      pose(hero,b,time.value,input);
+      greeting.present(hero,input.offer,pane.inverseGlass.value);
+      state.pad=greeting.shown;
+      if(running)action.update(dt,b,base,eye,input,state,hero);
+      current.lean=eye.x-base.x;
+      shoal(time.value,b,input.run,current);
       state.flow=current;
       state.mirror=state.pose==='copy'?mirror:null;
       if(state.mirror)for(let i=0;i<2;i++)mirror[i].copy(hero.sides[i].hand.position);
-      action.paddle(hero,scene?(input.act.swim>0?40:-1):b);
-      chevron?.(scene?-1:b);
+      action.paddle(hero,input);
+      chevron?.(b);
     }
     return {
       state,update,get ready(){return state.ready;},

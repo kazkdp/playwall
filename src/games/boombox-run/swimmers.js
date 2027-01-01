@@ -1,6 +1,6 @@
-import { ShaderMaterial, DoubleSide, Vector2, CatmullRomCurve3, Vector3 } from '@iwsdk/core';
+import { ShaderMaterial, MeshBasicMaterial, DoubleSide, Vector2, TubeGeometry, CatmullRomCurve3, Vector3 } from '@iwsdk/core';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {loft,painted,mesh,group,finish} from './toys.js';
+import {loft,painted,mesh,group,finish,oval,ring,stencil} from './toys.js';
 import {crossingVertex,crossingFragment} from './bay.js';
 
 // Nose at the origin, flukes down -Z. Radius, height, lift are splined
@@ -14,7 +14,7 @@ const whale=[
 const shark=[
   [-2.36,.004,.004,.012],[-2.17,.064,.078,.044],[-1.88,.074,.11,.01],[-1.42,.19,.219,0],
   [-.94,.323,.323,0],[-.66,.374,.337,0],[-.39,.357,.289,-.011],
-  [-.18,.289,.195,-.019],[-.07,.194,.12,0],[-.016,.092,.065,.01],[0,0,0,.01],
+  [-.18,.242,.154,-.019],[-.07,.118,.079,0],[-.016,.043,.032,.01],[0,0,0,.01],
 ];
 function skin(rows){
   const curve=new CatmullRomCurve3(rows.map(([z,x,y])=>new Vector3(x,y,z)));
@@ -48,7 +48,7 @@ function sculpture(predator){
     if(predator){
       add(foil([[.19,-.08,-.79,.24,.062],[.42,-.094,-.92,.2,.053],
         [.68,-.135,-1.135,.106,.033],[.83,-.14,-1.346,.003,.002]],s),0x82caed);
-      const k=s>0?1:.63;
+      const k=s>0?1.22:.61;
       add(foil([[.02,0,-2.07,.105,.058],[.23*k,0,-2.151,.13,.046],
         [.42*k,0,-2.287,.081,.028],[.6*k,0,-2.476,.002,.001]],s,true),0x5798cb);
     }else{
@@ -61,7 +61,7 @@ function sculpture(predator){
     }
   }
   if(predator)add(foil([[.212,0,-.96,.37,.083],[.41,0,-.979,.218,.064],
-    [.63,0,-1.04,.136,.044],[.816,0,-1.164,.057,.021],[.854,0,-1.207,.002,.002]],1,true),0xaee4fa);
+    [.72,0,-1.07,.158,.044],[1.01,0,-1.244,.066,.021],[1.09,0,-1.311,.002,.002]],1,true),0xaee4fa);
   return mergeGeometries(pieces);
 }
 
@@ -123,10 +123,17 @@ const fs=`
     freckles=min(freckles,length(vec2(x,p.y)-vec2(.565,-.139)));
     c+=vec3(.29,.44,.31)*(1.-smoothstep(.014,.027,freckles))*end;
     if(shark>.5){
+      // A crescent of small scalloped teeth and three swept gill slits.
+      float lip=.05+.086*grin;
+      float width=lip*(1.-smoothstep(.31,.68,x));
+      float grinMask=(1.-smoothstep(width,width+.018,abs(jaw)))*(1.-smoothstep(.57,.82,d));
+      float tooth=abs(fract(7.5*x)-.5);
+      float ivory=smoothstep(.015,.04,jaw-width+.11-.23*tooth);
+      c=mix(c,mix(vec3(.135,.019,.061),vec3(.98,.96,.81),ivory),grinMask);
       float spot=length((vec2(x,p.y)-vec2(.243,.013))*vec2(.61,1.));
       c=mix(c,vec3(.014,.066,.14),end*(1.-smoothstep(.026,.039,spot)));
       float g=abs(fract((d+.29*p.y*p.y)*8.)-.5);
-      c*=1.-.48*(1.-smoothstep(.035,.14,g))*step(1.06,d)*step(d,1.39)*step(abs(p.y),.205);
+      c*=1.-.72*(1.-smoothstep(.063,.21,g))*step(1.01,d)*step(d,1.37)*(1.-smoothstep(.22,.32,abs(p.y)));
     }
     vec3 key=normalize(vec3(-.39,.84,.44));
     float sun=max(0.,dot(n,key));
@@ -164,6 +171,7 @@ function lens(root,uniforms,s,predator){
         windowClip();
         float r=length(p);
         float y=p.y-.15*p.x*p.x+.14-.17*grin*(1.-3.*p.x*p.x);
+        y+=shark*(.36-.38*sideSign*p.x)*grin;
         float border=abs(y)-openEye*sqrt(max(0.,.81-p.x*p.x));
         vec2 v=p-gaze+vec2(.11*sideSign,0.);
         float d=length(v);
@@ -185,8 +193,28 @@ function lens(root,uniforms,s,predator){
   }));
   const size=predator?.107:.204;
   eye.scale.set(size,size*.976,size);
-  eye.position.set(s*(predator?.286:.70),predator?.047:.054,predator?-.147:-.239);
+  eye.position.set(s*(predator?.256:.70),predator?.047:.054,predator?-.204:-.239);
   eye.rotation.y=s*(predator?.81:.733);
+}
+// A single painted headband and two concentric padded cups, only visible
+// during the distant dance. Its whole swing stays behind the aperture.
+function headphones(root){
+  const parts=[];
+  const band=new CatmullRomCurve3(Array.from({length:25},(_,i)=>{
+    const a=i*Math.PI/24;
+    return new Vector3(1.075*Math.cos(a),.965*Math.sin(a),-1.09);
+  }));
+  const add=(g,c,x=0,y=0,z=0)=>parts.push(painted(g,c,x,y,z));
+  add(new TubeGeometry(band,28,.094,10),0xff7726);
+  for(const s of [-1,1]){
+    const tilt=s*1.04;
+    add(oval(.22,.415,.402,20),0x191e4f,s*1.015,.015,-1.033);
+    add(oval(.375,.401,.196,24).rotateY(tilt),0xff7117,s*1.145,.013,-.948);
+    add(oval(.31,.315,.112,22).rotateY(tilt),0x252d61,s*1.242,.013,-.866);
+    add(ring(.224,.034,30).rotateY(tilt),0x57ffe7,s*1.338,.013,-.807);
+    add(oval(.145,.145,.06,16).rotateY(tilt),0xffc327,s*1.349,.013,-.796);
+  }
+  return mesh(root,mergeGeometries(parts),new MeshBasicMaterial({...stencil,vertexColors:true}));
 }
 export function swimmer(parent,pane,predator=false){
   const root=group(parent);
@@ -196,5 +224,5 @@ export function swimmer(parent,pane,predator=false){
     uniforms,vertexColors:true,side:DoubleSide,vertexShader:vs,fragmentShader:fs,
   }));
   for(const s of [-1,1])lens(root,uniforms,s,predator);
-  return {root,...uniforms};
+  return {root,...uniforms,phones:predator?null:headphones(root)};
 }

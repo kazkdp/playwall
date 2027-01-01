@@ -1,45 +1,28 @@
-import { tempo,beatMap,clamp,hold,ramp } from './chart.js';
+import {tempo,sections,clamp,hold,ramp} from './chart.js';
 
-// Independent, editable cue sheets. Local beats always start at zero.
-// Development foley only. No assumptions about the tempo of the final song.
-export const scripts={
-  whale:{
-    map:beatMap([[0,0],[40,20]]),
-    turns:[[0,'shadow'],[8,'sleep'],[15,'freeze'],[19,'inspect'],[26,'slip'],[32,'sneeze'],[35,'retreat']],
-    effects:[[2,0,2.8,.22],[9,10.15,.65,.22],[13,10.5,.53,.22],
-      [20,0,3.7,.19],[29.5,10.76,.19,.42],[32,10,1.72,.72],[35,0,2.34,.29]],
-  },
-  shark:{
-    map:beatMap([[0,0],[36,18]]),
-    turns:[[0,'fin'],[5,'look'],[9,'sprint'],[25,'arch'],[29,'stuck'],[32,'escape']],
-    effects:[[1,0,2.45,.24],[7,7.68,1.7,.4],[10,0,4,.38],[18,0,4,.39],
-      [26,5.06,1.18,.46],[29,10.5,.46,.64],[30,11.12,.44,.42],[32,10,.92,.47]],
-  },
+// Local beat, water.ogg in-point, duration, gain.
+export const effects={
+  intro:[[11,10.5,.4,.25],[16,7.68,1.1,.32]],
+  swim:[[4,0,4,.16],[25,5.06,1.2,.26]],
+  bubbles:[[0,10,1.6,.23],[46,10,1.6,.36]],
+  chorus2:[[22,10.5,.78,.28],[46,10.5,.78,.3]],
+  deep:[[7,10,1.32,.18],[18,10,1.7,.2],[23,0,4,.32]],
+  shark:[[1,0,2.45,.24],[5,7.68,1.7,.4],[9,0,4,.38],[17,0,4,.39],
+    [25,0,4,.37],[33,5.06,1.18,.46],[36,10.5,.46,.64],[37,11.12,.44,.42],[38,10,.92,.47]],
+  whale:[[0,0,2.8,.16],[6,0,2.6,.19],[7,10.15,.65,.22],[10,10.5,.53,.22],
+    [15,0,3.7,.14],[25.5,10.76,.19,.42],[27,7.68,.5,.24],[28,5.06,1.2,.54],[28.2,10,1.72,.68]],
+  combination:[[1,10,.9,.29],[43,5.06,1.2,.44]],
+  finalchorus:[[22,10,1.35,.32],[46,10,1.35,.32]],
+  finale:[[3,5.06,1.1,.34],[7,10.5,.46,.43],[12,10,1.7,.42]],
 };
 export function itinerary(mode){
-  const playSong=mode!=='whale'&&mode!=='shark';
-  // The main wall always plays the whole adventure. Only development builds
-  // pass an optional scene selector here.
-  const order=mode==='dive'?[]:
-    ['whale','shark','dive-whale','dive-shark'].includes(mode)?[mode.split('-').at(-1)]:['shark','whale'];
-  let duration=playSong?tempo.duration:0;
-  const scenes=order.map(name=>{
-    const sheet=scripts[name],start=duration;
-    duration+=sheet.map.duration;
-    return {name,start,end:duration,...sheet};
-  });
-  return {playSong,scenes,duration,beat:tempo.beat,at(seconds){
-    return scenes.find(s=>seconds>=s.start&&seconds<s.end);
-  }};
-}
-export function stageAt(scene,b){
-  let i=scene.turns.length-1;
-  while(i&&b<scene.turns[i][0])i--;
-  return scene.turns[i][1];
+  const name=mode?.replace(/^dive-/,'');
+  const first=sections.find(s=>s.name===name);
+  return {start:first?.start??0,duration:tempo.duration,beat:tempo.beat,scenes:sections,
+    at(seconds){for(const s of sections)if(seconds>=s.start&&seconds<s.end)return s;}};
 }
 
-// The freeze only changes a joke. Compare low-pass displacement from
-// each stable reference. Drop a lost track and rebase on reacquisition.
+// Only change the joke. Ignore breathing, tracking gaps and the first .8 s.
 export function stillness(){
   const refs=[{},{},{}];
   let moved=false;
@@ -48,8 +31,8 @@ export function stillness(){
     moved=false;
   }
   function tick(b,eye,hands,dt){
-    if(b<16.6){reset();return false;}
-    if(b>28.8)return moved;
+    if(b<13.6){reset();return false;}
+    if(b>26.8)return moved;
     for(let i=0;i<3;i++){
       const p=i?hands[i-1]:eye,q=refs[i];
       if(!p||i&&!p.linked||dt>.24){q.valid=false;continue;}
@@ -66,52 +49,45 @@ export function stillness(){
   return {reset,tick};
 }
 
-// Nose is the leading vertex. A shallow portal can show a smaller cap.
-// Keep the entire forehead on the far side of the live headset buffer.
+// Cap the leading forehead including its rotation. Retreat continues across
+// the downbeat so neither the animal nor the sneeze is cut off.
 export function whalePath(out,b,eye,w,h){
-  const sleep=ramp(b,6.2,12.3),approach=ramp(b,17.6,24.8),away=ramp(b,34,40);
-  const cap=Math.min(.139,w*.068,h*.108);
-  const crest=Math.min(cap,eye.z-.54);
-  const early=b<6.2;
+  const sleep=ramp(b,5.8,9.6),approach=ramp(b,12,21.6),away=ramp(b,29.2,35.5);
+  const crest=Math.min(.139,w*.068,h*.108,eye.z-.54);
+  const early=b<5.8;
   const yaw=early?1.48:.94-.76*approach+.98*away;
   out.yaw=yaw;out.shadow=early;
-  // Account for rotation of the broad snout as well as the leading tip.
   out.x=early?-4.28+2.38*b:4.98*(1-sleep)+.98*sleep-.90*approach+5.6*away;
   out.y=early?.48+.18*Math.sin(b):.14+.037*Math.sin(b*1.64)-.095*approach+.87*away;
-  out.z=early?-3.11:-4.85+sleep*2.39+(2.46+crest)*approach-5.56*away;
-  if(!early)out.z-=.53*yaw*yaw;
+  out.z=early?-3.11:-4.85+sleep*2.39+(2.46+crest)*approach-5.56*away-.53*yaw*yaw;
   return out;
 }
 export function sharkPath(out,b,energy){
-  const rise=ramp(b,4.3,8.2),chase=hold(b,8,13,24,28.8);
-  const stuck=ramp(b,26,29),leave=ramp(b,32,36);
-  out.x=-2.65+3.3*ramp(b,0,5.4)+1.11*hold(b,.93,3.5,4.32,7.21)-.65*rise+chase*.39*Math.sin(b*.72)+leave*2.9;
-  out.y=-.765+rise*.905+.088*Math.sin(b*1.33)-.15*stuck+.32*leave;
-  out.z=-2.68+1.28*rise+chase*(.52-1.15*clamp(energy))+.63*stuck-3.6*leave;
-  out.yaw=1.34*hold(b,0,1,6.55,10.6)+chase*.67*Math.cos(b*.72)+.93*leave;
+  const rise=ramp(b,3.4,7.7),chase=hold(b,8,12,28,35.8);
+  const stuck=ramp(b,32,36),leave=ramp(b,39,40.5);
+  out.x=-2.65+3.3*ramp(b,-3,5.4)+1.11*hold(b,-2,2,4.32,7.21)-.65*rise+chase*.39*Math.sin(b*.72)+leave*2.9;
+  out.y=-.80+rise*.94+.088*Math.sin(b*1.33)-.15*stuck+.32*leave;
+  out.z=-2.68+1.28*rise+chase*(.52-1.15*clamp(energy))+.68*stuck-3.6*leave;
+  out.yaw=1.34*hold(b,-4,-2,6.55,10.6)+chase*.67*Math.cos(b*.72)+.93*leave;
   return out;
 }
 
-// Drive the existing planted turns, wrists, helmet and compression with local
-// cue time. Hold a real pose through the freeze rather than looping an idle.
-export function direction(name,b,moved=false){
+// A single reusable set of weights, sampled directly even after a seek.
+export function direction(name,b,moved=false,out={}){
   const whale=name==='whale';
-  const end=whale?40:36,home=ramp(b,end-4,end-1);
-  const look=whale?hold(b,4.2,5.6,6.65,8):hold(b,4.4,5.8,7.6,9);
-  const swim=whale?0:hold(b,8,10,27.3,29);
-  const stop=whale?hold(b,15,15.56,32.08,32.8):hold(b,28,29,30.7,32);
-  const reaction=whale?hold(b,32,32.44,33.12,34.8):hold(b,29,29.5,30,31);
-  const slip=whale?hold(b,25,29.68,31.76,32.47):0;
-  const catchEar=whale?hold(b,27,30.16,32.6,33.57):0;
-  return {
-    puppet:b<end-4?23+4*ramp(b,1.2,3.92):120.5+3.5*home,
-    look,swim,stop,slip,catchEar,reaction,
-    signal:whale?hold(b,9.5,10.81,13.6,14.79):look,
-    hurry:!whale,listen:whale?hold(b,8,10,13.5,15.1):0,
-    jolt:whale?hold(b,29.55,29.82,30.1,30.77):0,
-    joy:hold(b,end-4.4,end-2.7,end-.44,end),
-    turn:whale?hold(b,32.8,34,35,36):0,
-    peek:moved?hold(b,26,26.58,27.25,28.1):0,
-    stroke:Math.PI*(b-8)*1.42,
-  };
+  out.look=whale?hold(b,7.3,9.2,27.96,29.6):hold(b,3.8,5,6.8,8.1);
+  out.swim=whale?0:hold(b,7,8.6,33,35.8);
+  out.stop=whale?hold(b,11.6,12.18,27.99,28.8):hold(b,35.4,36,37.2,38);
+  out.reaction=whale?hold(b,28,28.44,29.12,30.8):hold(b,36,36.5,37,38);
+  out.slip=whale?hold(b,22,25.68,27.76,28.47):0;
+  out.catchEar=whale?hold(b,24,26.16,28.6,29.57):0;
+  out.signal=whale?hold(b,8.5,9.81,11.15,12):Math.max(out.look,hold(b,28,29,31,32));
+  out.hurry=!whale;
+  out.listen=whale?hold(b,6,8,11,12):0;
+  out.jolt=whale?hold(b,25.55,25.82,26.1,26.77):0;
+  out.joy=whale?hold(b,29,30.3,32,34):hold(b,37.4,38.3,39.4,40);
+  out.turn=whale?hold(b,29,30,32,34):0;
+  out.peek=moved?hold(b,18,19,20,21):0;
+  out.stroke=Math.PI*(b-8)*1.42;
+  return out;
 }

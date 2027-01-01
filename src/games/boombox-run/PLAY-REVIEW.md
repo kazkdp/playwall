@@ -1,65 +1,65 @@
-# Ocean Commotion • Quest 3 play check
+# Ocean Commotion | Quest 3 play check
 
-Open [PlayWall](https://kazkdp.github.io/playwall/) in Quest Browser.
-The dive runs for 64 seconds. The shark follows at 1:04 and the whale at 1:22.
-Replay opens after the whale retreats at 1:42.
-Choose a clear space, set the wall with an adult, enter PlayWall and open **Boombox Run**.
-No movement requires walking, jumping or touching a real wall. Begin seated.
-Give the offered glove a gentle tap with either hand or wave side to side.
-Use the same gesture at the end to replay. Pull the home ring at any point to leave.
+Open [PlayWall](https://kazkdp.github.io/playwall/) in Quest Browser. Reload an old tab.
+An adult should set the wall in clear space. Choose **Boombox Run** on the main wall and
+begin seated. There is no need to walk, touch the physical wall or jump. Pull the existing
+home ring to leave. Stop if a pass or reach feels too close.
 
-## Development links
+## One complete run
 
-Each query goes at the end of the preview root URL, before opening PlayWall.
-The default production build ignores the queries. There is no scene menu.
-
-| Query | What plays | Duration |
+| Time | Try | Check |
 | --- | --- | --- |
-| None | Dive, shark and whale | 102 s |
-| `?ocean=dive` | The existing song with revised encounters | 64 s |
-| `?ocean=whale` | Whale only | 20 s |
-| `?ocean=shark` | Shark only | 18 s |
-| `?ocean=dive-whale` | Song then whale | 84 s |
-| `?ocean=dive-shark` | Song then shark | 82 s |
-| `?ocean=tour` | Song, shark and whale in that order | 102 s |
+| Before the clock | Let Bop extend into a resting hand. Then withdraw and tap the visible pad. On other runs use a curved reach, a quick tap during extension, the opposite palm or a distant wave. | No start from rest. Look for face contact, hand outline, small gold ripple, sound, wrist compression and release. A wave has no slap. |
+| 0:00–0:12 | Raise just one hand. Curl the fingers. | Bop responds, then notices the clownfish, misses and beckons. Boots stay on the floor. |
+| 0:12–0:36 | Follow two rounds of sway left, right, swim, bounce twice and open wide. | Speaker cones, shoals and light follow the phrase. No stepping. |
+| 0:36–0:56 | Alternate small strokes and then pull both palms together. | Each shoal answers its own side. Listen for the centred splash and watch the arch move past. |
+| 0:56–1:20 | Tap one large bubble, alternate sides, climb, trace the arc, spread both hands and drum. Try delayed touches and a single fingertip. | The film ruptures at contact. Missed bubbles drift up and out. No ending at 1:04. |
+| 1:20–1:36 | Lean left, then right. Try staying still next run. | Both fish clear the guide and headset. Listen behind each shoulder. The second pass offers two bubbles to the right. On replay the first adds two to the left. |
+| 1:36–2:00 | Repeat the first chorus. | The returning phrase continues through 1:42. The sweeps have bubble pairs. |
+| 2:00–2:16 | Sweep a hand slowly as Bop does. | Coral and jellyfish light up. The fish scatter before the fin. |
+| 2:16–2:36 | Compare steady strokes with rest. | Swimming opens a gap. The shark stays behind the glass, wedges itself in the arch at 2:34 and wobbles free of view. |
+| 2:36–2:52 | Watch the shadow and closed eye. Freeze at 2:42. Move a hand during inspection on another run. | Check eye contact, the nose from both eyes, Bop's slipping earcup and the sneeze at 2:50. Both paths finish together. |
+| 2:52–3:16 | Tap the trail. Lean left and reach left, then right and right. Make a broad stroke. | One direction at a time. The reef brightens into the last refrain. |
+| 3:16–3:40 | Repeat the two familiar phrases. | Find the clownfish and the whale wearing matching headphones. |
+| 3:40–3:52 | Watch for the bump. Tap the last glove after 3:48 and hold it through the ending. | The slap celebrates once. No auto-replay. Also try missing it. |
+| After 3:52 | Withdraw the hand and reach again or wave from a distance. | A fresh 3:52 run begins. Wait without acting and check that the ending still arrives. |
 
-To reproduce from the repository, use branch `main`, Node 22.12+ and
-`npm ci`. Run `npm run dev:runtime` and use the trusted HTTPS network address shown by Vite
-on a headset on the same network. A static HTTPS host can use the output of
-`npm run build -- --mode ocean-preview` instead. Use a secure origin that permits immersive AR.
-The shared PlayWall performance readout appears by default. Use `?debug=0` to hide it.
+The current edit uses excerpts and water effects. The owner's final recording and two spoken
+cues are pending. See [OCEAN-COMMOTION-CUES.md](OCEAN-COMMOTION-CUES.md).
 
-## First song
+## Development access
 
-| When | Try | Look and listen for |
-| --- | --- | --- |
-| Before the song | Look around, wait for the small fish, then slowly press the glove. Replay with a faster tap and the other palm. | Bop stays centred at floor height. The extended palm stays reachable without leaning down. Check the real hand outline, impact ring, sound, recoil and return. |
-| 0–16 s | Lift one hand and curl the fingers. Rest the other hand. | Bop copies each hand independently, with the boots on the floor. |
-| 16–32 s | Try one stroke per side, both palms together, then rest. | The two shoals and bubble trails answer the matching side. A double stroke has one centred sound. |
-| 35–46 s | Push, reach left then right, climb the stairs, sweep the rainbow, open both hands and drum. | Direct touch responds immediately. The staircase, arc and pair each finish differently. |
-| 48–55 s | Lean a little left when the clownfish approaches. | Bop sees the fish, checks back, braces and makes room. Follow the fish from the glass past Bop to the right shoulder. |
-| 55–61 s | Lean a little right and pop the two bubbles. | Check the tang's fins, Bop's helmet and the guiding glove together. Neither bubble should hide behind Bop. |
-| 61–64 s | Keep watching as the shark arrives. | No second start gesture. On replay the first fish also brings two safe-side bubbles. |
+Use Node 22.12+, `npm ci` and `npm run dev:runtime`. Use the trusted HTTPS address printed
+by Vite on the same network. A static test host can serve `npm run build -- --mode ocean-preview`.
+The ordinary production build ignores section queries and excludes the seek control.
 
-## New sections
+Append `?ocean=whale`, for example, to the preview root, enter PlayWall and open Boombox Run.
+Accept the invitation to start there. Playback continues through the remaining sections.
+Each replay uses the same starting point. The following names are valid.
 
-Times below are relative to the start of each encounter.
+| Start | Query value | Start | Query value |
+| --- | --- | --- | --- |
+| 0:00 | intro or full | 2:00 | deep |
+| 0:12 | chorus1 | 2:16 | shark |
+| 0:36 | swim | 2:36 | whale |
+| 0:56 | bubbles | 2:52 | combination |
+| 1:20 | fish | 3:16 | finalchorus |
+| 1:36 | chorus2 | 3:40 | finale |
 
-- **Whale**. Watch for the shadow and tail, the sleeping face, then the opening eye at about 7.5 s.
-  Freeze with Bop. Watch which way the eye turns and what happens to his headphone.
-  Try again with a gentle hand movement during inspection. Both takes end in a bubble sneeze.
-  Check the nose at the glass from both eyes, especially in a short room.
-- **Shark**. Find the dorsal fin, then swim with Bop. Compare stillness with steady two-handed
-  strokes between 5 and 13 s. Watch the current and distance to the shark. The shark gets
-  stuck at the arch and Bop escapes either way.
+The former dive and tour queries play the full run. Dive-shark and dive-whale start at the
+named encounter. On Vite dev, use `window.__play().state.seek(167)` during playback to seek
+to an absolute second. This clears prior contacts and movement history. Seek a few seconds
+early to exercise the lead-in. The optional `bopCue` comparison is dev-only.
+The shared readout is on by default. Use `?debug=0` to hide it.
 
-## Comfort and recovery
+## Hardware checks still needed
 
-- Check seated and standing reach, comfortable downward view, small and large wall placements,
-  and how easily a child understands the gestures without a spoken freeze line.
-- Move a hand out of tracking during the invitation, then bring it back. Try a system overlay
-  during each encounter. Check for phantom taps, doubled speech or a jump in the timeline.
-- Stop if a pass feels too close. Try leaving during a crossing and at the whale's nose.
-  Open another game and return. Check the room for stale hands, actors or sound.
-- Check sustained 72 and 90 Hz on the real device, especially the paired pops, water trails,
-  shark arch and whale sneeze. Emulation and mono captures cannot establish stereo comfort.
+- Compare child, seated and standing views. Look down to confirm the boots are planted
+  and the guide remains easy to follow on a short wall. Confirm the mask fits real palms.
+- Lose hand tracking and restore it. Open a system overlay mid-action. No phantom hits,
+  doubled lines or time jumps should follow.
+- Check stereo clipping at the pane, especially the fins and nose. Compare both lean
+  directions in short and deep rooms. Listen for the rush to travel behind the shoulder.
+- Exit during a pass, chase, sneeze and finale. Re-enter and check for stale sound or actors.
+- Use the shared diagnostics for 72 and 90 Hz runs, including the first shark reveal,
+  the sneeze and sustained replays. Desktop rendering cannot establish headset performance.

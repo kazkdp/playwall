@@ -34,13 +34,13 @@ export function reachProfile(base,space){
 }
 
 export function tracker(){
-  return {valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,lift:0,
-    spent:false,hitX:0,hitY:0,hitZ:0,latched:false,across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
+  return {intent:0,grace:0,travel:0,valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,lift:0,
+    spent:false,hitX:0,hitY:0,hitZ:0,latched:false,release:{x:0,y:0,z:0},across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
 }
 export function sample(h,p,dt,glass,baseY,tip=false){
   h.wave=0;
   if(!p||!Number.isFinite(p.x+p.y+(tip?p.d:p.z))){
-    h.valid=h.linked=false;h.speed=h.lift=h.direction=0;return;
+    h.valid=h.linked=false;h.speed=h.lift=h.direction=h.intent=h.grace=h.travel=0;return;
   }
   const z=(tip?p.d:p.z)-glass;
   const distance=Math.hypot(p.x-h.x,p.y-h.y,z-h.z);
@@ -50,7 +50,7 @@ export function sample(h,p,dt,glass,baseY,tip=false){
   h.speed=h.linked?distance/dt:0;
   // Displacement from last contact. A little more lateral travel than vertical
   // keeps a repeated 3cm horizontal wiggle from chaining an entire phrase.
-  if(h.spent&&h.linked&&(.68*(h.x-h.hitX))**2+(h.y-h.hitY)**2+(h.z-h.hitZ)**2>.046**2)h.spent=false;
+  if(h.spent&&h.linked&&(.68*(h.x-h.hitX))**2+(1.3*(h.y-h.hitY))**2+(1.3*(h.z-h.hitZ))**2>.0415**2)h.spent=false;
   const lift=clamp((p.y-baseY+.42)/.43);
   h.lift+=(lift-h.lift)*(h.linked?1-Math.exp(-dt*10):1);
   h.age+=dt;
@@ -100,10 +100,43 @@ export function separation(h,target){
 }
 export function salute(h,target,point,enabled){
   if(!h.valid)return false;
-  if(separation(h,target)>.147&&h.linked&&Math.hypot(h.px-target.x,h.py-target.y,h.pz-target.z)>.12)h.latched=false;
+  // Measure release from contact, even while Bop retracts or swaps wrists.
+  const r=h.release;
+  if(h.latched&&h.linked&&separation(h,r)>.147&&Math.hypot(h.px-r.x,h.py-r.y,h.pz-r.z)>.12)h.latched=false;
   if(!enabled||h.latched||!highFive(h,target,point))return false;
   h.latched=true;
+  r.x=point?.x??target.x;r.y=point?.y??target.y;r.z=point?.z??target.z;
   return true;
+}
+
+// Measure the player's own advance against the pad that was actually shown.
+// Moving the pad through a stationary hand cannot accumulate reach credit.
+export function approach(h,pad,dt){
+  if(!h.linked){
+    h.intent=h.travel=h.grace=h.direction=0;
+    return;
+  }
+  const distance=separation(h,pad);
+  const closing=Math.hypot(h.px-pad.x,h.py-pad.y,h.pz-pad.z)-distance;
+  h.grace=Math.max(0,h.grace-dt);
+  h.intent=Math.max(0,h.intent-dt);
+  h.travel=Math.max(0,h.travel*Math.exp(-dt*3)+closing);
+  if(distance<.225||distance<.38&&h.travel>.035)h.grace=.34;
+  if(h.travel>.011&&distance<.26)h.intent=.23;
+  if(h.grace>0)h.wave=h.direction=0;
+}
+export function greet(hands,shown,target,point,dt,canTap,canWave){
+  let hit=null,wave=false,approaching=false;
+  for(const h of hands){
+    approach(h,target,dt);
+    approaching||=h.grace>0&&h.travel>.008;
+    wave||=!!h.wave;
+    // Catch a quick through-sweep even if both endpoints miss the pad.
+    const travel=Math.hypot(h.px-h.x,h.py-h.y,h.pz-h.z);
+    const tap=(h.intent>0&&travel>.0003)||travel>.02;
+    if(!hit&&salute(h,shown,point,canTap&&tap))hit=h;
+  }
+  return hit||(!approaching&&canWave&&wave?'wave':null);
 }
 
 // Closest approach in relative space catches a fast palm AND a moving bubble.
@@ -137,7 +170,9 @@ function remember(h){
 }
 
 export function bubbleAt(p,e,b,base,eye,fit){
-  const travel=e.arrival-e.start,u=clamp((b-e.start)/travel),drift=Math.max(0,b-e.arrival);
+  const travel=e.arrival-e.start,u=clamp((b-e.start)/travel),late=Math.max(0,b-e.arrival);
+  // Glide through a broad time window, then accelerate past the shoulder.
+  const drift=.21*late+.93*Math.max(0,late-1.2)**1.27;
   const side=e.side||-1;
   const reach=e.reach*(fit?.depth??1);
   const lane=e.lane*((side<0?fit?.left:fit?.right)??1);
@@ -148,14 +183,17 @@ export function bubbleAt(p,e,b,base,eye,fit){
   const startY=Math.min(-.09,handY-.13);
   p.x=base.x*smooth(u)+lane*spread+.036*Math.sin(6.283*u)*(1-u)
       +side*(.18*drift+.06*Math.sin(drift*1.4));
-  p.y=startY+(handY-startY)*u+drift*(.075+.032*drift);
+  p.y=startY+(handY-startY)*(1-(1-u)**1.45)+drift*(.075+.032*drift);
   const distance=base.z-reach+1.18;
-  p.z=-1.18+distance*u+(distance-.27*travel)*u*u*(1-u)+drift*.27;
+  p.z=-1.18+distance*u+(distance-.057*travel)*u*u*(1-u)+drift*.27;
   // A miss passes to the outside of the temple, even for a high bubble.
   const room=.21+e.radius;
   const dz=p.z-eye.z;
-  const min=room-(dz*dz+(p.y-eye.y)**2)/(2*room);
-  if((p.x-eye.x)*side<min)p.x=eye.x+side*min;
+  const residual=room*room-dz*dz-(p.y-eye.y)**2;
+  if(residual>-.05){
+    const min=Math.sqrt(.5*(residual+Math.hypot(residual,.014)));
+    p.x+=side*Math.max(0,min-(p.x-eye.x)*side)*ramp(residual,-.05,0);
+  }
   return p;
 }
 

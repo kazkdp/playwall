@@ -1,6 +1,6 @@
 import { NoBlending, ShaderMaterial, Vector3 } from '@iwsdk/core';
 import { clamp, ramp, hold } from './chart.js';
-import { salute, separation } from './score.js';
+import { greet, separation } from './score.js';
 import { popLight } from './encounters.js';
 
 // The SDK hand rig is the only reliable silhouette available in passthrough.
@@ -47,16 +47,20 @@ export function invitation(level,target){
   const {flash,phase}=popLight(level,true);
   const point=new Vector3(),offset=new Vector3(),front=new Vector3(0,0,1);
   const five={point:new Vector3(),reach:0,attention:0,recoil:0,joy:0};
-  let impact=-10,release=-10,who=null,intensity=0;
-  function check(hands,enabled){
-    for(const hand of hands)if(salute(hand,target,point,enabled))return hand;
-    return null;
+  let impact=-10,release=-10,who=null;
+  const shown=new Vector3();
+  function present(hero,side,inverse){
+    const glove=hero.sides[side>0?1:0].hand;
+    glove.localToWorld(shown.set(0,28,22)).applyMatrix4(inverse);
+  }
+  function check(hands,dt,enabled,wave){
+    return greet(hands,shown,target,point,dt,enabled&&five.reach>=.84,enabled&&wave);
   }
   function begin(age,hand){
     release=age;who=hand;impact=hand?age:-10;
     if(!hand)return;
-    intensity=.45+.55*ramp(hand.speed,.13,1.35);
-    flash.position.copy(point);flash.scale.setScalar(.14+.046*intensity);
+
+    flash.position.copy(point);flash.scale.setScalar(.145);
     if(hand.controller)hand.buzz?.(.23,36);
   }
   function update(age,elapsed,offering,eye,hands){
@@ -66,9 +70,9 @@ export function invitation(level,target){
       if(h.valid&&!h.missingPalm&&(!nearest||separation(h,target)<separation(nearest,target)))nearest=h;
     }
     five.attention=offering&&nearest?1-ramp(separation(nearest,target),.085,.32):0;
-    five.reach=offering?ramp(elapsed,.16,.85):1-ramp(age-release,who?.145:0,.76);
-    five.recoil=intensity*hold(t,0,.074,.115,.35);
-    five.joy=intensity*hold(t,.03,.16,.41,.89);
+    five.reach=offering&&t>.48?ramp(elapsed,.16,.85):1-ramp(age-release,who?.145:0,.76);
+    five.recoil=hold(t,0,.074,.115,.35);
+    five.joy=hold(t,.03,.16,.41,.89);
     five.point.copy(target);
     if(five.attention){
       offset.subVectors(nearest,target).clampLength(0,.016);
@@ -83,9 +87,12 @@ export function invitation(level,target){
         // Follow a gentle press away from the eye. Never pull the hand.
         five.point.z=Math.min(five.point.z,who.z);
       }
-      five.point.z-=.008+.021*five.recoil-.009*hold(t,.14,.205,.23,.32);
+      five.point.z-=.016*five.recoil-.007*hold(t,.14,.205,.23,.32);
     }
     return five;
   }
-  return {five,point,check,begin,update};
+  function cancel(){
+    impact=release=-10;who=null;five.reach=0;flash.visible=false;
+  }
+  return {five,point,shown,present,check,begin,update,cancel};
 }

@@ -8,7 +8,7 @@ import { mesh, painted, oval, stencil, finish, lathe } from './toys.js';
 
 // One vertex-painted reef. The bend attribute lets just the kelp
 // move in the current, leaving the seabed and rocks rigid.
-export function garden(root,time,w,h,journey,passage){
+export function garden(root,time,w,h,journey,passage,glow,drive){
   const pieces=[],tone=new Color(),tip=new Color(0xffed99);
   let seed=761,layer=0;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -212,10 +212,11 @@ export function garden(root,time,w,h,journey,passage){
   }
   const geo=mergeGeometries(pieces);
   mesh(root,geo,new ShaderMaterial({
-    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey,passage},
+    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey,passage,glow,drive},
     vertexShader:`
       attribute float bend,layer;
-      uniform float time,journey,passage;
+      uniform float time,journey,passage,drive;
+      uniform vec2 glow;
       varying vec3 tint;
       void main(){
         vec3 p=position;
@@ -224,7 +225,12 @@ export function garden(root,time,w,h,journey,passage){
           p.x-=journey*mix(1.15,1.96,arch);
           p.z+=journey*mix(.59,.82,arch);
         }
-        if(layer<.5)p.x*=1.+passage*.18;
+        if(layer<.5){
+          float nearLayer=1.-smoothstep(.5,4.,-p.z);
+          p.x*=1.+passage*.19+.1*drive*nearLayer*sin(time*1.59+p.z);
+          p.y+=.066*drive*nearLayer*sin(time*1.43+p.x);
+          p.z-=.21*drive*nearLayer*(1.+sin(time*1.43+p.x));
+        }
         p.x+=bend*sin(time*1.46+p.y*6.+p.z*2.7+p.x*.8);
         vec3 n=normalize(normal);
         float sun=smoothstep(-.49,.97,dot(n,normalize(vec3(.31,.85,.4))));
@@ -238,7 +244,11 @@ export function garden(root,time,w,h,journey,passage){
         base*=.79+.22*shaft+.086*sin(4.*p.x+3.*p.z);
         float fog=depth*.75;
         if(layer>1.5)fog=mix(.98,.40,smoothstep(.48,1.66,journey));
-        tint=mix(base,haze,fog)*(1.-.31*passage);
+        tint=mix(base,haze,fog)*mix(vec3(1.),vec3(.17,.36,.61),passage);
+        float pulse=mix(glow.x,glow.y,smoothstep(-.23,.23,p.x));
+        float tip=smoothstep(.35,.92,max(color.r,color.g));
+        tint+=tip*(pulse+.19*passage)*mix(vec3(.19,1.,.79),vec3(1.,.17,.52),color.r)
+          *(.66+.34*sin(9.*p.y-7.*time+5.*p.x));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`varying vec3 tint;void main(){

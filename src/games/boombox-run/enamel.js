@@ -49,7 +49,7 @@ export function workshop(root) {
           albedo=mix(color,vec3(.13,1.,.86),cue*.78);
           if(glow< -1.5){
             float pulse=glow< -2.5?stereo.y:stereo.x;
-            albedo=mix(.29*color,vec3(.21,1.,.9),pulse);
+            albedo=mix(.29*color,mix(vec3(.21,1.,.9),vec3(1.,.42,.16),step(-2.5,glow)),pulse);
             glow=.16+1.32*pulse;
           }else if(glow<0.)glow=.45+bass*.8;
           coat=vec2(surface.x,glow+cue*.86);

@@ -4,7 +4,8 @@ import guide from './assets/bop.ogg?url';
 import dive from './assets/dive.ogg?url';
 import water from './assets/water.ogg?url';
 import { calls, fish, tempo, clamp, canSpeak } from './chart.js';
-import { backing, pops } from './groove.js';
+import { effects } from './scenes.js';
+import { pops } from './groove.js';
 import { transport } from './transport.js';
 
 // Two seconds per line. Measure a 50 Hz mouth envelope once so even the
@@ -47,7 +48,7 @@ export function music(head,parent,plan){
   const ready=Promise.all([decode(dive),decode(guide),decode(water)]).then(data=>{
     if(dead)return;
     [track,speech,foley]=data;
-    track??=backing(ctx);
+
     if(speech)mouth=envelope(speech);
   });
 
@@ -67,6 +68,15 @@ export function music(head,parent,plan){
     last=.54*last+.46*(Math.random()*2-1);
     data[i]=last*(Math.exp(-t*64)+.44*Math.exp(-Math.abs(t-.016)*158));
   }
+  // One short filtered breath, also used at a higher pitch for the sneeze.
+  const breath=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*2.35),ctx.sampleRate);
+  const air=breath.getChannelData(0);
+  let rumble=0;
+  for(let i=0;i<air.length;i++){
+    const t=i/air.length;
+    rumble+=.031*(Math.random()*2-1-rumble);
+    air[i]=(rumble+.033*Math.sin(t*2.35*6.28*(77-24*t)))*Math.sin(Math.PI*t)**2;
+  }
   function locate(node,p){
     if(!head)return;
     head.getWorldPosition(listener);head.getWorldQuaternion(inverse);
@@ -77,10 +87,10 @@ export function music(head,parent,plan){
       else param.setTargetAtTime(v,ctx.currentTime,.02);
     }
   }
-  function play(buffer,at,offset,duration,gain=1,out=bus,analyse=false){
+  function play(buffer,at,offset,duration,gain=1,out=bus,analyse=false,rate=1){
     if(!buffer||dead||duration<=0)return;
     const node=ctx.createBufferSource(),g=ctx.createGain();
-    node.buffer=buffer;node.connect(g);g.connect(out);g.gain.value=gain;
+    node.buffer=buffer;node.playbackRate.value=rate;node.connect(g);g.connect(out);g.gain.value=gain;
     // Meter before ducking. Only the backing drives the speaker cones.
     if(analyse)node.connect(analyser);
     active.add(node);
@@ -95,7 +105,7 @@ export function music(head,parent,plan){
   function say(key){
     if(!speech)return;
     if(clock.playing){
-      if(!plan.playSong||clock.seconds>=tempo.duration||!canSpeak(clock.beat,2))return;
+      if(!canSpeak(clock.beat,2))return;
       for(const cue of calls){
         const dt=tempo.seconds(cue.start)-clock.seconds;
         if(dt<2&&dt>-cue.duration)return;
@@ -106,32 +116,58 @@ export function music(head,parent,plan){
   }
   function schedule(){
     const start=clock.origin,now=ctx.currentTime,offset=clock.seconds;
-    for(const scene of plan.scenes)for(const [beat,from,length,volume] of scene.effects){
-      const at=start+scene.start+scene.map.seconds(beat),cut=Math.max(0,now-at);
-      play(foley,Math.max(at,now),from+cut,length-cut,volume,wash);
+    function cue(buffer,beat,from,length,volume,out,rate=1){
+      const at=start+tempo.seconds(beat),cut=Math.max(0,now-at)*rate;
+      play(buffer,Math.max(at,now),from+cut,length-cut,volume,out,false,rate);
     }
-    if(!plan.playSong||offset>=tempo.duration)return;
-    const gain=play(track,now,offset,track.duration-offset,.88,bus,true);
-    for(const e of calls){
-      const at=start+tempo.seconds(e.start);
-      if(at+e.duration<=now||!speech)continue;
-      const cut=Math.max(0,now-at);
-      play(speech,Math.max(now,at),slots.indexOf(e.voice)*2+cut,e.duration-cut,.85);
-      if(!gain)continue;
-      gain.setValueAtTime(.88,Math.max(now,at-.10));
-      gain.linearRampToValueAtTime(.43,Math.max(now,at));
-      gain.setValueAtTime(.43,Math.max(now,at+e.duration-.34));
-      gain.linearRampToValueAtTime(.88,at+e.duration);
+    for(const scene of plan.scenes){
+      for(const [beat,from,length,volume] of effects[scene.name]??[])
+        cue(foley,scene.beat+beat,from,length,volume,scene.name==='whale'||scene.name==='shark'?wash:bus);
     }
+    cue(breath,318,0,2.35,.73,wash);
+    cue(breath,325,0,2.35,.51,wash,.78);
+    cue(breath,337,.15,1.97,.74,wash,1.64);
+    cue(breath,340,.87,1.44,.89,wash,2.73);
+    cue(clap,308,0,.102,.58,wash,.48);
+    // Low continuous water bed. Resume at the same sample after an overlay.
+    if(foley&&offset<plan.duration){
+      const node=ctx.createBufferSource(),gain=ctx.createGain();
+      node.buffer=foley;node.loop=true;node.loopEnd=4.7;
+      node.connect(gain);gain.gain.value=.085;gain.connect(bus);
+      node.onended=()=>{active.delete(node);node.disconnect();gain.disconnect();};
+      active.add(node);node.start(now,offset%4.7);node.stop(start+plan.duration);
+    }
+    for(const e of calls)cue(speech,e.start,slots.indexOf(e.voice)*2,e.duration,.85,bus);
     for(const f of fish){
       const at=start+tempo.seconds(f.arrival)-2.5,cut=Math.max(0,now-at);
       play(foley,Math.max(now,at),cut,4.65-cut,.55,wash);
+    }
+    // Development edit only. Never schedule the old countdown or ending.
+    // For the owner's master replace the edit list with [[0,END,0]].
+    const edits=[[0,112,0],[192,240,12],[392,440,12]];
+    for(const [first,last,from] of edits){
+      const at=start+tempo.seconds(first),until=start+tempo.seconds(last);
+      const cut=Math.max(0,now-at);
+      const gain=play(track,Math.max(now,at),from+cut,until-at-cut,.74,bus,true);
+      if(!gain)continue;
+      for(const e of calls){
+        if(e.start<first||e.start>=last)continue;
+        const line=start+tempo.seconds(e.start);
+        if(line+e.duration<=now)continue;
+        gain.setValueAtTime(.74,Math.max(now,line-.10));
+        gain.linearRampToValueAtTime(.39,Math.max(now,line));
+        gain.setValueAtTime(.39,Math.max(now,line+e.duration-.34));
+        gain.linearRampToValueAtTime(.74,Math.min(until,line+e.duration));
+      }
+      gain.setValueAtTime(.74,Math.max(now,until-.41));
+      gain.linearRampToValueAtTime(0,until);
     }
   }
   return {
     ready,clock,say,bands,
     wake(){if(ctx.state==='suspended')ctx.resume().catch(()=>{});},
-    start(){if(dead)return;silence();clock.start();schedule();},
+    start(){if(dead)return;silence();clock.start(plan.start);schedule();},
+    seek(seconds){silence();clock.seek(seconds);if(clock.playing)schedule();},
     pause(){if(clock.pause())silence();},
     resume(){if(clock.resume())schedule();},
     finish(){silence();clock.finish();},
@@ -148,7 +184,8 @@ export function music(head,parent,plan){
       }
     },
     cleared(side){play(foley,ctx.currentTime,11.12,.41,.63,lanes[1-side]);},
-    splash(mask){play(foley,ctx.currentTime,mask===2?7.68:5.06,1.02,.38,lanes[mask===3?1:mask===2?2:0]);},
+    glint(mask){play(foley,ctx.currentTime,10.15,.32,.26,lanes[mask===3?1:mask===2?2:0]);},
+    splash(mask){play(foley,ctx.currentTime,mask===2?7.68:5.06,1.02,mask===3?.49:.38,lanes[mask===3?1:mask===2?2:0]);},
     flourish(){
       for(let j=0;j<3;j++)play(notes[3+j],ctx.currentTime+.08*(j+1),0,.42,.21,lanes[0]);
     },
@@ -164,7 +201,7 @@ export function music(head,parent,plan){
     get talking(){
       if(!mouth)return 0;
       let elapsed=ctx.currentTime-spokenAt,slot=spokenSlot;
-      if(clock.playing&&plan.playSong&&clock.seconds<tempo.duration){
+      if(clock.playing){
         for(const e of calls){
           const t=clock.seconds-tempo.seconds(e.start);
           if(t>=0&&t<e.duration){elapsed=t;slot=slots.indexOf(e.voice);break;}
@@ -175,10 +212,13 @@ export function music(head,parent,plan){
     pulse(dt){
       if(!clock.playing||ctx.state!=='running')return 0;
       analyser.getByteFrequencyData(bins);
+      const beat=clock.beat,quiet=beat>312&&beat<340;
       for(let k=0;k<5;k++){
         let peak=0;
         for(let i=edges[k];i<edges[k+1];i++)peak=Math.max(peak,bins[i]);
-        const level=clamp((peak-146+9*k)/59);
+        const meter=clamp((peak-146+9*k)/59);
+        const tick=quiet?0:.36*Math.exp(-5*((beat+.93*k)%1));
+        const level=Math.max(meter,tick);
         bands[k]=Math.max(level,bands[k]*Math.exp(-dt*(12-k)));
       }
       return Math.max(bands[0],bands[1]*.63);

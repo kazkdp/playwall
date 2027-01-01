@@ -2,14 +2,12 @@ import {AssetManager, DoubleSide, ShaderMaterial} from '@iwsdk/core';
 import clown from './assets/fish-1.glb?url';
 import tang from './assets/fish-2.glb?url';
 import { crossingVertex, crossingFragment } from './bay.js';
-import { fish } from './chart.js';
 import { finish } from './toys.js';
 
 // Clown and tang have the most readable contrasting markings, oversized eyes
 // and compact fins. Each is one vertex-painted mesh with a baked skin.
 export function loadFish(roots,time,pane,alive){
-  return Promise.all(fish.map(async({model:id},i)=>{
-    const url=id?tang:clown;
+  return Promise.all([clown,tang].map(async(url,id)=>{
     const gltf=await AssetManager.loadGLTF(url,'boombox-run-'+(id+1));
     if(!alive())return;
     const model=gltf.scene.clone(true);
@@ -65,6 +63,6 @@ export function loadFish(roots,time,pane,alive){
           }`,
       });
     });
-    roots[i].add(model);
+    roots[id].add(model);
   }));
 }
