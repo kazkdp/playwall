@@ -93,8 +93,9 @@ function limb(kit,parent,s,leg){
   add(cap,oval(r+3,r+3,r+3,18),seal,0,0,0,.26);
   add(cap,disc(r*.68,6,14).rotateY(s*Math.PI/2),slate,s*(r-1),0,0);
   add(cap,disc(r*.41,7,12).rotateY(s*Math.PI/2),honey,s*r,0,0);
+  let hub;
   if(!leg){
-    const hub=joint(parent,'shoulder socket',a.position.x,70,0);
+    hub=joint(parent,'shoulder socket',a.position.x,70,0);
     add(hub,oval(27,27,27,18),navy);
     add(hub,lathe([[24,-10],[28,-4],[29,4],[27,12],[22,17],[13,21],[0,22]],18)
       .rotateZ(-s*Math.PI/2),yellow,s*8,0,0,.55,0,s*.36);
@@ -107,6 +108,7 @@ function limb(kit,parent,s,leg){
     part.quaternion.setFromUnitVectors(down,d.normalize());
   }
   function solve(end,dx,dy,dz){
+    if(hub)hub.position.copy(a.position);
     b.position.lerpVectors(a.position,end,.5);
     b.position.x+=dx;b.position.y+=dy;b.position.z+=dz;
     cap.position.copy(b.position);
@@ -120,16 +122,25 @@ export function bop(parent){
   const base=group(root);base.scale.setScalar(.001);
   const kit=workshop(base),body=kit.joint(base,'waist',0,137,0);
   suit(kit,body);
-  const {head,face}=helmet(kit,body),drivers=backpack(kit,body);
+  const {head,face}=helmet(kit,body),{drivers,meters}=backpack(kit,body);
   const sides=[-1,1].map(s=>({
     s,leg:limb(kit,base,s,true),foot:boot(kit,base,s),
     arm:limb(kit,body,s,false),...glove(kit,body,s),
   }));
   const coat=kit.build();
   const ankle=new Vector3();
-  function settle(bass,cue){
+  function settle(bass,cue,bands,accent,side){
     coat.bass.value=bass;coat.light.value=cue;
-    for(const driver of drivers)driver.position.z=4*bass;
+    // Bop faces the reef, so the pack's own left is the player's left.
+    const low=bands?.[0]??bass,mid=bands?.[1]??bass;
+    coat.stereo.value.set(
+      Math.min(1,.76*low+.24*(bands?.[2]??bass)+(side<=0?accent:0)),
+      Math.min(1,.65*mid+.35*low+(side>=0?accent:0)));
+    for(let i=0;i<meters.length;i++)meters[i].scale.y=.14+.86*(bands?.[i]??bass);
+    for(let i=0;i<drivers.length;i++){
+      const force=.86*bass+.14*(i?mid:low);
+      drivers[i].position.z=-2+7.5*force;
+    }
     body.updateMatrix();
     for(const {s,leg,foot} of sides){
       leg.a.position.set(s*35,-4,0).applyMatrix4(body.matrix);

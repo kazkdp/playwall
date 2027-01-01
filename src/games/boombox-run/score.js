@@ -75,7 +75,7 @@ export const HEAD_GAP=.40;
 export const fishRadius=length=>.116*length/.206;
 export function fishLength(width,height,space,base,side){
   const room=(side>0?space.x1-base.x:base.x-space.x0);
-  return Math.max(.80,Math.min(1.36,width*.91,height*1.54,room*.68,base.z*.65+.29));
+  return Math.max(.80,Math.min(1.55,width*.99,height*1.62,room*.74,base.z*.67+.32));
 }
 export function fishAt(p,e,b,base,eye,length,width,height){
   const s=e.side,t=b-e.arrival,u=clamp((b-e.start)/(e.arrival-e.start));

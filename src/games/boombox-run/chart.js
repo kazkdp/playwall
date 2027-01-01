@@ -27,20 +27,21 @@ export const phrases=[
 ].map(([start,section,pose])=>({type:'pose',start,section,pose}));
 
 export const calls=[
-  [2,'copy'],[5,'up'],[11,'mirror'],[19,'oops'],[30,'swim'],[46,'both'],
-  [64,'pop'],[96,'alert'],[100,'left'],[111,'right'],[124,'done'],
+  [2,'copy'],[5,'up'],[11,'mirror'],[19,'oops'],[29,'swim'],[46,'both'],
+  [64,'pop'],[83,'pair'],[96,'alert'],[100,'left'],[107,'phew'],[111,'right'],[118,'laugh'],[124,'done'],
 ].map(([start,voice])=>({type:'voice',start,voice}));
 const pop=(arrival,side,height=0,radius=.092,travel=3)=>({
   type:'bubble',side,height,radius,start:arrival-travel,arrival,end:arrival+3.2,
 });
+export const PAIR=87;
 export const bubbles=[
   pop(70,0,0,.12,5),pop(74,-1),pop(76,1),pop(78,-1),pop(80,1),
-  pop(82,-1),pop(84,1),pop(87,-1),pop(87,1),
+  pop(82,-1),pop(84,1),pop(PAIR,-1),pop(PAIR,1),
   pop(90,-1,.17),pop(92,1,-.14,.105),
 ];
 const pass=(start,arrival,side,model)=>({
   type:'fish',start,arrival,side,model,warn:arrival-6,end:arrival+4.6,
 });
-export const fish=[pass(97,106,1,0),pass(109,117,-1,1)];
+export const fish=[pass(95.5,106,1,0),pass(108,117,-1,1)];
 export const events=[...phrases,...calls,...bubbles,...fish].sort((a,b)=>a.start-b.start);
 export const phraseAt=b=>phrases.findLast(e=>b>=e.start);

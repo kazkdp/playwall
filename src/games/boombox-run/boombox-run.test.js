@@ -5,7 +5,7 @@ import {Vector3,Group} from 'three';
 import {tempo,beatMap,bubbles,fish,calls,events,phraseAt,END} from './chart.js';
 import {transport,watchVisibility} from './transport.js';
 import {pose} from './poses.js';
-import {backing} from './groove.js';
+import {backing,melody} from './groove.js';
 import {tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP} from './score.js';
 
 const base={x:0,y:.12,z:1.6};
@@ -39,7 +39,7 @@ test('transport follows audio through stalls, repeated pauses, finish and replay
   assert.equal(c.resume(),false);assert.equal(c.playing,false);
   c.start();near(c.beat,0);ctx.currentTime+=.5;near(c.beat,1);
 });
-test('development mix is finite, bounded and exactly matches the chart length',()=>{
+test('fallback mix is finite, bounded and exactly matches the chart length',()=>{
   const ctx={createBuffer(ch,n,rate){
     const data=new Float32Array(n);return {duration:n/rate,getChannelData:()=>data};
   }};
@@ -101,9 +101,9 @@ function rig(){
   const base=new Group(),body=new Group(),head=new Group();base.add(body);body.add(head);head.position.y=203;
   const sides=[-1,1].map(s=>{
     const foot=new Group(),hand=new Group();base.add(foot);body.add(hand);
-    return {s,foot,hand,arm:{solve(){}},fingers:[],thumb:new Group()};
+    return {s,foot,hand,arm:{a:new Group(),solve(){}},fingers:[],thumb:new Group()};
   });
-  return {base,body,head,sides,face:{gaze:{value:new Vector3()},lid:{},mood:{value:new Vector3()},talk:{}},
+  return {base,body,head,sides,face:{gaze:{value:new Vector3()},lid:{},wink:{},mood:{value:new Vector3()},talk:{}},
     settle(bass,cue){this.cue=cue;}};
 }
 test('rear view leans and cues on the safe side, with fixed foot contacts',()=>{
@@ -180,5 +180,48 @@ test('the short-room approach slows at the glass without changing arrival beat',
   for(let t=-3.6;t<=-2.4;t+=.01){
     const p=path(t),q=path(t+.01);
     assert.ok(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.009);
+  }
+});
+
+// The Ogg identification packet carries sample rate. Final granule position
+// is the decoded length, so a trimmed or accidentally padded master fails CI.
+test('released music covers 32 bars and voice lines fit the cue windows',()=>{
+  function duration(name){
+    const raw=readFileSync(new URL('./assets/'+name+'.ogg',import.meta.url));
+    const header=raw.indexOf('vorbis'),last=raw.lastIndexOf('OggS');
+    assert.ok(header>0&&last>header);
+    return Number(raw.readBigUInt64LE(last+6))/raw.readUInt32LE(header+11);
+  }
+  near(duration('dive'),tempo.seconds(END));
+  near(duration('bop'),36);
+  assert.ok(duration('water')>10.92);
+  for(let k=1;k<calls.length;k++){
+    const gap=tempo.seconds(calls[k].start)-tempo.seconds(calls[k-1].start);
+    // The copy question ends after 0.82 seconds.
+    assert.ok(gap>=(calls[k-1].voice==='copy'?1:1.78));
+  }
+});
+test('a two-hand chord survives out-of-order pops, and replay resets the phrase',()=>{
+  const tune=melody(),pair=bubbles.filter(e=>e.arrival===87);
+  assert.equal(tune.hit(70,bubbles[0]),0);
+  assert.equal(tune.hit(74,bubbles[1]),1);
+  assert.equal(tune.hit(87,pair[1]),0);
+  tune.hit(87.1,bubbles[6]);
+  assert.equal(tune.hit(87.4,pair[0]),7);
+  tune.reset();
+  assert.equal(tune.hit(87,pair[0]),0);
+});
+test('both look-backs leave the lean cues readable and finish before the next move',()=>{
+  const d=rig(),direction=new Vector3();
+  for(const b of [98,109,119]){
+    pose(d,b,b/2,{});
+    d.head.getWorldDirection(direction);
+    assert.ok(direction.z>.55,'face should turn toward the player');
+  }
+  for(const e of fish){
+    pose(d,e.warn+2,0,{});
+    d.head.getWorldDirection(direction);
+    assert.ok(direction.z<-.55);
+    assert.ok(d.cue*e.side>.65);
   }
 });

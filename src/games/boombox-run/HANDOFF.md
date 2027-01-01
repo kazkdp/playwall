@@ -1,9 +1,7 @@
 # Boombox Run · Ocean Commotion
 
-Local prototype on `codex/ocean-commotion`, based on `36532c2`. Main-wall portal 21,
-order 261, room game. The checkout predated the game. The only available upstream
-version was Tentacle Trouble. The simplified branch and the requested two-panel
-illustration were unavailable. Bop follows the written design pending visual comparison.
+64-second Quest playtest build. Main-wall portal 21, order 261, room game.
+Bop follows the written design pending comparison with the two-panel illustration.
 The original `assets/tentacle-trouble.mp3` is unchanged and never loaded.
 
 ## Running the adventure
@@ -14,28 +12,31 @@ The original `assets/tentacle-trouble.mp3` is unchanged and never loaded.
 - `chart.js` owns zero-based beats, phrases, voice calls, launches and arrivals.
   At 120 BPM the four eight-bar sections begin at beats 0, 32, 64 and 96.
 - `transport.js` reads Web Audio time and handles visibility. `audio.js` schedules
-  the mastered buffer and voice clips, analyses bass, plays pops and positions water.
-  `groove.js` synthesises a temporary original mono 24 kHz track. For a final song,
-  replace the backing buffer and supply measured [beat, seconds] points to beatMap.
-  `assets/bop.ogg` is temporary generated speech edited into two-second slots.
-- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` build Bop from geometry in
-  millimetres. The rig uses rigid bones, one shared skin and a curved shader display.
-  Both recessed drivers travel up to 4 mm. `poses.js` solves limbs from musical time.
+  the music, voice and Foley separately. All three Ogg reels are original Sound
+  recordings edited for this game. `dive.ogg` runs 64 s at 120 BPM with the final
+  accent at 62 s. `bop.ogg` uses 18 two-second slots and a measured mouth envelope.
+  `water.ogg` has the passing rush, hand splashes and bubble chord accents.
+  The rush uses a head-relative HRTF panner on the PlayWall bus to avoid wiring
+  nodes across the separate game and SDK audio contexts. `groove.js` provides
+  C major pop notes and the local fallback if the new master fails to load.
+- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` build Bop in millimetres.
+  One shared skin and a curved shader display. A pre-ducking analyser controls
+  two recessed drivers (7.5 mm travel), separate light rings and five meter bars.
+  `poses.js` animates the joints, winks, reactions and over-the-shoulder glances.
 - `bay.js` masks the reef with stencil 0x80. Crossing meshes intersect the viewing
   ray from each eye with the glass. `models.js` loads the clown and tang on the
   main thread and preserves shared textures and geometry. All six GLBs remain.
-- `encounters.js` pools soap films and droplets. `score.js` contains palm sweeps,
+- `encounters.js` pools soap films and droplets. `wake.js` draws glass ripples. `score.js` contains palm sweeps,
   tracking, placement, leans and fish clearance. There are no points or failure states.
 - Normal play has no arrows. Add `?bopCue` in development to compare a small chevron.
 - PlaySystem owns tree disposal. Game code releases the skeleton, sources, audio
-  connections, pending speech fetch and page or session listeners.
+  connections, pending audio fetches and page or session listeners.
 
 ## Verification and next checks
 
-- 15 focused Node tests and Vite production build passed. Existing Zod and size warnings.
-- IWER Quest 3 ran from the hub through wave, song, bubble contact, both crossings,
-  replay by high five and pull-ring exit. No PlayWall frame errors on that run.
-- Browser checks exercised visibility pause and resume, moving speakers and teardown.
-  Final short-room slowdown and end-of-track recovery tweaks followed the emulator run.
-- Compare the final character against the missing illustration. Then use PLAY-REVIEW.md
-  for physical Quest 3 testing before publishing. No headset or child testing yet.
+- Check both fish passes in stereo, seated reach, controller-free hand tracking,
+  speaker movement, speech level and frame pacing on Quest 3. See PLAY-REVIEW.md.
+- Hardware comfort and sustained 72–90 Hz remain unverified.
+- 18 focused tests passed. IWER ran both passes, celebration, replay by high
+  five and home-ring exit. Browser checks covered pause/resume, spectrum,
+  paired pops, player splash reactions and two scene disposal cycles.

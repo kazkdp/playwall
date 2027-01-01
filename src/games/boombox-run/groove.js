@@ -1,4 +1,4 @@
-// Original development arrangement. Render once into a mono Web Audio buffer
+// Local fallback arrangement for interrupted downloads. Render once into a mono Web Audio buffer
 // so the beat survives a dropped frame without running a timer or worklet.
 import { END, tempo } from './chart.js';
 
@@ -10,7 +10,7 @@ function synth(ctx,seconds){
   const noise=()=>((seed=Math.imul(seed,1664525)+1013904223|0)/2147483648);
   function hit(time,kind,note,gain,duration){
     const start=Math.round(time*rate),n=Math.min(data.length-start,Math.round(duration*rate));
-    const f=tau*hz(note);
+    const f=tau*hz(note-2); // C major, matching the recorded master
     let lp=0;
     for(let i=0;i<n;i++){
       const t=i/rate,p=t*f,u=i/n;
@@ -87,9 +87,25 @@ export function backing(ctx){
 }
 
 export function pops(ctx){
-  return [62,66,69,71,74,76].map(note=>{
+  return [74,78,81,83,86,88,90,93].map(note=>{
     const {buffer,hit}=synth(ctx,.6);
     hit(0,'pop',52,.41,.092);hit(.012,'bell',note,.28,.54);hit(.037,'bell',note+12,.065,.34);
     return buffer;
   });
+}
+
+// A short phrase follows the player's rhythm. A pair shares a single arrival
+// beat, so the second hand can finish the chord even a little late.
+export function melody(){
+  let last=-Infinity,step=0;
+  const played=new Set();
+  return {
+    reset(){last=-Infinity;played.clear();step=0;},
+    hit(b,event){
+      const duet=played.has(event.arrival);
+      step=b-last>4.5?0:(step+1)%6;
+      last=b;played.add(event.arrival);
+      return duet?7:step;
+    },
+  };
 }
