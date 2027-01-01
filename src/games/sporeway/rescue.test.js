@@ -22,6 +22,7 @@ const until=(s,done,limit=60,hands=()=>[])=>{
   for(let i=0;i<limit*45&&!done();i++)advance(s,1/45,hands());
   assert.ok(done(),`within ${limit} s, in ${s.trouble.mode}`);
 };
+const run=(s,n)=>{for(let i=0;i<n;i++)advance(s,1/45)};
 const lost=s=>s.folk.filter(a=>a.mode==='hang'||a.mode==='float');
 
 test('only crossings the party walks by itself can go wrong',()=>{
@@ -138,4 +139,21 @@ test('a hand in its way turns the beetle round, and left alone it gives up',()=>
   until(s,()=>t.way===1,8,()=>[hand(V(s.layout.x,t.p.y+.04,t.p.z-.11),false,V(0,0,1))]);
   until(s,()=>t.mode==='done',20);
   s=scene('beetle');t=s.trouble;until(s,()=>s.phase==='celebrate',120);assert.equal(t.mode,'done');
+});
+test('the frog reels one in, a pull snaps the tongue, and it spits out whoever it eats',()=>{
+  let s=scene('frog'),t=s.trouble;
+  until(s,()=>t.mode==='reel',20);const a=t.victim;run(s,20);
+  const p=a.p.clone().add(V(0,a.cap,0)),pinch=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]};
+  advance(s,1/45,pinch(p,false));advance(s,1/45,pinch(p,true));assert.equal(a.mode,'pinch');
+  for(let i=1;i<=30;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.006*i,.002*i,0)),true));
+  assert.equal(t.mode,'snap');assert.equal(a.mode,'pinch');
+  s=scene('frog');t=s.trouble;let eaten=0;
+  until(s,()=>{eaten+=t.mode==='gulp';assert.ok(!s.folk.some(a=>a.inside)||t.mode==='gulp');return s.phase==='celebrate'},150);
+  assert.ok(eaten>20&&s.heard.includes('spit'));assert.ok(['bye','done'].includes(t.mode),t.mode);
+});
+test('a hand in the way gets the tongue instead',()=>{
+  const s=scene('frog'),t=s.trouble;until(s,()=>t.mode==='look'&&t.victim,20);const a=t.victim;
+  until(s,()=>t.mode==='stuck',5,()=>[hand(t.mouth.clone().lerp(a.p,.6))]);
+  until(s,()=>t.mode==='look',5,()=>[hand(t.mouth.clone().lerp(a.p,.6))]);
+  assert.ok(a.mode==='walk'||a.mode==='done'||a.mode==='palm');
 });
