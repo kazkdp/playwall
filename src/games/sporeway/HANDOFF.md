@@ -50,7 +50,7 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 ## Checks
 - 2026-12-31 snap-together crossings: Sporeway 60/60. Quest 3 IWER hands crossed The Rope Walk, joined and undid a piece on Short and Long, and unrolled the fern, seated the acorn and crossed, and hooked both drawbridge loops and crossed, ferried three over, turned all three daisies, lifted two parties on the scales, and swung three over on the vine, no frame errors. Physical Quest untested.
-- 2026-12-31 Lily Ocean, second pass: 708/708 repo tests, build. Opens in the Quest 3 emulator and the gaze follows the head, no errors. Dusk, night, rain, dawn, low eye, close up and low quality checked in mono WebGL: facing one bank 14–17 calls and 150–170k triangles on The Little Menace, both banks 265–385k by crossing.
+- 2026-12-31 Lily Ocean, second pass: 710/710 repo tests, build. Opens in the Quest 3 emulator and the gaze follows the head, no errors. Dusk, night, rain, dawn, low eye, close up and low quality checked in mono WebGL: facing one bank 14–17 calls and 150–170k triangles on The Little Menace, both banks 265–385k by crossing.
 - All four worlds checked in mono WebGL at full and reduced quality. Offline Web Audio produced bounded samples in all four worlds. 1,152 sightlines into the four halls and covered walks were blocked. 204 walked plank centres clear. 649 full-size doorway samples kept the lead pack.
 ## Next on Quest 3
 0. Kas tries crossings 2-4, 6, 7 and 9-11: strength of the pull, sag, click sound, taking a piece off, stroking the fern. Then build Sleepy Caterpillar.
