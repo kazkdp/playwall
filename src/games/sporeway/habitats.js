@@ -1,6 +1,6 @@
 import { TAU,random } from './craft.js';
 import { V } from './layout.js';
-import { BARK,BLADE,DEW } from './acorn-village.js';
+import { BARK,BLADE,DEW } from './village.js';
 
 // Bluebell Hollow. Large flowers use a tilted local frame so a child
 // sees the stamens inside a bell and a taller player sees its ridges.

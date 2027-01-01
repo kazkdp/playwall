@@ -2,7 +2,7 @@ import { BufferGeometry,Mesh } from 'three';
 import { Clay,group,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
-import { aperture } from './lantern-grove.js';
+import { aperture } from './bank.js';
 import { voyage } from './homeward.js';
 import { WATER,FILM,cloudMap,skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
 import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,canoe,motes,reef } from './ocean-garden.js';

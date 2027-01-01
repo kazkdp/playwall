@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
+import { flight } from './homeward.js';
 
 // duration, resonant partial, sweep ratio, breath, level, priority.
 // Render each transient once. The only one-shot nodes are the buffer
@@ -23,7 +24,7 @@ const sounds={
   lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
   bell:[1.53,681,1,0,.154,2],grass:[1.14,1200,1,1,.078,0],
   whale:[3.1,172,1.62,0,.12,0],drip:[.26,820,1.9,0,.07,0],
-  creek:[.89,2012,.61,.985,.067,0],insect:[.58,4100,.94,.26,.036,0],
+  bee:[2.3,128,1.07,0,.11,0],creek:[.89,2012,.61,.985,.067,0],insect:[.58,4100,.94,.26,.036,0],
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
   const sr=24000,buf=ctx.createBuffer(1,sr*duration,sr),d=buf.getChannelData(0);
@@ -46,6 +47,12 @@ function sound(ctx,name,[duration,base,ratio,noise]){
       const whale=name==='whale',glide=whale?angle+2.2*Math.sin(t*6.1)+5*Math.sin(t*1.7):angle;
       d[i]=(whale?Math.sin(k*Math.PI)**1.6:Math.min(1,i/90)*Math.exp(-15*k))*
         (.6*Math.sin(glide)+.2*Math.sin(glide*2.01)*(1-k)+.07*Math.sin(glide*3.02));
+      continue;
+    }
+    if(name==='bee'){
+      // A big soft bumble going by, low and round rather than sharp.
+      const flutter=angle+1.3*Math.sin(t*7.3)+.5*Math.sin(t*19);
+      d[i]=Math.sin(k*Math.PI)**2*(.50*Math.sin(flutter)+.26*Math.sin(flutter*2.01)+.13*Math.sin(flutter*3.02))*(.8+.2*Math.sin(t*88));
       continue;
     }
     if(name==='lark'||name==='frog'){
@@ -75,7 +82,7 @@ function sound(ctx,name,[duration,base,ratio,noise]){
 }
 // The two existing looping voices follow the near and far banks.
 const beds=[[340,560],[358,726],[1480,818],[441,1080]];
-const calls=[['drip','whale'],['creak','insect'],['frog','insect'],['grass','lark']];
+const calls=[['drip','whale'],['bee','insect'],['frog','insect'],['grass','lark']];
 // G, C, E, G. The last joint lands on the octave and the chord opens above.
 const tune=[1,4/3,5/3,2];
 export function audio(output){
@@ -177,6 +184,11 @@ export function audio(output){
       const far=time>3.58&&Math.random()<.52;
       const call=rain>.52?'creek':calls[map][+(map===1?dark>.49:Math.random()<.48)];
       landmark.set((Math.random()-.5)*l.w,l.y+(call==='frog'||call==='drip'?-.23:call==='whale'?-.1:.45),far?l.depth+.43:-.56);
+      if(call==='bee'){
+        // The hum belongs to the one they ride on, wherever it is.
+        flight(time,landmark,far);
+        landmark.set(l.sign*landmark.x,l.y+landmark.y,far?l.depth-landmark.z:landmark.z);
+      }
       play(call,landmark);
     }
   }

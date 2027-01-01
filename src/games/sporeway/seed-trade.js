@@ -2,7 +2,7 @@
 // Keep tags below 64, where the moving door surround begins.
 import { V } from './layout.js';
 import { TAU } from './craft.js';
-import { OAK,PANE,lantern,porthole } from './acorn-village.js';
+import { OAK,PANE,lantern,porthole } from './village.js';
 import { HUSK } from './dandelions.js';
 
 export const CABIN=44,PULLEY=45,CORD=46,LAUNDRY=47,RESIDENT=48,PORTER=49,GLASS=50,GEAR=51;

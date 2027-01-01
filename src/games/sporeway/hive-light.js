@@ -1,0 +1,371 @@
+import { DoubleSide,ShaderMaterial } from 'three';
+import { paint } from './craft.js';
+import { toRay,wash } from './ocean-light.js';
+
+// Light, air and every material of Honeycomb Heights. The sky, the sea of
+// mist and the inside of each cell are worked out along the view ray, so
+// they have true depth for both eyes and cost no triangles.
+export const COMB=1,WAX=2,HONEY=3,BARK=4,MOSS=5,LEAF=6,DECK=7,HALL=8,DOOR=9,FUR=10,WING=11,SHINE=12,
+  DRIFT=13,DROP=14,SWARM=15;
+
+const head=`
+  uniform float veil,wind,home;
+  uniform sampler2D cloudy;
+  uniform vec3 foot;
+  varying vec3 ray,eyeAt;
+`;
+const air=`
+  vec3 sunDir(){return normalize(vec3(sunPath.x,sunPath.y,-1.));}
+  // The colour of far air. Distant trees and combs melt into exactly this.
+  vec3 airTone(vec3 d){
+    float dark=sunPath.w,gold=sunPath.z,glow=max(0.,dot(d,sunDir()));
+    vec3 zenith=mix(mix(vec3(.050,.250,.340),vec3(.100,.130,.270),gold),vec3(.006,.013,.052),dark);
+    vec3 middle=mix(mix(vec3(.300,.480,.430),vec3(.620,.330,.200),gold),vec3(.022,.050,.120),dark);
+    vec3 rim=mix(mix(vec3(.860,.740,.420),vec3(1.05,.480,.130),gold),vec3(.110,.095,.140),dark);
+    vec3 low=mix(mix(vec3(.170,.300,.255),vec3(.340,.200,.180),gold),vec3(.014,.030,.066),dark);
+    vec3 c=mix(middle,zenith,smoothstep(.12,.85,d.y));
+    c=mix(c,rim,exp(-abs(d.y-.02)*(d.y>.02?4.2:5.))*(.45+.55*pow(glow,3.)));
+    c=mix(c,low,smoothstep(.02,-.62,d.y));
+    c+=mix(vec3(1.,.62,.20),vec3(.10,.16,.34),dark)*(.20*pow(glow,7.)+.34*pow(glow,42.));
+    return mix(c,vec3(.235,.300,.290)*(1.-.5*dark)*(.75+.5*smoothstep(-.3,.6,d.y)),weather.x*.72);
+  }
+  // Long fingers of light fan out from the sun and turn very slowly.
+  float shafts(vec3 d){
+    vec2 s=d.xy/max(.12,-d.z)-sunPath.xy;
+    float far=length(s);vec2 w=s/max(.001,far);
+    float a=texture2D(cloudy,w*.31+vec2(.0011,.0007)*clock).r,b=texture2D(cloudy,w*.83-vec2(.0016,.0009)*clock).g;
+    return smoothstep(.42,.80,a*.62+b*.44)*exp(-far*.85)*smoothstep(.0,.16,far)*(1.-.92*sunPath.w)*(1.-.9*weather.x);
+  }
+  vec3 shaftTone(){return mix(vec3(.62,.50,.24),vec3(.95,.42,.11),sunPath.z);}
+`;
+const sky=`
+  vec3 heavens(vec3 d){
+    float dark=sunPath.w,clear=1.-.9*weather.x;
+    vec3 c=airTone(d),sun=sunDir();
+    float glow=max(0.,dot(d,sun));
+    // The sun itself, soft at the edge, drowned by the dark.
+    c+=vec3(1.5,1.05,.48)*smoothstep(.9972,.9984,glow)*clear*(1.-dark);
+    vec2 uv=d.xy/(1.15-d.z);
+    if(dark>.25&&d.y>0.){
+      vec2 grid=uv*70.,cell=floor(grid);
+      float k=fract(52.98*fract(dot(cell,vec2(.06711,.00584))));
+      vec2 spot=fract(grid)-.5-.6*(vec2(fract(k*47.),fract(k*91.))-.5);
+      float aa=clamp(fwidth(grid.x),.05,.4);
+      c+=mix(vec3(1.,.90,.70),vec3(.70,.85,1.),fract(k*29.))*step(.72,k)*(1.-smoothstep(0.,aa*1.3,length(spot)))*(.06/aa)
+        *(.4+1.6*pow(fract(k*313.),4.))*smoothstep(.02,.3,d.y)*smoothstep(.25,.9,dark)*clear*(.72+.28*sin(clock*1.5+k*120.));
+    }
+    if(d.y>-.02){
+      // Towering summer clouds. Their edges burn where the sun is behind.
+      vec2 q=vec2(uv.x*.95+.0016*clock,uv.y*1.25);
+      float big=texture2D(cloudy,q+.13).r,puff=texture2D(cloudy,q*2.7+.1*big-vec2(.0011*clock,0.)).g;
+      float fine=texture2D(cloudy,q*7.3+.2*puff).r;
+      float body=big*.60+puff*.34+fine*.14;
+      float cover=smoothstep(.54,.68,body+.10*exp(-pow((d.y-.16)*5.,2.)));
+      float thick=smoothstep(.56,.86,body);
+      vec3 shade=mix(airTone(d)*.78,airTone(vec3(d.x,.02,d.z)),.35);
+      vec3 bright=mix(mix(vec3(1.02,.94,.74),vec3(1.20,.58,.27),sunPath.z),vec3(.10,.13,.23),dark);
+      vec3 cloud=mix(bright,shade,smoothstep(.1,.9,thick*.9+.35*(puff-.5)));
+      cloud+=mix(vec3(1.,.62,.2),vec3(.1,.14,.2),dark)*pow(glow,12.)*(1.-thick)*.7;
+      c=mix(c,cloud,cover*smoothstep(-.02,.12,d.y)*clear*.86);
+    }else{
+      // A rolling sea of mist, far below the boughs.
+      vec2 p=eyeAt.xz+d.xz*(4.6+eyeAt.y)/max(.03,-d.y+.05);
+      float near=1./(1.+.0030*dot(p,p));
+      float a=texture2D(cloudy,p*vec2(.046,.034)+vec2(.0016,.0007)*clock).r,b=texture2D(cloudy,p*vec2(.120,.085)+.16*a-vec2(.0031,.0010)*clock).g;
+      float billow=a*.62+b*.40;
+      vec3 crest=mix(mix(vec3(.86,.84,.62),vec3(1.05,.50,.22),sunPath.z),vec3(.060,.090,.160),dark);
+      vec3 mist=mix(airTone(vec3(d.x,-.5,d.z)),crest,smoothstep(.30,.84,billow));
+      c=mix(c,mist,near*smoothstep(-.02,-.14,d.y)*(1.-.5*weather.x));
+    }
+    c+=shaftTone()*shafts(d)*.42;
+    return c;
+  }
+`;
+const common=`
+  precision highp float;
+  uniform float clock,night,harvest,welcome;
+  uniform vec4 sunPath,weather;
+`;
+export function hiveSky(uniforms,test){
+  return new ShaderMaterial({...test,uniforms,side:DoubleSide,depthWrite:false,
+    vertexShader:head+`
+      void main(){
+        vec3 p=position;
+        ${toRay}
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_Position.z=gl_Position.w*.99999;
+      }`,
+    fragmentShader:common+head+air+sky+`
+      void main(){
+        vec3 c=heavens(normalize(ray));
+        ${wash}
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`});
+}
+
+const motion=`
+  float tag0=floor(part+.5),seed0=fract(part+.5);
+  if(tag0==${LEAF}.){
+    // Each leaf swings from its stalk, the tip most of all.
+    float s=pigment.b*40.,k=pigment.g;
+    p.x+=k*k*(.010+.045*wind)*sin(clock*1.1+s);
+    p.z+=k*k*(.014+.050*wind)*sin(clock*.83+s*1.7);
+  }else if(tag0==${DRIFT}.){
+    float s=seed0*83.,u=fract(clock*(.016+.0006*fract(s*7.))+s*.13);
+    p.x+=-.5+1.2*u+.10*sin(clock*.5+s)+wind*.25*u;
+    p.y+=.16*sin(clock*.37+s*2.)+.06*sin(clock*.9+s);
+    p.z+=.12*cos(clock*.31+s);
+    if(u<.04||u>.94)p.y-=40.;
+  }else if(tag0==${DROP}.){
+    // A slow drop swells, lets go and falls into the mist.
+    float u=fract(clock*.11+seed0*7.),fall=max(0.,u-.55)/.45;
+    p.y-=.035*smoothstep(0.,.5,u)+3.2*fall*fall;
+  }else if(tag0==${SWARM}.){
+    float s=seed0*97.,a=clock*(.35+.3*fract(s))+s;
+    p.x+=(.5+.5*fract(s*3.))*sin(a)+.05*sin(clock*3.1+s*5.);
+    p.y+=.28*sin(a*.7+s)+.04*sin(clock*4.3+s);
+    p.z+=.45*cos(a*.9);
+  }else if(tag0>=${FUR}.&&tag0<=${SHINE}.){
+    if(tag0==${WING}.){
+      float beat=sin(clock*46.+pigment.b*.5),reach=abs(p.x);
+      p.y+=reach*(.06+.44*beat);p.z-=reach*.12*beat;
+    }
+    p.y+=.004*sin(clock*2.3);
+    float a=bee.w;
+    p=vec3(bee.x+p.x*cos(a)+p.z*sin(a),p.y+bee.y,bee.z-p.x*sin(a)+p.z*cos(a));
+    n=vec3(n.x*cos(a)+n.z*sin(a),n.y,-n.x*sin(a)+n.z*cos(a));
+  }
+  if(tag0>=${FUR}.)local=p;
+`;
+const fields=`
+  uniform vec4 bee;
+`;
+const cells=`
+  // Flat floors and flat ceilings: hexagons one unit from middle to wall.
+  vec4 hexagon(vec2 p){
+    const vec2 s=vec2(3.4641016,2.);
+    vec2 a=mod(p,s)-s*.5,b=mod(p-s*.5,s)-s*.5;
+    vec2 g=dot(a,a)<dot(b,b)?a:b;
+    return vec4(g,floor((p-g)/vec2(1.7320508,1.)+.5));
+  }
+  float hexEdge(vec2 q){q=abs(q);return max(q.y,dot(q,vec2(.8660254,.5)));}
+  // How far along the slope w a ray inside a cell goes before its wall.
+  float wallAt(vec2 q,vec2 w,float R,out float floorward){
+    float a=w.y,b=dot(w,vec2(.8660254,.5)),e=dot(w,vec2(.8660254,-.5));
+    float ta=(R-sign(a)*q.y)/max(1e-3,abs(a));
+    float tb=(R-sign(b)*dot(q,vec2(.8660254,.5)))/max(1e-3,abs(b));
+    float te=(R-sign(e)*dot(q,vec2(.8660254,-.5)))/max(1e-3,abs(e));
+    float t=min(ta,min(tb,te));
+    floorward=t==ta?-sign(a):t==tb?-.5*sign(b):.5*sign(e);
+    return t;
+  }
+  // How many of the windows are lit: a few by day, all of them at night.
+  float awake(){return clamp(.24+.62*sunPath.w+.20*sunPath.z+.022*weather.z+.15*weather.w,0.,1.);}
+`;
+const living=`
+  vec3 p=local,d=normalize(ray);
+  float tag=floor(id+.5),part=fract(id+.5);
+  if(!gl_FrontFacing)n=-n;
+  vec3 sun=sunDir();
+  float dark=sunPath.w,gold=sunPath.z,away=max(0.,-p.z);
+  float grain=texture2D(cloudy,p.xy*1.3+p.z*vec2(.9,1.1)).r;
+  float nap=texture2D(cloudy,p.xy*6.1+p.zz*4.7).b;
+  float edge=pow(1.-abs(dot(n,d)),3.);
+  vec3 dome=mix(mix(vec3(.40,.50,.48),vec3(.46,.36,.38),gold),vec3(.075,.105,.220),dark)*(.64+.36*n.y);
+  vec3 low=mix(mix(vec3(1.02,.82,.48),vec3(1.10,.52,.20),gold),vec3(.10,.15,.30),dark)*(1.-.65*weather.x);
+  float facing=max(0.,dot(n,normalize(vec3(sun.x-.25,.66,.40))));
+  float through=max(0.,dot(-n,normalize(vec3(sun.x,.25,-1.))));
+  // Broad pools of sun between the boughs, moving with the leaves.
+  float pool=smoothstep(.36,.66,texture2D(cloudy,p.xy*.34+p.z*vec2(.21,-.17)+.0035*clock).g);
+  vec3 lux=dome+low*facing*(.35+.75*pool);
+  vec3 c0=pigment;
+  vec3 wax=vec3(.90,.56,.20);
+  float self=0.;
+  if(tag==${COMB}.){
+    // c0 = size of a cell, which comb (and how far down it), its turn.
+    float size=c0.r,seed=floor(c0.g),fall=fract(c0.g),turn=c0.b;
+    vec3 along=vec3(cos(turn),0.,-sin(turn)),inward=vec3(-sin(turn),0.,-cos(turn));
+    vec2 q=vec2(dot(p,along),p.y)/size;
+    float px=max(fwidth(q.x),fwidth(q.y));
+    float blur=smoothstep(.34,1.05,px);
+    // The sun shines right through the comb, thin at the rim, slowly shifting.
+    float glass=(.10+1.02*pool*pool+.34*fall)*(.72+.9*grain*grain)*(1.-.90*dark)*(1.-.62*weather.x);
+    // Under its bough the comb is old, brown and shaded.
+    float shelter=.34+.66*smoothstep(.0,.40,fall);
+    wax=mix(vec3(.50,.235,.070),vec3(.84,.48,.155),smoothstep(.05,.7,fall+.5*(grain-.5)));
+    lux*=shelter;glass*=.35+.65*shelter;
+    vec3 honeyed=mix(vec3(.98,.46,.055),vec3(1.10,.35,.030),gold);
+    float front=abs(dot(n,inward));
+    vec4 h=hexagon(q);
+    float pick=hash(h.zw+seed*17.),pick2=hash(h.wz*1.7+seed*5.+3.);
+    float e=hexEdge(h.xy),soft=px*.9+.015;
+    vec2 w=vec2(dot(d,along),d.y)/max(.16,dot(d,inward));
+    // Neighbours tend to light their lamps together.
+    float lit=step(pick2,awake()*(.12+.42*smoothstep(.34,.66,texture2D(cloudy,h.zw*.043+seed*.31).r)))*step(.024,size);
+    vec3 cell;
+    float walls=smoothstep(.80-soft,.80+soft,e);
+    vec3 rimWax=wax*(lux*.72+.07)+honeyed*glass*.30;
+    rimWax*=.84+.26*smoothstep(.99,.84,e)+.18*(nap-.5);
+    if(lit>.5){
+      // Somebody's home. A golden room with its own floor and back wall.
+      float side,deep=1.7+.8*pick,t=wallAt(h.xy,w,.84,side),hit=min(t,deep);
+      vec2 r=h.xy+w*hit;
+      float lampAt=length(vec3(r-vec2(.0,.34),(hit-deep*.72)*.8));
+      vec3 glowing=mix(vec3(.98,.34,.040),vec3(1.05,.50,.105),pick);
+      cell=glowing*(.52+1.25*exp(-lampAt*1.15))*(t<deep?.66+.26*side:1.);
+      // A shelf-high shadow of whoever lives here, bobbing by the lamp.
+      if(pick>.42&&px<.16){
+        vec2 m=h.xy+w*deep*.66;
+        if(wallAt(h.xy,w,.84,side)>deep*.66){
+          m.x-=.34*sin(clock*.23+pick*40.);m.y+=.83-.035*abs(sin(clock*1.9+pick*9.));
+          float stem=max(abs(m.x)-.135-.05*smoothstep(.3,.0,m.y),abs(m.y-.27)-.27);
+          vec2 k=vec2(m.x/.37,(m.y-.50)/.34);
+          float cap=max(length(k)-1.,-.12-k.y);
+          float body=1.-smoothstep(0.,px*1.5+.02,min(stem,cap*.34));
+          cell=mix(cell,cap<stem*3.?vec3(.42,.060,.020):vec3(.36,.15,.05),body*.90);
+        }
+      }
+      cell*=.86+.06*dark+.18*welcome;
+      self=1.;
+    }else if(pick<.30){
+      // Sealed with a pillow of pale wax.
+      vec2 slope=h.xy*smoothstep(.2,.85,e);
+      float round=clamp(.62+.5*dot(slope,normalize(vec2(sun.x-.3,.9))),0.,1.2);
+      cell=mix(vec3(.96,.66,.30),vec3(.86,.50,.18),nap)*(lux*.80*round+.05)+honeyed*glass*.42*(.7+.3*round);
+    }else{
+      // Brim full. Look down into the amber, darker where it is deeper.
+      float side,brim=.10+.34*fract(pick*7.),t=wallAt(h.xy,w,.84,side);
+      if(t<brim){
+        cell=wax*(lux*.44+.03)*(.62+.38*side)+honeyed*glass*.36;
+      }else{
+        vec2 r=h.xy+w*brim;float re=hexEdge(r);
+        float depth=(.55+.6*fract(pick*13.))*(1.-.35*re*re);
+        vec2 bend=r*.34*smoothstep(.25,.84,re);
+        float bed=texture2D(cloudy,(h.zw*.37+r*.16+w*.20)).r;
+        cell=honeyed*(.13+1.12*glass)*exp(-depth*vec3(.20,.62,1.1))*(.66+.75*bed);
+        cell+=honeyed*lux*.16;
+        // The sky rides on the meniscus, and one bright window of light.
+        vec3 up=normalize(vec3(bend*.9,1.));
+        float shine=pow(1.-max(0.,dot(up,normalize(vec3(-w,1.)))),2.);
+        cell+=airTone(normalize(vec3(r.x*.5,.55+r.y*.4,-.4)))*(.05+.45*shine);
+        vec2 s=r-vec2(-.34,.36)+w*.07;
+        cell+=vec3(1.,.93,.74)*(1.-smoothstep(.06,.17+px,length(s*vec2(.75,1.5))))*(.62-.42*dark);
+      }
+    }
+    vec3 average=honeyed*glass*.56+wax*lux*.34+vec3(1.,.48,.10)*awake()*.16*(.25+dark);
+    c=mix(mix(cell,rimWax,walls),average*(.86+.4*(grain-.5)),blur);
+    self*=1.-walls;
+    // The rolled edge is smooth, the cells only open to the front.
+    float rolled=smoothstep(.62,.34,front);
+    c=mix(c,wax*(lux*.66+.05)+honeyed*glass*.55,rolled);self*=1.-rolled;
+    // At night the homes light the wax round them.
+    c+=vec3(.95,.30,.035)*(.03+.15*dark)*awake()*(.15+1.1*grain*grain)*(1.-.4*blur)*(1.-self*.7);
+    c+=low*edge*.10;
+  }else if(tag==${WAX}.||tag==${DOOR}.){
+    float glass=(.35+.55*pool)*(1.-.9*dark)*(1.-.6*weather.x);
+    c=c0*(lux*.78+.05)*(.86+.28*nap)+vec3(1.,.42,.05)*glass*.20;
+    c+=vec3(1.,.44,.10)*edge*(.10+.25*welcome);
+    if(tag==${DOOR}.){
+      float thin=c0.b;c0=vec3(.84,.44,.12);c=c0*(lux*.70+.05)*(.86+.28*nap);
+      // The cap is thin: the hall shows through as a soft lantern.
+      c+=vec3(1.,.42,.06)*(.16+.4*welcome+.36*dark)*(.35+.9*thin);
+    }
+    float door=length(p-vec3(foot.x,.10,mix(-.72,-.07,home)));
+    c+=vec3(1.,.38,.06)*exp(-door*door*55.)*(.22+.6*welcome+.35*dark);
+  }else if(tag==${HONEY}.||tag==${DROP}.){
+    // c0 = thickness across, distance along the flow, how fast it runs.
+    float thick=c0.r,run=c0.g,speed=c0.b;
+    float slide=run-clock*.045*speed;
+    float fold=texture2D(cloudy,vec2(thick*.35+p.x*2.1,slide*.11)).r,silk=texture2D(cloudy,vec2(p.x*6.5+.5*fold,slide*.23)).g;
+    vec3 m=normalize(n+vec3((fold-.5)*.9+(silk-.5)*.16,(fold-.5)*.5,0.)*(.25+.75*min(1.,speed)));
+    float body=clamp(thick*.80+.55*(fold-.5)+.12*(silk-.5),0.,1.);
+    vec3 glowIn=mix(vec3(1.25,.66,.11),vec3(.86,.29,.014),body);
+    c=glowIn*(.14+(.42+.75*pool)*(1.-.86*dark)*(1.-.5*weather.x))+glowIn*lux*.22;
+    c+=vec3(1.,.36,.05)*awake()*dark*.17*(1.-body*.8);
+    vec3 r=reflect(d,m);
+    c+=airTone(normalize(vec3(r.x,abs(r.y)+.1,-abs(r.z))))*(.07+.62*pow(1.-abs(dot(m,d)),3.));
+    c+=vec3(1.,.90,.66)*pow(max(0.,dot(r,normalize(vec3(-.30,.62,.62)))),36.)*(.95-.55*dark);
+    c+=low*pow(max(0.,dot(r,normalize(vec3(sun.x,.55,-.35)))),14.)*.35;
+  }else if(tag==${BARK}.||tag==${MOSS}.){
+    nap=mix(nap,texture2D(cloudy,p.xz*6.1).b,smoothstep(.3,.7,abs(n.y)));
+    float furrow=texture2D(cloudy,vec2(atan(n.x,n.z)*.55+p.x*.4,p.y*.13+p.z*.07)).r;
+    float plate=texture2D(cloudy,vec2(atan(n.x,n.z)*1.7,p.y*.52+.2*furrow)).g;
+    float crack=smoothstep(.36,.62,furrow*.45+plate*.55+.12*(nap-.5));
+    c=c0*(lux*.92+.03)*(.34+.90*crack)*(.84+.32*nap);
+    c+=low*edge*(.16+.4*through)*(1.-.5*dark);
+    float fuzz=tag==${MOSS}.?1.:smoothstep(.18,.62,n.y+.55*(grain-.5)+.20*(nap-.5))*c0.g*7.;
+    vec3 green=mix(vec3(.050,.150,.030),vec3(.300,.420,.060),smoothstep(.25,.80,nap*.6+.45*grain));
+    green=green*(lux*1.15+.05)*(.72+.45*nap)+vec3(.42,.52,.10)*edge*(.38+.4*facing)*(1.-.8*dark);
+    c=mix(c,green,clamp(fuzz,0.,1.));
+  }else if(tag==${LEAF}.){
+    // Across the blade, root to tip, and which leaf this is.
+    float u=c0.r*2.-1.,t=c0.g,seed=c0.b,a=abs(u);
+    float w=(t-a*.34)*9.,vein=abs(fract(w)-.5),sf=.01+min(.5,fwidth(w));
+    float rib=max(1.-smoothstep(.03,.05+sf,vein),1.-smoothstep(.02,.05,a));
+    rib*=1.-.6*smoothstep(.15,.6,sf);
+    vec3 young=mix(vec3(.130,.300,.060),vec3(.420,.400,.055),fract(seed*7.)),old=mix(vec3(.065,.200,.075),vec3(.62,.24,.030),step(.80,fract(seed*3.)));
+    vec3 blade=mix(old,young,smoothstep(.2,.8,grain+.3*(seed-.5)));
+    c=blade*lux*(.84+.3*nap)*(1.-.25*rib);
+    // With the sun behind them they burn green and gold.
+    c+=mix(blade*vec3(2.3,2.2,1.1),vec3(.9,.42,.06),.25*gold)*(.22+.85*through)*(.35+.75*pool)*(1.-.55*rib)*(1.-.88*dark)*(1.-.6*weather.x);
+    c+=airTone(normalize(vec3(d.x,.5,d.z)))*edge*.28;
+  }else if(tag==${DECK}.){
+    // A shelf of polished wax. The cells under it show as a faint quilt.
+    vec4 h=hexagon((p.xz-vec2(foot.x-.1,0.))/.0195);
+    float e=hexEdge(h.xy),soft=fwidth(p.x)/.0195;
+    float seam=smoothstep(.80,.97,e)*(1.-smoothstep(.2,.7,soft));
+    float top=smoothstep(.5,.9,n.y);
+    c=mix(vec3(.50,.215,.060),vec3(.76,.40,.125),grain*.7+.3*hash(h.zw+2.))*(lux*.60+.04);
+    c*=1.-.18*seam*top;
+    c+=vec3(1.,.40,.05)*(.10+.16*pool)*(1.-.8*dark)*(1.-.6*top);
+    c+=airTone(normalize(vec3(d.x,.35,d.z)))*pow(1.-abs(dot(n,d)),4.)*.45;
+    // Set honey thickens along both edges.
+    c=mix(c,vec3(.95,.40,.045)*(.25+.55*lux),.62*smoothstep(.185,.25,abs(p.x-foot.x+.114)+.03*(grain-.5)));
+    float door=length(vec2(p.x-foot.x,(p.z-mix(-.68,-.07,home))*.75));
+    c+=vec3(1.,.44,.10)*(.26+.62*welcome+.34*dark)*exp(-door*door*26.);
+    float guest=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
+    float feet=length(vec2(p.x-foot.x+.093+guest*.076,1.3*(p.z-foot.z+.097)));
+    c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home);
+  }else if(tag==${HALL}.){
+    float deep=smoothstep(.02,.26,c0.r);
+    vec2 h=vec2(p.x-foot.x,p.y-.085);
+    c=mix(vec3(.62,.24,.045),vec3(1.10,.60,.17),deep)*(.62+.35*welcome+.24*dark);
+    c+=vec3(.28,.22,.10)*exp(-dot(h,h)*210.)*deep;
+    c*=.84+.16*smoothstep(-.01,.05,p.y);
+    self=.8;
+  }else if(tag==${FUR}.){
+    // c0 = along the body, root or tip of a hair, which part of the bee.
+    float s=c0.r,tip=c0.g;
+    vec3 coat=vec3(.030,.016,.012);
+    float band=smoothstep(.16,.19,s)*smoothstep(.335,.315,s)+smoothstep(.60,.63,s)*smoothstep(.735,.705,s);
+    coat=mix(coat,vec3(1.,.55,.075),band);
+    coat=mix(coat,vec3(1.,.82,.52),smoothstep(.84,.87,s));
+    c=coat*(lux*.85+.10)*(.55+.62*tip+.25*nap);
+    c+=mix(vec3(1.,.68,.28),vec3(.20,.30,.60),dark)*edge*(.18+.5*tip)+coat*through*low*.45*tip;
+    c+=vec3(1.,.42,.08)*.10*(welcome+dark)*(.5-.5*n.y);
+  }else if(tag==${WING}.){
+    vec3 film=.5+.5*cos(6.2831853*(vec3(.0,.28,.52)+c0.r*.7+.9*edge));
+    float vein=smoothstep(.80,.96,abs(sin(c0.r*13.+2.*c0.g)));
+    c=mix(mix(vec3(.86,.78,.58),film,.34)*(lux*.55+.30),vec3(.22,.11,.04),vein*.38);
+  }else if(tag==${SHINE}.){
+    vec3 r=reflect(d,n);
+    c=c0*(lux+.12)+vec3(1.,.95,.85)*pow(max(0.,dot(r,normalize(vec3(-.30,.70,.55)))),60.)+airTone(normalize(vec3(r.x,abs(r.y),-abs(r.z))))*(.03+.22*edge);
+  }else if(tag==${DRIFT}.){
+    c=c0*mix(1.15,1.7,dark)*(.75+.25*sin(clock*1.7+part*90.));self=.6;
+  }else if(tag==${SWARM}.){
+    c=mix(c0*(lux+.25),vec3(1.3,.72,.20),dark)*(.8+.2*sin(clock*9.+part*70.));self=.5*dark;
+  }else c=c0*lux;
+  // Air between here and there, thicker low down where the mist lives.
+  if(p.z<0.){
+    float reach=max(0.,length(vec3(p.x*.7,p.y*.5,p.z))-.75);
+    float f=1.-exp(-reach*(.090+.060*weather.y+.11*weather.x));
+    f=max(f,smoothstep(-.9,-4.2,p.y+.5*(grain-.5))*smoothstep(.9,3.6,away)*.94);
+    vec3 far=airTone(normalize(vec3(d.x,max(d.y,-.55),d.z)));
+    c=mix(c,far,f*(1.-.42*self));
+    c+=shaftTone()*shafts(d)*.42*smoothstep(.9,6.,away);
+  }
+`;
+export function hiveMaterial(uniforms,options={}){
+  return paint(uniforms,head+fields,motion+toRay,living+wash,options,head+air+cells);
+}

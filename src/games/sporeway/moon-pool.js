@@ -1,9 +1,9 @@
 import { TAU,random } from './craft.js';
 import { V } from './layout.js';
-import { BARK,BLADE,OAK,DEW } from './acorn-village.js';
+import { BARK,BLADE,OAK,DEW } from './village.js';
 import { MOSS } from './grove-floor.js';
 import { cushion } from './moss.js';
-import { SHELF } from './lantern-grove.js';
+import { SHELF } from './bank.js';
 
 export const POOL=39,SPILL=40,FOAM=41,LILY=42;
 const {sin,cos,PI}=Math;

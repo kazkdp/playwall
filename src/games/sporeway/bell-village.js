@@ -1,7 +1,7 @@
 import { promenade,passage } from './homeward.js';
 import { TAU } from './craft.js';
 import { V } from './layout.js';
-import { BARK,OAK,STUCCO,PANE,BLADE,porthole,lantern,walk } from './acorn-village.js';
+import { BARK,OAK,STUCCO,PANE,BLADE,porthole,lantern,walk } from './village.js';
 
 const {sin,cos,PI}=Math;
 const oak=0x753b26,honey=0xdf8741,trim=0xffbf58,bark=0x563549;

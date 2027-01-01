@@ -594,7 +594,7 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
 
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Lily Ocean',0,'Ocean','Turban shell','Lotus home','Lotus door'],
-  ['Lantern Grove',5,'Grove','Mushroom avenue','Mushroom sanctuary','Grove door'],
+  ['Honeycomb Heights',5,'Hive','Honey falls','Comb city','Hive door'],
   ['Bluebell Hollow',10,'Hollow','Moonwater mill','Bluebell belfry','Hollow door'],
   ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
 ]){
@@ -1062,4 +1062,25 @@ test('the caterpillar stretches when tickled, dozes off with nobody hurt and per
   tickling(s,40);assert.ok(!e.drowsy);
   wake(s);for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
   assert.equal(s.arrived,s.folk.length);assert.ok(s.folk.every(m=>!m.failures));
+});
+
+test('three settlers ride the bumblebee behind the glass and clear of the door',async()=>{
+  const {outing,flight}=await import('./homeward.js');
+  const s=create(5),l=s.layout,ride=outing(1,Math.abs(l.x)),p=V(),bee=V(),actor={};
+  s.world.villages[1].residents=[0,1,2].map(id=>({id,ready:3}));
+  let seen=0,waves=0;
+  for(let time=4;time<140;time+=.1){
+    s.world.time=time;flight(time,bee);
+    assert(bee.z<-.5&&bee.y>.15);
+    for(let i=0;i<3;i++){
+      if(!ride(s,i,actor,p))continue;
+      seen++;waves+=actor.wave;
+      assert(Number.isFinite(actor.yaw));
+      // The whole bee stays behind the glass, away from the open doorway.
+      assert(p.z>l.depth+.35);
+      assert(Math.abs(p.x-l.x)>.1||p.z>l.depth+.33);
+      assert(Math.hypot(p.x-l.sign*bee.x,p.z-(l.depth-bee.z))<.13);
+    }
+  }
+  assert(seen>2000&&waves>50);
 });

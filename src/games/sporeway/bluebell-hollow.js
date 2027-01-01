@@ -1,8 +1,8 @@
 import { skyLight,groundMist } from './daylight.js';
 import { Clay,group,paint,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { BARK,OAK,STUCCO,BLADE,PANE,DEW,roofVents,wisps,doorway } from './acorn-village.js';
-import { aperture,sky,SKY,SHELF } from './lantern-grove.js';
+import { BARK,OAK,STUCCO,BLADE,PANE,DEW,roofVents,wisps,doorway } from './village.js';
+import { aperture,sky,SKY,SHELF } from './bank.js';
 import { forebank,MOSS,STONE } from './grove-floor.js';
 import { velvet } from './moss.js';
 import { groveFlowers,highCanopy,lowFlowers,smallLights,COROLLA,POLLEN,FIREFLY } from './habitats.js';

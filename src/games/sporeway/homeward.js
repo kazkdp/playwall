@@ -1,7 +1,7 @@
 // Scenic routes in the arrival bank's own coordinates, in metres.
 // The builders and walkers use the same plank centres, even on a short survey.
 import { V,ease } from './layout.js';
-import { wallPoint } from './giant-caps.js';
+import { wallPoint } from './hollow-stem.js';
 import { villageWalk } from './landscape.js';
 
 function span(map,x){
@@ -11,13 +11,11 @@ function span(map,x){
     p.z+=.132-.039*t;
     return p;
   });
-  const meadow=map===3,n=meadow?16:22;
-  const a=meadow?wallPoint(x,.278,-1.16,.069):wallPoint(x,.32,-.84,.05);
-  const b=meadow?V(-.444,.162,-.609):V(-.655,.232,-.924);
-  return Array.from({length:n+1},(_,i)=>{
-    const t=i/n,p=a.clone().lerp(b,t);
-    p.y-=(meadow?.121:.168)*Math.sin(Math.PI*t);
-    if(meadow)p.z+=.038*Math.sin(Math.PI*t);
+  const a=wallPoint(x,.278,-1.16,.069),b=V(-.444,.162,-.609);
+  return Array.from({length:17},(_,i)=>{
+    const t=i/16,p=a.clone().lerp(b,t);
+    p.y-=.121*Math.sin(Math.PI*t);
+    p.z+=.038*Math.sin(Math.PI*t);
     return p;
   });
 }
@@ -53,41 +51,50 @@ export function passage(g,points,wood,roof){
   g.cord(back,.008,0x75412d,5);
 }
 
-// The lotus sends its people out on the water instead. The canoe circles
-// from behind the flower to the open sea, always past the front of the bank.
-const lap=46;
+// Two worlds carry their people instead. In the ocean a canoe circles from
+// behind the flower to the open sea. In the heights a bumblebee flies a
+// loop round the city. Both always come past the front of the bank.
 const drift=u=>2*Math.PI*(u+.045*Math.sin(2*Math.PI*u));
-export function voyage(time,out){
-  const a=drift(time/lap%1),step=drift((time/lap+.004)%1);
-  const at=k=>[-.27+.66*Math.cos(k),-1.30+.50*Math.sin(k)];
-  const [x,z]=at(-a),[X,Z]=at(-step);
-  out.set(x,0,z);
-  return Math.atan2(X-x,Z-z);
+function lapAt(time,lap,place,out){
+  place(drift((time/lap+.004)%1),out);const {x,z}=out;
+  place(drift(time/lap%1),out);
+  return Math.atan2(x-out.x,z-out.z);
 }
-function aboard(s,index,actor,p){
-  const l=s.layout,time=s.world.time,ready=s.world.villages[0].residents[2].ready;
-  // They step in while the canoe is hidden behind the petals.
+const sea=(a,p)=>p.set(-.27+.66*Math.cos(a),0,-1.30-.50*Math.sin(a));
+const air=(a,p)=>p.set(-.35+.60*Math.cos(a),.33+.10*Math.sin(a+2.2)+.03*Math.sin(3*a),-1.14-.54*Math.sin(a));
+const falls=(a,p)=>p.set(-.80+.56*Math.cos(a),.36+.14*Math.sin(a+1)+.03*Math.sin(3*a),-1.85-.62*Math.sin(a));
+export const voyage=(time,out)=>lapAt(time,46,sea,out);
+export const flight=(time,out,home=true)=>lapAt(time,home?34:27,home?air:falls,out);
+// Seats run from front to back. `look` is when they turn to the player.
+const rides=[
+  {lap:46,go:voyage,seats:[.11,-.01,-.13],sit:time=>-.030+.004*Math.sin(time*1.3),look:[18,33],waves:[20,27]},
+  {lap:34,go:flight,seats:[.062,-.020,-.100],sit:time=>.074+.004*Math.sin(time*2.3),look:[16,29],waves:[18,24.5]},
+];
+const aboard=ride=>(s,index,actor,p)=>{
+  const {lap,look:[from,to],waves:[first,second]}=ride;
+  const l=s.layout,time=s.world.time,ready=s.world.villages[rides.indexOf(ride)].residents[2].ready;
+  // They step in while the ride is hidden behind their home.
   if(Math.floor(time/lap)<=Math.floor(ready/lap))return false;
-  const yaw=voyage(time,p),along=[.11,-.01,-.13][index],age=(time/lap%1)*lap;
-  p.set(p.x+along*Math.sin(yaw),-.030+.004*Math.sin(time*1.3),p.z+along*Math.cos(yaw));
+  const yaw=ride.go(time,p),along=ride.seats[index],age=(time/lap%1)*lap;
+  p.set(p.x+along*Math.sin(yaw),p.y+ride.sit(time),p.z+along*Math.cos(yaw));
   p.set(l.sign*p.x,l.y+p.y,l.depth-p.z);
   const course=Math.atan2(l.sign*Math.sin(yaw),-Math.cos(yaw));
   const look=Math.atan2(s.eye.x-p.x,s.eye.z-p.z),turn=Math.atan2(Math.sin(look-course),Math.cos(look-course));
-  const face=ease((age-18-index*.4)/1.2)*ease((33+index*.4-age)/1.2);
+  const face=ease((age-from-index*.4)/1.2)*ease((to+index*.4-age)/1.2);
   actor.yaw=course+turn*face;actor.slope=0;actor.speed=0;actor.pace=0;
-  actor.wave=+(age>20+index*.7&&age<22.4+index*.7||age>27+index*.5&&age<28.6+index*.5);
+  actor.wave=+(age>first+index*.7&&age<first+2.4+index*.7||age>second+index*.5&&age<second+1.6+index*.5);
   return true;
-}
+};
 
 // Walk in formation, stop by the rail, turn to wave, then retrace the
 // route in reverse order. Measure gait along the sloping boards, not X.
 export function outing(map,x){
-  if(map===0)return aboard;
+  if(rides[map])return aboard(rides[map]);
   const points=promenade(map,x),length=[0],dir=V();
   for(let i=1;i<points.length;i++)length.push(length[i-1]+points[i].distanceTo(points[i-1]));
   // Turn before the mossy shoulders of the terraces. In the Hollow,
   // stop while the whole party is still visible to the left of the bell.
-  const end=length[[0,18,10,12][map]];
+  const end=length[map===2?10:12];
   const speed=.153,leg=end/speed,pause=2.1,cycle=2*leg+pause+2.6;
   return (s,index,actor,p)=>{
     const l=s.layout,v=s.world.villages[map];

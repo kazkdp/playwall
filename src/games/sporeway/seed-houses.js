@@ -3,8 +3,8 @@
 import { promenade,passage } from './homeward.js';
 import { TAU } from './craft.js';
 import { V } from './layout.js';
-import { hollowStem,wallPoint } from './giant-caps.js';
-import { lantern,walk,porthole,BARK,OAK,PANE,STUCCO,TURF } from './acorn-village.js';
+import { hollowStem,wallPoint } from './hollow-stem.js';
+import { lantern,walk,porthole,BARK,OAK,PANE,STUCCO,TURF } from './village.js';
 import { windsock,GLASS,balcony,basketLift,leafHouse,laundry,lookout,workshop } from './seed-trade.js';
 import { leaf,HUSK } from './dandelions.js';
 

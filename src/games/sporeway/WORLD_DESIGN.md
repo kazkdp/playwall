@@ -1,6 +1,6 @@
 # Designing Sporeway worlds
 
-Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visual benchmark. Aim for a miniature place you can imagine exploring at a traveller’s height. Give each bank its own reason to be there. Keep the real crossing easy to see and reach.
+Aim for a miniature place you can imagine exploring at a traveller’s height. Give each bank its own reason to be there. Keep the real crossing easy to see and reach.
 
 ## Kas's direction (2026-12-31), above everything below
 
@@ -9,7 +9,7 @@ Kas chose the **Lantern Grove arrival village** on crossings 6–10 as the visua
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean (crossings 1–5) is the first world made this way. The other three still hold a mill, a workshop and cottages from before.
+The Lily Ocean (crossings 1–5) and Honeycomb Heights (6–10) are made this way. The other two still hold a mill, a workshop and cottages from before.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -24,7 +24,16 @@ The Lily Ocean (crossings 1–5) is the first world made this way. The other thr
 - Life in the deep: a manta and her calf circle under the window. They read well there because they are near and dark water is behind them.
 - Tried and removed: flying rays across the planet. At that size they read as dirt.
 
+### What Honeycomb Heights showed
+- Cells traced in the shader beat modelled ones. Parallax inside a flat surface gives thousands of rooms, each with a floor, a back wall and somebody's shadow, for one smooth shape.
+- Repeat one thing at every distance. The same comb is a doorway at 20 cm, a curtain at 3 m and a city in the haze at 10 m.
+- Light from behind does the work. Honey glows where the sun pools behind it and goes dark under the boughs. Evenly lit it looked like plastic.
+- Keep honey gold all the way through. Red in the thick parts looked like meat.
+- Let limbs run on into haze and another tree. Seen from the side, anything that just ends at the window edge gives the set away.
+- Lit windows need neighbours: lamps in loose groups look lived in, evenly scattered ones look like noise.
+
 ## What the five Quest views taught us
+Seen in the Lantern Grove, which Honeycomb Heights has replaced. The lessons still hold.
 
 | View | What to carry forward |
 | --- | --- |
@@ -34,7 +43,7 @@ The Lily Ocean (crossings 1–5) is the first world made this way. The other thr
 | Village up close | The eye can climb from the doorway around the stem, across the sagging bridge and up the terraced homes. A pocket of cool green behind the ropes makes the curve visible. Preserve these quiet gaps. |
 | Village from the side | The stair, lower window and balcony come into view as other homes disappear behind the stem. Reward a lean with a discovery. Give major forms sides, undersides and convincing supports. |
 
-Before the station pass, the departure already had 31 background mushrooms in `giant-caps.js` (`towers`). The village in `acorn-village.js` arranges twelve cottages on six ledges. The important difference is how the village connects objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
+The old village arranged twelve cottages on six ledges. What mattered was how it connected objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
 
 ## Build the next world in this order
 
@@ -56,14 +65,14 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 ## Give arrivals somewhere to go
 
-Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The lantern tree and belfry fall into shade. The two mushroom passages fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
+Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The lantern tree and belfry fall into shade. The comb hall and the roost fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
 
 The first three arrivals in each valley keep their cap, size and luggage throughout the session. They emerge from a covered walk, pause to face the player, wave in turn and head back under cover. The first outing starts 1.4 seconds after the third rescue. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
 
 | World | Where to look |
 | --- | --- |
 | Lily Ocean | They ride the dugout canoe round the lotus and wave from the open water. |
-| Lantern Grove | The party crosses from the stem gallery toward the terraced cottages. |
+| Honeycomb Heights | They ride a bumblebee round the combs and wave as it passes the glass. |
 | Bluebell Hollow | Look through the gap beside the belfry, above the water. |
 | Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
 
@@ -74,13 +83,13 @@ Each valley has five connected periods of light. The simulation advances the sky
 | Valley | Crossing sequence | What to watch and hear |
 | --- | --- | --- |
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
-| Lantern Grove | Afternoon, rain, gold, dusk, lantern night | The bridge lamps light in order, the gills glow and the returning party carries hand lanterns. Listen for timber and night insects. |
+| Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the bumblebee, then night insects. |
 | Bluebell Hollow | Twilight, moonrise, rain, clearing skies, starlight | Ripples, reflected light, flexing petals, water beating against the paddles, frogs and a brass bell on arrival |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |
 
-Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of the grove. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
+Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
 
-The first rescue lights a home. Three start the village walk, five bring chimney smoke and ten occupy more homes. Finishing the first crossing lights the village for the rest of the session, including replay. Lanterns along the Grove bridge follow dusk independently. Room-scale scenery stays behind the stencil and the floor stays fixed.
+The first rescue lights a home. Three start the village walk, five bring chimney smoke and ten occupy more homes. Finishing the first crossing lights the village for the rest of the session, including replay. Room-scale scenery stays behind the stencil and the floor stays fixed.
 
 ## Spend the Quest budget where a head turn reveals it
 
@@ -90,8 +99,6 @@ The first rescue lights a home. Three start the village walk, five bring chimney
 - The original isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
 
 ## Applying the lessons
-
-**Lantern Grove · gathering station.** The red giant now carries a clock above a folded-leaf shelter. The queue, waiting ledge and upper lookout give the eye three heights to explore. A bench, packs and lanterns tell the departure story. Frame oblique views with oversized blades, dew and a dandelion. Let the sky silhouette the cap and keep a cool teal gap behind the warm lights. Check the view at about 55° as well as straight on. The visible sky changes with eye position, so use the legibility of the travellers and landmarks to judge the spacing.
 
 **Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
 

@@ -40,7 +40,7 @@ const head=`
 `;
 // The eye relative to a vertex, in the bank's own axes. Works for each
 // eye without knowing how the headset draws the pair.
-const toRay='ray=p+transpose(mat3(modelViewMatrix))*modelViewMatrix[3].xyz;eyeAt=p-ray;';
+export const toRay='ray=p+transpose(mat3(modelViewMatrix))*modelViewMatrix[3].xyz;eyeAt=p-ray;';
 
 // `full` paints the sky itself. The water only needs the big shapes, since
 // every ripple breaks them up, and covers far more of the view.
@@ -172,7 +172,7 @@ const deep=`
     return c*mix(1.,.50,sunPath.w);
   }
 `;
-const wash='c=mix(c,vec3(.58,.69,.71),veil);';
+export const wash='c=mix(c,vec3(.58,.69,.71),veil);';
 const common=`
   precision highp float;
   uniform float clock,night,harvest,welcome;
