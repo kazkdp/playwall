@@ -190,7 +190,7 @@ export function effects(root){
       }
     }
     // Leave the socket lights legible through the ocean's evening light.
-    const motes=s.world.map===0?16:42;
+    const motes=s.world.map===0||s.world.map===5?16:42;
     for(let i=0;i<motes*quality;i++){
       const q=t*.58+i*2.4,x=l.x+.26*Math.sin(q)+s.world.wind*.062*Math.sin(q*.86),z=l.sill+l.span*((i*.618)%1);
       const y=l.y+.117+.211*Math.sin(t*.35+i);

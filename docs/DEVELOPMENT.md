@@ -26,6 +26,12 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: Frostlight Lake
+
+- Kas asked for one more world as good as the Lily Ocean. Chosen for what three.js draws best: a sky per pixel, flat facets that bend it, and still ice that doubles it.
+- Six worlds now, one per crossing, so each is seen three or four times in twenty.
+- Next: Kas's Quest look. Open question: frame time facing the igloo.
+
 ## 2027-01-01 — Sporeway: crossings rebuilt
 - Decision (Claude, from Kas's Quest feedback): two mechanics Kas loves, turning and swinging, now carry ten crossings through a `looks` or `look` name in levels.js, instead of ten separate mechanics. Variety comes from the model and one small twist each (geared, rolling, two in a row).
 - Joints are a ball in a socket struck from one centre, because flat ends gap or overlap as soon as two pieces meet at an angle. Everything new shares one shader and one set of parts (`joinery.js`).

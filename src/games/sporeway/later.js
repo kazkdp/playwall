@@ -4,6 +4,7 @@ import { hiveSky,hiveMaterial } from './hive-light.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
 import { groveSky,groveMaterial } from './grove-light.js';
+import { frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
 import { material as clock } from './clocks.js';
 import { ropework } from './linkage.js';
 import { leafy,varnish } from './frond.js';
@@ -21,6 +22,7 @@ export const later=u=>[
   hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),
+  frostSky(u),lakeMaterial(u),frostMaterial(u),frostMirror(u),
 ];
 // The clocks have no normals, which makes theirs a different shader from the
 // one the wall would ready. They wait on two bare points that never show.

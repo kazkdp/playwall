@@ -4,6 +4,7 @@
 import { CatmullRomCurve3 } from 'three';
 import { V,ease } from './layout.js';
 import { TURF } from './hollow-garden.js';
+import { ICE } from './frost-light.js';
 
 // In the ocean a petal boat sails off to the horizon, and the next trip starts
 // out of sight again. In the hollow a snail leaves its trail in the moss. Over
@@ -24,19 +25,24 @@ const sea=[true,false].map(home=>new CatmullRomCurve3((home?
 export const course=home=>sea[+!home].getSpacedPoints(70);
 export const TRIP=84;
 const SAIL=70,ahead=V();
+// Over the ice they need no boat. They skate out between the crystals.
+const rink=new CatmullRomCurve3([[.98,-1.72],[.45,-1.56],[-.02,-1.36],[-.42,-1.12],[-.78,-1.24],[-.84,-1.82],[-.42,-2.62],[.06,-3.3],[-.14,-4.4],[-.62,-5.8],[-.40,-7.6],[.10,-10],[.30,-13.4]].map(([x,z])=>V(x,0,z)));
+export const track=()=>rink.getSpacedPoints(70);
 // Slow past the glass, then the wind takes it. Ends at rest in the haze.
 const run=t=>{const a=.34*t+.0115*t*t;return a/(.34*SAIL+.0115*SAIL*SAIL)};
 // Where the boat is `age` seconds after it set out. Returns its heading and
 // puts how much of it there is to see into `out.y`.
-export function voyage(age,out,home=true){
-  const t=((age%TRIP)+TRIP)%TRIP,u=run(Math.min(SAIL,t)),path=sea[+!home];
+export const voyage=(age,out,home=true)=>away(sea[+!home],age,out);
+export const skate=(age,out)=>away(rink,age,out);
+function away(path,age,out){
+  const t=((age%TRIP)+TRIP)%TRIP,u=run(Math.min(SAIL,t));
   if(age<0||t>=SAIL){path.getPointAt(0,out);out.y=0;return 0}
   path.getPointAt(Math.min(1,u+.004),ahead);path.getPointAt(Math.max(0,Math.min(.996,u)),out);
   out.y=ease(t/2.5)*ease((SAIL-t)/3);
   return Math.atan2(ahead.x-out.x,ahead.z-out.z);
 }
 // It waits for three passengers, then leaves with them again and again.
-export const aboardSince=world=>{const last=world.villages[0].residents[2];return last?world.time-last.ready:-1};
+export const aboardSince=(world,map=0)=>{const last=world.villages[map].residents[2];return last?world.time-last.ready:-1};
 const trail=(a,p)=>p.set(-.34+.60*Math.cos(a),TURF,-1.13-.37*Math.sin(a));
 const down=(a,p)=>p.set(-.44+.46*Math.cos(a),.10+.06*Math.sin(a*2+1)+2.7*Math.max(0,Math.cos(a))**3,-1.12-.34*Math.sin(a));
 export const amble=(time,out)=>lapAt(time,58,trail,out);
@@ -51,6 +57,8 @@ const rides=[
   // Hanging in a row, each from a parachute of their own.
   {lap:44,go:float,seats:[.17,0,-.17],up:[.05,0,.05],sit:(time,i)=>.030*Math.sin(time*.9-2*(i-1)),look:[14,31],waves:[17,24]},
   {walk:stroll},
+  // Each on their own feet, one after the other through the same bends.
+  {lap:TRIP,sea:true,go:skate,apart:1.9,seats:[0,0,0],sit:()=>ICE,look:[14,30],waves:[16,24]},
 ];
 // In the grove they stroll over the rope walk from the back of their new home
 // to the houses on the hill, lantern in hand, and come back a while later.
@@ -77,7 +85,7 @@ function stroll(s,index,actor,p){
 }
 const aboard=ride=>(s,index,actor,p)=>{
   const {lap,look:[from,to],waves:[first,second]}=ride;
-  const l=s.layout,now=s.world.time,time=ride.sea?aboardSince(s.world):now;
+  const l=s.layout,now=s.world.time,time=ride.sea?aboardSince(s.world,rides.indexOf(ride))-index*(ride.apart??0):now;
   // They step in while the ride is hidden behind their home.
   if(ride.sea?time<0:Math.floor(now/lap)<=Math.floor(s.world.villages[rides.indexOf(ride)].residents[2].ready/lap))return false;
   const yaw=ride.go(time,p),along=ride.seats[index],age=(time/lap%1)*lap;
