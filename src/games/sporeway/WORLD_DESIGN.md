@@ -51,7 +51,7 @@ The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10), Bluebell Hollow (1
 - Numbers passed to a pixel arrive slightly off. Keep whole numbers away from the edge before `floor()`, or the picture breaks up into dots.
 
 ## What the five Quest views taught us
-Seen in the Lantern Grove, which Honeycomb Heights has replaced. The lessons still hold.
+Seen in an earlier village world that is gone. The lessons still hold.
 
 | View | What to carry forward |
 | --- | --- |
@@ -61,25 +61,25 @@ Seen in the Lantern Grove, which Honeycomb Heights has replaced. The lessons sti
 | Village up close | The eye can climb from the doorway around the stem, across the sagging bridge and up the terraced homes. A pocket of cool green behind the ropes makes the curve visible. Preserve these quiet gaps. |
 | Village from the side | The stair, lower window and balcony come into view as other homes disappear behind the stem. Reward a lean with a discovery. Give major forms sides, undersides and convincing supports. |
 
-The old village arranged twelve cottages on six ledges. What mattered was how it connected objects across height and depth. Even with the travellers standing still, you can tell where someone lives and how they get home.
+What mattered most was how objects connected across height and depth. Even with the travellers standing still, you could tell where someone lives and how they get home.
 
 ## Build the next world in this order
 
 1. **Give each bank a job.** Describe where the party sets out and what welcomes them home. Share a plant family, light direction and weather. Let the two silhouettes differ.
 2. **Block in the view with simple shapes.** Stack a close lip, a distinctive landmark, an offset cluster partway back and a soft horizon. Step the cluster both upwards and away. Overlap a few forms at the edges so the habitat appears to continue beyond the opening.
-3. **Connect the layers.** Trace one line by eye from the landing into the scene. A curling root, arching stem, worn trail or string of lanterns can do the work of a village bridge. Keep scenic routes behind the opening and visually distinct from the playable timber.
-4. **Show scale twice.** Use an enormous familiar form such as a seed head or a blade with dew. Add a traveller-sized detail such as a handrail, step or little bundle beside it. Repeat the motif in loose groups at different ages, tilts and distances.
+3. **Connect the layers.** Trace one line by eye from the landing into the scene. A curling root, arching stem, worn trail or hanging limb can do that work. Keep scenic routes behind the opening and visually distinct from the playable timber.
+4. **Show scale twice.** Use an enormous familiar form such as a seed head or a blade with dew. Add a traveller-sized detail such as a doorway, a lit window or a little bundle beside it. Repeat the motif in loose groups at different ages, tilts and distances.
 5. **Ground the scene.** Carry roots and broken ledges down to the floor. Let moss spill over some edges and expose rock under others. Darken contact points under overhangs and at stem bases. Soften the landing’s bright rings and let its edges grow into the bank. Keep the walking surface level, clear and readable at the surveyed height.
 6. **Direct the light.** Give upward faces a common wash of sun and sheltered faces cooler shade. Reserve warm pools for places the travellers use. Check the little caps against the landing and the doorway against the stem. A bright sky or deck can steal attention from both.
 7. **Choose one sign of life.** Let a gust travel between banks, lift a few seeds or bend the tallest stems in sequence. Keep movement close to the banks. Leave the space above the crossing clear so players can spot a falling traveller.
 
 ## Keep the crossing within reach
 
-Set both ledges to the same surveyed height once. The first and last nodes of every crossing have zero vertical offset. Keep changes of slope inside the route, including the spiral, seesaws and flower lifts. While celebrating, retire the timber and leave the platforms in place.
+Set both ledges to the same surveyed height once. The first and last nodes of every crossing have zero vertical offset. Keep changes of slope inside the route, including slides, seesaws and flower platforms. While celebrating, retire the timber and leave the platforms in place.
 
 Give each loose piece its own reachable resting place and enough space for fingertips on a compact rack. Grip at the visible wood or leaf, carry it from that point and release over the socket. Check both the silhouette and the actual pickup position after changing a piece’s profile.
 
-The playable ledge extends farther inwards than outwards from the walking lane. Leave room to set down a traveller beside the queue and walk back in. The landing lights should follow the highest supported surface below a held cap. Keep gaps under the spring flights open.
+The playable ledge extends farther inwards than outwards from the walking lane. Leave room to set down a traveller beside the queue and walk back in. The landing lights should follow the highest supported surface below a held cap.
 
 ## Give arrivals somewhere to go
 
@@ -94,7 +94,7 @@ The first three arrivals in each valley keep their cap, size and luggage through
 | Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
 | Dandelion Meadow | They sink out of the sky under three seeds, drift past the bud and are lifted away again. |
 
-## Time, weather and village life
+## Time, weather and lamps
 
 Each valley has five connected periods of light. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. A new valley changes its sky behind the transition veil.
 
@@ -107,14 +107,15 @@ Each valley has five connected periods of light. The simulation advances the sky
 
 Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
 
-The first rescue lights a home. Three start the village walk, five bring chimney smoke and ten occupy more homes. Finishing the first crossing lights the village for the rest of the session, including replay. Room-scale scenery stays behind the stencil and the floor stays fixed.
+Every rescue wakes more lamps, up to twelve. The first three arrivals come back for a ride. Finishing the first crossing in a valley keeps all its lamps lit for the rest of the session, including replay. Room-scale scenery stays behind the stencil and the floor stays fixed.
 
 ## Spend the Quest budget where a head turn reveals it
 
 - Use real depth for silhouettes, intersections and nearby details that move against each other as the player leans. Use simpler profiles, softer contrast and haze for distant repetitions.
+- Grow a world in short steps and ready its shaders while the game loads (see woodland.js and later.js), so arriving there never stops the picture.
 - Group static surfaces with `Clay` in `craft.js`. Reuse the `cloudy` noise picture, vertex shading and local colour gradients for surface variation, contact shade and warm spill. Avoid a light or draw call per window.
 - Preserve the landmark, middle layer and route on low quality. Thin tiny filaments, secondary foliage and drifting effects first. Check fine lines for shimmer and overlapping translucent surfaces for fill cost.
-- The original isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
+- A bank costs 75-157k triangles today and only the one the player faces is drawn. Check sustained stereo frame time on Quest with the full party and hands present.
 
 ## Before calling a world finished
 

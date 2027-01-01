@@ -4,7 +4,8 @@ import { nextUp,hopIn,hopOut,ride } from './boat.js';
 // A pair of scales with acorn caps for cups. The mushrooms sit in one, the
 // acorns go in the other, and the heavier cup sinks. From the top a ladder
 // of twigs leads down to the far bank.
-export const LIFT=.24,HOOK=.3,ARM=.21,TILT=Math.asin(LIFT/2/ARM);
+const LIFT=.24;
+export const HOOK=.3,ARM=.21,TILT=Math.asin(LIFT/2/ARM);
 // Two acorns never lift a full cup, three always do. An empty cup still
 // weighs enough to sink again once the other one is cleared.
 const CUP=.8,NUT=1.35,a=V(),b=V();

@@ -1,8 +1,7 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,random,paint } from './craft.js';
-import { NODES } from './links.js';
+import { Clay,TAU,group,random,responsive,spline } from './craft.js';
 import { KNOT,lean } from './vine.js';
-import { bender,outward,tag } from './linkage.js';
+import { bender,tag } from './linkage.js';
 
 const POD=1,INSIDE=2,PEA=3,STEM=4,PETAL=5,WOOD=6;
 function pod(w){
@@ -73,13 +72,9 @@ function stem(L){
   return g;
 }
 function branch(w,floor){
-  const g=new Clay(),{x,y,z}=w.pivot,side=-w.inward*.2,p=[],r=[];
+  const g=new Clay(),{x,y,z}=w.pivot,side=-w.inward*.2,r=[];
   const pts=[V(x+side*1.15,floor,z),V(x+side*1.3,floor+(y-floor)*.35,z+.02),V(x+side*1.15,floor+(y-floor)*.72,z-.01),V(x+side*.72,y+.02,z),V(x+side*.2,y+.055,z),V(x,y+.012,z)];
-  for(let k=0;k<pts.length-1;k++)for(let i=0;i<10;i++){
-    const t=i/10,a=pts[Math.max(0,k-1)],b=pts[k],c=pts[k+1],d=pts[Math.min(pts.length-1,k+2)];
-    p.push(V(...['x','y','z'].map(q=>.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t*t+(3*b[q]-a[q]-3*c[q]+d[q])*t*t*t))));
-  }
-  p.push(pts.at(-1));p.forEach((_,i)=>r.push(.036-.024*i/p.length+.0022*Math.sin(i*1.3)));
+  const p=spline(pts,10);p.forEach((_,i)=>r.push(.036-.024*i/p.length+.0022*Math.sin(i*1.3)));
   g.tag=WOOD;g.cord(p,r,0x7f5130,18);
   g.bean(pts[0].x,floor+.008,z,.085,.022,.075,0x7a4c2d,20,8,.08);
   g.tag=STEM;
@@ -89,7 +84,7 @@ function branch(w,floor){
   for(let i=0;i<13;i++){const at=p[6+i*3],q=i*2.4;g.leaf(at.x,at.y+.012,at.z,q,.07+.02*Math.sin(i),.021,.03,i%2?0x7fae37:0x5e9a30)}
   return g;
 }
-const surface=`
+export const surface=`
   float kind=floor(id+.02);
   vec3 nv=normalize(mat3(viewMatrix)*n);if(dot(nv,v)<0.){nv=-nv;n=-n;}
   float facing=clamp(dot(nv,v),0.,1.);
@@ -113,8 +108,7 @@ const surface=`
 `;
 export function peapod(parent,s,u){
   const w=s.track.vine,root=group(parent),bend=bender(root,u),L=w.pivot.distanceTo(w.knot);
-  const make=glow=>{const o={focus:{value:0},wave:{value:9},glow:{value:glow}};return {...o,mat:paint({...u,...o},'','',surface,{},'uniform float focus,wave,glow;')}};
-  const body=make(1),grip=make(0),plain=make(0);
+  const body=responsive(u,surface,1),grip=responsive(u,surface),plain=responsive(u,surface);
   // Linkage tags start at one, and its plain shading suits stems.
   const g=stem(L);bend.view(g,{x:w.rope,side:w.rope.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0});
   branch(w,s.layout.floor).mesh(root,plain.mat);

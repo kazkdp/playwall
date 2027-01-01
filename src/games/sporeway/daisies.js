@@ -1,3 +1,4 @@
+import { Mesh } from 'three';
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 
@@ -84,13 +85,14 @@ const surface=`
   float front=abs(out1-wave*.62);
   c+=vec3(1.,.72,.2)*1.2*exp(-front*front*900.)*exp(-wave*1.9)*step(wave,3.)*step(kind,3.5);
 `;
+export const petals=(u,own)=>paint({...u,...own},'','',surface,{},'uniform float focus,call,wave;');
 export function daisies(parent,s,u){
   const w=s.track.wheels,root=group(parent),shape=bloom(w).geometry();
   const views=w.list.map((f,i)=>{
     const own={focus:{value:0},call:{value:0},wave:{value:9}};
-    const mat=paint({...u,...own},'','',surface,{},'uniform float focus,call,wave;');
+    const mat=petals(u,own);
     const stem=stalk(f,s.layout.floor,i).mesh(root,mat);
-    const turn=group(root),head=new Clay().mesh(turn,mat);head.geometry.dispose();head.geometry=shape;
+    const turn=group(root);turn.add(new Mesh(shape,mat));
     turn.position.copy(f.c);turn.rotation.order='YXZ';
     return {f,own,turn,stem};
   });

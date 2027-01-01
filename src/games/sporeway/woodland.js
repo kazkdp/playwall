@@ -6,12 +6,16 @@ import { bluebellHollow } from './hollow.js';
 import { dandelionMeadow } from './meadow.js';
 import { honeycombHeights } from './hive.js';
 import { V,ease } from './layout.js';
+import { mapFor,nextLevel } from './landscape.js';
+
+// One for each entry of `maps`, in the same order.
+const worlds=[lilyOcean,honeycombHeights,bluebellHollow,dandelionMeadow];
 
 // Is any part of the window at depth z within 75 degrees of the gaze? Each
 // eye of the headset sees about 55, so a bank is only left out once it is
 // well behind the player. That halves the frame on most crossings.
 const probe=V();
-export function inSight(l,z,eye,gaze){
+function inSight(l,z,eye,gaze){
   if(!gaze)return true;
   const high=Math.max(1.6,l.height+.3),wide=l.radius+.4;
   for(let i=-2;i<=2;i++)for(let j=0;j<=4;j++){
@@ -31,25 +35,30 @@ function portal(root,l,b,u){
     colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:128,
     stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
   const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
-  let ocean,hive,hollow,field;
-  return (s,quality)=>{
-    const {map,time}=s.world;
-    if(!ocean && map===0)ocean=lilyOcean(stage,interior,l,b,u,mask,test);
-    ocean?.(map===0,quality,s);
-    // Each later valley is built during the celebration before it.
-    if(!hive && (map===1 || s.level===4 && s.cheer>(b?.22:.06)))
-      hive=honeycombHeights(stage,interior,l,b,u,mask,test);
-    hive?.(map===1,quality,s);
-    if(!hollow && (map===2 || s.level===9 && s.cheer>(b?.32:.09)))
-      hollow=bluebellHollow(stage,interior,l,b,u,mask,test);
-    hollow?.(map===2,quality,s);
-    if(!field && (map===3 || s.level===14 && s.cheer>(b?.32:.09)))
-      field=dandelionMeadow(stage,interior,l,b,u,mask,test);
-    field?.(map===3,quality,s);
-    const k=ease((time-(b?3.06:0))/.78);
-    stage.visible=k>.004;
-    stage.scale.setScalar(Math.max(.001,k));
-    interior.visible=(b?s.eye.z<l.depth:s.eye.z>0)&&inSight(l,b?l.depth:0,s.eye,s.gaze);
+  const jobs=[],shown=[];
+  // One small part of a world, or all that is left of it.
+  function build(map,whole){
+    const job=jobs[map]??=worlds[map](stage,interior,l,b,u,mask,test);
+    do{
+      const {done,value}=job.next();
+      if(done)shown[map]=value;
+    }while(whole&&!shown[map]);
+  }
+  return {
+    // True while there was still something to do.
+    prepare(map){
+      if(shown[map])return false;
+      build(map,false);return true;
+    },
+    update(s,quality){
+      const {map,time}=s.world;
+      if(!shown[map])build(map,true);
+      shown.forEach((world,i)=>world(i===map,quality,s));
+      const k=ease((time-(b?3.06:0))/.78);
+      stage.visible=k>.004;
+      stage.scale.setScalar(Math.max(.001,k));
+      interior.visible=(b?s.eye.z<l.depth:s.eye.z>0)&&inSight(l,b?l.depth:0,s.eye,s.gaze);
+    },
   };
 }
 export function woodland(root,layout,uniforms){
@@ -58,7 +67,11 @@ export function woodland(root,layout,uniforms){
   const a=portal(root,layout,false,u),b=portal(root,layout,true,u);
   return {update(s,quality,scene){
     u.veil.value=scene.mist;u.wind.value=s.world.wind;
-    a(s,quality);b(s,quality);
+    a.update(s,quality);b.update(s,quality);
+    // Once the last crossing of a valley has its first arrival, the next
+    // valley grows a little each frame, so the change never holds one up.
+    const next=mapFor(nextLevel(s.level));
+    if(s.arrived&&next!==s.world.map)a.prepare(next)||b.prepare(next);
   },dispose(){
     u.cloudy.value.dispose();
   }};

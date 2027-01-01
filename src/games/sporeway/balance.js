@@ -1,5 +1,5 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,random,paint } from './craft.js';
+import { Clay,TAU,group,random,responsive } from './craft.js';
 import { ARM,HOOK,hintFor as hint } from './scales.js';
 import { NODES } from './links.js';
 import { acorn,varnish } from './frond.js';
@@ -83,8 +83,7 @@ function post(w,floor){
 }
 export function balance(parent,s,u){
   const w=s.track.scales,root=group(parent),bend=bender(root,u),stairs=s.track.edges[1],D=w.radius*.74;
-  const make=()=>{const o={focus:{value:0},glow:{value:0},wave:{value:9}};return {...o,mat:paint({...u,...o},'','',surface,{},'uniform float focus,glow,wave;')}};
-  const plain=make(),red=make();
+  const plain=responsive(u,surface),red=responsive(u,surface);
   // The way down is the same rope walk as before, with its joint at each end.
   const L=stairs.start.distanceTo(stairs.end),x=Array.from({length:NODES},(_,i)=>stairs.live(i/(NODES-1),V()));
   bend.view(geometry('rope',L),{x,side:x.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0});
@@ -104,7 +103,7 @@ export function balance(parent,s,u){
     return c.mesh(root,i?plain.mat:red.mat);
   });
   const nutMats=w.nuts.map(()=>({value:0}));
-  const nuts=w.nuts.map((n,i)=>acorn().mesh(root,paint({...u,focus:nutMats[i]},'','',varnish,{},'uniform float focus;')));
+  const nuts=w.nuts.map((n,i)=>acorn().mesh(root,varnish(u,nutMats[i])));
   return k=>{
     const grow=ease(k);bend.grow(grow);root.visible=k>.001;
     yoke.rotation.z=-w.inward*w.tilt;

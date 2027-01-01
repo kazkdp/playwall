@@ -26,6 +26,12 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: code clean-up
+- Decision (Claude): fix the two places the game could freeze without touching how it looks. Worlds are generators that woodland.js advances one part a frame (largest part about 6 ms on a desktop, against 75-90 ms for a whole bank before). Later shaders are listed in `later.js` and warmed by the wall's `warmMaterials`; the cost is roughly 18 more shaders while loading, at 57-145 ms each on Quest (numbers from December's loading reports), so an estimated 1-2.5 s.
+- Fixed a leak: every crossing and replay left its shader materials in memory.
+- Crossings 5, 8, 12, 13 and 15-20 keep the older bridge designs on purpose until Kas agrees new ones.
+- Open: frame time on Quest, heaviest in Bluebell Hollow with both banks in view. Everything left to cut there would change the look, so it is Kas's choice.
+
 ## 2027-01-01 — Sporeway: Dandelion Meadow
 - Decision (Claude, from Kas's "if dandelions, go big and massive"): seed heads are spheres filled in by the shader, so size and number cost almost no triangles. Bank 133-143k triangles, below Bluebell Hollow.
 - They are see-through, so the cost is in pixels instead. Open: frame time on Quest with the great clock filling the view. When the game's quality drops, heads skip their far side.

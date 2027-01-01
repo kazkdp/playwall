@@ -1,5 +1,5 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,paint } from './craft.js';
+import { Clay,TAU,group,responsive,spline } from './craft.js';
 import { HANG } from './boat.js';
 import { bender,outward,ropeLay } from './linkage.js';
 
@@ -69,15 +69,10 @@ function wheel(){
 }
 function crook(f,at,dir){
   // A shepherd's crook grows from the back of each lip and holds the rope.
-  const g=new Clay(),x=-f.inward*.1,p=[],r=[];
+  const g=new Clay(),x=-f.inward*.1,r=[];
   const foot=at.y-HANG;
-  const line=[V(at.x+x,foot-.05,at.z+dir*.012),V(at.x+x*1.04,foot+.1,at.z+dir*.016),V(at.x+x*1.02,foot+.24,at.z+dir*.012),
-    V(at.x+x*.86,foot+.345,at.z+dir*.006),V(at.x+x*.48,foot+.39,at.z),V(at.x+x*.12,foot+.374,at.z),V(at.x,foot+HANG+.006,at.z)];
-  for(let k=0;k<line.length-1;k++)for(let i=0;i<8;i++){
-    const t=i/8,a=line[Math.max(0,k-1)],b=line[k],c=line[k+1],d=line[Math.min(line.length-1,k+2)];
-    p.push(V(...['x','y','z'].map(q=>.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t*t+(3*b[q]-a[q]-3*c[q]+d[q])*t*t*t))));
-  }
-  p.push(line.at(-1));
+  const p=spline([V(at.x+x,foot-.05,at.z+dir*.012),V(at.x+x*1.04,foot+.1,at.z+dir*.016),V(at.x+x*1.02,foot+.24,at.z+dir*.012),
+    V(at.x+x*.86,foot+.345,at.z+dir*.006),V(at.x+x*.48,foot+.39,at.z),V(at.x+x*.12,foot+.374,at.z),V(at.x,foot+HANG+.006,at.z)],8);
   p.forEach((_,i)=>r.push(.0165-.0095*i/p.length+.0013*Math.sin(i*1.9)));
   g.tag=WOOD;g.cord(p,r,0x8a5a34,14);
   g.tag=BRASS;g.bean(at.x,at.y,at.z,.0125,.0125,.0125,0xe9ab46,16,10,0);
@@ -120,9 +115,7 @@ export const surface=`
 `;
 export function coracle(parent,s,u){
   const f=s.track.boat,root=group(parent),bend=bender(root,u);
-  const make=(focus=0,glow=0)=>{const o={focus:{value:focus},glow:{value:glow},wave:{value:9}};
-    return {...o,mat:paint({...u,...o},'','',surface,{},'uniform float focus,glow,wave;')}};
-  const body=make(0,1),grip=make(),plain=make();
+  const body=responsive(u,surface,1),grip=responsive(u,surface),plain=responsive(u,surface);
   const g=new Clay(),L=f.length;
   outward(g,()=>ropeLay(g,L,0,0,.0066,-L/2,L/2,Math.PI*Math.round(L*56)/L,6));
   bend.view(g,{x:f.rope,side:f.rope.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0});

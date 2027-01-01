@@ -61,7 +61,7 @@ function colonies(g,len,rand){
 }
 const honeyCut=0xffce87;
 function deck(g,e){
-  const {kind,length,center}=e,log=kind==='log',slide=['chute','bank','spiral'].includes(kind);
+  const {kind,length,center}=e,log=kind==='log',slide=kind==='chute'||kind==='bank';
   const rand=random(871),r=e.width/2;
   const rows=Math.ceil(length*(log?48:30)),n=log?56:24;
   const sides=[],lines=[[],[]];
@@ -106,7 +106,7 @@ function deck(g,e){
     g.vertex(q.x,q.y,q.z,lip?honeyCut:top?wood:flake>.24?0x995533:0x673520,
       top?.86+.11*Math.cos(v*16+i*.22):.66+rand()*.16+.16*flake);
   });
-  for(let j of [0,rows]){
+  for(const j of [0,rows]){
     const p=sample(e,j/rows,V(),false).sub(center);
     if(kind==='seesaw') p.y=0;
     p.y-=.026;
@@ -198,6 +198,8 @@ const grain=`
     c*=.95-.36*pow(.5+.5*ring,4.)-.28*exp(-r*85.);
   }
 `;
+const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle],['wheels',daisies],
+  ['scales',balance],['vine',peapod],['sleeper',sleeper]];
 export function construction(root,u){
   const mat=paint({...u,tap:{value:0},span:{value:1},flex:{value:0},focus:{value:0}},
     'uniform float span,flex,focus,tap;',motion,grain);
@@ -205,13 +207,16 @@ export function construction(root,u){
   let track,stage,models,flag,reed,rack,links;
   function rebuild(s){
     if(stage){
-      stage.traverse(o=>o.geometry?.dispose());
+      stage.traverse(o=>{
+        o.geometry?.dispose();
+        if(o.material!==mat&&o.material!==still)o.material?.dispose();
+      });
       stage.removeFromParent();
     }
     stage=group(root);track=s.track;
     models=track.pieces.map(p=>buildPiece(stage,p.design,mat));
     flag=reed=null;
-    links=track.chain?linkage(stage,s,u):track.fern?frond(stage,s,u):track.draw?bascule(stage,s,u):track.boat?coracle(stage,s,u):track.wheels?daisies(stage,s,u):track.scales?balance(stage,s,u):track.vine?peapod(stage,s,u):track.sleeper?sleeper(stage,s,u):null;
+    links=puzzles.find(([key])=>track[key])?.[1](stage,s,u);
     const l=s.layout,g=new Clay();
     // Fresh-cut tops with growth rings, for pieces seen this close.
     for(const p of track.chain?.pieces??(track.fern?[track.fern.acorn]:track.draw?[{base:track.draw.peg}]:track.scales?track.scales.nuts:[])){

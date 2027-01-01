@@ -36,7 +36,7 @@ export function advanceLight(s,dt){
   d.y=a[1]*r+b[1]*f;
   d.amber=a[2]*r+b[2]*f;
   d.dark=a[3]*r+b[3]*f;
-  const shower=s.def.mood==='rain'?ease(f/.26)*ease((1-f)/.32):0;
+  const shower=s.def.rain?ease(f/.26)*ease((1-f)/.32):0;
   d.rain=shower*(.81+.16*Math.sin(.71*time)+.03*Math.sin(time*2.3));
   d.mist=Math.min(1,(a[4]*r+b[4]*f)*(.92+.08*Math.cos(.24*time))+.29*d.rain);
   const step=1-Math.exp(-dt*3.7);

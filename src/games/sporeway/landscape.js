@@ -4,7 +4,7 @@ import { ease } from './layout.js';
 
 // Both ends of a crossing are in the same valley. A return to the heights
 // after A Thousand Wishes brings back the neighbours that settled there.
-export const maps=[
+const maps=[
   {name:'Lily Ocean'},
   {name:'Honeycomb Heights'},
   {name:'Bluebell Hollow'},
@@ -16,11 +16,10 @@ export const celebration=3.2;
 
 export function landscape(){
   return {time:0,map:0,entered:0,wind:0,light:daylight(),
-    villages:maps.map(()=>({count:0,celebrated:false,residents:[],arrivedAt:0}))};
+    villages:maps.map(()=>({count:0,celebrated:false,residents:[]}))};
 }
 export function arrive(world,{id,type,pack,seed}){
   const village=world.villages[world.map];
-  if(!village.count)village.arrivedAt=world.time;
   // Keep identities, never a reference to a previous puzzle or its track.
   if(village.count<3)village.residents.push({id,type,pack,seed,ready:world.time+1.4});
   village.count++;

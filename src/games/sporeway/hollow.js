@@ -2,7 +2,7 @@ import { Vector4 } from 'three';
 import { Clay,group,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
-import { aperture } from './bank.js';
+import { aperture,backdrop,behindGlass,shelves } from './bank.js';
 import { amble } from './homeward.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
 import { meadow,carpet,giants,fallenBell,bulbHome,bulbDoor,burrow,snailRide,fireflies,deck,foothold,rim } from './hollow-garden.js';
@@ -11,37 +11,29 @@ import { meadow,carpet,giants,fallenBell,bulbHome,bulbDoor,burrow,snailRide,fire
 // of a hand to bells as big as houses. The travellers walk out of a bell
 // that has bowed to the ground and go home into the glowing bulb of another.
 // The glass also cuts through the turf: under the flowers lies a burrow.
-export function bluebellHollow(stage,interior,l,home,u,mask,test){
-  const {x,w,bank,front,edge}=aperture(stage,interior,l,home,mask,'hollow');
+// Yields between small parts, see woodland.js.
+export function* bluebellHollow(stage,interior,l,home,u,mask,test){
+  const view=aperture(stage,interior,l,home,mask,'Hollow'),{x,w,bank,front,edge}=view;
   const rand=random(home?733:419);
   const uniforms={...u,home:{value:+home},foot:{value:V(x,+home,l.sill)},
     wind:{value:0},ring:{value:0},snail:{value:new Vector4()}};
   const inner=hollowMaterial(uniforms,test),outer=hollowMaterial(uniforms);
-  const shell=new Clay();
-  shell.grid(24,12,(a,b)=>{
-    const t=(a-.5)*Math.PI,k=(b-.5)*Math.PI,r=16*Math.cos(k);
-    shell.vertex(r*Math.sin(t),16*Math.sin(k),-.001-r*Math.cos(t),0xffffff);
-  },false);
-  const dome=shell.mesh(bank,hollowSky(uniforms,test));
-  dome.name='Hollow sky';dome.renderOrder=6;
+  const dome=backdrop(bank,hollowSky(uniforms,test),'Hollow');
 
   const g=new Clay();
   // Near things first, so they hide the detail behind them.
   if(home)bulbHome(g,x);else fallenBell(g,x);
-  burrow(g,l,+home,x,rand);
+  yield;burrow(g,l,+home,x,rand);yield;
   if(home)snailRide(g);
-  giants(g,home,x,rand);
-  meadow(g,home,x);
-  carpet(g,home,x,rand);
+  yield* giants(g,home,rand);
+  meadow(g,home,x);yield;
+  yield* carpet(g,home,x,rand);
   const essential=g.index.length;
   fireflies(g,rand);
-  const world=g.mesh(bank,inner);
+  const world=yield* g.pourInto(bank,inner);
   world.name=home?'Bulb home':'Fallen bell';
-  const back=new Clay(),lip=new Clay(),ground=new Clay(),frame=new Clay();
-  deck(back,x,home?-.30:-.82,0,l.sill);
-  deck(lip,x,0,l.sill,l.sill);
-  back.mesh(bank,inner).name='Hollow shelf';
-  lip.mesh(front,outer).name='Hollow lip';
+  shelves(view,deck,l,home,inner,outer,'Hollow');yield;
+  const ground=new Clay(),frame=new Clay();
   foothold(ground,l,w,+home);
   ground.mesh(front,outer).name='Hollow foothold';
   rim(frame,edge,l.floor-l.y,rand);
@@ -52,11 +44,7 @@ export function bluebellHollow(stage,interior,l,home,u,mask,test){
     hinge=group(bank,x-.090,0,-.078);
     coat.mesh(hinge,inner).name='Hollow door';
   }
-  // Only the window can show them, wherever the player looks.
-  const visible=edge.reduce((r,p)=>Math.max(r,p.length()),0);
-  for(const mesh of [dome,world]){
-    mesh.geometry.boundingSphere.center.set(0,0,0);mesh.geometry.boundingSphere.radius=visible;
-  }
+  behindGlass(edge,[dome,world]);
   const at=V();
   let last=0,chime=-5;
   return (show,quality,s)=>{

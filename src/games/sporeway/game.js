@@ -11,6 +11,7 @@ import { travellers } from './travellers.js';
 import { bird } from './bird.js';
 import { effects } from './effects.js';
 import { cutout } from './cutout.js';
+import { later } from './later.js';
 import { audio } from './audio.js';
 
 export default {
@@ -32,6 +33,7 @@ export default {
     });
     const groves=woodland(root,layout,uniforms),bridge=construction(root,uniforms);
     const crowd=travellers(root,uniforms),robin=bird(root,uniforms);
+    const warmMaterials=later(uniforms);
     let playing=false,quality=1;
     function draw(dt){
       const s=state;
@@ -51,7 +53,7 @@ export default {
     const probe={state,z,go:i=>start(state,i)};
     if(import.meta.env?.DEV)window.__sporeway=probe;
     return {
-      state,
+      state,warmMaterials,
       opened(){
         if(playing||state.phase==='disposed')return;
         playing=true;audioBus.open();
@@ -71,6 +73,7 @@ export default {
         if(state.phase==='disposed')return;
         if(import.meta.env?.DEV && window.__sporeway===probe)delete window.__sporeway;
         playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
+        for(const m of warmMaterials)m.dispose();
         root.removeFromParent();disposeGame(root);
       },
     };

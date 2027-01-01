@@ -188,7 +188,7 @@ export function travellers(root,uniforms){
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='bird';
-    const kind=a?.edge.kind,slide=mode==='walk'&&(kind==='spiral'||kind==='bank'||kind==='chute');
+    const kind=a?.edge.kind,slide=mode==='walk'&&(kind==='bank'||kind==='chute');
     const hop=mode==='flight',glide=hop&&type==='parasol';
     const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call'||s.bird.mode==='carry';
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);

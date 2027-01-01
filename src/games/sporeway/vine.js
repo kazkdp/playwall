@@ -1,4 +1,4 @@
-import { V,clamp,ease } from './layout.js';
+import { V,clamp } from './layout.js';
 import { NODES } from './links.js';
 import { nextUp,hopIn,hopOut,ride } from './boat.js';
 

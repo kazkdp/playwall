@@ -4,7 +4,7 @@ import { V,clamp,ease } from './layout.js';
 // petals on each are long enough to walk on, and they meet at an angle, so
 // there is just one way round for every flower.
 const TAU=Math.PI*2,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const a=V(),b=V();
+const a=V();
 export function wheels(layout,start,end){
   const span=end.z-start.z,d=span/6,bow=Math.min(.072,d*.3),reach=Math.hypot(d,bow);
   const first=[1.35,-2.2,-1.15];

@@ -191,12 +191,13 @@ const surface=`
   c+=(vec3(1.,.72,.2)+pigment*.6)*1.5*exp(-front*front*620.)*exp(-wave*1.25)*step(wave,3.);
 `;
 
+export const ropework=(u,own,skin=surface,extra='')=>paint({...u,...own},header,motion,skin,{},uniforms+extra);
 // Draw any number of models, each bent along its own live nodes.
 export function bender(root,u,skin=surface,extra=''){
   const rest=Array.from({length:NODES},()=>V());
   const own={nodes:{value:rest},sides:{value:rest},grow:{value:1},len:{value:1},
     spin:{value:[0,0]},open:{value:[0,0]},focus:{value:0},wave:{value:9},from:{value:0}};
-  const mat=paint({...u,...own},header,motion,skin,{},uniforms+extra);
+  const mat=ropework(u,own,skin,extra);
   let grow=1;
   const view=(clay,p)=>{
     const m=clay.mesh(root,mat);m.frustumCulled=false;
