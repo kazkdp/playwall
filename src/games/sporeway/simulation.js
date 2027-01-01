@@ -14,6 +14,8 @@ import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { obstruction,react } from './reactions.js';
 import { visit } from './visitor.js';
+import { trouble,trip } from './incidents.js';
+import { adrift } from './trouble.js';
 import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 
 const ahead=V(),tmp=V(),target=V();
@@ -50,7 +52,9 @@ export function start(s,index){
   track.exit.end.z+=track.exit.length;
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],entry));
   const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
-  Object.assign(s,{def,level:index,track,folk,bird,clock:0,arrived:0,
+  track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
+  for(const e of track.edges)e.sway=track.sway;
+  Object.assign(s,{def,level:index,track,folk,bird,trouble:trouble(def),clock:0,arrived:0,
     phase:'opening',cheer:0,nextHint:7,farewell:0,door:0});
   advanceLight(s,0);
   for(const h of s.palms) h.held=h.passenger=null;
@@ -310,6 +314,8 @@ function wait(s,a,dt){
   }
   if(a.age>patience){a.from.copy(a.p);a.edge=s.track.entry;a.u=.04;mode(a,'return');s.emit('puff',a.p)}
 }
+// Not in anybody's way on the path.
+const aside=new Set(['done','palm','pinch','perch','hang','float','bird']);
 function walk(s,a,dt){
   const e=a.edge;
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
@@ -335,7 +341,7 @@ function walk(s,a,dt){
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
   // Reserve space across a seam too.
-  for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch' && b.mode!=='perch'){
+  for(const b of s.folk) if(b!==a && !aside.has(b.mode)){
     const sep=a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
     if(b.inset || b.hover)continue;
@@ -355,7 +361,9 @@ function walk(s,a,dt){
     s.emit(hand?'skid':'bop',a.p,a.type);
   }
   a.jam=jam;
-  if(hand)blocked=true;
+  if(hand||a.hold)blocked=true;
+  // Nobody sets out into a storm.
+  if(s.trouble?.shut && e===s.track.entry && left<.012)blocked=true;
   // Panic never crosses an unsupported seam or reverses into a follower.
   const gag=s.clock>=a.cue&&s.clock<a.until?a.gag:null;
   const back=gag==='reverse'&&!last;
@@ -490,6 +498,7 @@ function updateActor(s,a,dt){
       break;
     }
     case 'perch': wait(s,a,dt);break;
+    case 'hang': case 'float': adrift(s,a,dt);break;
     case 'fall': rescue(s,a);break;
   }
   // Once a step-off starts, the supporting hand cannot recapture the
@@ -498,7 +507,7 @@ function updateActor(s,a,dt){
   for(const h of s.palms){
     // A waiting traveller can hop sideways onto a deliberately offered
     // palm. A pass over a moving line should never sweep up the queue.
-    if(catches(h,a.prev,a.p) || h.open && h.seen && (a.mode==='perch' || a.mode==='walk' && a.wait>.17) &&
+    if(catches(h,a.prev,a.p) || h.open && h.seen && (a.mode==='perch' || a.mode==='hang' || a.mode==='float' || a.mode==='walk' && a.wait>.17) &&
       h.p.distanceTo(a.p)<.134 && h.p.y<a.p.y+.025 && h.p.y>a.p.y-.082 &&
       h.p.z>a.p.z-.018 && h.velocity.lengthSq()<.12){
       if(board(s,a,h)) break;
@@ -533,6 +542,7 @@ function tick(s,dt){
   }
   s.door=Math.max(0,s.door-dt*.66);
   mechanisms(s,dt);
+  trip(s,dt);
   for(const a of s.folk) updateActor(s,a,dt);
   if(s.def.bird) visit(s,dt,fall);
 }

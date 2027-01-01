@@ -145,6 +145,7 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
     uniform float clock, night, harvest, welcome;
     uniform vec4 sunPath,weather;
     ${header}
+    ${uniforms.swayLine?'uniform vec4 swayLine;uniform vec3 swayPush;uniform vec2 swayFoot;':''}
     void main(){
       vec3 p=position,n=normal;
       pigment=color;local=p;id=part;
@@ -155,7 +156,11 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
         n=mat3(instanceMatrix)*n;
       #endif
       norm=normalize(n);
-      vec4 mv=modelViewMatrix*obj;
+      ${uniforms.swayLine?`
+      // Crossings lean with a storm, feet and both ends stay put.
+      vec4 w=modelMatrix*obj;
+      w.xyz+=swayPush*sin(3.14159265*clamp(dot(w.xyz,swayLine.xyz)+swayLine.w,0.,1.))*clamp((w.y-swayFoot.x)*swayFoot.y,0.,1.2);
+      vec4 mv=viewMatrix*w;`:'vec4 mv=modelViewMatrix*obj;'}
       viewDir=-mv.xyz;
       gl_Position=projectionMatrix*mv;
     }`,

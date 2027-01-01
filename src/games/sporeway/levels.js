@@ -3,12 +3,13 @@
 // A `rope` is pulled off its reel (rope.js),
 // `wheels` turn on the spot (wheels.js), a `vine` swings (vine.js) and `links`
 // snap together in any order (links.js).
+// `trouble` is what goes wrong on the way over (incidents.js).
 // Every kind of crossing comes once before any comes back, so a short visit
 // sees them all (Kas, 2027-01-01). The others are new designs of those kinds.
 export const levels=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope']}],
+    [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope'],trouble:'wind'}],
   ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
   ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true}],
   ['The Long Rope','red chanterelle puff',[[0,0],[1,0]],[['rope',0,1]],{rope:true}],
@@ -32,7 +33,7 @@ export const levels=[
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['poppy','poppy','poppy'],geared:true}}],
+    {wheels:{looks:['poppy','poppy','poppy'],geared:true},trouble:'wind'}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
   ['The Rolling Logs','glow brown chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['log','log','log'],roll:true}}],

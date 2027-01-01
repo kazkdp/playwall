@@ -19,6 +19,7 @@ const sounds={
   surprise:[.36,905,.56,.18,.18,2],puff:[.45,659,.53,.93,.16,2],
   flower:[.7,419,2.44,.15,.12,2],wing:[.46,226,.71,.97,.24,1],
   bird:[.56,1824,1.27,.084,.2,3],shoo:[.51,1320,.35,.14,.26,3],
+  saved:[.52,1318,1.5,.03,.17,2],gust:[2.9,420,1.6,1,.5,3],
   call:[.75,881,1.37,.13,.26,3],cheer:[.77,841,1.26,.17,.23,3],
   lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
   bell:[1.53,681,1,0,.154,2],tinkle:[1.25,1487,1,0,.042,0],grass:[1.14,1200,1,1,.078,0],
@@ -67,7 +68,7 @@ function sound(ctx,name,[duration,base,ratio,noise]){
     const white=Math.random()*2-1;
     low+=(white-low)*.09;high+=(white-high)*.64;
     const tap=.68*Math.sin(angle)+.27*Math.sin(angle*2.013)+.19*Math.sin(angle*3.21)*Math.exp(-6*k);
-    const env=voice?Math.sin(k*Math.PI)**.73*(.64+.35*Math.cos(t*34)):
+    const env=name==='gust'?Math.sin(k**.6*Math.PI)**1.5*(.8+.2*Math.sin(t*9)):voice?Math.sin(k*Math.PI)**.73*(.64+.35*Math.cos(t*34)):
       Math.min(1,i/72)*Math.exp(-k*(noise>.7?3:6))*(1-k);
     // A dry attack, then the hollow body and a much shorter edge knock.
     const grain=wooden?(.46*(high-low)*Math.exp(-39*k)+.27*Math.sin(angle*2.73)*Math.exp(-9*k)):0;
@@ -150,7 +151,7 @@ export function audio(output){
     if(head)toEar.copy(head.matrixWorld).invert().multiply(root.matrixWorld);
     for(const v of pool)if(v.until>ctx.currentTime)move(v.pan,v.point);
     const {map,time,wind,light,villages}=s.world;
-    const {dark,rain}=light,l=s.layout;
+    const {dark,rain}=light,l=s.layout,gale=s.trouble?.force??0;
     if(previousMap!==map){previousMap=map;next=ctx.currentTime+1.4}
     if(map===2 && villages[2].count!==bells){
       bells=villages[2].count;
@@ -168,9 +169,9 @@ export function audio(output){
       // Slow swells wash against each window in turn.
       const swish=map===0?.012+.04*Math.max(0,Math.sin(time*.52+i*2.4))**2:0;
       const breeze=.039+.009*Math.sin(time+i)+wind*(map===3?.057:.018);
-      const level=i&&time<3.58?0:swish+breeze+.039*rain;
+      const level=i&&time<3.58?0:swish+breeze+.039*rain+.16*gale;
       loop.gain.gain.setTargetAtTime(level,ctx.currentTime,.21);
-      loop.filter.frequency.setTargetAtTime(beds[map][i]+123*Math.sin(time*.63)+rain*740,ctx.currentTime,.24);
+      loop.filter.frequency.setTargetAtTime(beds[map][i]+123*Math.sin(time*.63)+rain*740+gale*420,ctx.currentTime,.24);
     }
     if(ctx.currentTime>next){
       next=ctx.currentTime+2.6+Math.random()*4.7;

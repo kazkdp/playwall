@@ -15,6 +15,8 @@ export function place(e,u,out){
   sample(e,u,out);
   const held=e.temporary;
   if(held && !e.piece) onBoard(out.sub(e.center),held);
+  const w=e.sway;
+  if(w?.x)out.x+=w.x*Math.sin(Math.PI*clamp((out.z-w.z0)/w.span,0,1));
   return out;
 }
 const onBoard=(p,{scale,tilt,rotation,pos})=>p.multiplyScalar(scale).applyEuler(turn.set(tilt,rotation,0,'YXZ')).add(pos);

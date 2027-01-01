@@ -53,6 +53,7 @@ export function expression(a,t,out){
       if(a.gag==='late'&&start<.76){eyes=1+.5*ease((start-.5)*5);break}
       arms=k*(1.49+.38*Math.sin(start*28));eyes+=k*.38;pitch=-.13*k;break;
     case 'freeze':eyes+=.57*k;arms=.91*k;pitch=.16*k;break;
+    case 'brace':tuck=.34*k;arms=1.25*k;eyes-=.55*k;break;
     case 'hide':tuck=.73*k;arms=2.66*k;eyes-=.87*k;break;
     case 'duck':tuck=k;pitch=-.54*k;arms=1.46*k;eyes-=.93*k;break;
     case 'trip':case 'bump': {
