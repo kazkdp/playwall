@@ -1,17 +1,19 @@
 import { wind } from './wind.js';
+import { dragonfly } from './dragonfly.js';
 
 // What can go wrong, by the name a row in levels.js gives as `trouble`. Each
 // has `step(s,t,dt)`. `t.mode` starts at 'wait' and ends at 'done'.
-const kinds={wind};
+const kinds={wind,dragonfly};
 
 export function trouble(def){
   const kind=def.trouble;
   return kind?{kind,mode:'wait',time:0,force:0,dir:1,lost:[],shut:false}:null;
 }
-export function trip(s,dt){
+// `watch` is what everybody looks at, `fall` lets go of somebody in the air.
+export function trip(s,dt,fall){
   const t=s.trouble;
   if(!t||t.mode==='done')return;
-  t.time+=dt;
+  t.time+=dt;t.fall=fall;
   kinds[t.kind].step(s,t,dt);
   for(const a of t.lost){
     if(a.mode==='pinch'||a.mode==='palm')a.helped=true;

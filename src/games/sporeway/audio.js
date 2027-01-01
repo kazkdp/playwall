@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
+import { ease } from './layout.js';
 
 // duration, resonant partial, sweep ratio, breath, level, priority.
 // Render each transient once. The only one-shot nodes are the buffer
@@ -18,7 +19,7 @@ const sounds={
   palm:[.21,730,1.43,.22,.13,2],hello:[.29,784,1.29,.13,.135,2],
   surprise:[.36,905,.56,.18,.18,2],puff:[.45,659,.53,.93,.16,2],
   flower:[.7,419,2.44,.15,.12,2],wing:[.46,226,.71,.97,.24,1],
-  bird:[.56,1824,1.27,.084,.2,3],shoo:[.51,1320,.35,.14,.26,3],
+  boing:[.5,146,2.6,.05,.36,3],shoo:[.51,1320,.35,.14,.26,3],
   saved:[.52,1318,1.5,.03,.17,2],gust:[2.9,420,1.6,1,.5,3],
   call:[.75,881,1.37,.13,.26,3],cheer:[.77,841,1.26,.17,.23,3],
   lark:[.79,2380,1.27,.03,.073,0],frog:[.61,296,.57,.09,.099,0],
@@ -31,7 +32,7 @@ const sounds={
 function sound(ctx,name,[duration,base,ratio,noise]){
   const sr=24000,buf=ctx.createBuffer(1,sr*duration,sr),d=buf.getChannelData(0);
   const wooden=/^(snap|clack|lock|test|timber|step)$/.test(name);
-  const voice=/hello|surprise|shoo|call|bird|cheer|insect/.test(name);
+  const voice=/hello|surprise|shoo|call|cheer|insect/.test(name);
   let angle=0,low=0,high=0;
   for(let i=0;i<d.length;i++){
     const t=i/sr,k=t/duration;
@@ -160,8 +161,11 @@ export function audio(output){
     // The joint sings higher as two ends come together.
     const near=s.track.chain?.hum??0,point=s.track.chain?.lean;
     if(point)move(hum.pan,point.from.x[point.end?12:0]);
-    hum.gain.gain.setTargetAtTime(s.phase==='crossing'?.1*near:0,ctx.currentTime,.03);
-    hum.src.frequency.setTargetAtTime(196*2**(near*1.35),ctx.currentTime,.03);
+    // The same voice buzzes for a pair of wings.
+    const t=s.trouble,buzz=t?.buzz??0;
+    if(buzz)move(hum.pan,t.p);
+    hum.gain.gain.setTargetAtTime(s.phase!=='crossing'?0:buzz?buzz*(.10+.05*Math.sin(time*61)):.1*near,ctx.currentTime,.02);
+    hum.src.frequency.setTargetAtTime(buzz?104+34*t.vel.length()+(t.mode==='aim'?40*ease(t.time):0):196*2**(near*1.35),ctx.currentTime,.03);
     for(let i=0;i<2;i++){
       const loop=loops[i];
       landmark.copy(i?s.track.exit.start:s.track.entry.end);

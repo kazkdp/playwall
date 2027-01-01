@@ -74,7 +74,13 @@ export function effects(root){
       shadow(a.p,(a.hand||a.push)?.036:.049,.038,a,amber*(1-dark));
     for(const p of s.track.pieces) if(p.home && p.base.y<l.floor+.12 && s.clock>3.8)
       shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
-    if(s.bird.mode!=='away'&&!s.bird.done)shadow(v.set(l.x,l.y+.007,s.bird.p.z),.23,.145);
+    // Whatever flies over throws its shadow, wide on the floor, small on the path.
+    const over=s.trouble?.watch;
+    if(over){
+      shadow(v.set(over.x,l.floor+.004,over.z),.62,.5);
+      const near=ease(1-Math.abs(over.x-l.x)/.34);
+      if(near>.05&&over.z>l.sill&&over.z<l.depth-l.sill)shadow(v.set(l.x,l.y+.006,over.z),.108,.05+.2*near);
+    }
     for(const q of pool) if(q.life>0){
       q.life-=dt;q.vel.y-=dt*.83;q.p.addScaledVector(q.vel,dt);
       if(q.wood && !q.bounced && q.vel.y<0 && (q.p.y<=l.floor+.004 ||

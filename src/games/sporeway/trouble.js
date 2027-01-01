@@ -21,7 +21,7 @@ export function busy(s,count=3){
   const on=onBridge(s,0),most=Math.min(count,Math.ceil(s.folk.length/2));
   return on.length>=most&&on.some(a=>a.p.z>s.layout.sill+s.layout.span*.42);
 }
-function letGo(s,a,name){
+export function leave(s,a,name){
   a.hand=a.push=a.destination=a.gag=a.focus=a.drop=a.spot=null;a.jam=a.hold=false;
   a.inset=a.lean=a.slope=a.speed=a.wait=0;a.roll=a.stream=a.alone=0;a.lock=.1;
   a.mode=name;a.age=0;a.from.copy(a.p);a.saved=a.helped=false;
@@ -29,9 +29,9 @@ function letGo(s,a,name){
   s.emit('surprise',a.p,a.type);
 }
 // Over the edge, but both hands still have hold of it. `side` is the way off.
-export function hang(s,a,side){letGo(s,a,'hang');a.side=side;a.grip=V()}
+export function hang(s,a,side){leave(s,a,'hang');a.side=side;a.grip=V()}
 // Off the bridge and away on the air.
-export function float(s,a,x,y,z){letGo(s,a,'float');a.vel=V(x,y,z)}
+export function float(s,a,x,y,z){leave(s,a,'float');a.vel=V(x,y,z)}
 
 // How far below its hands somebody hangs, and the face above the rim.
 const CHIN=.031;
