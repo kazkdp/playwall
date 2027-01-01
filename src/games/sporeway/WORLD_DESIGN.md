@@ -24,6 +24,19 @@ The Lily Ocean, Honeycomb Heights, Bluebell Hollow, Dandelion Meadow, the Lanter
 - Life in the deep: a manta and her calf circle under the window. They read well there because they are near and dark water is behind them.
 - Tried and removed: flying rays across the planet. At that size they read as dirt.
 
+### Platforms and doors, the parts seen every time (Kas, 2027-01-01)
+From the second pass over the Lily Ocean. Kas: these must be high quality, never a lifeless grey slab, and may be smaller or thinner.
+- Make the ledge one living thing with a thin edge, a raised rim on the sides and a round end. Look for cuts at the back corners and under it. Keep the walking lane exactly flat and the footprint unchanged, because bridges and dropped mushrooms depend on it.
+- Give the surface relief in the shader: work out the slope between two veins (or planks, or cells) and tilt the normal by it. Light then moves over it as you lean, for no triangles.
+- Show a low eye something underneath. Small children look at the belly of the ledge, so it gets its own ribs and colour.
+- Mark the way with a trace of use, such as settled pollen. Keep it fine: big specks look like confetti.
+- Look through the open door, from straight on and from the side. Here the hall had holes, petals cut through it and the door went grey once open. Light the inside of each leaf from the hall.
+- A door frame needs a frame: a ring of small petals, then a bead, then the hall. The same surface at a smaller size is enough.
+- Layered leaves must share one curve with an offset, or the short ones cut through the tall ones.
+- Windows drawn as plain bright dots look like fried eggs. A thin dark frame, a cross bar and a gradient make them windows.
+- Patterns that zigzag along one line come from a closed `grid`: its last column squeezes the whole pattern into one cell. Pass `false`, go once round and put the seam where nobody looks.
+- Check the view at a seated child's height too (`survey` lowers the ledge). Anything measured from the floor can end up in the wrong place.
+
 ### What Honeycomb Heights showed
 - Cells traced in the shader beat modelled ones. Parallax inside a flat surface gives thousands of rooms, each with a floor, a back wall and somebody's shadow, for one smooth shape.
 - Repeat one thing at every distance. The same comb is a doorway at 20 cm, a curtain at 3 m and a city in the haze at 10 m.

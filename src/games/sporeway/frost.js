@@ -1,5 +1,5 @@
 import { BufferGeometry,Mesh,Vector4 } from 'three';
-import { Clay,group,random } from './craft.js';
+import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
@@ -11,20 +11,6 @@ import { iceHome,iceDoor,frozenWave,lake,below,flakes,deck,foothold,rim } from '
 // wave that froze as it broke and go home into a hall of ice with a lamp in
 // it. The glass also cuts through the ice: below it a narwhal goes round.
 // Yields between small parts, see woodland.js.
-// Ice is dear to paint, so the nearest pieces are drawn first and hide the rest.
-// The reflection keeps the order they were made in, far to near.
-function nearFirst({index,pos},end){
-  const size=96,blocks=[];
-  for(let i=0;i<end;i+=size){
-    const k=index[i]*3;
-    blocks.push([Math.hypot(pos[k],pos[k+1]-.4,pos[k+2]-1),i]);
-  }
-  blocks.sort((a,b)=>a[0]-b[0]);
-  const out=[];
-  for(const [,i] of blocks)for(let j=i;j<Math.min(end,i+size);j++)out.push(index[j]);
-  for(let i=end;i<index.length;i++)out.push(index[i]);
-  return out;
-}
 export function* frostlightLake(stage,interior,l,home,u,mask,test){
   const view=aperture(stage,interior,l,home,mask,'Frost'),{x,w,bank,front,edge}=view;
   const rand=random(home?947:523);
