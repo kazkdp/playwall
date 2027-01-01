@@ -1165,6 +1165,57 @@ test('three settlers sink out of the sky on seeds and drift clear of the glass a
   assert(low>1000&&waves>50);
 });
 
+// Carry one traveller by the cap or tipped off an open palm, and let go at `to`.
+const drop=(s,a,to,how='pinch')=>{
+  const lift=V(0,a.cap,0);
+  if(how==='pinch'){
+    const from=top(a),end=to.clone().add(lift);
+    run(s,4,[pinch(s,from)]);assert.equal(a.mode,'pinch');movePinch(s,from,end);run(s,2,[pinch(s,end)]);run(s,1,[pinch(s,end,false)]);
+  }else{
+    const palm=a.p.clone();run(s,2,[hand(palm)]);assert(board(s,a,s.palms[0]));run(s,8,[hand(palm)]);
+    for(let i=1;i<=30;i++)run(s,1,[hand(palm.clone().lerp(to,i/30))]);
+    run(s,4,[hand(to,false,'left',V(1,.05,0).normalize())]);
+  }
+};
+test('whoever is let go above a platform lands on it, out to its rims, by pinch or palm',()=>{
+  for(const how of ['pinch','palm'])for(const home of [false,true])for(const sign of [1,-1])
+    for(const [side,z,high] of [[-.37,.03,.1],[.14,.05,.3],[-.116,-.05,.2],[-.25,.16,.04],[0,.21,.3]]){
+      const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},1);
+      const l=s.layout,a=s.folk[0];s.folk.length=1;run(s,230);
+      drop(s,a,V(l.x+l.sign*side,l.y+high,home?l.depth-z:z),how);
+      for(let i=0;i<45&&a.mode!=='walk'&&a.mode!=='done';i++)run(s,1);
+      assert(a.mode==='walk'&&a.edge===(home?s.track.exit:s.track.entry)&&!a.failures,`${how} ${home} ${side}`);
+    }
+});
+test('a whole party set down side by side on the far platform files in, whatever the crossing',()=>{
+  for(const level of [0,6,13]){
+    const s=create(level),l=s.layout;run(s,240);
+    for(let i=0;i<90&&s.phase!=='celebrate';i++){
+      const a=s.folk.find(b=>b.mode==='walk'&&b.edge===s.track.entry&&b.p.z>-.01);
+      if(a)drop(s,a,V(l.x+l.sign*(-.116+.2*Math.sin(i*2)),l.y+.1,l.depth-.08));
+      run(s,15);
+    }
+    assert.equal(s.arrived,s.folk.length,s.def.name);
+  }
+});
+test('on a surface without a way on they stand, can be fetched again, and float back in the end',()=>{
+  for(const fetched of [true,false]){
+    const s=create(0),a=s.folk[0],log=s.track.pieces[0];s.folk.length=1;run(s,240);
+    drop(s,a,log.pos.clone().add(V(0,.2,.2)));run(s,30);
+    assert.equal(a.mode,'perch');assert(Math.abs(a.p.y-log.pos.y)<.03&&!a.failures);
+    if(fetched){
+      drop(s,a,s.track.exit.start.clone().add(V(0,.1,.05)));run(s,25);
+      assert.equal(a.edge,s.track.exit);assert(a.mode!=='perch');
+    }else{run(s,620);assert(a.mode==='walk'&&a.edge===s.track.entry)}
+  }
+});
+test('a traveller dropped into the ferry takes a free place and is rowed over',()=>{
+  const s=create(6),f=s.track.boat,a=s.folk[0];s.folk.length=1;run(s,240);
+  drop(s,a,f.p.clone().add(V(0,.15,0)));run(s,30);
+  assert(a.mode==='ride'&&a.sat);
+  tow(s,f.high);run(s,60);assert(a.mode!=='ride'&&a.edge===s.track.exit);
+});
+
 test('the next valley is grown in small parts before anyone needs it',async()=>{
   const {woodland}=await import('./woodland.js');
   const s=create(4),root=new Group(),banks=woodland(root,s.layout,{});
