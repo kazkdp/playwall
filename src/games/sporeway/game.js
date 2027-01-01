@@ -8,8 +8,8 @@ import { construction } from './pieces.js';
 import { transition } from './landscape.js';
 import { woodland } from './woodland.js';
 import { travellers } from './travellers.js';
-import { bird } from './bird.js';
-import { gale,swayUniforms,bendBridge } from './wind.js';
+import { scares } from './scares.js';
+import { swayUniforms,bendBridge } from './wind.js';
 import { effects } from './effects.js';
 import { cutout } from './cutout.js';
 import { later,laterClocks } from './later.js';
@@ -33,7 +33,7 @@ export default {
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
     });
     const groves=woodland(root,layout,uniforms),bending={...uniforms,...swayUniforms()},bridge=construction(root,bending);
-    const crowd=travellers(root,uniforms),robin=bird(root,uniforms),storm=gale(root,uniforms);
+    const crowd=travellers(root,uniforms),scare=scares(root,uniforms);
     const warmMaterials=later(uniforms,bending);
     laterClocks(root,uniforms);
     let playing=false,quality=1;
@@ -48,7 +48,7 @@ export default {
       const last=s.farewell?ease((s.clock-s.farewell)*2.2):0;
       uniforms.welcome.value=.08+.21*greeting+(.28*progress+.09*s.door+.55*last)*ease((2.8-s.cheer)/1.85);
       s.detail=.155+.405*quality;
-      groves.update(s,quality,scene);bridge(s,scene);crowd(s,scene);robin(s);bendBridge(s,root,bending);storm(s);fx.update(s,dt,quality);
+      groves.update(s,quality,scene);bridge(s,scene);crowd(s,scene);bendBridge(s,root,bending);scare(s);fx.update(s,dt,quality);
     }
     draw(0);
     // Dev probe for emulator checks, e.g. __sporeway.go(1) for The Rope Walk.

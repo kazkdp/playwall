@@ -215,21 +215,8 @@ test('a palm alone can carry a traveller into the arrival without any constructi
   const s=create(),a=s.folk[0],p=s.track.exit.start.clone();p.z-=.06;
   board(s,a,s.palms[0]);run(s,170,[hand(p)]);assert.equal(a.mode,'done');
 });
-test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
-  for(const shoo of [true,false]){
-    const s=create(12);build(s);let kidnapped=false;
-    for(let i=0;i<650;i++){
-      const b=s.bird;
-      if(shoo && b.mode==='study')run(s,1,[hand(b.p.clone().add(V(.045*Math.sin(i),0,.08)))]);
-      else run(s,1);
-      if(b.mode==='carry')kidnapped=true;
-    }
-    assert.equal(kidnapped,!shoo);assert.ok(s.bird.done);assert.ok(!s.folk.some(a=>a.mode==='bird'));
-  }
-});
 test('all authored crossings, assisted gap and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
-  // Bird calls also update the village greeters, who have no walker state.
   const pose=travellers(new Group(),{}),s=create(),world=s.world,skies=[],worlds=world.villages.length;
   for(let i=0;i<levels.length;i++){
     assert.equal(s.level,i);
@@ -519,28 +506,6 @@ test('the return ring leaves space for a pinch on either flank of the wall',()=>
       assert(w/2+.045-(l.x+.08)>.22);
     }
   }
-});
-
-test('a bird alarm splits the queue and a cap pinch rescues the victim mid-flight',()=>{
-  const s=create(12);build(s);
-  let dash=0,back=0,still=0;
-  for(let j=0;j<900 && s.bird.mode!=='carry';j++){
-    advance(s,1/90);
-    for(const a of s.folk){
-      if(a.mode!=='walk'||s.clock<a.cue||s.clock>a.until)continue;
-      if(a.gag==='dash'&&a.speed>1.4*a.spec.speed)dash+=a.p.z-a.prev.z;
-      if(a.gag==='reverse')back+=Math.max(0,a.prev.z-a.p.z);
-      // The bridge itself may still sway underneath.
-      if(a.gag==='freeze'&&Math.abs(a.p.z-a.prev.z)<2e-4)still++;
-    }
-  }
-  assert(dash>.09 && back>.04 && still>30);
-  assert.equal(s.bird.mode,'carry');
-  run(s,13);
-  const a=s.bird.victim;
-  run(s,7,[pinch(s,top(a))]);
-  assert.equal(a.mode,'pinch');assert.equal(s.bird.mode,'retreat');
-  assert.equal(s.palms[0].passenger,a);assert.equal(a.failures,0);
 });
 
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [

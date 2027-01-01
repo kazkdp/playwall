@@ -13,7 +13,6 @@ import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { obstruction,react } from './reactions.js';
-import { visit } from './visitor.js';
 import { trouble,trip } from './incidents.js';
 import { adrift } from './trouble.js';
 import { findLanding,free,isPath,perchPoint,place } from './landing.js';
@@ -51,10 +50,9 @@ export function start(s,index){
   track.exit={kind:'exit',a:track.last,b:-2,start:end,end:end.clone(),length:s.layout.sill+.18};
   track.exit.end.z+=track.exit.length;
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],entry));
-  const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
   track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
   for(const e of track.edges)e.sway=track.sway;
-  Object.assign(s,{def,level:index,track,folk,bird,trouble:trouble(def),clock:0,arrived:0,
+  Object.assign(s,{def,level:index,track,folk,trouble:trouble(def),clock:0,arrived:0,
     phase:'opening',cheer:0,nextHint:7,farewell:0,door:0});
   advanceLight(s,0);
   for(const h of s.palms) h.held=h.passenger=null;
@@ -315,7 +313,7 @@ function wait(s,a,dt){
   if(a.age>patience){a.from.copy(a.p);a.edge=s.track.entry;a.u=.04;mode(a,'return');s.emit('puff',a.p)}
 }
 // Not in anybody's way on the path.
-const aside=new Set(['done','palm','pinch','perch','hang','float','bird']);
+const aside=new Set(['done','palm','pinch','perch','hang','float','taken']);
 function walk(s,a,dt){
   const e=a.edge;
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
@@ -444,7 +442,7 @@ function walk(s,a,dt){
   }
 }
 function updateActor(s,a,dt){
-  if(a.mode==='done'||a.mode==='bird'||a.mode==='pinch'||a.mode==='ride') return;
+  if(a.mode==='done'||a.mode==='taken'||a.mode==='pinch'||a.mode==='ride') return;
   if(a.cheerAt && s.clock>=a.cheerAt){
     a.cheerAt=0;a.notice=s.clock;if(a.id%3===1||s.level)a.wave=.49+.11*Math.sin(a.seed);
   }
@@ -542,9 +540,8 @@ function tick(s,dt){
   }
   s.door=Math.max(0,s.door-dt*.66);
   mechanisms(s,dt);
-  trip(s,dt);
+  trip(s,dt,fall);
   for(const a of s.folk) updateActor(s,a,dt);
-  if(s.def.bird) visit(s,dt,fall);
 }
 export function advance(s,dt,hands=empty,touches=empty){
   if(s.phase==='disposed') return;

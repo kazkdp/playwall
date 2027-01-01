@@ -10,7 +10,7 @@ export function react(a,gag,time,duration,delay=0){
   a.until=a.cue+duration;
 }
 
-export function alarm(s,b){
+export function alarm(s,p){
   // Give the first runner a clear lane. The next can double back once
   // the one behind freezes. With a packed queue the order matters.
   const crowd=s.folk.filter(a=>a.mode==='walk'&&a.p.z>-.18&&a.edge!==s.track.exit);
@@ -18,7 +18,7 @@ export function alarm(s,b){
   const first=Math.floor(s.world.time*7);
   for(const [i,a] of crowd.entries()){
     const gag=i===0?'dash':i===1?'reverse':i===2?'freeze':routines[(i+first)%routines.length];
-    const delay=i===1?.90:.07+.31*a.p.distanceTo(b.home)+.043*(i%3);
+    const delay=i===1?.90:.07+.31*a.p.distanceTo(p)+.043*(i%3);
     react(a,gag,s.clock,gag==='late'?1.86:1.32,delay);
   }
 }

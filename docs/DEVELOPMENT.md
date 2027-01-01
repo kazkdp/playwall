@@ -75,4 +75,5 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2027-01-01 — Sporeway: rescue moments
 - Kas: building the bridge is the first play, helping the mushrooms when something goes wrong is the second. Only on crossings they walk by themselves, not every time, all of it in the room. Kas approved the whole list, one at a time, each live before the next, and would rather have things three.js draws well than a massive creature in front of the player.
 - Shared frame: `incidents.js` (list and runner), `trouble.js` (hanging, floating, coming back). One file per kind, with its own logic and drawing.
+- Animal attack: a dragonfly, not a bird. Feathers never looked good here; lacquer, facet eyes and glass wings do, and 30 cm is enough to scare a mushroom without filling the player's view.
 - The wind blows away from the player: nothing flies at the face, and the ones left hanging look at the player over the rim.
