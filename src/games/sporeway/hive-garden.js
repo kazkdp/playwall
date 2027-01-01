@@ -12,7 +12,8 @@ const comb=seed=>1+Math.floor(97*fract(abs(seed)*.618));
 // ------------------------------------------------------------- honeycomb
 // Wild comb grows in rounded tongues. Only the outline is modelled, the
 // cells are cut into it by the shader. `r` is half the width of a cell.
-function tongue(g,{x,y,z,w,h,r,seed=0,turn=0,n=14,m=10}){
+// `top` gives the height of the bough at any x, so the root follows it.
+function tongue(g,{x,y,z,w,h,r,seed=0,turn=0,top=()=>y,n=14,m=10}){
   const th=min(.10,w*.12),c=cos(turn),s=sin(turn);
   g.tag=COMB;
   g.grid(n,m,(u,v)=>{
@@ -20,16 +21,28 @@ function tongue(g,{x,y,z,w,h,r,seed=0,turn=0,n=14,m=10}){
     const half=w/2*(t<.3?.90+.10*ease(t/.3):max(0,1-((t-.3)/.7)**2.6)**.5)*(1+.05*sin(t*9+seed*7));
     const X=half*a+.07*w*sin(t*2.6+seed*5)*t,Y=-h*t*(1+.03*sin(u*9+seed*3));
     const Z=th*(sqrt(max(0,1-a**4))*sqrt(max(0,1-t**8))-1)+.035*w*sin(u*5+t*3+seed*11);
-    g.raw(x+X*c+Z*s,y+Y,z-X*s+Z*c,r,comb(seed)+.02+.95*t,turn);
+    const at=x+X*c+Z*s;
+    g.raw(at,y+Y+(top(at)-y)*(1-t),z-X*s+Z*c,r,comb(seed)+.02+.95*t,turn);
   },false);
 }
-// Two or three tongues, one behind the other, as bees really build them.
-function cluster(g,o,rand,layers=3){
+// Combs hang from a bough, never from the air. Each root sits inside the wood,
+// follows its slope and runs along it. A second tongue may grow behind the
+// first, as bees really build them. Returns where the front one ends.
+function hang(g,limb,x,o,rand,layers=2){
+  const at=X=>{
+    let k=1;while(k<limb.length-1&&limb[k].x<X)k++;
+    const a=limb[k-1],b=limb[k],t=max(0,min(1,(X-a.x)/max(1e-4,b.x-a.x)));
+    return {y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,r:limb.r(min(limb.length-1,k-1+t)/(limb.length-1)),slope:(b.z-a.z)/max(1e-4,b.x-a.x)};
+  };
+  let end;
   for(let i=layers-1;i>=0;i--){
-    const k=1-.10*i,side=(i%2?1:-1)*o.w*(.16+.16*rand())*(i?1:0);
-    tongue(g,{...o,x:o.x+side,z:o.z-i*(.10+.16*o.w),w:o.w*k*(.9+.2*rand()),h:o.h*(i?.72+.6*rand():1),
-      seed:o.seed+i*3.7,turn:(o.turn??0)+(rand()-.5)*.35});
+    const w=o.w*(i?.66+.2*rand():1),X=x+(i?(rand()<.5?-1:1)*o.w*(.20+.16*rand()):0),p=at(X);
+    const h=o.h*(i?.55+.55*rand():1),z=p.z+p.r*(i?-.42:.30);
+    const root=X1=>{const q=at(X1);return q.y-q.r*.45};
+    tongue(g,{...o,x:X,y:root(X),z,w,h,top:root,seed:o.seed+i*3.7,turn:-Math.atan(p.slope)+(rand()-.5)*.14});
+    end=V(X,root(X)-h,z);
   }
+  return end;
 }
 // The outline of a hexagon standing on its flat side.
 const hex=a=>{const s=abs(sin(a)),c=abs(cos(a));return 1/max(c,s*.8660254+c*.5)};
@@ -100,7 +113,7 @@ function honeyfall(g,x,z,w,top,bottom,seed,speed=1,ropes=5,m=20){
   const sheet=(X0,wide,depth,out,k,n)=>g.grid(n,m,(u,v)=>{
     const s=2*u-1,t=v**1.7,y=H*t,over=ease(v/.14);
     const wander=w*(.10*sin(y/w*.9+k*2.1)+.05*sin(y/w*2.3+k*4))*ease(t*3);
-    const half=wide/2*(1+.22*sin(y/w*1.5+k*3)+.5*(1-over));
+    const half=wide/2*(1+.22*sin(y/w*1.5+k*3)+.12*(1-over));
     g.raw(x+X0*(1-.18*ease(t*2))+s*half+wander,top-y+.16*w*sin(PI*min(1,over))*(1-over),
       z-.60*w*(1-over)+out+depth*sqrt(max(0,1-s*s)),.12+.85*(1-s*s),y/w*1.6+k*.37,speed*(1+.25*sin(k*5)));
   },false);
@@ -124,7 +137,8 @@ function trunk(g,x,z,r,y0,y1,seed,n=22,m=10,col=umber){
 function bough(g,points,radii,sides=14,steps=28,col=umber){
   const path=curve(points,steps);
   g.tag=BARK;
-  g.cord(path,path.map((_,i)=>along(radii,i/steps)*(1+.07*sin(i*1.9)+.04*sin(i*.7))),col,sides);
+  g.cord(path,path.map((_,i)=>along(radii,i/steps)*(1+.025*sin(i*1.9)+.05*sin(i*.7))),col,sides);
+  path.r=t=>along(radii,t);
   return path;
 }
 function mossy(g,path,r,rand,step,skip=()=>false){
@@ -154,56 +168,56 @@ function spray(g,p,len,count,rand,spread=1,n=6,m=8){
   }
 }
 
+// A thin vine with small leaves, let down from a bough.
+function vine(g,limb,t,len,seed){
+  const k=Math.round(t*(limb.length-1)),p=limb[k],q=limb.r(t),y=p.y-q*.5,z=p.z+q*.5;
+  const at=u=>V(p.x+.05*len*sin(u*5+seed*9)*u,y-len*u,z+.03*len*sin(u*4+seed*5)*u);
+  g.tag=MOSS;
+  g.cord(Array.from({length:13},(_,i)=>at(i/12)),.0035+.002*-z*.3,0x53632a,5);
+  const n=Math.round(5+len*5);
+  for(let i=1;i<=n;i++)leaf(g,at(i/n),(.055+.05*fract(seed*7+i*.618))*(1-.35*i/n)*(1+.22*max(0,-z-1)),i*2.4+seed*6,.55,fract(seed+i*.37),3,4);
+}
+
 // --------------------------------------------------------------- the view
 // From the horizon to the glass. Everything big is real size and far off.
 export function* heights(g,home,rand){
   const side=home?1:-1;
-  // Giants in the haze, each carrying curtains of comb between them.
-  // To either side the limbs run on to trees of their own.
-  for(const s of [-1,1]){
-    trunk(g,s*(s<0?7.2:6.2),s<0?-3.5:-2.0,.85,-9,14,s+5,20,14,clay);
-    for(let i=0;i<3;i++){
-      const t=i/2,X=s*(3.3+1.25*i);
-      cluster(g,{x:X,y:(home?1.95:2.2)+.35*t,z:s<0?-2.35-.85*t:-1.3-.5*t,w:.72+.3*rand(),h:1.0+1.1*rand(),r:.045,seed:i+s*4+95,turn:-s*.6,n:16,m:12},rand,2);
-    }
-  }
+  // Giants in the haze. To either side the limbs run on to trees of their own.
+  for(const s of [-1,1])trunk(g,s*(s<0?7.2:6.2),s<0?-3.5:-2.0,.85,-9,14,s+5,20,14,clay);
   const giants=home?[[-7.5,-12,1.9],[5.8,-12.5,2.0],[-1.0,-13,1.5],[-4.1,-7.6,1.05],[3.3,-8.2,1.2]]:
     [[7.8,-12,2.0],[-7.9,-11.5,1.9],[1.5,-13,1.6],[3.7,-7.4,1.15],[-4.6,-7.8,1.2]];
   for(const [X,z,r] of giants)trunk(g,X,z,r,-9,20,X,z<-10?18:26,z<-10?12:16,clay);
   yield;
-  for(const [a,b,y,z,r] of [[-9,8,4.3,-11,.55],[-6,1,2.9,-7.5,.34],[0,7,3.6,-8,.38]])
-    bough(g,[V(a,y+.6,z-.5),V(a+(b-a)*.35,y,z),V(a+(b-a)*.7,y+.25,z+.2),V(b,y+.9,z-.3)],[r*1.1,r*.85,r*.8,r],9,18,clay);
-  for(let i=0;i<11;i++){
-    const X=-8.2+i*1.62+rand()*.6,z=-10.3+rand()*.9;
-    cluster(g,{x:X,y:4.5,z,w:1.25+.8*rand(),h:2.1+3.3*rand(),r:.13,seed:i+20,n:10,m:8},rand,2);
-    if(i%4===3)yield;
-  }
-  for(let i=0;i<9;i++){
-    const X=-5.0+i*1.28+rand()*.4,z=-7.2+rand()*.5;
-    if(abs(X-side*.5)<.6)continue;
-    cluster(g,{x:X,y:3.15,z,w:.82+.5*rand(),h:1.3+2.1*rand(),r:.085,seed:i+40,n:10,m:8},rand,3);
-    if(i%3===2)yield;
-  }
-  // The middle distance frames an open well of air.
-  const mid=home?[[-2.35,1.95,-3.5,.95,2.5],[-1.30,2.2,-4.3,.80,1.9],[1.9,2.1,-3.6,1.0,2.6],[.55,2.4,-4.6,.75,1.7],[-3.3,2.3,-4.8,1.1,3.3]]:
-    [[2.1,2.1,-3.5,1.0,2.7],[1.0,2.3,-4.4,.80,1.9],[-3.2,2.2,-4.4,1.1,2.9],[.05,2.5,-4.8,.70,1.5]];
-  bough(g,[V(-5,2.9,-5),V(-2.2,2.15,-4),V(.6,2.45,-4.4),V(2.3,2.1,-3.7),V(5,2.8,-4.5)],[.34,.25,.22,.25,.34],12,26);
-  for(const [i,[X,y,z,w,h]] of mid.entries())cluster(g,{x:X,y,z,w,h,r:.058,seed:i+60,n:18,m:14},rand,3);
+  const [back,left,right]=[[-9,8,4.3,-11,.55],[-6,1,2.9,-7.5,.34],[0,7,3.6,-8,.38]].map(([a,b,y,z,r])=>
+    bough(g,[V(a,y+.6,z-.5),V(a+(b-a)*.35,y,z),V(a+(b-a)*.7,y+.25,z+.2),V(b,y+.9,z-.3)],[r*1.1,r*.85,r*.8,r],9,18,clay));
+  // A few great combs with air between them, no two the same length.
+  for(const [i,[X,w,h]] of [[-5.9,1.5,3.6],[-2.6,1.2,2.2],[.9,1.7,4.3],[4.6,1.4,2.7]].entries())
+    hang(g,back,side*X,{w,h,r:.13,seed:i+20,n:12,m:10},rand,i%2?1:2);
   yield;
+  for(const [i,[limb,X,w,h]] of [[left,-4.3,.95,2.3],[left,-1.9,.75,1.35],[right,2.3,1.0,2.7],[right,5.1,.85,1.6]].entries())
+    hang(g,limb,X,{w,h,r:.085,seed:i+40,n:12,m:10},rand,i%2?1:2);
+  yield;
+  // The middle distance frames an open well of air.
+  const middle=bough(g,[V(-5,2.9,-5),V(-2.2,2.15,-4),V(.6,2.45,-4.4),V(2.3,2.1,-3.7),V(5,2.8,-4.5)],[.34,.25,.22,.25,.34],12,26);
+  for(const [i,[X,w,h]] of (home?[[-2.5,.92,2.2],[-.75,.60,1.1],[2.2,.95,2.5]]:[[2.35,.95,2.5],[.35,.62,1.15],[-3.9,.95,2.3]]).entries())
+    hang(g,middle,X,{w,h,r:.058,seed:i+60,n:20,m:16},rand,i===1?1:2);
+  yield;
+  for(const [i,t] of [.30,.43,.52,.63].entries())vine(g,middle,t,.9+.9*fract(i*.618+home*.3),i*.37+home*.2);
   for(let i=0;i<9;i++)spray(g,V(-4+i+rand()*.5,2.5,-3.9-rand()*.6),.42,4,rand,1.3,3,5);
   yield;
   if(home){
-    honeyfall(g,-3.05,-6.4,1.0,2.6,-7,2,.8,4,16);
+    honeyfall(g,-3.05,-7.25,1.0,2.85,-7,2,.8,4,16);
   }else{
     // The great fall leaves a cleft in the nearest tree.
     trunk(g,-2.25,-4.15,.92,-9,12,1.7,40,24);yield;
-    honeyfall(g,-1.66,-3.20,.86,1.42,-6,1,1,6,26);
+    honeyfall(g,-1.94,-3.20,.72,1.42,-6,1,1,6,26);
     honeyfall(g,-2.52,-3.16,.36,.86,-6,4,.8,3,22);
     yield;
-    // Old comb overhangs both springs.
-    cluster(g,{x:-1.66,y:2.15,z:-2.98,w:1.25,h:.88,r:.058,seed:71,n:20,m:14},rand,2);
-    cluster(g,{x:-2.55,y:1.45,z:-3.02,w:.60,h:.68,r:.058,seed:73,n:16,m:12},rand,2);
-    honeyfall(g,2.9,-6.3,.9,2.3,-7,6,.8,4,16);
+    // A dead limb of that tree reaches over the spring, with one old comb.
+    const stub=bough(g,[V(-2.75,1.86,-3.55),V(-2.1,1.80,-3.05),V(-1.5,1.90,-2.92),V(-.85,2.12,-3.02)],[.20,.15,.11,.05],12,18);
+    hang(g,stub,-1.86,{w:.74,h:.60,r:.058,seed:71,n:20,m:14},rand,1);
+    spray(g,V(-.88,2.12,-2.98),.24,4,rand,1,4,5);
+    honeyfall(g,2.9,-7.7,.9,3.5,-7,6,.8,4,16);
   }
   for(let i=0;i<46;i++){
     g.tag=SWARM+(i*.618%1)*.48;
@@ -219,31 +233,33 @@ export function* nearby(g,home,x,l,rand){
   const limb=bough(g,under,[.40,.24,.18,.19,.21,.32,.4],20,64);
   mossy(g,limb,.15,rand,1,p=>abs(p.x-x+.1)<.36);
   yield;
-  // Deep combs hang below the ledge, right down past the floor.
-  const row=[[-.84,-.50,.40,.62],[-.44,-.42,.36,.92],[-.06,-.40,.40,.70],[.34,-.33,.44,1.05],[.74,-.36,.38,.78],[1.08,-.30,.34,.60]];
-  for(const [i,[X,y,w,h]] of row.entries()){
-    const z=-.34-.13*(i%2)-.18*ease((.1-X)/.9);
-    cluster(g,{x:X,y:y+.10,z,w,h:max(h,-bottom-.25+.25*(i%2)),r:.0265,seed:i+home*30,n:22,m:20},rand,2);
-    for(let j=0;j<3;j++)strand(g,X+(j-1)*.09+.03*sin(i+j),max(bottom+.1,y-.18-rand()*.5),z+.018,.06+.14*rand(),.0055+.004*rand(),i+j);
+  // Deep combs hang below the ledge, with open air between them.
+  const row=home?[[-.80,.38,.62],[-.22,.34,.95],[1.02,.36,.66]]:[[-.84,.36,.90],[-.30,.40,.58],[.98,.36,.80]];
+  for(const [i,[X,w,h]] of row.entries()){
+    const end=hang(g,limb,X,{w,h,r:.0265,seed:i+home*30,n:24,m:22},rand,i===1?1:2);
+    strand(g,end.x,end.y+.02,end.z-.03,.07+.10*rand(),.0065,i);
     g.tag=DROP+(i*.29%1)*.45;
     const from=g.colors.length;
-    g.bean(X+.02,y-.35,z+.05,.008,.012,.008,0xffffff,7,5);
+    g.bean(end.x,end.y-.05,end.z-.03,.008,.012,.008,0xffffff,7,5);
     g.numbers(from,()=>[.3,0,.1]);
-    if(i%2)yield;
+    yield;
   }
+  for(const [i,t] of (home?[.34,.46,.70]:[.33,.44,.69]).entries())vine(g,limb,t,.34+.30*fract(i*.618+.3),i*.43+home*.3);
   // A comb right under the deck turns the ledge into a balcony.
   tongue(g,{x:x-.10,y:-.030,z:-.075,w:.44,h:.44,r:.0265,seed:home?8.3:5.1,n:26,m:18});
-  for(let j=0;j<5;j++)strand(g,x-.27+j*.085,-.05,-.040,.07+.10*fract(j*.618+.2),.006+.002*(j%2),j);
+  for(let j=0;j<3;j++)strand(g,x-.25+j*.15,-.05,-.040,.07+.10*fract(j*.618+.2),.006+.002*(j%2),j);
   // Overhead, a second limb closes the top of the window.
-  const over=bough(g,home?[V(-7,2.6,-3.6),V(-2.8,1.85,-2.0),V(-1.0,1.42,-1.35),V(.3,1.30,-.72),V(1.1,1.34,-.62),V(2.4,1.7,-1.0),V(6,2.4,-1.8)]:
-    [V(-7,3.1,-3.6),V(-2.8,2.15,-1.9),V(-1.1,1.66,-1.35),V(-.1,1.47,-1.14),V(.8,1.20,-1.02),V(1.7,.72,-1.25),V(2.4,.3,-1.6)],[.40,.30,.20,.17,.20,.28,.32],18,58);
+  const over=bough(g,home?[V(-7,2.6,-3.6),V(-2.8,1.85,-2.0),V(-1.0,1.46,-1.15),V(.3,1.36,-.50),V(1.1,1.38,-.54),V(2.4,1.7,-1.0),V(6,2.4,-1.8)]:
+    [V(-7,3.1,-3.6),V(-2.8,2.15,-1.9),V(-1.1,1.66,-1.35),V(-.1,1.47,-1.02),V(.8,1.25,-.90),V(1.7,.72,-1.25),V(2.4,.3,-1.6)],[.40,.30,.20,.17,.20,.28,.32],18,58);
   mossy(g,over,.13,rand,1);
   yield;
-  const top=home?[[-1.28,1.42,-1.45,.42,.50],[-.72,1.34,-1.25,.36,.40],[1.22,1.30,-.72,.50,1.15]]:
-    [[-1.20,1.50,-1.35,.46,.46],[-.64,1.44,-1.25,.34,.58],[1.18,1.30,-1.05,.48,1.30],[-.16,1.40,-1.2,.30,.34]];
-  for(const [i,[X,y,z,w,h]] of top.entries())cluster(g,{x:X,y,z,w,h,r:.0285,seed:i+80+home*9,n:22,m:18},rand,3);
+  const top=home?[[-.92,.36,.46],[1.26,.44,.95]]:[[-.66,.34,.50],[1.24,.40,.80]];
+  for(const [i,[X,w,h]] of top.entries()){
+    const end=hang(g,over,X,{w,h,r:.0285,seed:i+80+home*9,n:24,m:20},rand,2);
+    strand(g,end.x,end.y+.02,end.z-.03,.08+.14*rand(),.0065,X);
+  }
+  for(const [i,t] of (home?[.36,.47]:[.37,.50]).entries())vine(g,over,t,.42+.34*i,i*.51+home*.2);
   yield;
-  for(const [X,y,z,w,h] of top)for(let j=0;j<3;j++)strand(g,X+(j-1)*w*.22,y-h*(j===1?.96:.82),z+.02,.07+.16*rand(),.0055+.003*rand(),X+j);
   // The tree both limbs grow from stands at the edge of the view.
   const [tx,tz,tr]=home?[-1.95,-2.25,.46]:[1.62,-1.30,.50];
   trunk(g,tx,tz,tr,-4,6,home?4.4:3.1,44,26);

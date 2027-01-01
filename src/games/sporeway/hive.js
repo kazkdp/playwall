@@ -20,8 +20,8 @@ export function* honeycombHeights(stage,interior,l,home,u,mask,test){
 
   const g=new Clay();
   // Near things first, so they hide the detail behind them.
-  threshold(g,x,home?-.088:-.735,home?{left:.37,right:.36,top:1.16,bottom:.34,roll:.20,r:.0285}:
-    {left:.34,right:.42,top:.98,bottom:.30,roll:.18,r:.0285},home?2.7:6.2);yield;
+  threshold(g,x,home?-.088:-.735,home?{left:.37,right:.36,top:1.24,bottom:.34,roll:.20,r:.0285}:
+    {left:.34,right:.42,top:1.20,bottom:.30,roll:.18,r:.0285},home?2.7:6.2);yield;
   yield* nearby(g,home,x,l,rand);
   yield* heights(g,home,rand);
   const essential=g.index.length;

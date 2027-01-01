@@ -20,8 +20,8 @@ const air=`
   vec3 airTone(vec3 d){
     float dark=sunPath.w,gold=sunPath.z,glow=max(0.,dot(d,sunDir()));
     vec3 zenith=mix(mix(vec3(.050,.250,.340),vec3(.100,.130,.270),gold),vec3(.006,.013,.052),dark);
-    vec3 middle=mix(mix(vec3(.300,.480,.430),vec3(.620,.330,.200),gold),vec3(.022,.050,.120),dark);
-    vec3 rim=mix(mix(vec3(.860,.740,.420),vec3(1.05,.480,.130),gold),vec3(.110,.095,.140),dark);
+    vec3 middle=mix(mix(vec3(.170,.330,.320),vec3(.430,.250,.190),gold),vec3(.022,.050,.120),dark);
+    vec3 rim=mix(mix(vec3(.470,.500,.330),vec3(.800,.390,.130),gold),vec3(.110,.095,.140),dark);
     vec3 low=mix(mix(vec3(.170,.300,.255),vec3(.340,.200,.180),gold),vec3(.014,.030,.066),dark);
     vec3 c=mix(middle,zenith,smoothstep(.12,.85,d.y));
     c=mix(c,rim,exp(-abs(d.y-.02)*(d.y>.02?4.2:5.))*(.45+.55*pow(glow,3.)));
@@ -36,7 +36,7 @@ const air=`
     float a=texture2D(cloudy,w*.31+vec2(.0011,.0007)*clock).r,b=texture2D(cloudy,w*.83-vec2(.0016,.0009)*clock).g;
     return smoothstep(.42,.80,a*.62+b*.44)*exp(-far*.85)*smoothstep(.0,.16,far)*(1.-.92*sunPath.w)*(1.-.9*weather.x);
   }
-  vec3 shaftTone(){return mix(vec3(.62,.50,.24),vec3(.95,.42,.11),sunPath.z);}
+  vec3 shaftTone(){return mix(vec3(.42,.38,.20),vec3(.72,.34,.10),sunPath.z);}
 `;
 const sky=`
   vec3 heavens(vec3 d){
@@ -63,7 +63,7 @@ const sky=`
       float cover=smoothstep(.54,.68,body+.10*exp(-pow((d.y-.16)*5.,2.)));
       float thick=smoothstep(.56,.86,body);
       vec3 shade=mix(airTone(d)*.78,airTone(vec3(d.x,.02,d.z)),.35);
-      vec3 bright=mix(mix(vec3(1.02,.94,.74),vec3(1.20,.58,.27),sunPath.z),vec3(.10,.13,.23),dark);
+      vec3 bright=mix(mix(vec3(.66,.68,.56),vec3(.88,.46,.25),sunPath.z),vec3(.10,.13,.23),dark);
       vec3 cloud=mix(bright,shade,smoothstep(.1,.9,thick*.9+.35*(puff-.5)));
       cloud+=mix(vec3(1.,.62,.2),vec3(.1,.14,.2),dark)*pow(glow,12.)*(1.-thick)*.7;
       c=mix(c,cloud,cover*smoothstep(-.02,.12,d.y)*clear*.86);
@@ -73,7 +73,7 @@ const sky=`
       float near=1./(1.+.0030*dot(p,p));
       float a=texture2D(cloudy,p*vec2(.046,.034)+vec2(.0016,.0007)*clock).r,b=texture2D(cloudy,p*vec2(.120,.085)+.16*a-vec2(.0031,.0010)*clock).g;
       float billow=a*.62+b*.40;
-      vec3 crest=mix(mix(vec3(.86,.84,.62),vec3(1.05,.50,.22),sunPath.z),vec3(.060,.090,.160),dark);
+      vec3 crest=mix(mix(vec3(.44,.52,.44),vec3(.72,.37,.20),sunPath.z),vec3(.060,.090,.160),dark);
       vec3 mist=mix(airTone(vec3(d.x,-.5,d.z)),crest,smoothstep(.30,.84,billow));
       c=mix(c,mist,near*smoothstep(-.02,-.14,d.y)*(1.-.5*weather.x));
     }
@@ -161,7 +161,7 @@ const living=`
   float nap=texture2D(cloudy,p.xy*6.1+p.zz*4.7).b;
   float edge=pow(1.-abs(dot(n,d)),3.);
   vec3 dome=mix(mix(vec3(.40,.50,.48),vec3(.46,.36,.38),gold),vec3(.075,.105,.220),dark)*(.64+.36*n.y);
-  vec3 low=mix(mix(vec3(1.02,.82,.48),vec3(1.10,.52,.20),gold),vec3(.10,.15,.30),dark)*(1.-.65*weather.x);
+  vec3 low=mix(mix(vec3(.84,.70,.44),vec3(.94,.46,.19),gold),vec3(.10,.15,.30),dark)*(1.-.65*weather.x);
   float facing=max(0.,dot(n,normalize(vec3(sun.x-.25,.66,.40))));
   float through=max(0.,dot(-n,normalize(vec3(sun.x,.25,-1.))));
   // Broad pools of sun between the boughs, moving with the leaves.
@@ -182,12 +182,12 @@ const living=`
     float px=max(fwidth(q.x),fwidth(q.y));
     float blur=smoothstep(.34,1.05,px);
     // The sun shines right through the comb, thin at the rim, slowly shifting.
-    float glass=(.10+1.02*pool*pool+.34*fall)*(.72+.9*grain*grain)*(1.-.90*dark)*(1.-.62*weather.x);
+    float glass=(.05+.62*pool*pool+.16*fall)*(.72+.9*grain*grain)*(1.-.90*dark)*(1.-.62*weather.x);
     // Under its bough the comb is old, brown and shaded.
     float shelter=.34+.66*smoothstep(.0,.40,fall);
-    wax=mix(vec3(.50,.235,.070),vec3(.84,.48,.155),smoothstep(.05,.7,fall+.5*(grain-.5)));
+    wax=mix(vec3(.300,.135,.045),vec3(.620,.330,.105),smoothstep(.05,.7,fall+.5*(grain-.5)));
     lux*=shelter;glass*=.35+.65*shelter;
-    vec3 honeyed=mix(vec3(.98,.46,.055),vec3(1.10,.35,.030),gold);
+    vec3 honeyed=mix(vec3(.92,.48,.060),vec3(1.00,.40,.036),gold);
     float front=abs(dot(n,inward));
     vec4 h=hexagon(q);
     float pick=hash(h.zw+seed*17.),pick2=hash(h.wz*1.7+seed*5.+3.);
@@ -220,11 +220,11 @@ const living=`
       }
       cell*=.86+.06*dark+.18*welcome;
       self=1.;
-    }else if(pick<.30){
+    }else if(pick<.46){
       // Sealed with a pillow of pale wax.
       vec2 slope=h.xy*smoothstep(.2,.85,e);
       float round=clamp(.62+.5*dot(slope,normalize(vec2(sun.x-.3,.9))),0.,1.2);
-      cell=mix(vec3(.96,.66,.30),vec3(.86,.50,.18),nap)*(lux*.80*round+.05)+honeyed*glass*.42*(.7+.3*round);
+      cell=mix(vec3(.74,.47,.20),vec3(.60,.33,.12),nap)*(lux*.80*round+.03)+honeyed*glass*.42*(.7+.3*round);
     }else{
       // Brim full. Look down into the amber, darker where it is deeper.
       float side,brim=.10+.34*fract(pick*7.),t=wallAt(h.xy,w,.84,side);
@@ -242,7 +242,7 @@ const living=`
         float shine=pow(1.-max(0.,dot(up,normalize(vec3(-w,1.)))),2.);
         cell+=airTone(normalize(vec3(r.x*.5,.55+r.y*.4,-.4)))*(.05+.45*shine);
         vec2 s=r-vec2(-.34,.36)+w*.07;
-        cell+=vec3(1.,.93,.74)*(1.-smoothstep(.06,.17+px,length(s*vec2(.75,1.5))))*(.62-.42*dark);
+        cell+=vec3(1.,.93,.74)*(1.-smoothstep(.06,.17+px,length(s*vec2(.75,1.5))))*(.26-.12*dark);
       }
     }
     vec3 average=honeyed*glass*.56+wax*lux*.34+vec3(1.,.48,.10)*awake()*.16*(.25+dark);
@@ -273,11 +273,11 @@ const living=`
     vec3 m=normalize(n+vec3((fold-.5)*.9+(silk-.5)*.16,(fold-.5)*.5,0.)*(.25+.75*min(1.,speed)));
     float body=clamp(thick*.80+.55*(fold-.5)+.12*(silk-.5),0.,1.);
     vec3 glowIn=mix(vec3(1.25,.66,.11),vec3(.86,.29,.014),body);
-    c=glowIn*(.14+(.42+.75*pool)*(1.-.86*dark)*(1.-.5*weather.x))+glowIn*lux*.22;
+    c=glowIn*(.10+(.24+.42*pool)*(1.-.86*dark)*(1.-.5*weather.x))+glowIn*lux*.22;
     c+=vec3(1.,.36,.05)*awake()*dark*.17*(1.-body*.8);
     vec3 r=reflect(d,m);
     c+=airTone(normalize(vec3(r.x,abs(r.y)+.1,-abs(r.z))))*(.07+.62*pow(1.-abs(dot(m,d)),3.));
-    c+=vec3(1.,.90,.66)*pow(max(0.,dot(r,normalize(vec3(-.30,.62,.62)))),36.)*(.95-.55*dark);
+    c+=vec3(1.,.90,.66)*pow(max(0.,dot(r,normalize(vec3(-.30,.62,.62)))),36.)*(.60-.30*dark);
     c+=low*pow(max(0.,dot(r,normalize(vec3(sun.x,.55,-.35)))),14.)*.35;
   }else if(tag==${BARK}.||tag==${MOSS}.){
     nap=mix(nap,texture2D(cloudy,p.xz*6.1).b,smoothstep(.3,.7,abs(n.y)));
@@ -308,7 +308,7 @@ const living=`
     float e=hexEdge(h.xy),soft=fwidth(p.x)/.0195;
     float seam=smoothstep(.80,.97,e)*(1.-smoothstep(.2,.7,soft));
     float top=smoothstep(.5,.9,n.y);
-    c=mix(vec3(.50,.215,.060),vec3(.76,.40,.125),grain*.7+.3*hash(h.zw+2.))*(lux*.60+.04);
+    c=mix(vec3(.400,.185,.065),vec3(.600,.330,.120),grain*.7+.3*hash(h.zw+2.))*(lux*.60+.04);
     c*=1.-.18*seam*top;
     c+=vec3(1.,.40,.05)*(.10+.16*pool)*(1.-.8*dark)*(1.-.6*top);
     c+=airTone(normalize(vec3(d.x,.35,d.z)))*pow(1.-abs(dot(n,d)),4.)*.45;
