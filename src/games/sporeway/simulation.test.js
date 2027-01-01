@@ -1083,25 +1083,44 @@ test('the caterpillar stretches when tickled, dozes off with nobody hurt and per
   assert.equal(s.arrived,s.folk.length);assert.ok(s.folk.every(m=>!m.failures));
 });
 
-test('three settlers ride the bumblebee behind the glass and clear of the door',async()=>{
-  const {outing,flight}=await import('./homeward.js');
-  const s=create(5),l=s.layout,ride=outing(1),p=V(),bee=V(),actor={};
-  s.world.villages[1].residents=[0,1,2].map(id=>({id,ready:3}));
+test('the boat sails three settlers away from the flower and never back',async()=>{
+  const {outing,voyage,aboardSince,course,TRIP}=await import('./homeward.js');
+  for(const home of [true,false]){
+    const at=V(),last=V();
+    voyage(-1,at,home);assert.equal(at.y,0);
+    let shown=false;
+    for(let t=.1;t<TRIP;t+=.1){
+      const yaw=voyage(t,at,home);
+      assert(Number.isFinite(yaw));
+      if(at.y<.01){shown=false;continue}
+      // The whole hull clears the home: petals to .85 m, or a shell to .40 m.
+      const [x,z,reach]=home?[.43,-.62,.85]:[.215,-.72,.40];
+      for(const k of [.35,0,-.35])assert(Math.hypot(at.x+k*Math.sin(yaw)-x,at.z+k*Math.cos(yaw)-z)>reach+.10);
+      if(shown){
+        // It moves the way it points, and once out it only gets further off.
+        const step=Math.hypot(at.x-last.x,at.z-last.z);
+        assert(step>0&&step<.06);
+        assert(((at.x-last.x)*Math.sin(yaw)+(at.z-last.z)*Math.cos(yaw))/step>.9);
+        if(at.x<0)assert(at.z<last.z+1e-6);
+      }
+      shown=true;last.copy(at);
+    }
+    assert(course(home).at(-1).z<-12);
+  }
+  const s=create(0),l=s.layout,ride=outing(0),p=V(),boat=V(),actor={};
+  assert.equal(aboardSince(s.world),-1);
+  s.world.villages[0].residents=[0,1,2].map(id=>({id,ready:3}));
   let seen=0,waves=0;
-  for(let time=4;time<140;time+=.1){
-    s.world.time=time;flight(time,bee);
-    assert(bee.z<-.5&&bee.y>.15);
+  for(let time=3.1;time<3+TRIP;time+=.1){
+    s.world.time=time;voyage(aboardSince(s.world),boat);
     for(let i=0;i<3;i++){
       if(!ride(s,i,actor,p))continue;
       seen++;waves+=actor.wave;
-      assert(Number.isFinite(actor.yaw));
-      // The whole bee stays behind the glass, away from the open doorway.
-      assert(p.z>l.depth+.35);
-      assert(Math.abs(p.x-l.x)>.1||p.z>l.depth+.33);
-      assert(Math.hypot(p.x-l.sign*bee.x,p.z-(l.depth-bee.z))<.13);
+      assert(boat.y>0&&actor.size<=boat.y&&Number.isFinite(actor.yaw));
+      assert(Math.hypot(p.x-l.sign*boat.x,p.z-(l.depth-boat.z))<.13);
     }
   }
-  assert(seen>2000&&waves>50);
+  assert(seen>900&&waves>50);
 });
 
 test('the snail carries three settlers round the hollow, clear of the bulb',async()=>{

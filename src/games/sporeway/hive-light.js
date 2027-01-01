@@ -5,7 +5,7 @@ import { toRay,wash } from './ocean-light.js';
 // Light, air and every material of Honeycomb Heights. The sky, the sea of
 // mist and the inside of each cell are worked out along the view ray, so
 // they have true depth for both eyes and cost no triangles.
-export const COMB=1,WAX=2,HONEY=3,BARK=4,MOSS=5,LEAF=6,DECK=7,HALL=8,DOOR=9,FUR=10,WING=11,SHINE=12,
+export const COMB=1,WAX=2,HONEY=3,BARK=4,MOSS=5,LEAF=6,DECK=7,HALL=8,DOOR=9,
   DRIFT=13,DROP=14,SWARM=15;
 
 const head=`
@@ -126,20 +126,8 @@ const motion=`
     p.x+=(.5+.5*fract(s*3.))*sin(a)+.05*sin(clock*3.1+s*5.);
     p.y+=.28*sin(a*.7+s)+.04*sin(clock*4.3+s);
     p.z+=.45*cos(a*.9);
-  }else if(tag0>=${FUR}.&&tag0<=${SHINE}.){
-    if(tag0==${WING}.){
-      float beat=sin(clock*46.+pigment.b*.5),reach=abs(p.x);
-      p.y+=reach*(.06+.44*beat);p.z-=reach*.12*beat;
-    }
-    p.y+=.004*sin(clock*2.3);
-    float a=bee.w;
-    p=vec3(bee.x+p.x*cos(a)+p.z*sin(a),p.y+bee.y,bee.z-p.x*sin(a)+p.z*cos(a));
-    n=vec3(n.x*cos(a)+n.z*sin(a),n.y,-n.x*sin(a)+n.z*cos(a));
   }
-  if(tag0>=${FUR}.)local=p;
-`;
-const fields=`
-  uniform vec4 bee;
+  if(tag0>=${DRIFT}.)local=p;
 `;
 const cells=`
   // Flat floors and flat ceilings: hexagons one unit from middle to wall.
@@ -184,9 +172,13 @@ const living=`
   float self=0.;
   if(tag==${COMB}.){
     // c0 = size of a cell, which comb (and how far down it), its turn.
-    float size=c0.r,seed=floor(c0.g),fall=fract(c0.g),turn=c0.b;
+    // The round comb by the door (part .75) brings its own flat map instead.
+    bool round0=part>.6;
+    float size=round0?.0285:c0.r,seed=floor(c0.g),fall=fract(c0.g),turn=round0?0.:c0.b;
     vec3 along=vec3(cos(turn),0.,-sin(turn)),inward=vec3(-sin(turn),0.,-cos(turn));
-    vec2 q=vec2(dot(p,along),p.y)/size;
+    vec3 upward=vec3(0.,1.,0.);
+    if(round0){inward=-n;along=normalize(cross(vec3(0.,1.,-.35),n));upward=cross(n,along);}
+    vec2 q=(round0?c0.rb:vec2(dot(p,along),p.y))/size;
     float px=max(fwidth(q.x),fwidth(q.y));
     float blur=smoothstep(.34,1.05,px);
     // The sun shines right through the comb, thin at the rim, slowly shifting.
@@ -200,7 +192,7 @@ const living=`
     vec4 h=hexagon(q);
     float pick=hash(h.zw+seed*17.),pick2=hash(h.wz*1.7+seed*5.+3.);
     float e=hexEdge(h.xy),soft=px*.9+.015;
-    vec2 w=vec2(dot(d,along),d.y)/max(.16,dot(d,inward));
+    vec2 w=vec2(dot(d,along),dot(d,upward))/max(.16,dot(d,inward));
     // Neighbours tend to light their lamps together.
     float lit=step(pick2,awake()*(.12+.42*smoothstep(.34,.66,texture2D(cloudy,h.zw*.043+seed*.31).r)))*step(.024,size);
     vec3 cell;
@@ -257,7 +249,7 @@ const living=`
     c=mix(mix(cell,rimWax,walls),average*(.86+.4*(grain-.5)),blur);
     self*=1.-walls;
     // The rolled edge is smooth, the cells only open to the front.
-    float rolled=smoothstep(.62,.34,front);
+    float rolled=round0?1.-smoothstep(.10,.34,abs(dot(n,d))):1.-smoothstep(.34,.62,front);
     c=mix(c,wax*(lux*.66+.05)+honeyed*glass*.55,rolled);self*=1.-rolled;
     // At night the homes light the wax round them.
     c+=vec3(.95,.30,.035)*(.03+.15*dark)*awake()*(.15+1.1*grain*grain)*(1.-.4*blur)*(1.-self*.7);
@@ -334,23 +326,6 @@ const living=`
     c+=vec3(.28,.22,.10)*exp(-dot(h,h)*210.)*deep;
     c*=.84+.16*smoothstep(-.01,.05,p.y);
     self=.8;
-  }else if(tag==${FUR}.){
-    // c0 = along the body, root or tip of a hair, which part of the bee.
-    float s=c0.r,tip=c0.g;
-    vec3 coat=vec3(.030,.016,.012);
-    float band=smoothstep(.16,.19,s)*smoothstep(.335,.315,s)+smoothstep(.60,.63,s)*smoothstep(.735,.705,s);
-    coat=mix(coat,vec3(1.,.55,.075),band);
-    coat=mix(coat,vec3(1.,.82,.52),smoothstep(.84,.87,s));
-    c=coat*(lux*.85+.10)*(.55+.62*tip+.25*nap);
-    c+=mix(vec3(1.,.68,.28),vec3(.20,.30,.60),dark)*edge*(.18+.5*tip)+coat*through*low*.45*tip;
-    c+=vec3(1.,.42,.08)*.10*(welcome+dark)*(.5-.5*n.y);
-  }else if(tag==${WING}.){
-    vec3 film=.5+.5*cos(6.2831853*(vec3(.0,.28,.52)+c0.r*.7+.9*edge));
-    float vein=smoothstep(.80,.96,abs(sin(c0.r*13.+2.*c0.g)));
-    c=mix(mix(vec3(.86,.78,.58),film,.34)*(lux*.55+.30),vec3(.22,.11,.04),vein*.38);
-  }else if(tag==${SHINE}.){
-    vec3 r=reflect(d,n);
-    c=c0*(lux+.12)+vec3(1.,.95,.85)*pow(max(0.,dot(r,normalize(vec3(-.30,.70,.55)))),60.)+airTone(normalize(vec3(r.x,abs(r.y),-abs(r.z))))*(.03+.22*edge);
   }else if(tag==${DRIFT}.){
     c=c0*mix(1.15,1.7,dark)*(.75+.25*sin(clock*1.7+part*90.));self=.6;
   }else if(tag==${SWARM}.){
@@ -367,5 +342,5 @@ const living=`
   }
 `;
 export function hiveMaterial(uniforms,options={}){
-  return paint(uniforms,head+fields,motion+toRay,living+wash,options,head+air+cells);
+  return paint(uniforms,head,motion+toRay,living+wash,options,head+air+cells);
 }

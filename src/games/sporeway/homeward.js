@@ -1,32 +1,51 @@
 // What carries the first three arrivals of each world past the glass. Paths
 // are in the arrival bank's own coordinates, in metres, and the shaders use
 // the same ones.
-import { ease } from './layout.js';
+import { CatmullRomCurve3 } from 'three';
+import { V,ease } from './layout.js';
 import { TURF } from './hollow-garden.js';
 
-// In the ocean a canoe circles from behind the flower to the open sea. In the
-// heights a bumblebee flies a loop round the city, in the hollow a snail
-// leaves its trail in the moss. Over the meadow they hang from three seeds
-// that sink out of the sky, drift by and are lifted away again.
+// In the ocean a petal boat sails off to the horizon, and the next trip starts
+// out of sight again. In the hollow a snail leaves its trail in the moss. Over
+// the meadow they hang from three seeds that sink out of the sky, drift by and
+// are lifted away again.
 const drift=u=>2*Math.PI*(u+.045*Math.sin(2*Math.PI*u));
 function lapAt(time,lap,place,out){
   place(drift((time/lap+.004)%1),out);const {x,z}=out;
   place(drift(time/lap%1),out);
   return Math.atan2(x-out.x,z-out.z);
 }
-const sea=(a,p)=>p.set(-.27+.66*Math.cos(a),0,-1.30-.50*Math.sin(a));
-const air=(a,p)=>p.set(-.35+.60*Math.cos(a),.33+.10*Math.sin(a+2.2)+.03*Math.sin(3*a),-1.14-.54*Math.sin(a));
-const falls=(a,p)=>p.set(-.80+.56*Math.cos(a),.36+.14*Math.sin(a+1)+.03*Math.sin(3*a),-1.85-.62*Math.sin(a));
+// From behind the home, out through the open water and away. Never back.
+const sea=[true,false].map(home=>new CatmullRomCurve3((home?
+  [[.72,-1.84],[.15,-1.80],[-.40,-1.92],[-.84,-2.32],[-1.08,-3.1],[-1.38,-4.7],[-1.78,-7.2],[-2.15,-10],[-2.5,-13.6]]:
+  [[.62,-1.42],[.12,-1.44],[-.34,-1.58],[-.64,-2.02],[-.76,-3.0],[-.90,-4.8],[-1.12,-7.2],[-1.35,-10],[-1.6,-13.6]])
+  .map(([x,z])=>V(x,0,z))));
+// Nothing else may float here.
+export const course=home=>sea[+!home].getSpacedPoints(70);
+export const TRIP=84;
+const SAIL=70,ahead=V();
+// Slow past the glass, then the wind takes it. Ends at rest in the haze.
+const run=t=>{const a=.34*t+.0115*t*t;return a/(.34*SAIL+.0115*SAIL*SAIL)};
+// Where the boat is `age` seconds after it set out. Returns its heading and
+// puts how much of it there is to see into `out.y`.
+export function voyage(age,out,home=true){
+  const t=((age%TRIP)+TRIP)%TRIP,u=run(Math.min(SAIL,t)),path=sea[+!home];
+  if(age<0||t>=SAIL){path.getPointAt(0,out);out.y=0;return 0}
+  path.getPointAt(Math.min(1,u+.004),ahead);path.getPointAt(Math.max(0,Math.min(.996,u)),out);
+  out.y=ease(t/2.5)*ease((SAIL-t)/3);
+  return Math.atan2(ahead.x-out.x,ahead.z-out.z);
+}
+// It waits for three passengers, then leaves with them again and again.
+export const aboardSince=world=>{const last=world.villages[0].residents[2];return last?world.time-last.ready:-1};
 const trail=(a,p)=>p.set(-.34+.60*Math.cos(a),TURF,-1.13-.37*Math.sin(a));
 const down=(a,p)=>p.set(-.44+.46*Math.cos(a),.10+.06*Math.sin(a*2+1)+2.7*Math.max(0,Math.cos(a))**3,-1.12-.34*Math.sin(a));
-export const voyage=(time,out)=>lapAt(time,46,sea,out);
-export const flight=(time,out,home=true)=>lapAt(time,home?34:27,home?air:falls,out);
 export const amble=(time,out)=>lapAt(time,58,trail,out);
 export const float=(time,out)=>lapAt(time,44,down,out);
 // Seats run from front to back. `look` is when they turn to the player.
 const rides=[
-  {lap:46,go:voyage,seats:[.11,-.01,-.13],sit:time=>-.030+.004*Math.sin(time*1.3),look:[18,33],waves:[20,27]},
-  {lap:34,go:flight,seats:[.062,-.020,-.100],sit:time=>.074+.004*Math.sin(time*2.3),look:[16,29],waves:[18,24.5]},
+  {lap:TRIP,sea:true,go:voyage,seats:[.075,-.020,-.115],sit:time=>-.024+.004*Math.sin(time*1.3),look:[5,27],waves:[8,19]},
+  // Nobody flies through the heights for now (Kas, 2027-01-01: no bee).
+  null,
   // One on its neck, one right on top of the shell, one on the tail.
   {lap:58,go:amble,seats:[.082,-.030,-.160],up:[.060,.203,.022],sit:()=>0,look:[27,49],waves:[31,42]},
   // Hanging in a row, each from a parachute of their own.
@@ -34,11 +53,17 @@ const rides=[
 ];
 const aboard=ride=>(s,index,actor,p)=>{
   const {lap,look:[from,to],waves:[first,second]}=ride;
-  const l=s.layout,time=s.world.time,ready=s.world.villages[rides.indexOf(ride)].residents[2].ready;
+  const l=s.layout,now=s.world.time,time=ride.sea?aboardSince(s.world):now;
   // They step in while the ride is hidden behind their home.
-  if(Math.floor(time/lap)<=Math.floor(ready/lap))return false;
+  if(ride.sea?time<0:Math.floor(now/lap)<=Math.floor(s.world.villages[rides.indexOf(ride)].residents[2].ready/lap))return false;
   const yaw=ride.go(time,p),along=ride.seats[index],age=(time/lap%1)*lap;
-  p.set(p.x+along*Math.sin(yaw),p.y+ride.sit(time,index)+(ride.up?.[index]??0),p.z+along*Math.cos(yaw));
+  actor.size=1;
+  if(ride.sea){
+    // Far out they melt into the haze a little before the boat does.
+    actor.size=p.y*ease((10+p.z)/4);p.y=0;
+    if(actor.size<.01)return false;
+  }
+  p.set(p.x+along*Math.sin(yaw),p.y+ride.sit(now,index)+(ride.up?.[index]??0),p.z+along*Math.cos(yaw));
   p.set(l.sign*p.x,l.y+p.y,l.depth-p.z);
   const course=Math.atan2(l.sign*Math.sin(yaw),-Math.cos(yaw));
   const look=Math.atan2(s.eye.x-p.x,s.eye.z-p.z),turn=Math.atan2(Math.sin(look-course),Math.cos(look-course));
@@ -48,4 +73,4 @@ const aboard=ride=>(s,index,actor,p)=>{
   return true;
 };
 
-export const outing=map=>aboard(rides[map]);
+export const outing=map=>rides[map]?aboard(rides[map]):()=>false;
