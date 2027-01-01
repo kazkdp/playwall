@@ -46,6 +46,33 @@ const near=(f,h)=>{
   const cord=a.y>0&&a.y<HANG?Math.hypot(a.x,Math.max(0,Math.abs(a.z)-f.half*(1-a.y/HANG)))+.03:1;
   return Math.min(c.distanceTo(f.knob)-.02,hull,cord);
 };
+// Whoever stands right at the lip goes next.
+export function nextUp(s){
+  let first=null;
+  for(const m of s.folk)if(m.mode==='walk'&&m.edge===s.track.entry&&!m.inset&&(1-m.u)*m.edge.length<.012&&(!first||m.u>first.u))first=m;
+  return first;
+}
+export function hopIn(s,m,place){
+  Object.assign(m,{mode:'ride',seat:place,sat:false,age:0,wait:0,inset:0,hover:false,released:false,jam:false,gag:null,lean:0,slope:0,speed:0,edge:s.track.edges[0]});
+  m.from.copy(m.p);s.emit('bounce',m.p,m.type);
+}
+// Step out onto the start of an edge once nobody is standing there.
+export function hopOut(s,m,edge){
+  if(m.age<.45||s.folk.some(o=>o!==m&&(o.mode==='walk'||o.mode==='transfer')&&o.edge===edge&&o.u*o.edge.length<.085))return false;
+  Object.assign(m,{mode:'transfer',age:0,wait:0,edge,u:.012/edge.length,duration:.4,push:null,released:false,hover:false,inset:0,balance:0,lean:0});
+  m.from.copy(m.p);m.mark.copy(edge.start);s.emit('bounce',m.p,m.type);
+  return true;
+}
+// Follow a moving seat. True at the moment the feet touch down.
+export function ride(s,m,at,dt){
+  m.age+=dt;m.squash*=Math.exp(-dt*10);m.wave=Math.max(0,m.wave-dt);m.prev.copy(m.p);
+  const t=clamp(m.age/.36,0,1),landed=t===1&&!m.sat;
+  m.p.lerpVectors(m.from,at,ease(t));m.p.y+=.055*4*t*(1-t);
+  if(landed){m.sat=true;m.squash=.6*m.spec.mass;s.emit('land',m.p,m.type)}
+  m.yaw+=Math.atan2(Math.sin(-m.yaw),Math.cos(-m.yaw))*Math.min(1,dt*9);
+  m.speed=0;
+  return landed;
+}
 export function sail(s,dt){
   const f=s.track.boat,before=f.z,old=f.speed;
   f.wave+=dt;
@@ -96,12 +123,10 @@ export function sail(s,dt){
   f.pause-=dt;
   if(dock<0&&f.pause<=0&&aboard.length<f.seats){
     // The front of the queue hops into the furthest free place.
-    let first=null;
-    for(const m of s.folk)if(m.mode==='walk'&&m.edge===s.track.entry&&!m.inset&&(1-m.u)*m.edge.length<.012&&(!first||m.u>first.u))first=m;
+    const first=nextUp(s);
     if(first){
       const taken=new Set(aboard.map(m=>m.seat));let i=0;while(taken.has(i))i++;
-      Object.assign(first,{mode:'ride',seat:i,age:0,wait:0,inset:0,hover:false,released:false,jam:false,gag:null,lean:0,slope:0,speed:0,edge:s.track.edges[0]});
-      first.from.copy(first.p);f.pause=.42;s.emit('bounce',first.p,first.type);
+      hopIn(s,first,i);f.pause=.42;
       aboard.push(first);
       if(aboard.length===f.seats)f.ring=.5;
     }
@@ -114,23 +139,12 @@ export function sail(s,dt){
   if(dock>0&&f.pause<=0){
     // Off at the front, one at a time, when the bank is clear.
     const m=aboard.sort((x,y)=>x.seat-y.seat)[0];
-    const lip=s.track.exit.start;
-    if(m&&m.age>.45&&!s.folk.some(o=>o!==m&&(o.mode==='walk'||o.mode==='transfer')&&o.edge===s.track.exit&&o.u*o.edge.length<.085)){
-      Object.assign(m,{mode:'transfer',age:0,wait:0,edge:s.track.exit,u:.012/s.track.exit.length,duration:.4,push:null,released:false,hover:false,inset:0,balance:0,lean:0});
-      m.from.copy(m.p);m.mark.copy(lip);f.pause=.34;s.emit('bounce',m.p,m.type);
-    }
+    if(m&&hopOut(s,m,s.track.exit))f.pause=.34;
   }
   for(const m of aboard)if(m.mode==='ride'){
-    m.age+=dt;m.squash*=Math.exp(-dt*10);m.wave=Math.max(0,m.wave-dt);
-    m.prev.copy(m.p);
-    seat(f,0,-HANG+.002,spot(f,m.seat),b);
-    const t=clamp(m.age/.36,0,1);
-    m.p.lerpVectors(m.from,b,ease(t));m.p.y+=.055*4*t*(1-t);
-    if(t===1&&!m.sat){m.sat=true;m.squash=.6*m.spec.mass;f.spin+=.35*(m.seat-1||.4);s.emit('land',m.p,m.type)}
-    if(t<1)m.sat=false;
+    if(ride(s,m,seat(f,0,-HANG+.002,spot(f,m.seat),b),dt))f.spin+=.35*(m.seat-1||.4);
     m.u=clamp((m.p.z-f.start.z)/(f.end.z-f.start.z),0,1);
-    m.yaw+=Math.atan2(Math.sin(-m.yaw),Math.cos(-m.yaw))*Math.min(1,dt*9);
-    m.lean=clamp(-f.swing*1.3,-.3,.3);m.speed=0;
+    m.lean=clamp(-f.swing*1.3,-.3,.3);
     m.balance+=(clamp(f.spin*.35,-.8,.8)-m.balance)*Math.min(1,dt*8);
   }
 }

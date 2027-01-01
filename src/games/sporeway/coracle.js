@@ -85,7 +85,7 @@ function crook(f,at,dir){
   for(let i=0;i<3;i++){const q=p[12+i*9];g.leaf(q.x,q.y,q.z,i*2.1+dir,.055,.018,.02,i%2?0x7fae37:0x5e9a30)}
   return g;
 }
-const surface=`
+export const surface=`
   float kind=floor(id+.5);
   vec3 nv=normalize(mat3(viewMatrix)*n);if(dot(nv,v)<0.)nv=-nv;
   float facing=clamp(dot(nv,v),0.,1.);
@@ -106,6 +106,8 @@ const surface=`
     c=c*(.86+.2*film)+sky*.12*pow(1.-facing,2.)+vec3(1.)*pow(spark,30.)*.18;
   }else if(kind==3.){
     c=c*.75+pigment*sky*.7+vec3(1.,.9,.6)*pow(spark,40.)*.9;
+  }else if(kind==6.){
+    c+=sky*vec3(1.,.8,.55)*(.04+.16*pow(1.-facing,3.))+vec3(1.,.85,.6)*pow(spark,24.)*.22;
   }else if(kind==4.){
     c*=1.+.16*sin((local.y+local.z*.6+local.x)*2100.);
   }else if(kind==5.){
