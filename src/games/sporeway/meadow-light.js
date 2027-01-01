@@ -107,7 +107,7 @@ export function meadowSky(uniforms,test){
 }
 
 // Where the great flower of the home springs from, and how it is tipped.
-export const CROWN={y:.425,z:-.470,r:.150,long:.335,tilt:.30};
+const CROWN={y:.425,z:-.470,r:.150,long:.335,tilt:.30};
 const f=x=>x.toFixed(4);
 const motion=`
   float tag0=floor(part+.5),k0=part-tag0;

@@ -18,7 +18,7 @@ export function fern(layout,start,end){
 }
 export const unrolled=f=>f.length*(.1+.9*f.shown);
 // Walk along the stem. Past the unrolled part, the bend tightens into a coil.
-export function curl(f){
+function curl(f){
   const u=unrolled(f),d=f.length/steps,n=steps/last;
   let y=0,z=0,angle=0,cy=0,cz=0,count=0;
   for(let i=0;i<=steps;i++){

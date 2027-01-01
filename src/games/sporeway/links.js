@@ -9,7 +9,6 @@ export const NODES=13,HEAD=.022,CUP=.042;
 const last=NODES-1,up=V(0,1,0);
 const slack=1.045,taut=1.005;
 const a=V(),b=V(),t=V(),axis=V(),goal=V();
-const other=e=>1-e;
 const low=p=>p.flip?1:0,high=p=>p.flip?0:1;
 const tip=(p,end)=>p.x[end?last:0];
 const at=(p,j)=>p.x[p.flip?last-j:j];
@@ -70,7 +69,7 @@ function frame(p,k){
 
 // Heights of the walking surface above the centre line. Beetle shells dome.
 export const shells=4,shellSpan=length=>length-.02;
-export const dome=(z,length)=>{
+const dome=(z,length)=>{
   const w=shellSpan(length)/shells,d=clamp((z-.01)/w,0,shells-.001);
   const q=clamp((d-Math.floor(d)-.5)*2/1.12,-1,1);
   return -.014+.03*Math.sqrt(1-q*q);
@@ -131,7 +130,7 @@ export function sockets(c){
 }
 export const socketPoint=q=>q.peg?q.p:tip(q.p,q.end);
 
-export function join(s,q){
+function join(s,q){
   const c=s.track.chain,{from,end,to}=q;
   const p=tip(from,end);
   if(to.peg){to.link={p:from,end};from.link[end]=to;p.copy(to.p)}

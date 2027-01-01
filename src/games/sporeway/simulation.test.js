@@ -6,11 +6,11 @@ import { V,survey,furnitureInGlass } from './layout.js';
 import { transition } from './landscape.js';
 import { levels } from './levels.js';
 import { compatible,connect,disconnect,sample,choose,mechanisms } from './track.js';
-import { simulation,advance,board,fall } from './simulation.js';
+import { simulation,advance,board,fall,start } from './simulation.js';
 import { travellers } from './travellers.js';
 import { sheltered } from './visitor.js';
 import { catches,read } from './hands.js';
-import { component,socketPoint,sockets } from './links.js';
+import { component } from './links.js';
 
 const create=(level=0,emit)=>simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level);
 const run=(s,n,hands=[])=>{for(let i=0;i<n;i++) advance(s,1/45,hands)};
@@ -158,7 +158,7 @@ test('canyon fits known space, short users, default space and furniture in rotat
   const full=survey(1.1,.66,V(0,.2,.9),{},[{min:V(-1,-1,0),max:V(1,.3,2)}]);
   assert.ok(full.raised && full.assist);
 });
-test('all paths start and finish on their sockets, including the helix and bank',()=>{
+test('all paths start and finish on their sockets, including the banked slide',()=>{
   for(let i=0;i<levels.length;i++){
     const s=create(i);
     for(const e of s.track.edges){
@@ -844,7 +844,6 @@ test('loose pieces join in mid-air, drift home, and nobody walks on half a bridg
   assert.ok(!p.home);
   run(s,200);
   assert.ok(p.home&&!p.link.some(Boolean));
-  const near=q.x[p.flip?12:0];
   // Bring one free piece to another free piece held in the other hand.
   const l=p.x[6].clone(),r=q.x[6].clone(),half=p.length/2;
   run(s,2,[hand(l,true),hand(r,true,'right')]);
@@ -989,7 +988,7 @@ test('the shell ferry takes three at a time, waits for the hand and comes back f
 });
 
 test('each flower fits only one way round, clicks in the hand and can be turned on again',()=>{
-  const s=create(8),w=s.track.wheels,[one,two]=w.list;run(s,60);
+  const s=create(8),w=s.track.wheels,[one]=w.list;run(s,60);
   // Half a turn past its place is not good enough.
   turn(s,one,one.goal-one.angle+Math.PI,30);run(s,90);
   if(one.fixed)turn(s,one,1.6);
@@ -1123,4 +1122,49 @@ test('three settlers sink out of the sky on seeds and drift clear of the glass a
     if(time%44<.1&&time>40)assert(p.y-l.y>1.9);
   }
   assert(low>1000&&waves>50);
+});
+
+test('the next valley is grown in small parts before anyone needs it',async()=>{
+  const {woodland}=await import('./woodland.js');
+  const s=create(4),root=new Group(),banks=woodland(root,s.layout,{});
+  const names=()=>{const found=[];root.traverse(o=>{if(o.isMesh&&o.name)found.push(o.name)});return found};
+  const draw=()=>banks.update(s,1,transition(s));
+  draw();const ocean=names();
+  draw();assert.deepEqual(names(),ocean);
+  s.arrived=1;draw();assert(names().length<ocean.length+4);
+  for(let i=0;i<200;i++)draw();
+  const grown=names();
+  assert(grown.includes('Hive sky')&&!grown.includes('Hollow sky'));
+  start(s,5);draw();assert.deepEqual(names(),grown);
+  // Jumping ahead to a valley that is only half grown finishes it at once.
+  s.level=9;s.arrived=1;draw();draw();start(s,10);draw();
+  const all=names();draw();assert.deepEqual(names(),all);
+  assert(all.includes('Hollow door'));
+  banks.dispose();
+});
+
+test('no crossing needs a shader that was not ready at the start, or leaves one behind',async()=>{
+  const {woodland}=await import('./woodland.js');
+  const {construction}=await import('./pieces.js');
+  const {later,laterClocks}=await import('./later.js');
+  const s=create(0),root=new Group(),banks=woodland(root,s.layout,{}),bridge=construction(root,{});
+  // three.js also builds a separate shader for a shape without normals.
+  const program=(m,normals=true)=>m.type+m.vertexShader+m.fragmentShader+m.side+normals;
+  const made=()=>{const found=new Map();root.traverse(o=>{if(o.material)found.set(o.material,program(o.material,!!o.geometry.attributes.normal))});return found};
+  const draw=()=>{banks.update(s,1,transition(s));bridge(s)};
+  draw();laterClocks(root,{});
+  // Worlds stay once they are built, and so does everything from crossing 1.
+  const kept=made(),ready=new Set([...kept.values(),...later({}).map(m=>program(m))]),freed=new Set();
+  let before=new Map();
+  for(const index of levels.keys()){
+    start(s,index);draw();
+    const now=made();
+    for(const [m,key] of now){
+      assert(ready.has(key),`${levels[index].name} has a shader missing from later.js`);
+      if(!before.has(m))m.addEventListener('dispose',()=>freed.add(m));
+    }
+    for(const m of before.keys())if(!now.has(m)&&!kept.has(m))assert(freed.has(m),`${levels[index].name} left a material behind`);
+    before=now;
+  }
+  banks.dispose();
 });

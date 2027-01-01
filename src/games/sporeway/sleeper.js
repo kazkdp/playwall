@@ -1,7 +1,7 @@
 import { V,clamp,ease } from './layout.js';
-import { Clay,TAU,group,random,paint } from './craft.js';
+import { Clay,TAU,group,paint } from './craft.js';
 import { GIRTH } from './snooze.js';
-import { bender,tag } from './linkage.js';
+import { bender,ropework,tag } from './linkage.js';
 
 const SKIN=1,BOOT=2,EYE=3,DARK=4,WOOD=5,CAP=6;
 const rings=14,lime=[0x8fdc2a,0xffdc3a];
@@ -92,13 +92,16 @@ const surface=`
   float band=abs((.5*len-local.z)-wave*1.3);
   c+=spots*vec3(1.,.72,.2)*.9*exp(-band*band*420.)*exp(-wave*1.1)*step(wave,3.);
 `;
+const furry=[surface,'uniform float glee,spots;'];
+const skin=(u,own)=>paint({...u,...own},'','',surface,{},'uniform float glee,spots,len,wave;');
+export const fur=u=>[ropework(u,{},...furry),skin(u)];
 export function sleeper(parent,s,u){
   const c=s.track.sleeper,root=group(parent),L=1.5;
   const mood={glee:{value:0},spots:{value:1}},flat={glee:mood.glee,spots:{value:0},len:{value:1},wave:{value:9}};
-  const bend=bender(root,{...u,...mood},surface,'uniform float glee,spots;');
+  const bend=bender(root,{...u,...mood},...furry);
   const view={x:c.x,side:c.side,length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0};
   bend.view(body(L),view);
-  const mat=paint({...u,...flat},'','',surface,{},'uniform float glee,spots,len,wave;');
+  const mat=skin(u,flat);
   bed(c,s.layout.floor).mesh(root,mat);
   const head=group(root);head.rotation.order='YXZ';face().mesh(head,mat);
   const lids=[],feelers=[];

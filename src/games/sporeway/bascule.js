@@ -1,6 +1,5 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
-import { NODES } from './links.js';
 import { RING } from './drawbridge.js';
 import { bender,ends,lash,outward,ropeLay,twig,tag } from './linkage.js';
 

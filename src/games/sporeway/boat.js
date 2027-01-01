@@ -33,7 +33,7 @@ function shape(f){
   seat(f,f.inward*.098,-HANG-.004,0,f.knob);
 }
 // A point in the hanging boat, turned about the pulley by the swing.
-export function seat(f,x,y,z,out){
+function seat(f,x,y,z,out){
   const c=Math.cos(f.swing),n=Math.sin(f.swing);
   return out.set(f.pulley.x+x,f.pulley.y+y*c-z*n,f.pulley.z+y*n+z*c);
 }

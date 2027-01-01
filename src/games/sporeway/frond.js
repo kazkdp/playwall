@@ -22,7 +22,7 @@ function leaflet(g,t,L,side,rand){
     g.vertex(x,y,z+d,v>.82?0x9cc84a:c,(.72+.34*v)*(u===.5?1.28:1-.12*fold));
   },false);
 }
-export function frondGeometry(L){
+function frondGeometry(L){
   const g=new Clay(),rand=random(417),rows=150,n=18;
   g.grid(n,rows,(u,v)=>{
     // A grooved stalk with a level, walkable top.
@@ -100,7 +100,7 @@ export function acorn(){
   g.cord([V(0,.028,0),V(.002,.037,0),V(.006,.043,.002)],[.0045,.0036,.0042],0x6b4522,8);
   return g;
 }
-export const varnish=`
+const polish=`
   vec3 nv=normalize(mat3(viewMatrix)*n);if(dot(nv,v)<0.)nv=-nv;
   float facing=clamp(dot(nv,v),0.,1.);
   vec3 r=(vec4(reflect(-v,nv),0.)*viewMatrix).xyz;
@@ -111,12 +111,14 @@ export const varnish=`
   }else c+=vec3(1.,.8,.5)*pow(spark,20.)*.16;
   c+=vec3(.55,.36,.08)*focus*(.35+pow(1.-facing,2.));
 `;
+export const varnish=(u,focus)=>paint({...u,focus},'','',polish,{},'uniform float focus;');
+export const leafy=(u,own)=>paint({...u,...own},header,motion,surface,{},'uniform float len,wave,shy;varying float furl;');
 export function frond(parent,s,u){
   const f=s.track.fern,root=group(parent),L=f.length;
   const own={nodes:{value:f.x},grow:{value:1},len:{value:L},front:{value:0},wave:{value:9},shy:{value:0}};
-  const leaf=frondGeometry(L).mesh(root,paint({...u,...own},header,motion,surface,{},'uniform float len,wave,shy;varying float furl;'));
+  const leaf=frondGeometry(L).mesh(root,leafy(u,own));
   leaf.frustumCulled=false;
-  const focus={value:0},nut=acorn().mesh(root,paint({...u,focus},'','',varnish,{},'uniform float focus;'));
+  const focus={value:0},nut=acorn().mesh(root,varnish(u,focus));
   // A brass dish on the far lip shows where the acorn belongs.
   const g=new Clay(),p=f.hold;
   g.lathe(p.x,p.y-.02,p.z,[[0,.0],[0,.034],[.004,.039],[.009,.0385],[.008,.034],[.003,.02],[.003,0]],0xd79a45,28);

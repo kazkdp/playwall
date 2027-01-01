@@ -1,14 +1,16 @@
 import { Mesh,Shape,ShapeGeometry } from 'three';
-import { group,TAU } from './craft.js';
+import { Clay,group,TAU } from './craft.js';
 import { V } from './layout.js';
 
-const {sin,cos,abs}=Math;
-// The cut in the wall that every world looks out of.
-export function aperture(stage,interior,l,home,mask,world){
+// What every world is built from, apart from its plants.
+const {sin,cos,abs,PI}=Math;
+// The cut in the wall that every world looks out of. `bank` lies behind the
+// glass, `front` in the room. Both stay hidden until the world is shown.
+export function aperture(stage,interior,l,home,mask,name){
   const x=abs(l.x),side=home?-l.sign:l.sign;
   const bank=group(interior,0,l.y,0),front=group(stage,0,l.y,0);
+  bank.visible=front.visible=false;
   bank.scale.x=front.scale.x=side;
-  const names={hive:'Hive',ocean:'Ocean',hollow:'Hollow',meadow:'Meadow'};
   const edge=[],w=home?Math.max(1.016,l.radius+.19):Math.max(.89,l.radius+.115);
   const top=Math.max(1.49,l.height-l.y+.16);
   for(let i=0;i<=72;i++){
@@ -18,7 +20,33 @@ export function aperture(stage,interior,l,home,mask,world){
     edge.push(V(X,y,0));
   }
   const opening=new Mesh(new ShapeGeometry(new Shape(edge)),mask);
-  opening.name=names[world]+' opening';opening.renderOrder=-90;
+  opening.name=name+' opening';opening.renderOrder=-90;
   bank.add(opening);
   return {x,w,bank,front,edge};
+}
+// Half a sphere far behind everything. The shader paints it along each ray.
+export function backdrop(bank,material,name){
+  const g=new Clay();
+  g.grid(24,12,(a,b)=>{
+    const t=(a-.5)*PI,k=(b-.5)*PI,r=16*cos(k);
+    g.vertex(r*sin(t),16*sin(k),-.001-r*cos(t),0xffffff);
+  },false);
+  const sky=g.mesh(bank,material);
+  sky.name=name+' sky';sky.renderOrder=6;
+  return sky;
+}
+// The travellers' ledge in two halves that meet at the glass.
+export function shelves({x,bank,front},deck,l,home,inner,outer,name){
+  const back=new Clay(),lip=new Clay();
+  deck(back,x,home?-.30:-.82,0,l.sill);
+  deck(lip,x,0,l.sill,l.sill);
+  back.mesh(bank,inner).name=name+' shelf';
+  lip.mesh(front,outer).name=name+' lip';
+}
+// Only the window can show what lies behind it, wherever the player looks.
+export function behindGlass(edge,meshes){
+  const visible=edge.reduce((r,p)=>Math.max(r,p.length()),0);
+  for(const {geometry} of meshes){
+    geometry.boundingSphere.center.set(0,0,0);geometry.boundingSphere.radius=visible;
+  }
 }

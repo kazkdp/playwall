@@ -19,6 +19,9 @@ import { visit } from './visitor.js';
 const ahead=V(),tmp=V(),target=V();
 const foot=V(),rim=V(),rotation=new Euler();
 const empty=[];
+// How the hands play each kind of crossing. The others are built from timber.
+const plays=[['chain',link],['fern',unroll],['draw',draw],['boat',sail],['wheels',spin],
+  ['scales',weigh],['vine',swing],['sleeper',tickle]];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
   // Roll once per trip. The visual load never changes the puzzle mass.
@@ -190,7 +193,7 @@ function findLanding(s,a){
       const dx=tmp.x-a.p.x,dz=tmp.z-a.p.z;
       if(dx*dx+dz*dz>radius*radius)continue;
       // No invisible extension along a missing span.
-      if(e.kind!=='spiral' && (a.p.z<e.start.z-.018 || a.p.z>e.end.z+.018))continue;
+      if(a.p.z<e.start.z-.018 || a.p.z>e.end.z+.018)continue;
       best=consider(s,a,e,u,tmp,best);
     }
   }
@@ -352,9 +355,9 @@ function walk(s,a,dt){
     return;
   }
   const left=(1-a.u)*e.length;
-  let next=e.b===s.track.last?s.track.exit:choose(s,e.b,a);
+  const next=e.b===s.track.last?s.track.exit:choose(s,e.b,a);
   const last=e===s.track.exit;
-  const slide=e.kind==='chute'||e.kind==='bank'||e.kind==='spiral';
+  const slide=e.kind==='chute'||e.kind==='bank';
   let speed=a.spec.speed*(1+.072*Math.sin(a.seed))*(slide?2.24:1);
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
@@ -487,7 +490,7 @@ function walk(s,a,dt){
     a.edge=next;a.u=0;a.wait=0;
     if(a.type==='glow'){s.lit=true;next.lit=true}
     if(next.kind==='air'){mode(a,'flight');s.emit('bounce',a.p,a.type)}
-    if(next.kind==='chute'||next.kind==='spiral') s.emit('slide',a.p);
+    if(next.kind==='chute') s.emit('slide',a.p);
   }
 }
 function updateActor(s,a,dt){
@@ -577,15 +580,7 @@ function tick(s,dt){
   if(s.clock>delay){
     s.phase='crossing';
     for(const h of s.palms)pick(s,h);
-    if(s.track.chain)link(s,dt);
-    else if(s.track.fern)unroll(s,dt);
-    else if(s.track.draw)draw(s,dt);
-    else if(s.track.boat)sail(s,dt);
-    else if(s.track.wheels)spin(s,dt);
-    else if(s.track.scales)weigh(s,dt);
-    else if(s.track.vine)swing(s,dt);
-    else if(s.track.sleeper)tickle(s,dt);
-    else construct(s,dt);
+    (plays.find(([key])=>s.track[key])?.[1]??construct)(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){
       s.nextHint+=5;

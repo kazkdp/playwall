@@ -9,9 +9,11 @@ import { wheels,samplePetals } from './wheels.js';
 import { drawbridge,sampleDraw } from './drawbridge.js';
 
 const steps=72;
+// Spans with their own way to play, which are never timber on a rest.
+const own=new Set(['link','frond','draw','ferry','petals','swing','back']);
 const mix=(x,y,t)=>x+(y-x)*t;
 
-// Precompute an arc-length table, including the descending helix. Rendering,
+// Precompute an arc-length table. Rendering,
 // walking, grasp tests and landing all query the same centre line.
 export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
@@ -27,14 +29,6 @@ export function graph(layout,level) {
       const u=i/steps,k=Math.sin(Math.PI*u),v=start.clone().lerp(end,u);
       v.x+=sign*bow*k;
       if(kind==='arch') v.y+=.043*k;
-      if(kind==='climb') v.y+=.21*Math.sin(Math.PI*ease(u));
-      if(kind==='spiral'){
-        const r=Math.min(.155,(end.z-start.z)*.31);
-        // Straight tangential approaches to a full corkscrew.
-        const t=clamp((u-.22)/.56,0,1),theta=t*Math.PI*2;
-        v.x-=sign*r*(1-Math.cos(theta));
-        v.z=center.z+r*Math.sin(theta)+(end.z-start.z)*.5*(u<.22?u/.22-1:u>.78?(u-.78)/.22:0);
-      }
       points.push(v);
       if(i) dist.push(dist[i-1]+v.distanceTo(points[i-1]));
     }
@@ -46,7 +40,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || edge.kind==='swing' || edge.kind==='back' || level.scales || level.relay && edge.id===2) continue;
+    if(edge.gap || own.has(edge.kind) || level.scales || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -90,7 +84,7 @@ export function graph(layout,level) {
 }
 
 // The vertex shader flexes along local Z, which differs from distance
-// travelled on an arch, a swapped board or a helix.
+// travelled on an arch or a swapped board.
 function flex(edge,out){
   const along=clamp((out.z-edge.start.z)/(edge.end.z-edge.start.z),0,1);
   out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*along)*edge.load;
@@ -144,7 +138,6 @@ export function choose(sim,node,actor){
   let first,other;
   for(const e of sim.track.edges){
     if(e.a!==node || e.roof || e.drowsy || e.full || !supported(e)) continue;
-    if(e.kind==='climb' && actor.type!=='ink') continue;
     if(!first) first=e;else other=e;
   }
   if(!other) return first;
