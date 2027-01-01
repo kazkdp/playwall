@@ -317,7 +317,7 @@ export function linkage(parent,s,u){
   const pegs=[c.near,c.far].map((peg,i)=>{
     const dir=i?1:-1,end=i?0:1;
     const x=Array.from({length:NODES},(_,j)=>peg.p.clone().add(V(0,0,dir*L*(i?j:NODES-1-j)/(NODES-1))));
-    const p={x,side:x.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0,peg};
+    const p={x,side:x.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0,peg,rest:x.map(v=>v.z),dir,out:1};
     const g=new Clay();ends(g,L,[end]);view(g,p);p.end=end;return p;
   });
   const pull=pullcord(root,s,u,view);
@@ -325,6 +325,8 @@ export function linkage(parent,s,u){
     grow(ease(k));root.visible=k>.001;pull(ease(k));
     for(const p of pegs){
       const waiting=!p.peg.link&&s.phase==='crossing';
+      // An empty socket stands out from its beam, a used one sits flush.
+      p.out+=((p.peg.link?0:1)-p.out)*.2;p.x.forEach((v,i)=>{v.z=p.rest[i]-p.dir*.0062*p.out});
       const near=c.lean?.to===p.peg?c.hum:0;
       p.open[p.end]=waiting?Math.max(.3,near):0;
       const from=p.peg.link?.p;

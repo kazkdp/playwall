@@ -1,7 +1,9 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,responsive,spline } from './craft.js';
+import { Clay,TAU,group,random,responsive,spline } from './craft.js';
 import { HANG } from './boat.js';
 import { bender,outward,ropeLay } from './linkage.js';
+import { BARK,BRASS as METAL,CAP,barkSkin,finish,limb } from './joinery.js';
+import { blade,laid,moss,whipping } from './parts.js';
 
 // One polished beetle shell, lined with mother-of-pearl, under a rope pulley.
 const SHELL=1,PEARL=2,BRASS=3,CORD=4,WOOD=5;
@@ -30,15 +32,6 @@ function hull(f){
   g.tag=BRASS;
   const edge=[];for(let i=0;i<=64;i++){const q=i/64*TAU;edge.push(V(wide(q),rim(q),long(q)))}
   g.cord(edge,.0046,0xe3a23c,9);
-  // Three-legged hangers fore and aft, tied to small brass eyes.
-  for(const d of [-1,1]){
-    g.tag=BRASS;g.bean(0,.039,d*(L+.004),.0085,.0085,.0085,0xf0b450,12,8,0);
-    g.tag=CORD;
-    const p=[];for(let i=0;i<=16;i++){const t=i/16;p.push(V(0,.039+(HANG-.052)*t,d*(L+.004)*(1-t)**1.12+d*.007*t))}
-    g.cord(p,.0041,0xbd8848,9);
-    const bind=[];for(let i=0;i<=40;i++){const q=i/40*TAU*4;bind.push(V(.0062*Math.sin(q),.05+i*.0004,d*(L-.001-i*.00035)+.0062*Math.cos(q)))}
-    g.cord(bind,.0021,0xc4402f,6);
-  }
   // A carved knob on a short cord, towards the player's side.
   g.tag=CORD;const s=f.inward;
   g.cord([V(s*W,.011,0),V(s*.078,.015,0),V(s*.09,.008,0)],.0042,0xbd8848,8);
@@ -67,17 +60,33 @@ function wheel(){
   g.tag=BRASS;g.bean(-.011,0,0,.004,.0052,.0052,0xf0b450,12,8,0);g.bean(.011,0,0,.004,.0052,.0052,0xf0b450,12,8,0);
   return g;
 }
+// Cords from bow and stern up to the pulley, tied to brass eyes.
+function rigging(f){
+  const g=new Clay(),L=f.half;
+  for(const d of [-1,1]){
+    const p=[];for(let i=0;i<=26;i++){const t=i/26;p.push(V(0,.041+(HANG-.054)*t,d*(L+.004)*(1-t)**1.12+d*.007*t))}
+    laid(g,p,.0046,0xcf9a58,3,.017,6);
+    whipping(g,p[1],p[2].clone().sub(p[1]).normalize(),.0052,7,0xd2402c,.0024);
+    g.tag=METAL;const eye=[];for(let i=0;i<=20;i++){const q=i/20*TAU;eye.push(V(0,.037+.0078*Math.sin(q),d*(L+.004)+.0078*Math.cos(q)))}
+    g.cord(eye,.0024,0xf0b64e,8);
+  }
+  return g;
+}
 function crook(f,at,dir){
   // A shepherd's crook grows from the back of each lip and holds the rope.
-  const g=new Clay(),x=-f.inward*.1,r=[];
-  const foot=at.y-HANG;
+  const g=new Clay(),x=-f.inward*.1,foot=at.y-HANG,rand=random(dir+37),skin=barkSkin(0x4a2d1c,0x9a6b45,dir*3+5,.14);
   const p=spline([V(at.x+x,foot-.05,at.z+dir*.012),V(at.x+x*1.04,foot+.1,at.z+dir*.016),V(at.x+x*1.02,foot+.24,at.z+dir*.012),
-    V(at.x+x*.86,foot+.345,at.z+dir*.006),V(at.x+x*.48,foot+.39,at.z),V(at.x+x*.12,foot+.374,at.z),V(at.x,foot+HANG+.006,at.z)],8);
-  p.forEach((_,i)=>r.push(.0165-.0095*i/p.length+.0013*Math.sin(i*1.9)));
-  g.tag=WOOD;g.cord(p,r,0x8a5a34,14);
-  g.tag=BRASS;g.bean(at.x,at.y,at.z,.0125,.0125,.0125,0xe9ab46,16,10,0);
-  g.tag=0;
-  for(let i=0;i<3;i++){const q=p[12+i*9];g.leaf(q.x,q.y,q.z,i*2.1+dir,.055,.018,.02,i%2?0x7fae37:0x5e9a30)}
+    V(at.x+x*.86,foot+.345,at.z+dir*.006),V(at.x+x*.48,foot+.39,at.z),V(at.x+x*.12,foot+.374,at.z),V(at.x,foot+HANG+.006,at.z)],12),r=p.map((_,i)=>.0185-.0108*i/p.length+.006*(1-ease(i/9)));
+  g.tag=BARK;limb(g,p,r,22,skin);
+  // The rope is made fast round its tip and runs down to a cleat.
+  whipping(g,p.at(-7),p.at(-5).clone().sub(p.at(-7)).normalize(),r.at(-6)+.001,9,0xcf9a58,.0044);
+  whipping(g,p[30],p[31].clone().sub(p[30]).normalize(),r[30]+.0016,6,0xd2402c,.0040);
+  g.tag=METAL;g.bean(at.x,at.y,at.z,.0125,.0125,.0125,0xf0b64e,18,12,0);
+  for(const i of [14,26,40,50])for(let k=0;k<2;k++)blade(g,p[i],i*.9+k*2.2+dir,.056-.008*k,.0165,k?0x7fae37:0x5e9a30);
+  moss(g,20,i=>{const e=p[42+i%20];return V(e.x+.008*(rand()-.5),e.y+r[45]*.8,e.z+.012*(rand()-.5))},rand,.66);
+  moss(g,12,i=>V(p[4].x+.026*Math.sin(i*2.4),foot+.002,p[4].z+.026*Math.cos(i*2.4)),rand,.9);
+  for(let i=0;i<5;i++)blade(g,V(p[4].x+.02*Math.sin(i*1.3),foot,p[4].z+.02*Math.cos(i*1.3)),i*1.3,.050,.011,i%2?0x7fae37:0x5f9630,{rise:.9,fall:.7});
+  g.tag=CAP;for(let k=0;k<3;k++)g.bean(p[22+k*3].x-f.inward*.014,p[22+k*3].y,p[22+k*3].z,.018-.003*k,.0042,.020-.003*k,k%2?0xf29a3c:0xffb95e,16,6,.06);
   return g;
 }
 export const surface=`
@@ -119,8 +128,9 @@ export function coracle(parent,s,u){
   const g=new Clay(),L=f.length;
   outward(g,()=>ropeLay(g,L,0,0,.0066,-L/2,L/2,Math.PI*Math.round(L*56)/L,6));
   bend.view(g,{x:f.rope,side:f.rope.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0});
-  crook(f,f.from,-1).mesh(root,plain.mat);crook(f,f.to,1).mesh(root,plain.mat);
+  const wood=finish(u).mat;crook(f,f.from,-1).mesh(root,wood);crook(f,f.to,1).mesh(root,wood);
   const hang=group(root),shell=hull(f).mesh(hang,body.mat);shell.position.y=-HANG;
+  rigging(f).mesh(shell,wood);
   const nut=knob().mesh(hang,grip.mat);nut.position.set(f.inward*.098,-HANG+.004,0);
   // Two cheeks hold the wheel, which rides on top of the rope.
   const block=new Clay();

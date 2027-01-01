@@ -1,0 +1,38 @@
+import { Group,Mesh } from 'three';
+import { V,ease } from './layout.js';
+import { group } from './craft.js';
+import { finish } from './joinery.js';
+import { SEAT,TREAD,crown,doorstep } from './parts.js';
+
+// Where every bridge meets its banks. Kas: this joint is seen every time, so
+// no bridge may just stop at the edge of a platform.
+const caps=[0xd6402c,0xf0a02c,0x8d4fc4,0x2f8fd0,0x4f9f3c];
+function plan(t,inward){
+  const both=o=>[o,o];
+  if(t.chain)return both({ties:true});
+  if(t.pieces.length)return both({half:.100,arms:true});
+  if(t.scales)return [{},{ties:true}];
+  if(t.draw)return both({half:.098});
+  if(t.boat)return both({half:.076});
+  // The dish and the bollard need their side of the far bank.
+  if(t.fern)return [{crown:true},{half:.062,posts:[],shift:-inward*.030}];
+  if(t.rope)return [{half:.066,posts:[]},null];
+  if(t.vine)return both({posts:[]});
+  // The path of a turning crossing is laid on top of the beam.
+  if(t.wheels)return both({half:.098,sink:.0055});
+  return [null,null];
+}
+export function docks(parent,s,u){
+  const t=s.track,l=s.layout,root=group(parent),mat=finish(u).mat,cap=caps[s.level%caps.length],made=new Map();
+  plan(t,-l.sign).forEach((o,i)=>{
+    if(!o)return;
+    const {shift=0,sink=0,...shape}=o,key=JSON.stringify(shape);
+    if(o.crown){const hold=group(root);hold.position.copy(t.nodes[0]);crown().mesh(hold,mat);return}
+    if(!made.has(key))made.set(key,doorstep({...shape,cap,seed:s.level}).geometry());
+    const end=i?t.nodes.at(-1):t.nodes[0],out=i?-1:1,m=new Mesh(made.get(key),mat),hold=new Group();
+    // Its front stands just proud of the lip, its top level with the path.
+    hold.position.set(end.x+shift,end.y+.003-TREAD-sink,end.z-out*(SEAT-.0045));hold.rotation.y=-out*Math.PI/2;
+    hold.add(m);root.add(hold);
+  });
+  return k=>{root.visible=k>.001;for(const h of root.children)h.children[0].position.y=-.06*(1-ease(k))};
+}

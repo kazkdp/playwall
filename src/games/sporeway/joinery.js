@@ -53,7 +53,8 @@ const surface=`
     // Fresh cut wood, with rings on an end and long grain on a face.
     float end=step(.75,abs(n.z)),ring=length(local.xy*vec2(1.,1.06)+vec2(.004,-.003));
     float rings=sin(ring*1050.+2.*sin(atan(local.y,local.x)*3.)+1.4*sin(ring*310.));
-    float grain=sin(local.x*640.+2.6*sin(local.z*19.)+1.7*sin(local.z*47.+local.x*90.));
+    // Reckoned across both, so an upright face has its grain as well.
+    float over=local.x+local.y*.83,grain=sin(over*640.+2.6*sin(local.z*19.)+1.7*sin(local.z*47.+over*90.));
     c*=mix(.95+.10*grain,.90-.17*rings,end);
     c+=sky*.05*pow(1.-facing,2.)+pigment*(call*.3+focus*.24);
   }else if(kind==9.)c+=through*.25+sky*(.04+.36*pow(1.-facing,4.))+vec3(1.,1.,.88)*pow(spark,40.)*.4*day;
