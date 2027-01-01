@@ -26,6 +26,12 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: crossings rebuilt
+- Decision (Claude, from Kas's Quest feedback): two mechanics Kas loves, turning and swinging, now carry ten crossings through a `looks` or `look` name in levels.js, instead of ten separate mechanics. Variety comes from the model and one small twist each (geared, rolling, two in a row).
+- Joints are a ball in a socket struck from one centre, because flat ends gap or overlap as soon as two pieces meet at an angle. Everything new shares one shader and one set of parts (`joinery.js`).
+- A tug that slips the hooks is a hand's width on a long rope but scales down on a short crossing, where a fixed distance could never be reached.
+- Open: frame time at 12 and 13 (156-194k triangles for the crossing alone), and the old hand gap at 5.
+
 ## 2027-01-01 — Sporeway: code clean-up
 - Decision (Claude): fix the two places the game could freeze without touching how it looks. Worlds are generators that woodland.js advances one part a frame (largest part about 6 ms on a desktop, against 75-90 ms for a whole bank before). Later shaders are listed in `later.js` and warmed by the wall's `warmMaterials`; the cost is roughly 18 more shaders while loading, at 57-145 ms each on Quest (numbers from December's loading reports), so an estimated 1-2.5 s.
 - Fixed a leak: every crossing and replay left its shader materials in memory.
