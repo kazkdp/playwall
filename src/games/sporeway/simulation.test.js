@@ -129,7 +129,18 @@ const swingAll=s=>{
   }
   return trips;
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Wiggle an open hand against its side.
+const tickling=(s,frames)=>{
+  const c=s.track.sleeper;
+  for(let i=0;i<frames;i++){const p=c.x[6].clone().add(V(c.inward*.07,0,.03*Math.sin(s.clock*20)));run(s,1,[hand(p,false,'left',V(-c.inward,0,0))])}
+};
+const wake=s=>{
+  const c=s.track.sleeper;while(s.clock<1.2)run(s,1);
+  for(let i=0;i<400&&!c.attached;i++)tickling(s,1);
+  assert.ok(c.attached);
+  for(let i=0;i<40&&s.folk.some(m=>m.mode!=='done'&&m.edge!==s.track.exit);i++){run(s,90);if(c.awake<.5)tickling(s,50)}
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);if(s.track.sleeper)return wake(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -1034,4 +1045,21 @@ test('the vine swing carries three over when let go, and a half-hearted pull doe
   const all=create(10);assert.equal(swingAll(all),3);
   for(let i=0;i<900&&all.phase!=='celebrate';i++)run(all,1);
   assert.equal(all.arrived,9);
+});
+
+test('the caterpillar stretches when tickled, dozes off with nobody hurt and perks up again',()=>{
+  const s=create(13),c=s.track.sleeper,e=s.track.edges[0];run(s,90);
+  // A still hand resting on it does nothing.
+  const p=c.x[6].clone().add(V(c.inward*.07,0,0));run(s,90,[hand(p)]);assert.ok(c.joy<.1);
+  tickling(s,60);const joy=c.joy;assert.ok(joy>.25&&!c.attached);
+  run(s,45*14);assert.equal(c.joy,0,'curls up again');
+  let n=0;while(!c.attached&&n<500){tickling(s,1);n++}
+  assert.ok(n<45*6,`${n/45} s of tickling`);run(s,10);
+  for(let u=0;u<=1;u+=.02){const q=e.live(u,V());assert.ok(Math.abs(q.y-s.layout.y)<.05&&Math.abs(q.x-s.layout.x)<.03)}
+  // Left alone it nods off. Walkers on its back still get over, the rest wait.
+  for(let i=0;i<45*30&&!e.drowsy;i++)run(s,1);
+  assert.ok(e.drowsy&&e.linked);assert.ok(s.folk.filter(m=>m.mode!=='done').length>3,'some still need it awake');assert.ok(s.folk.every(m=>!m.failures));
+  tickling(s,40);assert.ok(!e.drowsy);
+  wake(s);for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,s.folk.length);assert.ok(s.folk.every(m=>!m.failures));
 });
