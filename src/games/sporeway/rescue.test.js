@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { V,survey } from './layout.js';
 import { connect } from './track.js';
 import { simulation,advance } from './simulation.js';
-import { trouble } from './incidents.js';
+import { kinds,trouble } from './incidents.js';
 import { scares } from './scares.js';
 import { Group } from 'three';
 import { levels } from './levels.js';
@@ -115,9 +115,27 @@ test('a hand held flat above them is a roof, a wave sends it away, and left alon
   assert.ok(['away','done'].includes(t.mode));assert.ok(s.heard.includes('surprise'));
 });
 test('everything that can go wrong has a look that follows it to the end',()=>{
-  for(const kind of ['wind','dragonfly']){
+  for(const kind of Object.keys(kinds)){
     const s=scene(kind),root=new Group(),draw=scares(root,{});let seen=0;
     until(s,()=>{draw(s);root.traverse(o=>{if(o.visible&&o!==root)seen++});for(const o of root.children)assert.ok(Number.isFinite(o.position.x+o.rotation.y+o.scale.x));return s.phase==='celebrate'},120);
     draw(s);assert.ok(seen>100&&root.children.every(o=>!o.visible),kind);
   }
+});
+test('the beetle shoves a few over the rim, and comes away in a pinch',()=>{
+  let s=scene('beetle'),t=s.trouble;
+  until(s,()=>t.mode==='march'&&s.folk.some(a=>a.mode==='hang'),20);
+  const grab=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]},from=t.p.clone().add(V(0,.03,0));
+  advance(s,1/45,grab(from,false));advance(s,1/45,grab(from,true));
+  assert.equal(t.mode,'held');assert.ok(s.palms[0].passenger===null);
+  const off=from.clone().add(V(-s.layout.sign*.3,.1,0));
+  for(let i=1;i<=30;i++)advance(s,1/45,grab(from.clone().lerp(off,i/30),true));
+  assert.ok(t.p.distanceTo(off)<.07);advance(s,1/45,grab(off,false));
+  assert.equal(t.mode,'fly');until(s,()=>s.phase==='celebrate',60);
+  assert.ok(s.track.edges[0].piece,'the log stayed');
+});
+test('a hand in its way turns the beetle round, and left alone it gives up',()=>{
+  let s=scene('beetle'),t=s.trouble;until(s,()=>t.mode==='march',20);
+  until(s,()=>t.way===1,8,()=>[hand(V(s.layout.x,t.p.y+.04,t.p.z-.11),false,V(0,0,1))]);
+  until(s,()=>t.mode==='done',20);
+  s=scene('beetle');t=s.trouble;until(s,()=>s.phase==='celebrate',120);assert.equal(t.mode,'done');
 });
