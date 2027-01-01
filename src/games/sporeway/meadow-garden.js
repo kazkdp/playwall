@@ -294,7 +294,7 @@ export function budHome(g,clocks,x,low){
     g.raw(p.x,p.y,p.z,(key+.5+.48*s)/13,.40+.19*t,0);
   },false);
   for(let i=0;i<13;i++)scale((i+.5)*TAU/13,.26,.50+.03*sin(i*5),.066,.050,i);
-  for(const s of [-1,1]){scale(s*.40,-.02,.30,.060,.022,3);scale(s*.68,-.10,.24,.080,.026,5)}
+  for(const s of [-1,1]){scale(s*.47,-.02,.30,.060,.022,3);scale(s*.68,-.10,.24,.080,.026,5)}
   // The outermost ones have let go and curl right down.
   for(let i=0;i<11;i++){
     const a=(i+.5)*TAU/11+.28,facing=cos(a)>.55;
