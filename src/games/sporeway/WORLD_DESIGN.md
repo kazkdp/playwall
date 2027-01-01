@@ -102,6 +102,17 @@ From the second pass (2027-01-01):
 - Keep haze teal and only the air round the sun orange. Orange haze everywhere washed the red caps out.
 - Small blue caps glow nicely at night, but by day they must be duller than the travellers.
 
+From the second pass (2027-01-01):
+- The platform looked sawn from wood because its rings were dark, wide and all over. Keep zones to the outer few centimetres, leave the middle plain velvet, and add one thin band in the opposite colour (teal in all that orange).
+- Lobes along the edge, one behind the other, stop a long ledge from being a plank. Moss and a few caps fit in the notches.
+- Work out distance from the edge per pixel from two numbers, side and front. Zones then run round the corners without kinks.
+- At night a warm surface under blue light is grey. Give it lamps, and add their pools in the shader from the same list that places them.
+- A pattern that leans on the vertex grid bends wherever the grid does. Pass the true angle round a stem, and move only the points beside the door.
+- An angle that jumps from a whole turn to zero left a crack all the way up the stem. Wrap it before using its size.
+- Something should live in every plain wall: two lit windows, roots and stones turned the brown cut into a burrow.
+- Look for the sun in the picture. It was behind the houses at every visit.
+- On slopes, take texture coordinates that grow along the slope. Ours cancelled out and smeared.
+
 ### What Frostlight Lake showed
 - Real bent light makes ice. Each flat facet looks up the sky along its own bent ray, so crystals flash and change with every step, for a few dozen triangles each.
 - Warm light at the root and cold light at the tip. Amber in the foot of a crystal, northern lights in its point, and it looks lit from inside.

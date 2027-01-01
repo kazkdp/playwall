@@ -1,9 +1,9 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { cushion } from './moss.js';
-import { CORE,NOSE,TOP,arch,corner,doorway,fract,girth as profile,ledge,mossBank,opening,reach,settle,twine } from './garden.js';
+import { curve,CORE,NOSE,TOP,arch,corner,fract,girth as profile,hall,hoop,mossBank,opening,reach,settle,twine } from './garden.js';
 import { path as bridgePath } from './homeward.js';
-import { STEM,CAP,GILLS,PANE,HATCH,LAND,CUT,FERN,MOSS,SHELF,DECK,HALL,LIP,LANTERN,ROPE,DRIFT,BUTTON,ROOT,PEBBLE,DOOR,DUSK } from './grove-light.js';
+import { STEM,CAP,GILLS,PANE,HATCH,LAND,CUT,FERN,MOSS,SHELF,DECK,HALL,LIP,LANTERN,ROPE,DRIFT,BUTTON,ROOT,PEBBLE,DOOR,BEACON,POSTS,DUSK } from './grove-light.js';
 
 const {sin,cos,PI,abs,min,max,sqrt,hypot,floor,atan2}=Math;
 // A seed that stays well inside the fraction of a shader number.
@@ -16,7 +16,7 @@ const RED=0,ORANGE=1,HONEY=2,ROSE=3,BROWN=4,BLUE=5;
 // Everybody here lives in the same plant, from 2 cm to taller than the sky.
 // `h` is the height of the lip, `r` the radius of the cap, `w` of the stem.
 // `tall` is how high the cap is domed, `peak` draws it up into a hat.
-const sides=[64,26,15,9],domes=[14,8,5,4],turns=[40,18,10,6],lifts=[16,8,5,3];
+const sides=[72,34,18,11],domes=[14,8,5,4],turns=[40,18,10,6],lifts=[16,8,5,3];
 function mushroom(g,{x,y,z,h,r,w=r*.3,tall=.55,peak=0,kind=RED,seed=.5,lod=1,bend=0,tilt=0,foot=1.5,dent=.13,stem=true,gills}){
   const n=sides[lod],phase=seed*40,drop=.10+.05*sin(phase);
   const axis=t=>[x+bend*ease(t)*h,z-.25*bend*ease(t)*h];
@@ -113,7 +113,7 @@ function slope(X,z,home){
   const s=(left*(home?1.0:.72)+ease(left/.55)*max(0,d-.20)*(home?.60:.34))*(1+wander);
   return min(s,(home?2.15:1.45)+.06*s)*(1-.80*ease((d-2.7)/2.6));
 }
-const tread=s=>{const k=floor(s/STEP),f=s/STEP-k;return STEP*(k+ease((f-.60)/.40))};
+const tread=s=>{const k=floor(s/STEP),f=s/STEP-k;return STEP*(k+ease((f-.54)/.46))};
 export function land(X,z,low,home){
   const d=max(0,-z),right=max(0,X-.95);
   const roll=.030*sin(X*5.1+z*3.7)+.022*sin(X*9.3-z*6.1);
@@ -134,7 +134,7 @@ export function* hillside(g,{low,home,x,doors}){
   const wear=(X,z)=>{let k=0;for(const [a,b,r] of doors)k=max(k,1-ease((hypot(X-a,z-b)-r*.35)/r));return k};
   const shade=(X,z)=>1-.55*(1-ease((hypot(X-x,(z-(home?CORE-.1:CORE-.76))*.9)-.28)/.55));
   g.tag=LAND;
-  const near=[84,64];
+  const near=[104,76];
   g.grid(...near,(u,v)=>{
     const k=2*u-1,d=3.9*v**1.35,X=k*(1.35+d*.80)+k**7*(1.7+d*.9),z=-d;
     g.raw(X,land(X,z,low,home),z-.001,shade(X,z),wear(X,z),0);
@@ -147,7 +147,32 @@ export function* hillside(g,{low,home,x,doors}){
   },false);
   // The glass cuts through the hill and shows what it is made of.
   g.tag=CUT;
-  g.grid(110,6,(u,v)=>{const X=(2*u-1)*1.45,top=land(X,0,low,home);g.raw(X,top+(low-.01-top)*v,-.001,(top-low)*v,0,0)},false);
+  g.grid(110,6,(u,v)=>{const X=(2*u-1)*1.45,top=land(X,0,low,home);g.raw(X,top+(low-.01-top)*v,-.010,(top-low)*v,0,0)},false);
+  burrow(g,low,home);
+}
+
+// Somebody lives inside the hill as well. Their windows look out of the cut,
+// between roots that hang from the turf.
+function burrow(g,low,home){
+  const flat={x:0,h:1,y:0,thick:()=>1};
+  for(const [X,y,s,k] of home?[[-.93,.30,.050,1],[-.76,.16,.040,3],[-1.10,.13,.044,DUSK],[-.60,.08,.030,5],[-.98,.52,.036,DUSK]]:[[-1.02,.15,.036,1],[-.90,.07,.028,DUSK]]){
+    if(land(X,0,low,home)-low<y+s*1.5)continue;
+    flat.at=(a,t,out=0)=>V(X+a,t,-.009+.12*out);
+    pane(g,flat,0,low+y,s,k+inner(X*3.3+y),16);
+  }
+  g.tag=ROOT;
+  for(let i=0;i<34;i++){
+    const X=-1.30+2.6*i/33,top=land(X,0,low,home)-.034,len=min(top-low,.34)*(.35+.6*fract(i*.618)),bend=.06*sin(i*2.3);
+    if(len<.03)continue;
+    g.cord([0,.35,.7,1].map(t=>V(X+bend*t*t+.008*sin(t*7+i),top-len*t,-.007)),[.0014,.0042,.0026,.0008].map(w=>w*(.6+.8*fract(i*.37))),i%3?0x93683f:0xb98a58,5);
+  }
+  // Stones, half buried, and a few caps that grow in the dark.
+  for(let i=0;i<30;i++){
+    const X=-1.28+2.56*fract(i*.618),top=land(X,0,low,home)-low,y=(top-.05)*fract(i*.377+.2),r=.010+.020*fract(i*.29);
+    if(top<.10||y<.02)continue;
+    g.tag=PEBBLE;g.bean(X,low+y,-.012,r*1.35,r*.9,r*.55,[0x8a8672,0x9a7f5c,0x6f7d74][i%3],9,5,.09);
+    if(i%4===1)for(let j=0;j<3;j++)button(g,V(X+.03*j,low+y+r*.4-.01*j,-.004),.040-.008*j,.016-.003*j,2,.35*(j-1),8);
+  }
 }
 
 // ------------------------------------------------------------- the two homes
@@ -161,6 +186,7 @@ export function homeStem(g,x,low,home){
   const rows=[low-.03,-.95,-.84,-.72,-.60,-.48,-.36,-.25,-.15,-.06,-.013,...arch,.235,.29,.35,.42,.50,.58,.66,.74,.80,.86,.90];
   const axis=y=>[x+.05*ease((y-.24)/.6),CORE+shift-(home?.36:.20)*ease((y-.22)/.62)];
   const skin=(a,y,out=0)=>{
+    a-=TAU*Math.round(a/TAU);
     const [X,Z]=axis(y),calm=.30+.70*ease(abs(a)/.9-.15);
     const R=girth(y)*(1+calm*(.016*cos(a*13+y*3)+.024*sin(a*3+1.3+y)+.05*max(0,-y-.45)*cos(a*5+1)))+out;
     return V(X+R*sin(a),y,Z+R*cos(a));
@@ -168,20 +194,24 @@ export function homeStem(g,x,low,home){
   const seed=home?.37:.71;
   g.grid(72,rows.length-1,(u,v,i,j)=>{
     g.tag=STEM+.4*ease((rows[j]-.05)/.85);
-    const y=rows[j],cut=Math.asin(min(.9,gap(y)*1.10/girth(y))),p=skin(cut+u*(TAU-2*cut),y);
-    g.raw(p.x,p.y,p.z,u,y-low,40+seed);
+    const y=rows[j],cut=Math.asin(min(.9,gap(y)*1.10/girth(y)));
+    // Only the flesh beside the door makes room for it, so that the fibres
+    // further round run straight up.
+    const a=(u<.5?u:u-1)*TAU,A=a+(u<.5?cut:-cut)*(1-ease(abs(a)/1.1)),p=skin(A,y);
+    g.raw(p.x,p.y,p.z,A/TAU+(u<.5?0:1),y-low,40+seed);
   },false);
-  const from=g.pos.length;
-  doorway(g,x,gap,{lip:LIP,thick:.0150,paint:[0,0,0],hall:HALL});
-  for(let i=from+2;i<g.pos.length;i+=3)g.pos[i]+=shift;
+  porch(g,x,shift,home);
   // Windows follow the rooms up and down the stem.
   const m={y:low,h:1-low,at:(a,t,out)=>skin(a,low+(1-low)*t,out),thick:t=>girth(low+(1-low)*t)};
   for(const [a,y,s,k] of home?[[-.62,.40,.052,1],[.42,.47,.046,1],[-.86,.08,.046,2],[-.50,-.34,.050,3],[.55,-.42,.042,DUSK],[-1.02,-.62,.046,DUSK],[.95,.15,.044,4]]:
     [[-.55,.42,.050,1],[.55,.36,.046,1],[-.95,.12,.044,DUSK],[.90,.06,.044,2],[-.62,-.42,.050,DUSK],[.48,-.50,.044,3]])
-    pane(g,m,a,y,s,k+inner(y*3.1+.3),18);
+{
+    pane(g,m,a,y,s,k+inner(y*3.1+.3),22);
+    hood(g,skin(a,y+s*1.06,-.006),a,s*1.42,y+k*.1);
+  }
   // Smaller brackets grow in tiers under the ledge, and on up the back.
   for(const [a,y,r] of home?[[-.85,-.22,.15],[-1.15,-.40,.20],[.75,-.30,.16],[-.40,-.66,.17]]:
-    [[-.95,-.20,.16],[.85,-.26,.18],[-.55,-.62,.18],[1.1,-.52,.15]])bracket(g,skin(a,y),a,r,y);
+    [[-.95,-.20,.16],[.85,-.26,.18],[-.55,-.62,.18],[1.1,-.52,.15]])bracket(g,skin(a,y),a,r,y,0,girth(y));
   skirt(g,m,.925,.075,.080,seed,72);
   const [X,Z]=axis(.86);
   const cap=mushroom(g,{x:X,y:.86,z:Z,h:0,r:home?.74:.86,w:.30,tall:home?.50:.58,kind:home?ORANGE:RED,seed,lod:0,tilt:home?-.03:.05,stem:false});
@@ -189,21 +219,68 @@ export function homeStem(g,x,low,home){
   return {skin,cap,axis};
 }
 export function homeDoor(g){
-  // Hung on its left edge at the local origin.
-  const half=.090;
+  // Hung on its left edge at the local origin. One thick slab: both faces
+  // share the outline, and a band runs round the edge between them.
+  const half=.090,at=(u,t,z)=>{
+    const y=-.003+(TOP+.001)*(1-(1-t)**1.9),s=2*u-1;
+    return [half+s*max(.002,gap(max(0,y))*.995),y,z];
+  };
+  const put=(u,t,z)=>{const [X,y]=at(u,t);g.raw(X,y,z,(X-half)/half,y/half,1+inner(.3))};
   g.tag=DOOR;
-  for(const back of [0,1])g.grid(12,16,(u,t)=>{
-    const y=-.004+(TOP-.006)*t,w=max(.0015,gap(y)*.955),s=2*u-1;
-    const lean=-.040*ease((y-.05)/.16);
-    g.raw(half+w*s,y,lean+(back?-.006:.007*(1-s*s*s*s)*(1-t**6)),s*w/half,y/half,1+inner(.3));
-  },false);
+  g.grid(12,18,(u,t)=>put(u,t,.0075*(1-(2*u-1)**4)*(1-t**6)),false);
+  g.grid(12,18,(u,t)=>put(u,t,-.007),false);
+  for(const u of [0,1])g.grid(1,18,(v,t)=>put(u,t,-.007*v),false);
+}
+// Round the way in: a fold of the stem, a carved arch, a thin lip and a
+// lamplit hall. Tiny mushrooms grow out of the fold, and one more of them
+// lights up for everybody who gets here.
+function porch(g,x,shift,home){
+  const from=g.pos.length;
+  const roll=(k,z,r,tag,paint,n=9)=>{
+    const line=hoop(x,k,z),c=g.colors.length;
+    g.tag=tag;g.cord(line,line.map((_,i)=>r*(1+.07*sin(i*.9))),0xffffff,n);
+    g.numbers(c,(_,q)=>paint(floor((q-c/3)/n)/44,((q-c/3)%n)/n));
+  };
+  roll(1.25,.000,.0165,STEM+.1,(t,u)=>[u,.5+t,30+inner(.4)],10);
+  roll(1.10,.013,.0105,LIP,(t,u)=>[t,u,0]);
+  roll(1.005,.010,.0045,LIP,(t,u)=>[t,u,1],7);
+  hall(g,x,HALL);
+  const foot=hoop(x,1.30,.012),tip=hoop(x,1.56,.030);
+  for(let i=0;i<9;i++){
+    const k=6+i*4,p=tip[k].clone().add(V(0,.008*sin(i*2.1),.006*cos(i*1.7))),r=.0165+.003*sin(i*2.6);
+    beacon(g,foot[k],p,r,1+(i*5)%9+inner(i*.37+.1));
+  }
+  for(let i=from+2;i<g.pos.length;i+=3)g.pos[i]+=shift;
+}
+// A small lamp of a mushroom, leaning whichever way it grew.
+function beacon(g,a,b,r,code){
+  const d=b.clone().sub(a).normalize(),up=d.clone().lerp(V(0,1,0),.55).normalize(),e=V(0,0,1).cross(up).normalize(),f=V().crossVectors(up,e);
+  const mid=a.clone().lerp(b,.5).add(V(0,-.003,.004)),from=g.colors.length;
+  g.tag=BEACON;
+  g.cord([a,mid,b],[r*.34,r*.24,r*.28],0xffffff,6);
+  g.numbers(from,(_,q)=>[.25*floor((q-from/3)/6)/2,0,code]);
+  const rows=[[-.02,.22,.30],[-.20,.80,.34],[-.16,1,.45],[.20,.94,.62],[.56,.66,.82],[.78,.34,.94],[.84,0,1]];
+  g.grid(12,rows.length-1,(u,v,i,j)=>{
+    const [h,q,t]=rows[j],o=u*TAU,p=b.clone().addScaledVector(up,h*r).addScaledVector(e,q*r*sin(o)).addScaledVector(f,q*r*cos(o));
+    g.raw(p.x,p.y,p.z,t,u,code);
+  });
+}
+// Half a red cap over a window, growing out of the stem.
+function hood(g,p,a,r,seed){
+  const c=sin(a),s=cos(a),code=RED+inner(seed);
+  const at=(b,q,y)=>{const side=r*q*sin(b),out=r*q*cos(b)*.80;return [p.x+c*out+s*side,p.y+y*r-.10*r*q*q*sin(b)**2,p.z+s*out-c*side]};
+  g.tag=CAP;
+  g.grid(14,6,(u,v)=>{const f=v*PI/2,b=(u-.5)*PI*1.1;g.raw(...at(b,sin(f)**.9*(1+.04*sin(b*5+seed*9)),.56*cos(f)**.85),.5*u+.25,v,code)},false);
+  g.tag=GILLS;
+  g.grid(14,2,(u,v)=>{const q=1-.9*v;g.raw(...at((u-.5)*PI*1.1,q,.16*sin(PI*min(1,v*.9))),.5*u+.25,1-v,40+inner(seed))},false);
 }
 // A half disc on a stem, thin at the rim and thick where it grows.
-function bracket(g,p,a,r,seed,lod=0){
+// `R` is the radius of the stem it wraps round.
+function bracket(g,p,a,r,seed,lod=0,R=9){
   const n=lod?9:16,m=lod?3:6,c=sin(a),s=cos(a);
   const sheet=(under)=>g.grid(n,m,(u,v)=>{
     const b=(u-.5)*PI*1.06,q=.12+.88*v,k=1+.06*sin(b*5+seed*9)+.03*sin(b*11),f=r*q*k;
-    const side=f*sin(b),out=f*cos(b)*.92-.03*r;
+    const side=f*sin(b),out=f*cos(b)*.92-.06*r-R+sqrt(max(0,R*R-side*side));
     const y=under?-.34*r*(1-v**2.2)-.004:.10*r*(1-v)+.03*r*sin(b*4+seed*7)*v;
     g.raw(p.x+c*out+s*side,p.y+y,p.z+s*out-c*side,v,inner(seed),0);
   },false);
@@ -239,7 +316,7 @@ export function* forest(g,{low,home,rand}){
       const t=.20+.62*(i+.4*rand())/rooms;
       pane(g,o,face+(rand()-.5)*1.3,y+h*t,min(.10,w*.30)*(.8+.4*rand()),(i?DUSK:DUSK+1)+inner(rand()),lod>1?7:11);
     }
-    if(lod<2)for(let i=0;i<4;i++){const a=face+(rand()-.5)*2.4,t=.06+.34*rand();bracket(g,o.at(a,t),a,w*(.7+.5*rand()),rand(),1)}
+    if(lod<2)for(let i=0;i<4;i++){const a=face+(rand()-.5)*2.4,t=.06+.34*rand();bracket(g,o.at(a,t),a,w*(.7+.5*rand()),rand(),1,o.thick(t))}
     return o;
   };
   const near=home?[[1.42,-1.70,2.15,.72,RED,1,4],[.72,-3.2,2.5,.90,RED,1,5],[1.75,-4.3,3.4,1.25,HONEY,1,6],[-3.1,-3.6,2.6,1.2,ROSE,1,4]]:
@@ -259,6 +336,12 @@ export function* forest(g,{low,home,rand}){
     const d=8.4+rand()*5,X=(rand()*2-1)*(2+d*.85);
     giant(X,-d,2.4+rand()*3.6,1.0+rand()*1.1,[RED,ORANGE,HONEY,BROWN][floor(rand()*4)],3,2);
     if(i%8===7)yield;
+  }
+  // Seen from the side the forest still has no end.
+  for(let i=0;i<14;i++){
+    const d=2.6+i*.55;
+    giant((i%2?1:-1)*(1.5+d*(1.05+.75*rand())),-d,1.9+rand()*2.8,.8+rand()*.8,[RED,ORANGE,BROWN,ROSE][i%4],3,2);
+    if(i%7===6)yield;
   }
   // Small homes all over the valley, down to specks of light.
   for(let i=0;i<64;i++){
@@ -420,21 +503,57 @@ export function bridges(g,{low,home,houses}){
 }
 
 // ---------------------------------------------------------------- the path
-// The ledge is one great bracket fungus, flat along the walking lane. Room
+// The ledge is one great bracket fungus: velvet on top, flat along the walking
+// lane, with a thick pale lip where it still grows and gills underneath. Room
 // and recess halves share every point where they meet at the glass.
+// Each row: how far across (1 is where the lip begins), metres from there.
+const flat=[0,.14,.28,.42,.56,.70,.84,1],ROLL=.020;
+const upper=[...flat.map(t=>[t,0,0,0]),[1,.005,.0026,.3],[1,.010,.0062,.6],[1,.0155,.0058,.8],[1,.0190,.0016,1],[1,ROLL,-.0040,1]];
+const lower=[...flat.map(t=>[t,0,-.0155-.034*(1-t*t)**1.3,2]),[1,.005,-.0150,1.9],[1,.010,-.0138,1.7],[1,.0150,-.0118,1.5],[1,.0185,-.0088,1.2],[1,ROLL,-.0055,1]];
+// It grew in lobes, one behind the other.
+const lobe=(z,side)=>.006+.022*((sin(PI*(z/.27+(side>0?.30:.78)))**2+.02)**.30-.5);
+const reachOf=(z,side,sill)=>.246+lobe(z,side)*(1-ease(z/(.55*sill)));
 export function deck(g,x,start,end,sill){
-  const top=[[-1.04,-.012],[-1.0,.004],[-.95,.006],[-.88,0],[-.6,0],[-.3,0],[0,0],[.3,0],[.6,0],[.88,0],[.95,.006],[1.0,.004],[1.04,-.012]];
-  const section=[...top,[1.0,-.024],[.86,-.044],[.45,-.070],[0,-.082],[-.45,-.070],[-.86,-.044],[-1.0,-.024]];
-  const steps=max(6,Math.round((end-start)/.03));
-  const point=(z,[t,h])=>{
-    const front=ease((z-.2*sill)/(.8*sill)),thick=1+1.3*ease((-z-.02)/.6);
-    const span=.250+(.010*sin(z*13+t)+.005*sin(z*29))*(1-front),round=corner(abs(t)*span,.150,.115);
-    return V(x-.114+t*span,h>0?h*(1-front):h*(1-.35*front)*(h<-.02?thick:1),z-front*(NOSE+sill*.55*round));
+  const mirror=list=>[...list.slice(1).map(([t,m,h,c])=>[-t,-m,h,c]).reverse(),...list],top=mirror(upper),under=mirror(lower);
+  const section=[...top,...[...under].reverse()],n=top.length;
+  const point=(z,[t,m,h,c])=>{
+    const front=ease((z-.2*sill)/(.8*sill)),side=Math.sign(t),X=t*(reachOf(z,side,sill)-ROLL)+m;
+    const round=corner(abs(X),.150,.115),near=max(0,1-abs(sill-z-.010)/.012);
+    // Towards the stem it gets thicker, at the front it is thin.
+    const y=c>1?h*(.55+.45*(1-front)+1.1*ease((-z-.05)/.7)*(c-1)):h*(1-front)+.0062*near*ease(round*9);
+    return V(x-.114+X,c>1?min(y,-.0055):y,z-front*(NOSE+sill*.55*round));
   };
+  // Red: metres to the side, green: to the front, blue: 0 top, 1 lip, 2 below.
+  const paint=(z,[t,m,,c])=>[abs(t)===1?ROLL-abs(m):reachOf(z,Math.sign(t),sill)-abs(t)*(reachOf(z,Math.sign(t),sill)-ROLL),sill-z,c];
+  const steps=end===sill?18:max(10,Math.round((end-start)/.020));
   g.tag=DECK;
-  // Rings run parallel to the rim, all the way out into the room.
-  const ring=([t],z)=>{const side=1-abs(t)*1.0,out=(z-sill)*-1/.25+.02;return [max(0,1-min(side,out)*(1-.0)*.92),.37,0]};
-  ledge(g,{top,section,steps,point,start,end,sill,paint:(t,z=sill)=>ring(t,z)});
+  g.grid(section.length,steps,(u,v,i)=>{
+    const z=end+(start-end)*(end===sill?v**1.7:v),p=point(z,section[i]);
+    g.raw(p.x,p.y,min(end,max(start,p.z)),...paint(z,section[i]));
+  });
+  if(end===sill)g.grid(n-1,5,(u,v,i,j)=>{
+    const a=PI*j/5,p=point(end,top[i]),q=point(end,under[i]),k=(1-cos(a))/2;
+    g.raw(p.x+(q.x-p.x)*k,p.y+(q.y-p.y)*k,min(end,p.z+NOSE*sin(a)),ROLL*.3,0,top[i][3]*(1-k)+2*k);
+  },false);
+  // Where two lobes meet, moss and small mushrooms have moved in.
+  for(const side of [-1,1])for(let i=-5;i<2;i++){
+    const z=(i-(side>0?.30:.78))*.27;
+    if(z<start+.02||z>end-.03||z>.10)continue;
+    const X=x-.114+side*(reachOf(z,side,sill)+.004);
+    const from=(g.tag=MOSS,g.colors.length);
+    cushion(g,X,-.012,z,.020,.018,.030,i*2.1+side,10);g.numbers(from,dim);
+    for(let j=0;j<3;j++){const h=.034-.008*j;button(g,V(X+side*(.004+.006*j),-.006,z+(j-1)*.017),h,h*.42,(i+j+8)%4,side*.25,10)}
+  }
+}
+// Lamps on bent stalks stand along both edges.
+export function posts(g,x,home){
+  for(const [side,Z,h] of POSTS[+home]){
+    const X=x-.114+side*.247,line=[V(X-side*.006,-.008,Z-.004),V(X+side*.010,.06,Z),V(X+side*.004,.135*h,Z),V(X-side*.018,.170*h,Z+.004),V(X-side*.040,.158*h,Z+.008)];
+    const from=g.colors.length;
+    g.tag=STEM+.1;g.cord(curve(line,16),Array.from({length:17},(_,i)=>.0062-.0042*i/16),0xffffff,7);
+    g.numbers(from,(_,q)=>[((q-from/3)%7)/7,.3+.01*q%.2,16+inner(Z*3+.5)]);
+    husk(g,V(X-side*.040,.158*h,Z+.008),.0185,1+inner(Z*5+h),.03,12,9);
+  }
 }
 
 // ----------------------------------------------------------- the room's edge
