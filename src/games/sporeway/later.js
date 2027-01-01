@@ -3,7 +3,7 @@ import { paint,responsive } from './craft.js';
 import { hiveSky,hiveMaterial } from './hive-light.js';
 import { hollowSky,hollowMaterial,hollowPlants } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
-import { groveSky,groveMaterial } from './grove-light.js';
+import { groveSky,groveMaterial,groveForest } from './grove-light.js';
 import { frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
 import { material as clock } from './clocks.js';
 import { ropework } from './linkage.js';
@@ -23,7 +23,7 @@ export const later=(u,bridge=u)=>[
   hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
-  groveSky(u),groveMaterial(u),
+  groveSky(u),groveMaterial(u),groveForest(u),
   frostSky(u),lakeMaterial(u),frostMaterial(u),frostMirror(u),
 ];
 // The clocks have no normals, which makes theirs a different shader from the
