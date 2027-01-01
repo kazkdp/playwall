@@ -26,6 +26,12 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: bridges in three steps
+- Decision (Kas): the player makes every lock, with one hand; base parts are shared (`parts.js`, `docks.js`); subtle changes on a few basic ideas so there is still something new after fifty games.
+- New moving things keep their state in one plain module (stones, fan, winder, zip) and draw it in another. The fan has a vertex shader of its own because pleated silk has to follow two ribs at once; everything else bends with `bender()` or moves as a whole.
+- A new turning thing is a body, a pillar and two rows in daisies.js. Tests find crossings by name, so the order can change.
+- Next: Kas's Quest look, then more versions of the four new ideas (other fans, mats, lifts and steps) towards fifty crossings.
+
 ## 2027-01-01 — Sporeway: second pass over every world
 - Kas: one world at a time, screenshots of both sides, fix, publish, next. Platforms, connections and doors matter most because they are always in view.
 - Lily Ocean done first. The ledge footprint stayed the same so bridges and dropped mushrooms are unaffected. Detail went into the shader, and near-to-far drawing plus a plainer reflection pay for most of it.

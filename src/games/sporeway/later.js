@@ -11,6 +11,7 @@ import { KNOTS } from './rope.js';
 import { leafy,varnish } from './frond.js';
 import { surface as lacquer } from './coracle.js';
 import { finish } from './joinery.js';
+import { feather } from './plume.js';
 
 // Every surface that first appears after crossing 1, in the order they come.
 // The wall readies them behind the loading hex (prewarm.js), since a Quest
@@ -19,7 +20,7 @@ import { finish } from './joinery.js';
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
   paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
-  hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,
+  hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),

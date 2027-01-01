@@ -2,6 +2,7 @@ import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { sample,supported } from './track.js';
 import { LOG,crest } from './wheels.js';
+import { capTop,spread } from './stones.js';
 
 // Where a traveller comes down when a hand lets go. Everything solid that
 // one can see below them counts: both platforms to their rims, finished
@@ -45,7 +46,8 @@ export function perchPoint({kind,on,u,x,z},out){
     // Flowers and toadstools are domed, and turn with whoever stands there.
     const c=Math.cos(on.angle),n=Math.sin(on.angle);
     out.set(on.c.x+x*c+z*n,on.c.y+.002+crest(on.look,Math.min(1,Math.hypot(x,z)/on.reach))-on.dip,on.c.z+z*c-x*n);
-  }else if(kind==='cup')out.set(on.cups[1].x+x,on.cups[1].y+.002,on.cups[1].z+z);
+  }else if(kind==='cap')out.set(on.c.x+x,capTop(on,x,z),on.c.z+z);
+  else if(kind==='cup')out.set(on.cups[1].x+x,on.cups[1].y+.002,on.cups[1].z+z);
   else out.set(on.x+x,on.y,on.z+z);
   return true;
 }
@@ -57,6 +59,7 @@ function discs(s){
     if(t.wheels.roll)for(const k of [-.5,0,.5])list.push({kind:'stump',on:V(f.c.x,f.c.y+LOG.r,f.c.z+k*f.d),r:.05,part:f.part});
     else list.push({kind:'flower',on:f,r:f.reach*.95,part:f.part});
   }
+  for(const f of t.stones?.list??[])list.push({kind:'cap',on:f,r:f.r*spread(f)*.95,part:t.stones});
   if(t.scales)list.push({kind:'cup',on:t.scales,r:t.scales.radius*.8});
   for(const p of [...t.chain?.pieces??[],...t.scales?.nuts??[]])stump(p.base,p.base.y-.034);
   if(t.draw)stump(t.draw.peg,t.draw.peg.y-.034);
@@ -65,14 +68,17 @@ function discs(s){
 }
 // Boats, pods and cups with a free place. `seat` is the place they take.
 function carriers(s){
-  const {boat,vine,scales}=s.track,all=[boat,...vine?.list??[],scales].filter(Boolean);
-  return all.flatMap(on=>{
+  const {boat,vine,scales,zip}=s.track,all=[boat,...vine?.list??[],scales].filter(Boolean);
+  // Only a leaf on its way over, or about to be, has room for one.
+  const cups=(zip?.list??[]).filter(f=>f.q>-.001&&f.q<zip.line&&!s.folk.some(m=>m.mode==='ride'&&m.seat===f.i))
+    .map(on=>({kind:'seat',on:{edge:s.track.edges[0]},seat:on.i,p:on.cup,wide:.045,long:.045}));
+  return cups.concat(all.flatMap(on=>{
     const riders=s.folk.filter(m=>m.mode==='ride'&&(!on.edge||m.edge===on.edge));
     let seat=0;while(riders.some(m=>m.seat===seat))seat++;
     if(seat>=on.seats)return [];
     const p=on===scales?on.cups[0]:on.p;
     return [{kind:'seat',on,seat,p,wide:on.radius??.062,long:on.radius??on.half}];
-  });
+  }));
 }
 
 // Rank the surface under the feet ahead of lower ones on a looping route.
@@ -132,7 +138,7 @@ export function findLanding(s,a){
   };
   for(const e of edges){
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
-    else if(e.live&&!wheels&&!rope)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
+    else if(e.live&&!wheels&&!rope&&!s.track.stones&&!s.track.fan&&!s.track.winder)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
   for(const p of chain&&!chain.closed?chain.pieces:[])walk({kind:'chain',on:p},.112,p.length,(u,t)=>perchPoint(t,tmp));
   for(const p of pieces)if(!p.slot)
@@ -143,7 +149,7 @@ export function findLanding(s,a){
   for(const d of discs(s)){
     // A finished path comes before the petals beside it.
     if(d.part?.closed&&isPath(a.drop))continue;
-    const o=d.kind==='flower'?d.on.c:d.kind==='cup'?d.on.cups[1]:d.on;
+    const o=d.kind==='flower'||d.kind==='cap'?d.on.c:d.kind==='cup'?d.on.cups[1]:d.on;
     let x=a.p.x-o.x,z=a.p.z-o.z;const r=Math.hypot(x,z);
     if(r>d.r+.03)continue;
     const k=Math.min(1,(d.r-.012)/(r||1));x*=k;z*=k;

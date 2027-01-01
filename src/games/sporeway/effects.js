@@ -2,6 +2,8 @@ import { advice } from './boat.js';
 import { vineHint } from './vine.js';
 import { hintFor,slot } from './scales.js';
 import { heart,turnLeft } from './wheels.js';
+import { askew,sunk } from './stones.js';
+import { zipHint } from './zip.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
@@ -158,6 +160,26 @@ export function effects(root){
           dot(f.c.x+r*Math.sin(q),f.c.y+(bloom.roll?up:.035),f.c.z+(bloom.roll?0:up),.0075*ease((1-k)*5),0xffea75);
         }
       }
+      const caps=s.track.stones;
+      if(caps&&!caps.closed&&s.clock>3){
+        // Straight up from the cap, then round its rim once it stands.
+        const f=caps.list.find(f=>!f.fixed),k=(t*.45)%1,q=ease(k*1.3),y=f.c.y-sunk(f);
+        if(f.ready){const a=f.angle-askew(f)*q,r=f.r*.84;for(const d of [0,Math.PI])dot(f.c.x+r*Math.sin(a+d),y+.030,f.c.z+r*Math.cos(a+d),.0075*ease((1-k)*5),0xffea75)}
+        else if(f.rest>.8)dot(f.c.x,y+.045+(f.c.y-y+.02)*q,f.c.z,.0080*ease((1-k)*5),0xffea75);
+      }
+      const ribs=s.track.fan;
+      if(ribs&&!ribs.fixed&&s.clock>3){
+        // Along the arc from a handle down to its bank.
+        const k=(t*.42)%1,e=ribs.angle.at(-1);
+        if(ribs.rest>1)for(const d of [-1,1]){const now=e*ribs.open,q=now+(e-now)*ease(k*1.3),r=ribs.long.at(-1)+.03;dot(ribs.knob[0].x,ribs.hub.y+r*Math.cos(q),ribs.hub.z+d*r*Math.sin(q),.0078*ease((1-k)*5),0xffea75)}
+      }
+      const mat=s.track.winder;
+      if(mat&&!mat.fixed&&mat.rest>1&&s.clock>3){
+        // Round and round the shell, a short tail behind it.
+        for(let i=0;i<7;i++){const a=mat.turn+t*3-i*.20;dot(mat.knob.x,mat.shell.y+.100*Math.cos(a),mat.shell.z+.100*Math.sin(a),.0078*(1-i/8),0xffea75)}
+      }
+      const seat=s.track.zip&&zipHint(s.track.zip);
+      if(seat){const k=(t*.5)%1,q=ease(k*1.3)*.34;dot(seat.knob.x,seat.knob.y+.02,seat.knob.z+q,.0078*ease((1-k)*5),0xffea75)}
       const weights=s.track.scales;
       if(weights&&weights.rest>1.2&&s.clock>3){
         const need=hintFor(s),k=(t*.45)%1,q=ease(k*1.3),size=.0075*ease((1-k)*5);
