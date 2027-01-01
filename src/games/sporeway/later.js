@@ -1,3 +1,4 @@
+import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { responsive } from './craft.js';
 import { hiveSky,hiveMaterial } from './hive-light.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
@@ -19,5 +20,14 @@ export const later=u=>[
   ropework(u),leafy(u),varnish(u),
   hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,petals(u),
   hollowSky(u),hollowMaterial(u),responsive(u,pod).mat,...fur(u),
-  meadowSky(u),meadowMaterial(u),clock(u,{},false),clock(u,{},true),
+  meadowSky(u),meadowMaterial(u),
 ];
+// The clocks have no normals, which makes theirs a different shader from the
+// one the wall would ready. They wait on two bare points that never show.
+export function laterClocks(root,u){
+  for(const room of [false,true]){
+    const bare=new BufferGeometry().setAttribute('position',new BufferAttribute(new Float32Array(3),3));
+    const waiting=new Mesh(bare,clock(u,{},room));
+    waiting.visible=false;root.add(waiting);
+  }
+}

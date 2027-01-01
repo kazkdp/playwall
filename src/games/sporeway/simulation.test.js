@@ -1146,23 +1146,24 @@ test('the next valley is grown in small parts before anyone needs it',async()=>{
 test('no crossing needs a shader that was not ready at the start, or leaves one behind',async()=>{
   const {woodland}=await import('./woodland.js');
   const {construction}=await import('./pieces.js');
-  const {later}=await import('./later.js');
+  const {later,laterClocks}=await import('./later.js');
   const s=create(0),root=new Group(),banks=woodland(root,s.layout,{}),bridge=construction(root,{});
-  const program=m=>m.type+m.vertexShader+m.fragmentShader+m.side;
-  const made=()=>{const found=new Set();root.traverse(o=>{if(o.material)found.add(o.material)});return found};
+  // three.js also builds a separate shader for a shape without normals.
+  const program=(m,normals=true)=>m.type+m.vertexShader+m.fragmentShader+m.side+normals;
+  const made=()=>{const found=new Map();root.traverse(o=>{if(o.material)found.set(o.material,program(o.material,!!o.geometry.attributes.normal))});return found};
   const draw=()=>{banks.update(s,1,transition(s));bridge(s)};
-  draw();
+  draw();laterClocks(root,{});
   // Worlds stay once they are built, and so does everything from crossing 1.
-  const kept=made(),ready=new Set([...kept,...later({})].map(program)),freed=new Set();
-  let before=new Set();
+  const kept=made(),ready=new Set([...kept.values(),...later({}).map(m=>program(m))]),freed=new Set();
+  let before=new Map();
   for(const index of levels.keys()){
     start(s,index);draw();
     const now=made();
-    for(const m of now){
-      assert(ready.has(program(m)),`${levels[index].name} has a shader missing from later.js`);
+    for(const [m,key] of now){
+      assert(ready.has(key),`${levels[index].name} has a shader missing from later.js`);
       if(!before.has(m))m.addEventListener('dispose',()=>freed.add(m));
     }
-    for(const m of before)if(!now.has(m)&&!kept.has(m))assert(freed.has(m),`${levels[index].name} left a material behind`);
+    for(const m of before.keys())if(!now.has(m)&&!kept.has(m))assert(freed.has(m),`${levels[index].name} left a material behind`);
     before=now;
   }
   banks.dispose();

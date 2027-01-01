@@ -11,7 +11,7 @@ import { travellers } from './travellers.js';
 import { bird } from './bird.js';
 import { effects } from './effects.js';
 import { cutout } from './cutout.js';
-import { later } from './later.js';
+import { later,laterClocks } from './later.js';
 import { audio } from './audio.js';
 
 export default {
@@ -34,6 +34,7 @@ export default {
     const groves=woodland(root,layout,uniforms),bridge=construction(root,uniforms);
     const crowd=travellers(root,uniforms),robin=bird(root,uniforms);
     const warmMaterials=later(uniforms);
+    laterClocks(root,uniforms);
     let playing=false,quality=1;
     function draw(dt){
       const s=state;
