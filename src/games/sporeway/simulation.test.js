@@ -538,6 +538,7 @@ for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Honeycomb Heights',1,'Hive','Honey falls','Comb city','Hive door'],
   ['Bluebell Hollow',2,'Hollow','Fallen bell','Bulb home','Hollow door'],
   ['Dandelion Meadow',3,'Meadow','Hollow stalk','Golden bud','Meadow door'],
+  ['Lantern Grove',4,'Grove','Red toadstool','Lantern village','Grove door'],
 ]){
 test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
@@ -666,7 +667,7 @@ test('room flights stay above the crossing, clear the eye and hands, and retire 
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){
     const l=survey(1.22,.75,V(.13*side,.2,.93),{floorY:-1.25,z1:side<0?.59:3,scanned:true});
-    const root=new Group(),banks=woodland(root,l,{}),s=simulation(l,()=>{},15);
+    const root=new Group(),banks=woodland(root,l,{}),s=simulation(l,()=>{},3);
     const draw=()=>{
       banks.update(s,1,transition(s));
       root.updateMatrixWorld(true);
@@ -1124,6 +1125,30 @@ test('three settlers sink out of the sky on seeds and drift clear of the glass a
     if(time%44<.1&&time>40)assert(p.y-l.y>1.9);
   }
   assert(low>1000&&waves>50);
+});
+
+test('three settlers stroll over the rope walk of the grove, wave and come back',async()=>{
+  const {outing,path}=await import('./homeward.js');
+  const s=create(4),l=s.layout,ride=outing(4),p=V(),last=V(),actor={spec:{stride:.05}};
+  s.world.villages[4].residents=[0,1,2].map(id=>({id,ready:3}));
+  let seen=0,waves=0,before=false;
+  for(let time=3;time<80;time+=.05){
+    s.world.time=time;
+    for(let i=0;i<3;i++){
+      const here=ride(s,i,actor,p);
+      if(here){
+        seen++;waves+=actor.wave;
+        // Their feet stay on the boards, well behind the glass.
+        const q=V(l.sign*p.x,p.y-l.y,l.depth-p.z);
+        assert(Math.min(...path().map(b=>b.distanceTo(q)))<.02&&p.z>l.depth+.6);
+        assert(Number.isFinite(actor.yaw)&&Number.isFinite(actor.pace));
+      }
+      if(i)continue;
+      if(here&&before)assert(p.distanceTo(last)<.02);
+      before=here;last.copy(p);
+    }
+  }
+  assert(seen>1000&&waves>50);
 });
 
 // Carry one traveller by the cap or tipped off an open palm, and let go at `to`.

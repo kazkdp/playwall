@@ -74,8 +74,8 @@ function sound(ctx,name,[duration,base,ratio,noise]){
   return buf;
 }
 // The two existing looping voices follow the near and far banks.
-const beds=[[340,560],[358,726],[520,818],[441,1080]];
-const calls=[['drip','whale'],['insect','insect'],['frog','tinkle'],['grass','lark']];
+const beds=[[340,560],[358,726],[520,818],[441,1080],[372,690]];
+const calls=[['drip','whale'],['insect','insect'],['frog','tinkle'],['grass','lark'],['insect','tinkle']];
 // G, C, E, G. The last joint lands on the octave and the chord opens above.
 const tune=[1,4/3,5/3,2];
 export function audio(output){

@@ -50,7 +50,31 @@ const rides=[
   {lap:58,go:amble,seats:[.082,-.030,-.160],up:[.060,.203,.022],sit:()=>0,look:[27,49],waves:[31,42]},
   // Hanging in a row, each from a parachute of their own.
   {lap:44,go:float,seats:[.17,0,-.17],up:[.05,0,.05],sit:(time,i)=>.030*Math.sin(time*.9-2*(i-1)),look:[14,31],waves:[17,24]},
+  {walk:stroll},
 ];
+// In the grove they stroll over the rope walk from the back of their new home
+// to the houses on the hill, lantern in hand, and come back a while later.
+const ropeWalk=new CatmullRomCurve3([V(.16,.300,-.80),V(-.06,.245,-.82),V(-.30,.215,-.88),V(-.54,.225,-.97),V(-.76,.275,-1.10)]).getSpacedPoints(36);
+export const path=()=>ropeWalk;
+const STROLL=.118,GAP=.115,VIEW=2.6,REST=7;
+// Out in single file, a stop to turn and wave, then back in reverse order.
+function stroll(s,index,actor,p){
+  const l=s.layout,n=ropeWalk.length-1,whole=n*ropeWalk[0].distanceTo(ropeWalk[1]),far=whole*.84;
+  const leg=far/STROLL,age=s.world.time-s.world.villages[s.world.map].residents[2].ready,t=age%(2*leg+VIEW+REST);
+  const along=Math.min(t,leg,2*leg+VIEW-t)*STROLL-index*GAP;
+  if(age<0||along<=0)return false;
+  const at=along/whole*n,i=Math.min(n-1,Math.floor(at)),from=ropeWalk[i],to=ropeWalk[i+1];
+  p.lerpVectors(from,to,at-i);p.set(l.sign*p.x,l.y+p.y,l.depth-p.z);
+  const yaw=Math.atan2(l.sign*(to.x-from.x),from.z-to.z),look=Math.atan2(s.eye.x-p.x,s.eye.z-p.z);
+  const face=ease((t-leg)/.5),back=ease((t-leg-VIEW+.5)/.5);
+  const turn=Math.atan2(Math.sin(look-yaw),Math.cos(look-yaw)),moving=t<leg||t>leg+VIEW;
+  actor.size=1;actor.yaw=yaw+turn*face+((turn<0?-Math.PI:Math.PI)-turn)*back;
+  actor.slope=Math.atan2(to.y-from.y,Math.hypot(to.x-from.x,to.z-from.z))*(1-face-back);
+  actor.speed=moving?STROLL:0;
+  actor.pace=(t<leg?along:2*(far-index*GAP)-along)/actor.spec.stride;
+  actor.wave=+(t>leg+.5+.2*index&&t<leg+1.9+.2*index);
+  return true;
+}
 const aboard=ride=>(s,index,actor,p)=>{
   const {lap,look:[from,to],waves:[first,second]}=ride;
   const l=s.layout,now=s.world.time,time=ride.sea?aboardSince(s.world):now;
@@ -73,4 +97,4 @@ const aboard=ride=>(s,index,actor,p)=>{
   return true;
 };
 
-export const outing=map=>rides[map]?aboard(rides[map]):()=>false;
+export const outing=map=>rides[map]?.walk??(rides[map]?aboard(rides[map]):()=>false);
