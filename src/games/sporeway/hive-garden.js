@@ -317,7 +317,7 @@ export function deck(g,x,start,end,sill){
   // A soft nose closes the front.
   if(end===sill)g.grid(top.length-1,6,(u,v,i,j)=>{
     const t=top[i][0],p=point(end,top[i]),y=point(end,[t,abs(t)>.97?-.014:belly(t)]).y,a=PI*j/6;
-    g.raw(p.x,p.y+(y-p.y)*(1-cos(a))/2,p.z+NOSE*1.6*sin(a),j?1:side(top[i],i),abs(t),0);
+    g.raw(p.x,p.y+(y-p.y)*(1-cos(a))/2,p.z+NOSE*sin(a),j?1:side(top[i],i),abs(t),0);
   },false);
 }
 
