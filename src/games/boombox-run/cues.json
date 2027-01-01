@@ -1,0 +1,17 @@
+{
+  "bpm": 125,
+  "beatOffset": 0.03,
+  "duration": 180.168,
+  "verse1Start": 15.39,
+  "chorus1Start": 46.11,
+  "verse2Start": 77.79,
+  "calmStart": 100.83,
+  "freezeStart": 108.03,
+  "countdown": 111.39,
+  "holdStart": 114.27,
+  "turnUp": 120.03,
+  "finaleStart": 123.87,
+  "lastBlast": 166.11,
+  "outroStart": 169.95,
+  "highFive": 173.79
+}
