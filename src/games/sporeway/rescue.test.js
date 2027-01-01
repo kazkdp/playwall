@@ -4,6 +4,8 @@ import { V,survey } from './layout.js';
 import { connect } from './track.js';
 import { simulation,advance } from './simulation.js';
 import { trouble } from './incidents.js';
+import { scares } from './scares.js';
+import { Group } from 'three';
 import { levels } from './levels.js';
 
 const hand=(p,active=false,normal=V(0,1,0),id='left')=>({id,...p,active,hand:true,
@@ -75,4 +77,47 @@ test('a hand held flat beside the bridge shelters whoever is behind it',()=>{
     return s.trouble.mode==='drop';
   },12,()=>[hand(at,false,V(-dir,0,0))]);
   assert.ok(held>50&&walked>50);
+});
+test('the dragonfly splits the queue, and a pinch takes its catch out of its legs',()=>{
+  const s=scene('dragonfly'),t=s.trouble;let dash=0,back=0,ducked=0;
+  until(s,()=>t.mode==='carry',20);const a=t.victim;
+  assert.equal(a.mode,'taken');
+  for(let j=0;j<160;j++){
+    advance(s,1/90);
+    for(const b of s.folk){
+      if(b.mode!=='walk'||s.clock<b.cue||s.clock>b.until)continue;
+      if(b.gag==='dash'&&b.speed>1.4*b.spec.speed)dash++;
+      if(b.gag==='reverse')back+=Math.max(0,b.prev.z-b.p.z);
+      if(b.gag==='freeze'||b.gag==='hide'||b.gag==='duck')ducked++;
+    }
+  }
+  assert.ok(dash>10&&ducked>20,`${dash} ${back} ${ducked}`);
+  const cap=()=>a.p.clone().add(V(0,a.cap,0)),pinch=on=>{const p=cap(),h=hand(p,on);h.shape.tip=p;return [h]};
+  for(let i=0;i<90;i++){
+    advance(s,1/45);
+    assert.ok(a.p.distanceTo(s.eye)>.3&&a.p.y<s.eye.y+.05&&Math.hypot(a.p.x-s.eye.x,a.p.z-s.eye.z)<1.1,'within reach');
+  }
+  advance(s,1/45,pinch(false));advance(s,1/45,pinch(true));
+  assert.equal(a.mode,'pinch');advance(s,1/45,pinch(true));assert.equal(t.victim,null);assert.ok(a.helped);
+});
+test('a hand held flat above them is a roof, a wave sends it away, and left alone it lets everybody go',()=>{
+  let s=scene('dragonfly'),t=s.trouble;
+  for(let k=0;k<2;k++){
+    until(s,()=>t.mode==='aim',20);const a=t.victim;
+    until(s,()=>t.mode!=='aim'&&t.mode!=='dive',4,()=>[hand(a.p.clone().add(V(0,.15,0)),false,V(0,-1,0))]);
+    assert.equal(t.mode,'circle');assert.equal(t.dives,k+1);assert.ok(a.mode==='walk'&&t.dizzy>0);
+  }
+  s=scene('dragonfly');t=s.trouble;let i=0;
+  until(s,()=>t.mode==='done',40,()=>t.mode==='aim'?[hand(t.p.clone().add(V(.12+.05*Math.sin(i++),0,0)))]:[]);
+  assert.ok(!s.heard.includes('surprise'));
+  s=scene('dragonfly');t=s.trouble;
+  until(s,()=>s.phase==='celebrate',120);
+  assert.ok(['away','done'].includes(t.mode));assert.ok(s.heard.includes('surprise'));
+});
+test('everything that can go wrong has a look that follows it to the end',()=>{
+  for(const kind of ['wind','dragonfly']){
+    const s=scene(kind),root=new Group(),draw=scares(root,{});let seen=0;
+    until(s,()=>{draw(s);root.traverse(o=>{if(o.visible&&o!==root)seen++});for(const o of root.children)assert.ok(Number.isFinite(o.position.x+o.rotation.y+o.scale.x));return s.phase==='celebrate'},120);
+    draw(s);assert.ok(seen>100&&root.children.every(o=>!o.visible),kind);
+  }
 });

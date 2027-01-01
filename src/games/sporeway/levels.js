@@ -11,7 +11,7 @@ export const levels=[
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope'],trouble:'wind'}],
   ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
-  ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true}],
+  ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true,trouble:'dragonfly'}],
   ['The Long Rope','red chanterelle puff',[[0,0],[1,0]],[['rope',0,1]],{rope:true}],
   ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
     [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
@@ -25,7 +25,7 @@ export const levels=[
     {links:[['cane',1],['rope',3],['shell',2],['rope',2]],units:6}],
   ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],bird:true,count:20}],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],trouble:'dragonfly',count:20}],
   ['The Two Bells','ink glow',[[0,0],[.42,0],[.58,0],[1,0]],
     [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},count:6}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
@@ -40,7 +40,7 @@ export const levels=[
   // Seven units to choose from for a gap of six.
   ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
-    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6,bird:true}],
+    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6,trouble:'dragonfly'}],
   ['A Thousand Wishes','red parasol ink puff glow chanterelle brown',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['daisy','toadstool','lily','poppy','daisy']},count:16}],
 ].map(([name,cast,nodes,edges,rules])=>({name,cast:cast.split(' '),nodes,edges,count:12,...rules}));
