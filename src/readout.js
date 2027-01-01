@@ -71,7 +71,7 @@ export function lines(r, x) {
     `${n0(r.fps)} of ${n0(r.hz)} frames/s, ${Math.round(r.missed * 100)}% late, worst ${n0(r.worst)} ms`,
     `head moving ${n0(r.moving)}, still ${n0(r.still)}${r.why === 'on time' ? '' : `. Slowed by: ${r.why}`}`,
     `code ${r.js.toFixed(1)} (worst ${n0(r.jsWorst)})  send ${r.draw.toFixed(1)}  chip ${r.gpu === null ? 'not shown' : r.gpu.toFixed(1)} ms`,
-    `${x.calls} draws  ${big(x.triangles)} tris  ${x.width}x${x.height} sharp ${x.sharp}`,
+    `${x.calls} draws  ${big(x.triangles)} tris  ${x.width}x${x.height} sharp ${x.sharp} edges ${x.edges}`,
     `pics ${x.textures} shapes ${x.geometries} shaders ${x.programs}  build ${x.build}`,
     x.error ? `ERROR ${x.error}` : r.places.length > 1 ? r.places.map(p => `${p.name.split(' ').pop().slice(0, 7)} ${n0(p.fps)}`).join(' ') : '',
   ];
@@ -141,8 +141,8 @@ export function gpuTimer(gl) {
 
 // Wraps the SDK's frame (world.update, then renderer.render) from outside, so
 // neither the wall nor any game has to know about it.
-// play: the PlaySystem; build, sharp: shown as they are; errors(): the frame guard's.
-export function startReadout(world, play, { build = '', sharp = 1, errors = () => [], now = () => performance.now() } = {}) {
+// play: the PlaySystem; build, sharp, edges: shown as they are; errors(): the frame guard's.
+export function startReadout(world, play, { build = '', sharp = 1, edges = 0, errors = () => [], now = () => performance.now() } = {}) {
   const { renderer } = world, meter = createMeter(), timer = gpuTimer(renderer.getContext());
   const panel = createPanel(), { mesh } = panel;
   play.root.add(mesh);
@@ -189,7 +189,7 @@ export function startReadout(world, play, { build = '', sharp = 1, errors = () =
     const r = meter.read(); if (!r) return;
     try { words = cur?.inst.debug?.() ?? {}; } catch { words = {}; }
     const { memory, programs } = renderer.info; renderer.getSize(buffer);
-    const x = { ...words, game: name, ...last, width: buffer.x, height: buffer.y, sharp, build: build.slice(0, 7),
+    const x = { ...words, game: name, ...last, width: buffer.x, height: buffer.y, sharp, edges, build: build.slice(0, 7),
       textures: memory.textures, geometries: memory.geometries, programs: programs?.length ?? 0, error: errors().at(-1) };
     const ok = r.fps > r.hz * .95 ? 0x8dffa8 : r.fps > r.hz * .75 ? 0xffd66b : 0xff8a7a;
     window.__readout = { ...r, ...x };

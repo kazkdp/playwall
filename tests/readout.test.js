@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMeter, gpuTimer, lines, COLS, ROWS } from '../src/readout.js';
-import { readoutWanted, sharpness } from '../src/testing.js';
+import { edges, readoutWanted, sharpness } from '../src/testing.js';
 
 const run = (meter, n, gap, f, place, t = { now: 0 }) => { for (let i = 0; i < n; i++) meter.frame(t.now += gap, 72, { js: 1, draw: 1, gpu: 0, moving: false, ...f }, place); return t; };
 
@@ -30,7 +30,7 @@ test('the last places keep their own average, and every line fits the panel', ()
   for (let i = 0; i < 9; i++) run(m, 80, 14 + i, {}, 'World number' + i, t);
   const r = m.read();
   assert.equal(r.places.length, 6); assert.equal(r.places.at(-1).name, 'World number8');
-  const text = lines(r, { game: 'x'.repeat(90), calls: 1, triangles: 250000, width: 2352, height: 2464, sharp: 1.4, build: 'abc', textures: 1, geometries: 1, programs: 1 });
+  const text = lines(r, { game: 'x'.repeat(90), calls: 1, triangles: 250000, width: 2352, height: 2464, sharp: 1.4, edges: .35, build: 'abc', textures: 1, geometries: 1, programs: 1 });
   assert.equal(text.length, ROWS); for (const l of text) assert.ok(l.length <= COLS);
 });
 test('the chip timer never overlaps a game\'s own and never reads a pending answer', () => {
@@ -47,5 +47,8 @@ test('one switch turns it all off', () => {
   const win = search => ({ location: { search } });
   assert.equal(readoutWanted(win('')), true); assert.equal(readoutWanted(win('?debug=0')), false);
   assert.equal(readoutWanted(win(''), false), false);
+  assert.equal(edges(win('?edges=1')), 1); assert.equal(edges(win('?edges=0')), 0);
+  for (const s of ['', '?edges=', '?edges=5', '?edges=x']) assert.equal(edges(win(s)), .3);
+  assert.equal(edges(win('?edges=1'), false), .3);
   assert.equal(sharpness(win('?sharp=1.2')), 1.2); assert.equal(sharpness(win('?sharp=9')), 1.4); assert.equal(sharpness(win('?sharp=1.2'), false), 1.4);
 });

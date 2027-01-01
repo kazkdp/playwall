@@ -31,7 +31,10 @@ export function reloadIfStale(win = globalThis.window, latest = newest) {
   if (!latest || latest === BUILD) return false;
   const key = 'playwall.reloaded-for';
   try { if (win.sessionStorage.getItem(key) === latest) return false; win.sessionStorage.setItem(key, latest); } catch {}
-  win.location.replace(`${win.location.pathname}?v=${latest}`);
+  // Keep what the visit asked for (?sharp=1 and the like, testing.js).
+  const params = new URLSearchParams(win.location.search ?? '');
+  params.set('v', latest);
+  win.location.replace(`${win.location.pathname}?${params}`);
   return true;
 }
 export const thisBuild = BUILD;

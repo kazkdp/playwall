@@ -14,4 +14,7 @@ test('a stale page reloads once per new build, with a fresh address', () => {
   w.replaced = null;
   assert.equal(reloadIfStale(w, 'new1'), false); // never loops
   assert.equal(reloadIfStale(w, null), false);
+  w.location.search = '?sharp=1&v=new1';
+  reloadIfStale(w, 'new2');
+  assert.equal(w.replaced, '/playwall/?sharp=1&v=new2'); // what was asked for stays
 });
