@@ -33,6 +33,7 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - beetle.js: something that can be picked up. Its `claim(s,t,h)` runs before hands reach for mushrooms or bridge, and `a.hold` stops a walker in front of it.
 - frog.js: part ids are ten times the piece (jaw 10, chest 20, lids 30) plus what it is made of; the shader opens the mouth and leaves the corners shut. The tongue is one tube bent in the shader between `from` and `tip`. `a.inside` hides a traveller.
 - acorn.js: rolls over the path with `ground(s,z,out)` and `beside(h,p,r)` from trouble.js, which the beetle uses too.
+- rain.js: up to four drops in `t.drops`, water painted by one shader without transmission; drizzle and splash are moved by the shader alone. `t.clear` means no shadow.
 - wind.js: two gusts from the player's side, so nothing flies at the face and the hanging ones look at the player. A flat hand beside the bridge shelters whoever is behind it (`sheltered`), and the leaves stream round it. `track.sway` leans the crossing: `place()` for feet, `swayUniforms` in `paint()` for everything construction() makes. Use `steady(u)` for anything that stands on the floor.
 ## Lily Ocean
 - ocean.js assembles a bank, ocean-garden.js models it, ocean-light.js holds every shader. Tags there pick the material; a fractional tag must stay under .5.

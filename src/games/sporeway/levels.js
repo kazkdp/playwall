@@ -41,7 +41,7 @@ export const levels=[
   ['The Moth Garden','glow puff parasol',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['moth','moth','moth'],geared:true}}],
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
+    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log'],trouble:'rain'}],
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['poppy','poppy','poppy'],geared:true},trouble:'wind'}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],

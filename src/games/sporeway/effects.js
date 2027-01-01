@@ -78,7 +78,7 @@ export function effects(root){
       shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
     // Whatever flies over throws its shadow, wide on the floor, small on the path.
     const over=s.trouble?.watch;
-    if(over){
+    if(over&&!s.trouble.clear){
       shadow(v.set(over.x,l.floor+.004,over.z),.62,.5);
       const near=ease(1-Math.abs(over.x-l.x)/.34);
       if(near>.05&&over.z>l.sill&&over.z<l.depth-l.sill)shadow(v.set(l.x,l.y+.006,over.z),.108,.05+.2*near);
