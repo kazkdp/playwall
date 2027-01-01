@@ -3,6 +3,7 @@ import { responsive } from './craft.js';
 import { hiveSky,hiveMaterial } from './hive-light.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
+import { groveSky,groveMaterial } from './grove-light.js';
 import { material as clock } from './clocks.js';
 import { ropework } from './linkage.js';
 import { KNOTS } from './rope.js';
@@ -20,6 +21,7 @@ export const later=u=>[
   hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,finish(u).mat,
   hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),
+  groveSky(u),groveMaterial(u),
 ];
 // The clocks have no normals, which makes theirs a different shader from the
 // one the wall would ready. They wait on two bare points that never show.

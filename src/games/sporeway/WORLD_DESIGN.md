@@ -9,7 +9,7 @@ Aim for a miniature place you can imagine exploring at a traveller’s height. G
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean, Honeycomb Heights, Bluebell Hollow and Dandelion Meadow are all made this way. The world changes after every crossing, in that order.
+The Lily Ocean, Honeycomb Heights, Bluebell Hollow, Dandelion Meadow and the Lantern Grove are all made this way. The world changes after every crossing, in that order.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -50,8 +50,17 @@ The Lily Ocean, Honeycomb Heights, Bluebell Hollow and Dandelion Meadow are all 
 - A reward you can see growing: the home is a bud, and the flower on top opens a little for everyone who gets there.
 - Numbers passed to a pixel arrive slightly off. Keep whole numbers away from the edge before `floor()`, or the picture breaks up into dots.
 
+### What the Lantern Grove showed
+- Kas missed this world after it was replaced, so its outlook is the rule: warm caps, moss, round amber windows, homes stacked up a hillside.
+- It was the clock, the shelter, the luggage and the covered passage that looked weird. Without them, with the same mushroom at every size, it became far richer for fewer triangles.
+- Doors and windows drawn in the shader let a whole valley be inhabited. Somebody's shadow in a few of them is enough.
+- A hillside in steps shows every house. On a smooth slope they hide each other.
+- Leave one gap to the sky and put the sun in it. Filled from side to side the forest looked like a wall.
+- Keep haze teal and only the air round the sun orange. Orange haze everywhere washed the red caps out.
+- Small blue caps glow nicely at night, but by day they must be duller than the travellers.
+
 ## What the five Quest views taught us
-Seen in an earlier village world that is gone. The lessons still hold.
+Seen in the first Lantern Grove. The lessons still hold.
 
 | View | What to carry forward |
 | --- | --- |
@@ -93,17 +102,19 @@ The first three arrivals in each valley keep their cap, size and luggage through
 | Honeycomb Heights | Nothing carries them for now. The bumblebee was removed (Kas, 2027-01-01). |
 | Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
 | Dandelion Meadow | They sink out of the sky under three seeds, drift past the bud and are lifted away again. |
+| Lantern Grove | They stroll out over the rope walk with lanterns in hand, stop to wave and go back in. |
 
 ## Time, weather and lamps
 
-Each valley has five connected periods of light, one for each visit. Three other valleys lie between two visits. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. The next valley changes the sky behind the transition veil.
+Each valley has five connected periods of light, shared out over its three or four visits. The other valleys lie between two visits. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. The next valley changes the sky behind the transition veil.
 
-| Valley | Visits in order | What to watch and hear |
+| Valley | Periods in order | What to watch and hear |
 | --- | --- | --- |
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
 | Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the night insects. |
 | Bluebell Hollow | Rose dusk, moonrise, rain, clearing skies, starlight | A huge moon climbing out of the flowers, mist sliding through the valley, wind crossing the carpet in waves, more bells lit each time somebody gets home. Every arrival rings them. Frogs and tiny far bells. |
-| Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Giant clocks lit from behind, gusts that cross the gold and carry seeds over the crossing, more lamps in the clocks and a wider flower for each arrival, then the sun going down behind them under the first stars |
+| Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Giant clocks lit from behind, gusts that cross the silver down and carry seeds over the crossing, more lamps in the clocks and a wider flower for each arrival, then the sun going down behind them under the first stars |
+| Lantern Grove | Sunset, dusk, lantern night, rain, morning | The sun going down between the caps, strings of paper lanterns swinging, windows lighting one by one, gills glowing under a thin moon, mist in the valley. Insects and tiny bells. |
 
 Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
 

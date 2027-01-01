@@ -242,7 +242,7 @@ export function travellers(root,uniforms){
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
     // Reuse the motion state for lanterns, independent of luggage.
-    const lamp=kind==='village' && s.world.map===1;
+    const lamp=kind==='village' && s.world.map===4;
     const state=lamp?2:dangle?1:kind==='exit'?-1:0;
     attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),state,inflate);
     if((mode==='fall'&&a.age>.21)||mode==='return'){
@@ -260,6 +260,7 @@ export function travellers(root,uniforms){
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
     if(map===2)recess.value.set(1.2,.62,.21,l.depth+.262);
     if(map===3)recess.value.set(1.2,.66,.18,l.depth+.262);
+    if(map===4)recess.value.set(1.2,.62,.19,l.depth+.262);
     for(const a of s.folk){
       if(a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
       const size=.96+.065*Math.sin(a.seed);

@@ -10,6 +10,7 @@ const maps=[
   {name:'Honeycomb Heights'},
   {name:'Bluebell Hollow'},
   {name:'Dandelion Meadow'},
+  {name:'Lantern Grove'},
 ];
 export const mapFor=level=>level%maps.length;
 export const nextLevel=level=>(level+1)%levels.length;

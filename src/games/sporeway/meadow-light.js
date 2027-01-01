@@ -256,15 +256,15 @@ const living=`
     vec3 green=mix(vec3(.010,.060,.022),vec3(.110,.250,.040),smoothstep(.25,.80,speck*.55+.5*tuft));
     c=green*(lux*1.25+.02)*(.62+.60*speck)+vec3(.20,.34,.12)*edge*.14*sift;
     if(tag==${MEAD}.){
-      // Further off the flowers close up into one sheet of gold, with pale
-      // drifts where they have already turned to down.
+      // Further off the heads close up into drifts of silver down, with a
+      // breath of gold where a few are still in flower.
       float far=smoothstep(2.2,5.2,away);
       float fine=texture2D(cloudy,q*vec2(2.6,3.6)).b;
-      vec3 yellow=mix(vec3(.66,.36,.012),vec3(1.,.66,.050),fine);
-      yellow=mix(yellow,vec3(.74,.76,.70),smoothstep(.60,.72,texture2D(cloudy,q*.23+.4).g)*.75);
+      vec3 down=mix(vec3(.40,.50,.42),vec3(.80,.82,.78),fine);
+      down=mix(down,vec3(.78,.56,.12),smoothstep(.60,.74,texture2D(cloudy,q*.23+.4).g)*.45);
       float cover=smoothstep(.30,.62,clump*.6+fine*.55)*far;
       float wave=wind*smoothstep(.4,1.,sin(p.x*.9-p.z*.7-clock*1.35));
-      c=mix(c,yellow*(dome*1.1+shine*(.34+.30*pool+.4*wave)),cover*.88);
+      c=mix(c,down*(dome*1.1+shine*(.34+.30*pool+.4*wave)),cover*.66);
       c*=.62+.38*c0.g;
     }else c*=.55+.45*c0.r;
   }else if(tag==${BUD}.||tag==${DOOR}.){

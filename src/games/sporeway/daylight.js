@@ -17,10 +17,13 @@ const skies=[
   // The sun stays low behind the clocks all day and sets at the last one.
   [[-.46,.12,.72,.10,.55],[-.40,.24,.25,0,.30],[-.33,.33,.10,0,.20],
    [-.25,.24,.42,.02,.24],[-.17,.13,.88,.14,.34],[-.09,.035,1,.62,.44]],
+  // The sun goes down behind the village at once, and the lamps take over.
+  [[-.10,.150,.92,.10,.22],[-.07,.060,1,.44,.34],[-.04,-.02,.62,.80,.46],
+   [-.02,-.10,.10,1,.52],[.05,.02,.50,.72,.66],[.16,.20,.70,.14,.34]],
 ];
 
 // Between which two stops it rains in each valley. The meadow stays dry.
-const showers=[3,1,2,-1];
+const showers=[3,1,2,-1,2];
 const visits=map=>Math.ceil((levels.length-map)/skies.length);
 
 export function daylight(){

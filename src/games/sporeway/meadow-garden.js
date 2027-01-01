@@ -22,12 +22,12 @@ function blossom(g,p,axis,size,{lod=0,seed=.5,open=1}={}){
   if(lod>1){
     // Far away a dome with a ragged rim is enough.
     g.tag=PETAL;
-    const n=lod>2?8:12,rows=lod>2?[[1,.04],[.50,.52]]:[[.16,-.30],[.55,-.06],[1,.06],[.84,.38],[.46,.60],[0,.66]];
+    const n=lod>2?12:16,rows=lod>2?[[.42,-.20],[1,.06],[.66,.42],[0,.56]]:[[.16,-.30],[.55,-.06],[1,.06],[.84,.38],[.46,.60],[0,.66]];
     g.grid(n,rows.length-1,(u,v,i,j)=>{
       // Every other point reaches out, and carries a lighter stripe.
       g.tag=PETAL+(i%2?.4:0);
-      const [r,h]=rows[j],s=place(r*(r>.8?(i%2?1.14:.80):1),h,u*TAU+seed*9);
-      g.raw(s.x,s.y,s.z,lod>2?[1,.62][j]:[-.4,.35,1,.9,.7,.5][j],lod>2?j:max(0,j-2)/3,seed);
+      const [r,h]=rows[j],s=place(r*(r>.8?(i%2?1.07:.91):1),h,u*TAU+seed*9);
+      g.raw(s.x,s.y,s.z,lod>2?[.1,1,.72,.5][j]:[-.4,.35,1,.9,.7,.5][j],lod>2?max(0,j-1)/2:max(0,j-2)/3,seed);
     });
     return;
   }
@@ -121,12 +121,13 @@ const land=low=>(X,z)=>{
 // A whole small dandelion, in flower or in seed.
 function small(g,clocks,x,y,z,h,lod,seed){
   const r=h*(.12+.05*fract(seed*5)),a=seed*40,bow=h*.16,top=V(x+bow*sin(a),y+h,z+bow*cos(a));
-  const white=fract(seed*11.3)<(lod>2?.20:.30);
+  // Most have turned to down. The last yellow ones are the accent.
+  const white=fract(seed*11.3)<(lod>2?.90:.84);
   g.grid(3,lod>1?1:3,(u,t)=>{
     const k=h*(lod>1?.016:.012);g.tag=SPRIG+.36*t;
     g.vertex(x+bow*sin(a)*t*t+k*sin(u*TAU),y+h*t,z+bow*cos(a)*t*t+k*cos(u*TAU),lod>1?0x5d8f3a:0x86a850,.5+.5*t);
   });
-  if(white){clocks.head(top,r*1.25,{n:lod>1?70:110,spin:a});return}
+  if(white){clocks.head(top,r*(1.15+.45*fract(seed*23)),{n:lod>1?70:110,spin:a});return}
   // They turn their faces up, and a little towards the player.
   blossom(g,top,V(.3*sin(a*3),1,.50+.3*cos(a)),r*1.15,{lod,seed,open:.55+.45*fract(seed*17)});
 }
@@ -166,20 +167,20 @@ export function* plants(g,clocks,home,x,low,hero,rand){
   tree(hero.x,hero.z,hero.y,hero.w,0,'clock',{n:250,loss:home?0:.16,bow:-.35,thick:.030});
   const at=perch(home);
   tree(at.x,at.z,.60,.135,0,'sun',{bow:0,thick:at.r/1.05,axis:V(home?.35:-.35,1,.45),leaves:5,spread:.26});
-  const near=home?[[.98,-.62,.74,.155,0,'clock',{n:150,loss:.42}],[-1.06,-.78,.26,.17,0,'sun',{}],[1.13,-.50,.20,.13,1,'sun',{}],[-.46,-.62,-.16,.13,0,'sun',{leaves:4}],[-.50,-1.5,.18,.16,1,'sun',{}],[1.30,-1.5,1.22,.30,1,'clock',{n:190,lamp:4}]]:
-    [[.66,-.78,.16,.155,0,'sun',{}],[1.05,-.95,.80,.20,0,'clock',{n:160,loss:.38}],[-.90,-.42,.02,.13,0,'sun',{}],[-.58,-.60,-.20,.12,1,'sun',{leaves:4}],[.62,-1.55,1.18,.25,1,'clock',{n:180,lamp:3}],[-1.15,-.62,.62,.07,1,'bud',{}]];
+  const near=home?[[.98,-.62,.74,.155,0,'clock',{n:150,loss:.42}],[-1.06,-.78,.30,.19,0,'clock',{n:150,loss:.12}],[1.13,-.50,.20,.12,1,'clock',{n:130}],[-.46,-.62,-.16,.13,0,'sun',{leaves:4}],[-.50,-1.5,.24,.19,1,'clock',{n:150,loss:.25}],[1.30,-1.5,1.22,.30,1,'clock',{n:190,lamp:4}]]:
+    [[.66,-.78,.16,.155,0,'sun',{}],[1.05,-.95,.80,.20,0,'clock',{n:160,loss:.38}],[-.90,-.42,.04,.14,0,'clock',{n:140,loss:.1}],[-.58,-.60,-.20,.12,1,'clock',{n:130,leaves:4}],[.62,-1.55,1.18,.25,1,'clock',{n:180,lamp:3}],[-1.15,-.62,.62,.07,1,'bud',{}]];
   yield;
   for(const a of near){tree(...a);yield}
   // House sized, then bigger than houses.
-  const mid=home?[[.72,-3.2,1.25,.52,1,'clock',{n:210,lamp:2}],[-2.15,-3.5,1.55,.66,1,'clock',{n:210,lamp:5}],[2.35,-3.0,.72,.42,1,'sun',{head:1}],[-.28,-4.6,.72,.44,1,'clock',{n:190,loss:.3,lamp:7}],[-1.35,-3.0,.30,.30,1,'sun',{head:1}],[1.75,-4.4,1.9,.62,1,'clock',{n:200,lamp:9}]]:
-    [[-.10,-3.4,.98,.50,1,'clock',{n:210,lamp:2}],[2.05,-3.1,1.50,.64,1,'clock',{n:210,lamp:5}],[-2.35,-3.2,.90,.40,1,'sun',{head:1}],[.95,-4.5,.60,.42,1,'clock',{n:190,loss:.35,lamp:8}],[1.15,-2.5,.25,.27,1,'sun',{head:1}],[-1.75,-4.6,1.75,.60,1,'clock',{n:200,lamp:4}]];
+  const mid=home?[[.72,-3.2,1.25,.52,1,'clock',{n:210,lamp:2}],[-2.15,-3.5,1.55,.66,1,'clock',{n:210,lamp:5}],[2.35,-3.0,.80,.46,1,'clock',{n:200}],[-.28,-4.6,.72,.44,1,'clock',{n:190,loss:.3,lamp:7}],[-1.35,-3.0,.36,.33,1,'clock',{n:180,loss:.2}],[1.75,-4.4,1.9,.62,1,'clock',{n:200,lamp:9}]]:
+    [[-.10,-3.4,.98,.50,1,'clock',{n:210,lamp:2}],[2.05,-3.1,1.50,.64,1,'clock',{n:210,lamp:5}],[-2.35,-3.2,.95,.46,1,'clock',{n:200,loss:.15}],[.95,-4.5,.60,.42,1,'clock',{n:190,loss:.35,lamp:8}],[1.15,-2.5,.25,.27,1,'sun',{head:1}],[-1.75,-4.6,1.75,.60,1,'clock',{n:200,lamp:4}]];
   for(const [i,a] of mid.entries()){tree(...a);if(i%3===2)yield}
   const far=home?[[-1.35,-7.6,2.15,1.25],[2.9,-7.0,2.6,1.15],[.95,-9.4,1.45,.95],[-4.4,-7.4,2.9,1.35],[-3.1,-10.4,1.75,1.15],[3.6,-10.8,2.0,1.3],[-.3,-11.6,1.20,.85],[5.6,-8.2,2.2,1.2]]:
     [[1.75,-7.4,2.25,1.30],[-2.6,-7.2,2.45,1.15],[-.75,-9.6,1.50,1.0],[4.3,-7.6,2.8,1.3],[3.3,-10.6,1.7,1.15],[-4.1,-10.2,2.1,1.3],[.6,-11.8,1.15,.8],[-5.6,-8.0,2.2,1.2]];
   far.forEach(([X,z,top,r],i)=>tree(X,z,top,r,2,'clock',{n:170,lamp:i%3?0:3+i,loss:i===2?.3:0,leaves:2,spread:.22}));
   for(let i=0;i<14;i++){
     const s=i%2?1:-1,z=-5.4-i*.45,X=s*(.8+.55*i*rand()+rand()*2.2);
-    tree(X,z,.55+rand()*.8,.30+.22*rand(),2,'sun',{head:1,leaves:2,spread:.3});
+    tree(X,z,.55+rand()*.9,.30+.26*rand(),2,i%5===2?'sun':'clock',{head:1,n:170,loss:i%4===1?.3:0,leaves:2,spread:.3});
   }
   yield;
   // Great leaves frame the sides and rise out of the shade.
@@ -203,11 +204,11 @@ export function* plants(g,clocks,home,x,low,hero,rand){
       list.push([X,-d,(h0+(h1-h0)*rand())*(1+.06*drift),lod]);
     }
   };
-  scatter(34,.10,.95,1,.20,.42,1);
-  scatter(80,.85,2.3,1,.26,.52,1);
-  scatter(80,2.1,3.4,1,.30,.54,1);
-  scatter(120,3.3,4.7,1,.30,.55,2);
-  scatter(760,4.4,13.9,1.2,.34,.62,3);
+  scatter(30,.10,.95,1,.20,.42,1);
+  scatter(66,.85,2.3,1,.26,.52,1);
+  scatter(70,2.1,3.4,1,.30,.54,1);
+  scatter(105,3.3,4.7,1,.30,.55,2);
+  scatter(560,4.4,13.9,1.2,.34,.62,3);
   // The slopes to either side, for anyone leaning in from an angle.
   for(let i=0;i<170;i++){
     const d=.9+7*(i/170);
@@ -378,7 +379,8 @@ export function foothold(g,l,w,home){
   for(let i=0;i<11;i++){
     const X=(i/5-1)*w*.88+(rand()-.5)*.09,z=min(depth*.5,.05+.04*rand()),h=.10+.12*rand()+.08*abs(X/w),s=rand();
     g.grid(5,3,(u,t)=>{g.tag=SPRIG+.3*t;g.vertex(X+.02*sin(s*40)*t*t+.0034*sin(u*TAU),floor+.02+h*t,z+.0034*cos(u*TAU),0x86a850,.5+.5*t)});
-    blossom(g,V(X+.02*sin(s*40),floor+.02+h,z),V(.3*sin(s*50),1,.55),.036+.014*rand(),{lod:1,seed:s,open:.5+.5*rand()});
+    // Two in flower, the others still closed.
+    blossom(g,V(X+.02*sin(s*40),floor+.02+h,z),V(.3*sin(s*50),1,.55),.030+.014*rand(),{lod:1,seed:s,open:i%5===2?.9:.06});
     for(let j=0;j<3;j++){
       const a=s*9+j*2.1,len=.09+.05*rand();
       toothed(g,[V(X,floor+.015,z),V(X+.35*len*sin(a),floor+.06,z+.1*len*cos(a)),V(X+.75*len*sin(a),floor+.07,z+.2*len*cos(a)),V(X+len*sin(a),floor+.04,z+.3*len*cos(a))],.016,rand(),2);
@@ -399,7 +401,7 @@ export function rim(g,edge,floor,rand){
   for(let i=1;i<n-1;i++){
     const p=path[i],out=normal[i];
     if(p.y<-.25)continue;
-    if(i%6===0)blossom(g,V(p.x-out.x*.004,p.y-out.y*.004,.014),V(-out.x*.55,-out.y*.55+.1,1),.030+.014*rand(),{lod:1,seed:rand()});
+    if(i%12===6)blossom(g,V(p.x-out.x*.004,p.y-out.y*.004,.014),V(-out.x*.55,-out.y*.55+.1,1),.030+.014*rand(),{lod:1,seed:rand()});
     else if(i%2){
       const a=rand()*TAU,len=.06+.04*rand(),dx=-out.x*.4+.6*sin(a),dy=-out.y*.4+.6*cos(a);
       toothed(g,[V(p.x,p.y,.010),V(p.x+dx*len*.35,p.y+dy*len*.35,.022),V(p.x+dx*len*.7,p.y+dy*len*.7,.024),V(p.x+dx*len,p.y+dy*len-.01,.016)],.013,rand(),2);
