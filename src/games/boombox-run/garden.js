@@ -8,7 +8,7 @@ import { mesh, painted, oval, stencil, finish, lathe } from './toys.js';
 
 // One vertex-painted reef. The bend attribute lets just the kelp
 // move in the current, leaving the seabed and rocks rigid.
-export function garden(root,time,w,h,journey){
+export function garden(root,time,w,h,journey,passage){
   const pieces=[],tone=new Color(),tip=new Color(0xffed99);
   let seed=761,layer=0;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -212,10 +212,10 @@ export function garden(root,time,w,h,journey){
   }
   const geo=mergeGeometries(pieces);
   mesh(root,geo,new ShaderMaterial({
-    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey},
+    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey,passage},
     vertexShader:`
       attribute float bend,layer;
-      uniform float time,journey;
+      uniform float time,journey,passage;
       varying vec3 tint;
       void main(){
         vec3 p=position;
@@ -224,6 +224,7 @@ export function garden(root,time,w,h,journey){
           p.x-=journey*mix(1.15,1.96,arch);
           p.z+=journey*mix(.59,.82,arch);
         }
+        if(layer<.5)p.x*=1.+passage*.18;
         p.x+=bend*sin(time*1.46+p.y*6.+p.z*2.7+p.x*.8);
         vec3 n=normalize(normal);
         float sun=smoothstep(-.49,.97,dot(n,normalize(vec3(.31,.85,.4))));
@@ -237,7 +238,7 @@ export function garden(root,time,w,h,journey){
         base*=.79+.22*shaft+.086*sin(4.*p.x+3.*p.z);
         float fog=depth*.75;
         if(layer>1.5)fog=mix(.98,.40,smoothstep(.48,1.66,journey));
-        tint=mix(base,haze,fog);
+        tint=mix(base,haze,fog)*(1.-.31*passage);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`varying vec3 tint;void main(){

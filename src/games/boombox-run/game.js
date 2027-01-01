@@ -4,7 +4,11 @@ import { group as branch, mesh } from './toys.js';
 import { aperture,reef } from './bay.js';
 import { bop } from './hero.js';
 import { pose } from './poses.js';
-import { tracker,sample,mirrorHand,highFive,placement,buoyancy } from './score.js';
+import { tracker,sample,mirrorHand,offerPalm,placement } from './score.js';
+import { itinerary } from './scenes.js';
+import { deepWater } from './deep.js';
+import { currents } from './swimming.js';
+import { invitation,passthrough } from './palms.js';
 import { watchVisibility } from './transport.js';
 import { END,phraseAt,fish,clamp } from './chart.js';
 import { music } from './audio.js';
@@ -13,11 +17,11 @@ import { encounters } from './encounters.js';
 function ground(parent){
   const map=canvasTex(96,96,(g,w,h)=>{
     const gradient=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
-    gradient.addColorStop(0,'rgba(21,18,53,.46)');
+    gradient.addColorStop(0,'rgba(21,18,53,.69)');
     gradient.addColorStop(1,'rgba(21,18,53,0)');
     g.fillStyle=gradient;g.fillRect(0,0,w,h);
   });
-  return mesh(parent,new PlaneGeometry(.36,.24).rotateX(-Math.PI/2),
+  return mesh(parent,new PlaneGeometry(.45,.31).rotateX(-Math.PI/2),
     new MeshBasicMaterial({map,transparent:true,depthWrite:false}),0,.002,0);
 }
 
@@ -47,14 +51,18 @@ export default {
     const chevron=import.meta.env.DEV&&new URLSearchParams(location.search).has('bopCue')
       ? directionalCue(level):null;
     const shadow=ground(level);
-    let anchor;
-    const sound=music(head,level);
+    const preview=import.meta.env.DEV||import.meta.env.MODE==='ocean-preview';
+    const plan=itinerary(preview?new URLSearchParams(location.search).get('ocean'):null);
+    const sound=music(head,level,plan);
+    const deep=deepWater(level,pane,PW,PH,sound);
     let dead=false,opened=false,placed=false,greeted=false,age=0,offerAt=0,tracked=false;
     const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
     const eye=new Vector3(),base=new Vector3(),target=new Vector3();
+    const greeting=invitation(level,target),mask=passthrough(world);
+    let calibrated=false;
     const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
-    const current={beat:-10,side:0};
-    const input={run:0,hands,tips,current,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
+    const swimming=currents(),current=swimming.flow;
+    const input={run:0,hands,tips,current,swimming,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
     const mirror=[new Vector3(),new Vector3()];
     const state={run:0,mirror:null,ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
@@ -68,9 +76,10 @@ export default {
     function interrupt(){
       tracked=false;
       sound.pause();state.paused=sound.clock.paused;
-      action.interrupt();
+      action.interrupt();swimming.clear();deep.interrupt();
+      mask.tick(false);
       for(const tip of tips)sample(tip,null,0);
-      for(const h of hands){sample(h,null,0);h.offered=h.confidence=0;}
+      for(const h of hands){sample(h,null,0);h.confidence=0;}
     }
     const visibility=watchVisibility(document,session,interrupt);
     function readHead(){
@@ -85,26 +94,26 @@ export default {
     function place(){
       base.copy(eye);
       const space=extents(),p=placement(base,space);
-      anchor=p;shadow.position.set(p.x,p.y+.003,p.z);
+      shadow.position.set(p.x,p.y+.003,p.z);
       hero.root.position.set(p.x,p.y,p.z);hero.root.scale.setScalar(p.scale);
-      // Offer the inward glove in a short room. Reach toward the player,
-      // keeping the hand in front of the headset even at seated height.
-      input.offer=p.x>base.x?-1:1;
-      input.extend=clamp((base.z-p.z-.42)/.60);
-      input.raise=clamp((base.y-p.y-.84)/.48);
+      input.anchor=p;
+      input.offer=1;
+      offerPalm(target,base,space,null,input.offer);
       action.reset(base,space);placed=true;
     }
     function start(h){
-      h.buzz?.(.21,34);
+      greeting.begin(age,h);
+      state.startGesture=h?'palm':'wave';
       base.copy(eye);
       action.reset(base,extents());
-      current.beat=-10;current.side=0;
+      swimming.clear();
       state.run=++input.run;
       state.lastPop=null;state.lean=null;
       for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
       state.fish=state.bubble=null;
       input.popAt=input.duetAt=-10;input.reply=1;input.miss=0;state.phase='meet';
       sound.start();
+      if(h)sound.slap(greeting.point);
     }
     function update(dt,_t,_touches=[],sources=[]){
       if(dead||!opened)return;
@@ -113,7 +122,7 @@ export default {
       if(!tracked){
         sound.wake();sound.resume();state.paused=false;tracked=true;level.visible=true;
       }
-      age+=dt;
+      mask.tick(true);age+=dt;
       const waiting=state.phase==='waiting';
       if(waiting&&state.ready&&!greeted){
         sound.say('hello');greeted=true;
@@ -123,54 +132,79 @@ export default {
         let raw=null,tip=null;
         for(let j=0;j<sources.length;j++)if(sources[j].id===side){raw=sources[j];break;}
         if(raw?.hand)for(let j=0;j<_touches.length;j++)if(_touches[j].id===side){tip=_touches[j];break;}
+        // A grip fallback may be used to wave during partial tracking,
+        // but never sweep a palm from that proxy on reacquisition.
+        if(hand.missingPalm&&raw?.shape?.palm)hand.valid=false;
         sample(hand,raw?.shape?.palm??raw,dt,glass,base.y);
         mirrorHand(hand,base,raw?.shape?.curl,dt);
         sample(tips[i],tip,dt,glass,base.y,true);
+        hand.normal=raw?.shape?.normal;
+        hand.wrist=raw?.shape?.wrist;
+        hand.controller=raw?.hand===false;
+        hand.missingPalm=raw?.hand&&!raw.shape?.palm;
         hand.buzz=raw?.buzz;
       }
       const clock=sound.clock;
       const playhead=clock.beat;
-      if(state.phase!=='replay'&&playhead>=END){
+      if(state.phase!=='replay'&&clock.seconds>=plan.duration){
         // A long last frame can skip the end of an encounter entirely.
         action.reset(base,extents());
         state.fish=state.bubble=null;
-        sound.finish();state.phase='replay';offerAt=age;
-        for(const h of hands)h.offered=0;
+        deep.exit();swimming.clear();sound.finish();state.phase='replay';offerAt=age;
+        calibrated=false;base.copy(eye);
         sound.say('five');
       }
       const replay=state.phase==='replay';
-      const b=waiting?-1:playhead;
+      const offered=waiting||replay,elapsed=age-offerAt;
+      if(offered&&!calibrated&&elapsed>.14){
+        const left=hands[0],right=hands[1];
+        input.offer=left.valid&&(!right.valid||left.y>right.y+.085)?-1:1;
+        offerPalm(target,base,extents(),input.offer<0?left:right,input.offer);
+        calibrated=true;
+      }
+      const hit=greeting.check(hands,offered&&state.ready&&elapsed>=.85);
+      const wave=offered&&state.ready&&elapsed>.36&&hands.some(h=>h.wave);
+      if(hit||wave)start(hit);
+      const scene=!offered&&plan.at(clock.seconds);
+      if(input.scene!==scene){
+        if(scene){
+          action.reset(base,extents());swimming.clear();
+          state.fish=state.bubble=null;
+          input.popAt=input.duetAt=-10;
+        }
+        input.scene=scene;
+      }
+      const b=waiting?-1:replay?END:scene?scene.map.beat(clock.seconds-scene.start):playhead;
       state.beat=b;state.time=clock.seconds;
       time.value=waiting?age:replay?state.time+age-offerAt:state.time;
       input.reply=Math.max(0,input.reply-2.4*dt);
       input.miss=Math.max(0,input.miss-1.7*dt);
-      if(!waiting&&!replay){
+      input.act=null;
+      state.nose=null;state.moved=false;
+      if(scene){
+        state.phase=scene.name;
+        input.act=deep.update(scene,b,eye,input,state,dt);
+        if(scene.name==='shark')action.chase(dt,b,input);
+      }else if(!offered){
         const event=phraseAt(b);
         state.phase=event.section;state.pose=event.pose;
-        action.update(dt,b,base,eye,input,state);
       }else state.pose='high-five';
       const p=hero.root.position;
-      const lift=buoyancy(b);
-      p.y=anchor.y+anchor.lift*lift;
-      shadow.material.opacity=1-.86*lift;
-      shadow.scale.setScalar(1+.67*lift);
+      input.five=greeting.update(age,elapsed,offered&&!hit&&!wave,eye,hands);
+      state.extension=input.five.reach;
+      state.recoil=input.five.recoil;
       input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
       input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
       input.bass=sound.pulse(dt);input.talk=sound.talking;
-      shoal(time.value,b,input.run,current);
-      pose(hero,b,time.value,input);
+      action.visitor(scene?10:age-offerAt,input);
+      pose(hero,input.act?.puppet??b,time.value,input);
+      if(!offered&&!scene)action.update(dt,b,base,eye,input,state,hero);
+      shoal(time.value,b,input.run,current,scene?.name);
+      state.flow=current;
       state.mirror=state.pose==='copy'?mirror:null;
       if(state.mirror)for(let i=0;i<2;i++)mirror[i].copy(hero.sides[i].hand.position);
-      action.paddle(hero,b,lift);
-      chevron?.(b);
-      if((waiting||replay)&&state.ready){
-        target.set(0,30,15);
-        hero.sides[input.offer>0?1:0].hand.localToWorld(target).applyMatrix4(pane.inverseGlass.value);
-        if(age-offerAt<.56)return;
-        for(const h of hands){
-          if(highFive(h,target,eye,dt)){start(h);break;}
-        }
-      }
+      action.paddle(hero,scene?(input.act.swim>0?40:-1):b);
+      chevron?.(scene?-1:b);
     }
     return {
       state,update,get ready(){return state.ready;},
@@ -181,7 +215,7 @@ export default {
       dispose(){
         if(dead)return;
         dead=true;visibility.dispose();
-        hero.dispose();sound.dispose();
+        deep.exit();mask.dispose();hero.dispose();sound.dispose();
         // PlaySystem.disposeGame traverses the entire tree and frees the local
         // materials, instance buffers, geometry and textures on exit.
       },

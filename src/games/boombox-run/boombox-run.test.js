@@ -6,7 +6,7 @@ import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,END,plays,canSpeak
 import {transport,watchVisibility} from './transport.js';
 import {pose} from './poses.js';
 import {backing,melody} from './groove.js';
-import {fishSpine,fishGirth,fishTurn,mirrorHand,highFive,tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP,reachProfile,buoyancy,tryPop} from './score.js';
+import {fishSpine,fishGirth,fishTurn,mirrorHand,highFive,tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP,reachProfile,offerPalm,salute,tryPop} from './score.js';
 
 const base={x:0,y:.12,z:1.6};
 const room={x0:-2,x1:2,z1:3.5,floorY:-1.35};
@@ -92,7 +92,10 @@ test('anchored floor placement stays at character scale in short and deep rooms'
   for(const z of [.65,.8,1.25,2.45,3.2]){
     const p=placement({...base,z},room);
     assert.equal(p.y,room.floorY);assert.ok(p.z>0&&p.z<z);
-    assert.ok(p.scale*.457>=.40&&p.scale*.457<=.50);
+    near(p.scale,1.25*(.99+.075*ramp(z,1.25,2.5)));
+    assert.ok(p.scale*.457>=.56&&p.scale*.457<=.61);
+    near(p.x,0);
+    near(placement({...base,x:.45,z},room).x,.45*p.z/z);
   }
 });
 
@@ -264,17 +267,30 @@ test('the copy window mirrors each palm independently in all axes without a scri
   assert.ok(hands[0].confidence<.01);
   assert.equal(hands[1].valid,true);
 });
-test('a relaxed seated air high five works with either hand without touching the glove',()=>{
-  for(const x of [-.18,.18]){
-    const h=tracker(),p={x,y:base.y-.24,z:base.z-.19},target={x:0,y:-.7,z:.3};
-    sample(h,p,.02,0,base.y);
-    assert.ok(!highFive(h,target,base,.02));
-    for(let i=0;i<20;i++)sample(h,p,.02,0,base.y);
-    p.z-=.026;sample(h,p,.02,0,base.y);
-    assert.ok(highFive(h,target,base,.02));
-    sample(h,null,.02,0,base.y);
-    assert.ok(!highFive(h,target,base,.02));
+test('either palm can meet a stable bent-elbow target at different heights and distances',()=>{
+  for(const height of [.84,.96,1.18,1.66])for(const z of [.55,.92,1.54,2.6])for(const side of [-1,1]){
+    const neutral={x:.1,y:height+room.floorY,z};
+    const h=tracker(),target=offerPalm({},neutral,room,null,side),point={};
+    assert.ok(z-target.z>=.28&&z-target.z<=.37&&target.z>=.15);
+    assert.ok(neutral.y-target.y>=.16&&neutral.y-target.y<=.24);
+    const read=dz=>sample(h,{...target,z:target.z+dz},.02,0,neutral.y);
+    read(.15);read(.14);assert.ok(!highFive(h,target));
+    read(.042);read(.038);assert.ok(salute(h,target,point,true));
+    near(point.z,target.z+.038);
+    read(0);read(0);assert.ok(!salute(h,target,point,true));
+    sample(h,null,.02);read(.21);assert.ok(!salute(h,target,point,true));
+    read(.22);assert.ok(!salute(h,target,point,true));
+    read(-.14);assert.ok(salute(h,target,point,true));near(point.z,target.z);
+    sample(h,null,.02);read(.17);assert.ok(!highFive(h,target));
+    sample(h,null,.02);read(-.16);assert.ok(!highFive(h,target));
   }
+});
+test('distant wave and raised hand are separate from real contact',()=>{
+  const h=tracker(),target=offerPalm({},base,room,null,1);
+  for(const x of [-.32,-.22,-.28,-.36]){
+    sample(h,{x,y:base.y,z:base.z-.15},.04,0,base.y);assert.ok(!highFive(h,target));
+  }
+  assert.equal(h.wave,1);
 });
 test('all untouched bubbles travel forward and rise continuously through the reach zone',()=>{
   for(const e of bubbles)for(const z of [.65,1.6,2.7])for(const y of [-.22,.18,.45]){
@@ -340,7 +356,7 @@ test('the showing palm clears the helmet in projection at seated and child dista
     function toEye(v){
       v.multiplyScalar(.001*anchor.scale);
       v.x+=anchor.x;v.z-=distance;
-      v.y-=.23*anchor.scale+Math.max(.285,.26*distance);
+      v.y-=z<1?.86:1.16;
     }
     for(const e of bubbles){
       pose(d,e.arrival,e.arrival/2,{run:2});
@@ -377,17 +393,22 @@ test('one solo dodge, then safe-side reaches. Replay keeps directions and adds t
   }
 });
 
-test('child and seated views gain height during demonstrations, then settle on the same floor',t=>{
-  for(const [height,z] of [[1.16,1.55],[.96,1.34]]){
-    const b={...base,z,y:height+room.floorY},p=placement(b,room);
-    const angle=beat=>Math.atan2(b.y-p.y-p.lift*buoyancy(beat)-.23*p.scale,Math.hypot(p.x-b.x,b.z-p.z))*180/Math.PI;
-    t.diagnostic(height+' m eyes, floor '+angle(0).toFixed(1)+'°, swim '+angle(38).toFixed(1)+'°, reach '+angle(74).toFixed(1)+'°');
-    assert.ok(angle(0)>28&&angle(38)<19&&angle(74)<18);
-    near(buoyancy(-1),0);near(buoyancy(5),0);near(buoyancy(END),0);
-    near(buoyancy(106),buoyancy(117));
+test('soles stay planted during copy, swim, demonstration and dodge. Turning feet lift at most 26mm',()=>{
+  const d=rig(),pos=new Vector3();
+  for(let b=-1;b<=128;b+=.0625){
+    pose(d,b,b/2,{run:2});
+    let grounded=0;
+    for(const {foot,s} of d.sides){
+      foot.getWorldPosition(pos);
+      assert.ok(pos.y>=-1e-7&&pos.y*1.332<=26);
+      near(foot.rotation.x,0);
+      if(pos.y<1e-6)grounded++;
+      if(b>=27&&b<=120){near(pos.x,-s*46);near(pos.z,0);}
+    }
+    assert.ok(grounded>0);
+    if(b<=23||b>=27&&b<=120||b>=124)assert.equal(grounded,2);
   }
 });
-
 test('reach adapts to eye height and short or narrow rooms without overhead or floor targets',()=>{
   for(const [height,z,edge] of [[.84,.55,.33],[1,.73,.4],[1.24,1.44,.5],[1.66,2.4,1.6]]){
     const b={...base,z,y:height+room.floorY};
@@ -429,6 +450,7 @@ function simulate(height,z,amplitude,run=1,withTip=false){
       while(beat>h.keys[h.i].beat)h.i++;
       const from=h.keys[h.i-1],to=h.keys[h.i],u=ramp(beat,from.beat,to.beat);
       const p={x:from.x+(to.x-from.x)*u,y:from.y+(to.y-from.y)*u,z:from.z+(to.z-from.z)*u};
+      if(amplitude===0&&run===3)p.x+=.03*Math.sin(frame*.15);
       sample(h.p,amplitude===null?null:p,1/72,0,b.y);
       if(withTip)sample(h.tip,{x:p.x,y:p.y+.036,d:p.z-.075},1/72,0,b.y,true);
     }
@@ -447,6 +469,7 @@ test('stationary, deliberate, reduced and untracked participation at 72 Hz',t=>{
     const still=simulate(height,z,0),moving=simulate(height,z,1),small=simulate(height,z,.56);
     const lost=simulate(height,z,null),repeat=simulate(height,z,1,2,true);
     t.diagnostic(height+' m eyes, '+z+' m from glass. Of 15, still '+still+', moving '+moving+', 56% '+small+', unavailable '+lost+'. Replay with tips '+repeat+'/17');
+    const wiggle=simulate(height,z,0,3,true);t.diagnostic("3cm sideways only "+wiggle+"/17");assert.ok(wiggle<=3);
     assert.ok(still<=2&&simulate(height,z,0,1,true)<=2);
     assert.equal(lost,0);assert.equal(moving,15);assert.ok(small>=13);assert.equal(repeat,17);
   }
@@ -459,7 +482,7 @@ test('a resting palm cannot chain pops with its fingertip, jitter, or a tracking
   for(let i=0;i<100;i++){p.x=.012*Math.sin(i);frame();assert.ok(!pop());}
   sample(h,null,.014);sample(tip,null,.014);
   p.x=.12;frame();assert.ok(!pop());frame();assert.ok(pop());
-  for(let i=0;i<50;i++){p.x+=.001;frame();}
+  for(let i=0;i<50;i++){p.y+=.001;frame();}
   assert.ok(pop());
 });
 
@@ -470,4 +493,125 @@ test('arbitrary anchors support a four-minute recording and dialogue honours voc
   c.finish();near(c.seconds,240);near(c.beat,468);
   assert.ok(!canSpeak(9,1.78,[[12,18]]));assert.ok(!canSpeak(17,1,[[12,18]]));
   assert.ok(canSpeak(18,1,[[12,18]]));
+});
+
+import {currents} from './swimming.js';
+import {clearGuide} from './score.js';
+test('independent and simultaneous strokes coalesce without ordering bias',()=>{
+  for(const mask of [1,2,3]){
+    const swim=currents(),hands=[tracker(),tracker()],events=[];
+    for(let frame=0;frame<72*12;frame++){
+      const t=frame/72;
+      for(let i=0;i<2;i++){
+        const reach=mask&(1<<i)?.055*Math.sin(4*t):0;
+        sample(hands[i],{x:.2*(i?1:-1),y:0,z:1+reach},1/72,0,.2);
+      }
+      const result=swim.tick(hands,t*2,t,1/72);
+      if(result)events.push(result);
+      assert.ok(swim.flow.energy<=1);
+    }
+    assert.ok(events.length>10&&events.length<29);
+    assert.ok(events.every(m=>m===mask));
+    if(mask===3)near(swim.flow.left,swim.flow.right);
+    swim.clear();near(swim.flow.energy,0);near(swim.flow.travel,0);
+  }
+});
+test('deformed passes clear grounded helmet, hands, boots and the safe target lane',()=>{
+  const d=rig();
+  for(const [height,z,x] of [[.84,.68,0],[1,1.32,.16],[1.2,1.68,-.18],[1.65,2.5,0]]){
+    const b={x,z,y:height+room.floorY},anchor=placement(b,room);
+    const size=anchor.scale*.001;
+    for(const f of fish){
+      const len=fishLength(1.78,1.1,room,b,f.side),r=fishGirth(len);
+      for(let beat=f.warn;beat<f.end;beat+=.035){
+        pose(d,beat,beat/2,{run:2});
+        function ball(j,y,radius){
+          const p=j.localToWorld(new Vector3(0,y,0)).multiplyScalar(size).add(anchor);
+          p.radius=radius*anchor.scale;return p;
+        }
+        const parts=[ball(d.head,0,.175),ball(d.body,58,.146),
+          ...d.sides.flatMap(a=>[ball(a.hand,28,.069),ball(a.foot,31,.09)])];
+        const p=fishAt(new Vector3(),f,beat,b,b,len,1.78,1.1);
+        clearGuide(p,f,beat,len,parts);
+        if(Math.abs(beat-f.cross)<.02)assert.ok(Math.abs(p.x)<.89);
+        const dx=fishSpine(len)*Math.sin(fishTurn(beat-f.arrival)+.07);
+        for(const q of parts){
+          const gap=Math.hypot(Math.max(0,Math.abs(p.x-q.x)-dx),
+            Math.max(0,Math.abs(p.y-q.y)-.18*fishSpine(len)),Math.max(0,Math.abs(p.z-q.z)-fishSpine(len)));
+          assert.ok(gap>=q.radius+r);
+        }
+        for(const e of bubbles)if(e.pass===f&&beat>=e.arrival-.3&&beat<e.arrival+.25){
+          const bubble=bubbleAt(new Vector3(),e,beat,b,b,reachProfile(b,room));
+          assert.ok((bubble.x-b.x)*f.side<0&&(p.x-b.x)*f.side>0);
+          const helmet=parts[0],project=(z-helmet.z)/(z-bubble.z);
+          const px=b.x+(bubble.x-b.x)*project,py=b.y+(bubble.y-b.y)*project;
+          assert.ok(Math.hypot(px-helmet.x,py-helmet.y)>helmet.radius,JSON.stringify({height,z,beat,px,py,helmet}));
+        }
+      }
+    }
+  }
+});
+
+import {itinerary,stageAt,stillness,direction,whalePath,sharkPath} from './scenes.js';
+test('individual previews, both continuations and tour have their own editable clocks',()=>{
+  for(const [mode,duration] of [['whale',20],['shark',18],['tour',102],['dive-shark',82],['dive-whale',84],[null,64]]){
+    const p=itinerary(mode),ctx={currentTime:300},c=transport(ctx,p);
+    assert.equal(p.duration,duration);
+    c.start();assert.equal(p.at(0)==null,p.playSong);
+    for(const scene of p.scenes){
+      ctx.currentTime=300+scene.start;
+      assert.equal(p.at(c.seconds),scene);
+      const name=scene.name;
+      assert.equal(stageAt(scene,0),name==='shark'?'fin':'shadow');
+      assert.ok(c.pause());ctx.currentTime+=10;c.resume();
+      assert.equal(p.at(c.seconds),scene);
+      ctx.currentTime=300;c.start();
+      assert.equal(stageAt(scene,scene.map.beat(scene.end-scene.start)),name==='shark'?'escape':'retreat');
+    }
+    ctx.currentTime=300+duration;assert.ok(!p.at(c.seconds));
+    c.finish();c.start();near(c.seconds,0);
+  }
+});
+test('freeze ignores grace movements, jitter, breathing and missing hands, then reacts once',()=>{
+  const monitor=stillness(),h=tracker(),eye={...base};
+  for(let i=0;i<280;i++){
+    sample(h,i===90?null:{x:i<90?0:.44,y:.022*Math.sin(i),z:.78},1/72,0,0);
+    eye.x=i<40?.18:.018*Math.sin(i*.14);
+    assert.ok(!monitor.tick(15+i/36,eye,[h],1/72));
+  }
+  let moved=false;
+  for(let i=0;i<45;i++)moved=monitor.tick(23+i/36,{...eye,x:.19},[h],1/72);
+  assert.ok(moved);
+  assert.ok(direction('whale',26.8,moved).peek>0);
+  assert.equal(direction('whale',26.8,false).peek,0);
+  monitor.reset();assert.ok(!monitor.tick(20,eye,[h],1/72));
+});
+test('whale takes a slow look from the glass and the shake ends on both branches',()=>{
+  for(const z of [.55,.79,1.34,2.4]){
+    let max=-Infinity;
+    for(let b=0;b<=40;b+=.025){
+      const p=whalePath({},b,{z},1.38,.9);
+      if(!p.shadow){
+        assert.ok(p.z+.53*p.yaw**2<=z-.54+1e-5);
+        max=Math.max(max,p.z+.53*p.yaw**2);
+      }
+    }
+    assert.ok(max>0&&max<=.14);
+  }
+  for(const moved of [false,true]){
+    assert.equal(direction('whale',22,moved).stop,1);
+    assert.ok(direction('whale',30,moved).slip>.97);
+    assert.ok(direction('whale',32.5,moved).reaction>.8);
+    near(direction('whale',40,moved).slip,0);
+  }
+});
+test('shark never exits the portal. Strokes buy distance, both paths finish together',()=>{
+  for(let b=0;b<=36;b+=.02){
+    const p=sharkPath({},b,0),q=sharkPath({},b,1);
+    assert.ok(q.z<=p.z&&p.z<-.65);
+    if(b>14&&b<23)assert.ok(p.z-q.z>1);
+  }
+  assert.ok(direction('shark',15).swim>.98);
+  assert.ok(direction('shark',34).joy>.9);
+  assert.deepEqual(sharkPath({},36,0),sharkPath({},36,1));
 });

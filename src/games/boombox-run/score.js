@@ -1,21 +1,26 @@
-import {clamp, ramp, smooth, strength, moves} from './chart.js';
+import {clamp, ramp, smooth} from './chart.js';
 
-// Calibrate once at entry. The point between the soles stays anchored even
-// during the hover. Looking around or leaning never moves the demonstration.
+// Place the soles on the ray from the neutral eye to the usable glass centre.
+// Preserve the original room-dependent sizing curve, scaled up exactly 25%.
 export function placement(base,space){
-  const z=Math.max(.115,Math.min(base.z*.18,base.z-.94,space.z1-.32));
-  const side=base.x<-.12?1:-1;
-  const x=base.x+side*(.385+.09*ramp(base.z,1.35,2.4));
-  const scale=.99+.075*ramp(base.z,1.25,2.5);
-  const drop=Math.max(.285,Math.min(.46,.26*(base.z-z)));
-  const lift=Math.max(0,base.y-space.floorY-.23*scale-drop);
-  return {x:Math.max(space.x0+.28,Math.min(space.x1-.28,x)),y:space.floorY,z,scale,lift};
+  const z=Math.max(.075,Math.min(base.z*.22,base.z-1.36,space.z1-.32));
+  const centre=Math.max(space.x0+.22,Math.min(space.x1-.22,0));
+  const x=centre+(base.x-centre)*clamp(z/base.z);
+  return {x,y:space.floorY,z,scale:1.25*(.99+.075*ramp(base.z,1.25,2.5))};
 }
-export function buoyancy(b){
-  const copy=strength(b,moves.copyLift),dive=strength(b,moves.dive);
-  const kick=strength(b,moves.swim);
-  return copy*(1+.022*Math.sin((b-10)*1.4))
-    +dive*(1+kick*(.032*Math.sin(b*1.57)-.058)+.021*strength(b,moves.groove)*Math.sin(b*1.57));
+
+// Capture once per invitation. Even when standing far away, the palm stays
+// within bent-elbow reach. The elbow can telescope all the way back to Bop.
+export function offerPalm(out,base,space,hand,side){
+  const size=ramp(base.y-space.floorY,.84,1.58);
+  const drop=.17+.065*size;
+  const tracked=hand?.valid&&hand.y>base.y-.42;
+  const reach=.295+.063*size;
+  out.x=Math.max(space.x0+.09,Math.min(space.x1-.09,base.x+side*(.092+.026*size)));
+  out.y=base.y-drop+(tracked?.028*Math.tanh((hand.y-base.y+drop)*7):0);
+  out.z=base.z-Math.min(Math.max(.16,base.z-.15),reach+
+    (tracked?.024*Math.tanh((base.z-hand.z-reach)*7):0));
+  return out;
 }
 
 // Estimate reach from eye-to-floor distance rather than assuming adult arms.
@@ -30,7 +35,7 @@ export function reachProfile(base,space){
 
 export function tracker(){
   return {valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,lift:0,
-    spent:false,hitX:0,hitY:0,hitZ:0,offered:0,across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
+    spent:false,hitX:0,hitY:0,hitZ:0,latched:false,across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
 }
 export function sample(h,p,dt,glass,baseY,tip=false){
   h.wave=0;
@@ -43,9 +48,9 @@ export function sample(h,p,dt,glass,baseY,tip=false){
   h.px=h.linked?h.x:p.x;h.py=h.linked?h.y:p.y;h.pz=h.linked?h.z:z;
   h.x=p.x;h.y=p.y;h.z=z;h.valid=true;
   h.speed=h.linked?distance/dt:0;
-  // One resting palm can catch a bubble. Opening a few centimetres of space
-  // starts another stroke, at any speed. No accumulated tracking jitter.
-  if(h.spent&&h.linked&&(h.x-h.hitX)**2+(h.y-h.hitY)**2+(h.z-h.hitZ)**2>.046**2)h.spent=false;
+  // Displacement from last contact. A little more lateral travel than vertical
+  // keeps a repeated 3cm horizontal wiggle from chaining an entire phrase.
+  if(h.spent&&h.linked&&(.68*(h.x-h.hitX))**2+(h.y-h.hitY)**2+(h.z-h.hitZ)**2>.046**2)h.spent=false;
   const lift=clamp((p.y-baseY+.42)/.43);
   h.lift+=(lift-h.lift)*(h.linked?1-Math.exp(-dt*10):1);
   h.age+=dt;
@@ -73,14 +78,32 @@ export function mirrorHand(h,base,curl,dt){
   h.curl+=(clamp(curl??0)-h.curl)*blend;
 }
 
-// An air high five needs no touch against a distant wall. A raised palm
-// may move forward, rise into the offer, or rest briefly in the strike zone.
-export function highFive(h,target,eye,dt){
-  if(!h.linked){h.offered=0;return false;}
-  const raised=h.y>eye.y-.29&&h.z<eye.z-.135&&Math.abs(h.x-eye.x)<.64;
-  h.offered=raised&&h.y>eye.y-.13?h.offered+dt:0;
-  return !!h.wave||contact(h,target,.175)||
-    (raised&&(h.pz-h.z>dt*.055||h.y-h.py>dt*.12||h.offered>.34));
+// Closest point of the tracked palm sweep to the offered palm plane.
+// A normal and wrist improve alignment but are never a pose requirement.
+// A wave is handled separately. A grip is a proxy only for controllers.
+export function highFive(h,target,point){
+  if(!h.linked||h.missingPalm)return false;
+  const normal=h.normal, wrist=h.wrist;
+  const aligned=normal&&normal.z<-.45&&wrist&&Math.abs(wrist.y-h.y)<.14;
+  const rx=aligned?.087:.078,rz=aligned?.046:.039;
+  const dx=(h.x-h.px)/rx,dy=(h.y-h.py)/rx,dz=(h.z-h.pz)/rz;
+  const x=(target.x-h.px)/rx,y=(target.y-h.py)/rx,z=(target.z-h.pz)/rz;
+  const u=clamp((x*dx+y*dy+z*dz)/(dx*dx+dy*dy+dz*dz||1));
+  if((x-dx*u)**2+(y-dy*u)**2+(z-dz*u)**2>1)return false;
+  if(point){
+    point.x=h.px+rx*dx*u;point.y=h.py+rx*dy*u;point.z=h.pz+rz*dz*u;
+  }
+  return true;
+}
+export function separation(h,target){
+  return Math.hypot(h.x-target.x,h.y-target.y,h.z-target.z);
+}
+export function salute(h,target,point,enabled){
+  if(!h.valid)return false;
+  if(separation(h,target)>.147&&h.linked&&Math.hypot(h.px-target.x,h.py-target.y,h.pz-target.z)>.12)h.latched=false;
+  if(!enabled||h.latched||!highFive(h,target,point))return false;
+  h.latched=true;
+  return true;
 }
 
 // Closest approach in relative space catches a fast palm AND a moving bubble.
@@ -191,3 +214,21 @@ export function fishTurn(t,span=3){
 }
 export const fishSpine=length=>.055*length/.206;
 export const fishGirth=length=>.070*length/.206;
+
+// Test the deformed fish capsule against Bop's current articulated pose.
+// Using a containing box for the segment includes banking and tail yaw.
+// A rounded corner on the clearance bound begins the bank before contact.
+export function clearGuide(p,e,b,length,parts){
+  const side=e.side,half=fishSpine(length);
+  const dx=half*Math.sin(Math.min(Math.PI/2,fishTurn(b-e.arrival,e.arrival-e.cross)+.07));
+  for(const q of parts){
+    const r=fishGirth(length)+q.radius+.023;
+    const dz=Math.max(0,Math.abs(p.z-q.z)-half);
+    const dy=Math.max(0,Math.abs(p.y-q.y)-.18*half);
+    const residual=r*r-dz*dz-dy*dy;
+    if(residual<-.095)continue;
+    const bound=dx+Math.sqrt(.5*(residual+Math.hypot(residual,.028)));
+    p.x+=side*Math.max(0,bound+side*(q.x-p.x))*ramp(residual,-.095,0);
+  }
+  return p;
+}

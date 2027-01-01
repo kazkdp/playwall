@@ -4,8 +4,8 @@ import {
 } from '@iwsdk/core';
 import { mesh, group, finish, tau } from './toys.js';
 import { crossingVertex, crossingFragment } from './bay.js';
-import { fish,bubbles,clamp,ramp,PAIR,plays,reactions,moves } from './chart.js';
-import { bubbleAt,tryPop,reachProfile,fishAt,fishLength,fishTurn,leaned } from './score.js';
+import { fish,bubbles,clamp,ramp,hold,PAIR,plays,reactions,moves } from './chart.js';
+import { bubbleAt,tryPop,reachProfile,fishAt,fishLength,fishTurn,clearGuide,leaned } from './score.js';
 import { surface } from './wake.js';
 import { melody } from './groove.js';
 import { loadFish } from './models.js';
@@ -61,10 +61,10 @@ function soap(root,pane,time,geo){
 
 // A palm strike leaves two short refractive arcs and a spray of four-point
 // highlights. The billboard lives in room space, facing the player at impact.
-function popLight(root){
+export function popLight(root,warm=false){
   const phase={value:0};
   const flash=mesh(root,new PlaneGeometry(2,2),new ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{phase},
+    transparent:true,depthWrite:false,uniforms:{phase,warm:{value:warm?1:0}},
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -72,7 +72,7 @@ function popLight(root){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      varying vec2 p;uniform float phase;
+      varying vec2 p;uniform float phase,warm;
       void main(){
         float r=length(p),t=1.-(1.-phase)*(1.-phase);
         float a=atan(p.y,p.x);
@@ -86,7 +86,7 @@ function popLight(root){
         float stars=1.-smoothstep(.30,.37,q.x+q.y);
         vec3 c=.68+.32*cos(a*2.+vec3(1.,3.,5.)+t*3.);
         float alpha=ring+.48*inner+stars+max(0.,.58-r*1.5)*(1.-t);
-        gl_FragColor=vec4(c+stars*.64,clamp(alpha,0.,1.)*(1.-phase));
+        gl_FragColor=vec4(mix(c,vec3(1.,.65,.17),warm)+stars*.64,clamp(alpha,0.,1.)*(1.-phase));
         ${finish}
       }`,
   }));
@@ -120,15 +120,6 @@ function spray(root){
   return {
     toss,
     trail(p,t){if(t>lastTrail+.053){lastTrail=t;toss(p,3,.019);}},
-    jets(p){
-      if(p.z<.022)return;
-      for(let i=0;i<2;i++){
-        const q=pool[cursor++%pool.length];
-        q.p.copy(p);q.p.x+=(i-.5)*.027;
-        q.v.set(.08*Math.sin(cursor),.12+.13*i,.046);
-        q.falling=false;q.life=.51;q.size=.007+.003*i;
-      }
-    },
     update(dt){
       let count=0;
       for(const q of pool){
@@ -148,7 +139,45 @@ function spray(root){
 
 export function encounters(root,pane,time,w,h,sound,alive){
   const swimmers=fish.map(()=>group(root));
-  const ready=loadFish(swimmers,time,pane,alive);
+  const fry=group(root),dart={};
+  const ready=loadFish(swimmers,time,pane,alive).then(()=>{
+    if(alive()&&swimmers[0].children.length)fry.add(swimmers[0].children[0].clone(true));
+  });
+  // Enter on the free side. Skirt the crown, duck under a grab and
+  // disappear into the reef without gating either start gesture.
+  function visitor(t,input){
+    const a=input.anchor,s=-input.offer;
+    fry.visible=t>.88&&t<5.14;
+    input.dart=null;
+    if(!fry.visible)return;
+    const k=ramp(t,.88,1.99),leave=ramp(t,4.1,5.14);
+    const arc=tau*ramp(t,1.66,4.12);
+    const x=s*(.334*Math.cos(arc)),y=.344*a.scale+.21+.096*Math.sin(arc*2);
+    const z=.29*Math.sin(arc);
+    fry.position.set((a.x+x)*k-.44*s*leave,
+      (.08*(1-k)+k*(a.y+y))*(1-leave)+.08*leave,
+      -1.1*(1-k)+k*(a.z+z)+.13*hold(t,3.65,4,4.21,4.52)-leave*(a.z+1.35));
+    fry.rotation.set(.08*Math.sin(t*9),-Math.PI/2-s*arc+leave*Math.PI,.2*Math.sin(t*6));
+    fry.scale.setScalar(.625*k*(1-leave));
+    dart.weight=hold(t,1,1.65,4.08,4.57);
+    dart.look=s*.79*Math.cos(arc);dart.high=Math.sin(arc*2);
+    dart.catch=hold(t,3.38,3.96,4.11,4.54);dart.grin=hold(t,4.08,4.39,4.92,5.14);
+    input.dart=dart;
+  }
+  const parts=Array.from({length:12},()=>new Vector3());
+  function bounds(hero){
+    let i=0;
+    function at(bone,y,radius){
+      const p=parts[i++];
+      bone.localToWorld(p.set(0,y,0)).applyMatrix4(pane.inverseGlass.value);
+      p.radius=radius*hero.root.scale.x;
+    }
+    at(hero.head,0,.175);at(hero.body,58,.146);
+    for(const {arm,foot,hand} of hero.sides){
+      at(arm.a,0,.045);at(arm.b,0,.091);at(hand,28,.069);
+      at(foot,31,.09);at(arm.b,-30,.062);
+    }
+  }
   const geometry=new SphereGeometry(1,28,18);
   // Size for overlapping flights and the final .82 beat of the rupture.
   let capacity=1;
@@ -160,14 +189,14 @@ export function encounters(root,pane,time,w,h,sound,alive){
   const pool=Array.from({length:capacity},()=>soap(root,pane,time,geometry));
   const sprayFx=spray(root),ripples=surface(root,w,h),tune=melody();
   const wrist=new Vector3(),front=new Vector3(0,0,1);
-  let nextSpray=0,strokes=0,acknowledged=false,duetMask=0;
+  let nextSpray=0,strokes=0,stairs=0,rainbow=0,acknowledged=false,duetMask=0;
   for(const q of pool)Object.assign(q,popLight(root));
   const passes=fish.map(()=>({held:0,participated:false,reacted:false,avoid:0,length:1}));
   const wake=new Vector3();
-  let previous=-1,trail=0,bootAt=0,fit;
+  let previous=-1,trail=0,fit;
   function reset(base,space){
     fit=reachProfile(base,space);
-    previous=-1;bootAt=trail=nextSpray=strokes=duetMask=0;acknowledged=false;
+    previous=-1;trail=nextSpray=strokes=stairs=rainbow=duetMask=0;acknowledged=false;
     sprayFx.clear();ripples(null);tune.reset();
     for(const q of pool){q.order=q.burst=-1;q.m.visible=q.flash.visible=false;}
     for(const [i,f] of fish.entries()){
@@ -175,27 +204,27 @@ export function encounters(root,pane,time,w,h,sound,alive){
       Object.assign(passes[i],{held:0,participated:false,reacted:false,avoid:0,length:fishLength(w,h,space,base,f.side)});
     }
   }
-  function update(dt,b,base,eye,input,state){
+  function swim(dt,b,now,input){
+    const mask=input.swimming.tick(input.hands,b,now,dt);
+    if(mask){
+      sound.splash(mask);strokes++;
+      if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]&&!input.scene){
+        acknowledged=true;sound.say('splash');
+      }
+    }
+    if(now<=trail)return;
+    trail=now+.077;
+    for(let i=0;i<2;i++){
+      const hand=input.hands[i];
+      if(!hand.linked||hand.speed<.085)continue;
+      sprayFx.toss(hand,3+Math.round(4*input.current.energy),.012,i?1:-1);
+      input.reply=Math.max(.42,input.reply);
+    }
+  }
+  function update(dt,b,base,eye,input,state,hero){
     state.bubble=null;state.fish=null;ripples(null);
     const now=time.value;
-    if(state.phase==='swim'&&now>trail){
-      for(let i=0;i<2;i++){
-        const hand=input.hands[i];
-        if(!hand.linked||hand.speed<=.16)continue;
-        sprayFx.toss(hand,3,.012,i?1:-1);input.reply=Math.max(.42,input.reply);
-        if(b-input.current.beat>1.52){
-          // Follow the child's timing. The water answers each audible splash
-          // for a beat and a half, without changing the song or the camera.
-          input.current.beat=b;
-          input.current.side=i?1:-1;
-          sound.splash(i);strokes++;
-        }
-        if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]){
-          acknowledged=true;sound.say('splash');
-        }
-      }
-      trail=now+.074;
-    }
+    if(state.phase==='swim')swim(dt,b,now,input);
     for(let i=0;i<bubbles.length;i++){
       const e=bubbles[i];
       if(b<e.start||b>e.end+.83||!plays(e,input.run))continue;
@@ -228,10 +257,12 @@ export function encounters(root,pane,time,w,h,sound,alive){
             hand.buzz?.(.15,26);
             const note=tune.hit(b,e);
             sound.pop(note,e.side);input.reply=1;input.popAt=b;input.popSide=e.side;
+            if(e.pattern==='stairs'&&++stairs===3)sound.flourish();
+            if(e.pattern==='rainbow'&&++rainbow===3)input.current.ribbon=b;
             if(e===bubbles[0])sound.say('giggle');
             if(e.arrival===PAIR){
               duetMask|=e.side<0?1:2;
-              if(duetMask===3)input.duetAt=b;
+              if(duetMask===3)input.current.butterfly=input.duetAt=b;
             }
           }
         }else state.bubble??=p;
@@ -254,6 +285,8 @@ export function encounters(root,pane,time,w,h,sound,alive){
       // direction fixed for the rest of this pass even if tracking changes.
       run.avoid+=((run.participated?0:1)-run.avoid)*(1-Math.exp(-dt*5));
       const p=fishAt(obj.position,f,b,base,eye,run.length,w,h,run.avoid);
+      bounds(hero);
+      clearGuide(p,f,b,run.length,parts);
       state.fish=p;
       const swim=(f.model?10:7.8)*now;
       obj.rotation.set(.075*Math.cos(swim*.4),-Math.PI*.5+
@@ -281,16 +314,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
     sprayFx.update(dt);previous=b;
   }
   // Emit from the posed gloves independently of the player's tracking.
-  function paddle(hero,b,lift){
-    // Reuse the swimming spray for the little rising pearls under the boots.
-    if(lift>.02&&time.value>=bootAt){
-      bootAt=time.value+(lift<.98?.093:.22);
-      for(const {foot} of hero.sides){
-        foot.getWorldPosition(wrist).applyMatrix4(pane.inverseGlass.value);
-        wrist.y-=.047;
-        sprayFx.jets(wrist);
-      }
-    }
+  function paddle(hero,b){
     if(b<moves.swim[1]-1||b>=moves.swim[3]||time.value<nextSpray)return;
     nextSpray=time.value+.084;
     for(const {hand,s} of hero.sides){
@@ -299,5 +323,9 @@ export function encounters(root,pane,time,w,h,sound,alive){
     }
   }
   function interrupt(){for(const p of passes)p.held=0;previous=-1;}
-  return {ready,reset,update,paddle,interrupt};
+  function chase(dt,b,input){
+    if(input.act.swim>0)swim(dt,b,time.value,input);
+    sprayFx.update(dt);
+  }
+  return {ready,reset,update,paddle,interrupt,visitor,chase};
 }
