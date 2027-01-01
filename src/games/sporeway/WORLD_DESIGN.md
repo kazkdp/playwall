@@ -17,6 +17,11 @@ The Lily Ocean (crossings 1–5) is the first world made this way. The other thr
 - Still water doubles everything above it for the cost of drawing the tall things twice. Leave open water for it.
 - A cut below the waterline gives the lower half of the window something to find.
 - Bright pink takes over quickly. Keep the shadows teal and let one warm light mark the door.
+- Keep the sky dark and let only the rings, the lit side of the giants and the sun be bright. The first pass was pastel all over and nothing glowed. Giants lit from one side look far bigger than full discs.
+- A second giant half hidden behind the forest makes the first one look larger.
+- Crowd the big things. Each great leaf now brings a younger leaf and a bud from the same root.
+- Close up, dew on the pads and light running along the veins at night do more than extra geometry.
+- Life in the deep: a manta and her calf circle under the window. They read well there because they are near and dark water is behind them.
 - Tried and removed: flying rays across the planet. At that size they read as dirt.
 
 ## What the five Quest views taught us
@@ -68,7 +73,7 @@ Each valley has five connected periods of light. The simulation advances the sky
 
 | Valley | Crossing sequence | What to watch and hear |
 | --- | --- | --- |
-| Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, slow swells, drips and a far whale |
+| Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
 | Lantern Grove | Afternoon, rain, gold, dusk, lantern night | The bridge lamps light in order, the gills glow and the returning party carries hand lanterns. Listen for timber and night insects. |
 | Bluebell Hollow | Twilight, moonrise, rain, clearing skies, starlight | Ripples, reflected light, flexing petals, water beating against the paddles, frogs and a brass bell on arrival |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |

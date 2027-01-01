@@ -58,7 +58,12 @@ export default {
       },
       update(dt,time,touches,hands){
         if(!playing)return;
-        if(head)root.worldToLocal(head.getWorldPosition(state.eye));
+        if(head){
+          root.worldToLocal(head.getWorldPosition(state.eye));
+          // Which way the player faces, to leave out the bank behind them.
+          state.gaze??=V();
+          state.gaze.setFromMatrixColumn(head.matrixWorld,2).negate().transformDirection(inverse);
+        }
         mask.update();audioBus.update(state,root,head);
         advance(state,dt,hands,touches);draw(dt);
       },

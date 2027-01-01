@@ -7,8 +7,21 @@ import { dandelionMeadow } from './dandelion-meadow.js';
 import { lanternGrove } from './lantern-grove.js';
 import { horizons } from './horizons.js';
 import { mossVolume } from './moss.js';
-import { ease } from './layout.js';
+import { V,ease } from './layout.js';
 
+// Is any part of the window at depth z within 75 degrees of the gaze? Each
+// eye of the headset sees about 55, so a bank is only left out once it is
+// well behind the player. That halves the frame on most crossings.
+const probe=V();
+export function inSight(l,z,eye,gaze){
+  if(!gaze)return true;
+  const high=Math.max(1.6,l.height+.3),wide=l.radius+.4;
+  for(let i=-2;i<=2;i++)for(let j=0;j<=4;j++){
+    probe.set(i*wide/2,l.floor+(high-l.floor)*j/4,z).sub(eye);
+    if(probe.dot(gaze)>.26*probe.length())return true;
+  }
+  return false;
+}
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled.
@@ -40,7 +53,7 @@ function portal(root,l,b,u){
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
     stage.scale.setScalar(Math.max(.001,k));
-    interior.visible=b?s.eye.z<l.depth:s.eye.z>0;
+    interior.visible=(b?s.eye.z<l.depth:s.eye.z>0)&&inSight(l,b?l.depth:0,s.eye,s.gaze);
   };
 }
 export function woodland(root,layout,uniforms){
