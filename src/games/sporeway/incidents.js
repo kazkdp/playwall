@@ -1,0 +1,25 @@
+import { wind } from './wind.js';
+
+// What can go wrong, by the name a row in levels.js gives as `trouble`. Each
+// has `step(s,t,dt)`. `t.mode` starts at 'wait' and ends at 'done'.
+const kinds={wind};
+
+export function trouble(def){
+  const kind=def.trouble;
+  return kind?{kind,mode:'wait',time:0,force:0,dir:1,lost:[],shut:false}:null;
+}
+export function trip(s,dt){
+  const t=s.trouble;
+  if(!t||t.mode==='done')return;
+  t.time+=dt;
+  kinds[t.kind].step(s,t,dt);
+  for(const a of t.lost){
+    if(a.mode==='pinch'||a.mode==='palm')a.helped=true;
+    if(a.saved||a.mode!=='walk')continue;
+    a.saved=true;
+    if(!a.helped)continue;
+    // Back on their feet, thanks to a hand. The others saw it.
+    s.emit('saved',a.p,a.type);a.wave=.9;
+    for(const b of s.folk)if(b!==a&&b.mode==='walk'&&b.p.distanceToSquared(a.p)<.2)b.cheerAt=s.clock+.1+.07*(b.id%5);
+  }
+}

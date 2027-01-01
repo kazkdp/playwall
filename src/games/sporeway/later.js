@@ -17,9 +17,9 @@ import { finish } from './joinery.js';
 // stops for a moment at each new one. They stay until the game closes, so a
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
-export const later=u=>[
-  paint(u),ropework(u),ropework(u,{},undefined,'',KNOTS),leafy(u),varnish(u),
-  hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,finish(u).mat,
+export const later=(u,bridge=u)=>[
+  paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
+  hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,
   hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),

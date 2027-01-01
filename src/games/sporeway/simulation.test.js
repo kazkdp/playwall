@@ -1288,14 +1288,15 @@ test('no crossing needs a shader that was not ready at the start, or leaves one 
   const {woodland}=await import('./woodland.js');
   const {construction}=await import('./pieces.js');
   const {later,laterClocks}=await import('./later.js');
-  const s=create(0),root=new Group(),banks=woodland(root,s.layout,{}),bridge=construction(root,{});
+  const {swayUniforms}=await import('./wind.js');
+  const bend=swayUniforms(),s=create(0),root=new Group(),banks=woodland(root,s.layout,{}),bridge=construction(root,bend);
   // three.js also builds a separate shader for a shape without normals.
   const program=(m,normals=true)=>m.type+m.vertexShader+m.fragmentShader+m.side+normals;
   const made=()=>{const found=new Map();root.traverse(o=>{if(o.material)found.set(o.material,program(o.material,!!o.geometry.attributes.normal))});return found};
   const draw=()=>{banks.update(s,1,transition(s));bridge(s)};
   draw();laterClocks(root,{});
   // Worlds stay once they are built, and so does everything from crossing 1.
-  const kept=made(),ready=new Set([...kept.values(),...later({}).map(m=>program(m))]),freed=new Set();
+  const kept=made(),ready=new Set([...kept.values(),...later({},bend).map(m=>program(m))]),freed=new Set();
   let before=new Map();
   for(const index of levels.keys()){
     start(s,index);draw();

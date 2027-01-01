@@ -18,7 +18,7 @@ const pose=`
   float wave=gesture.x, arms=gesture.y, blink=gesture.z, nod=gesture.w;
   float phase=balance.x, sit=balance.y, look=balance.z, tilt=balance.w;
   float load=costume.x, faceY=costume.y, gaitLift=costume.z, waddle=costume.w;
-  float tuck=action.x, flop=action.y, hang=action.z==1.?1.:0., flare=action.w;
+  float tuck=action.x, flop=action.y, hang=action.z==1.?1.:0., hold=action.z==1.25?1.:0., flare=action.w;
   float side=1.-mod(part,2.)*2.;
   float swing=sin(stride)*moving;
   bool lantern=part>=19.;
@@ -37,7 +37,7 @@ const pose=`
     float travel=t<.5?.25-t:smoothstep(0.,1.,air)*.5-.25;
     float toe=step(1.5,part);
     p.yz=turn(-.27*sin(air*6.283185)*moving)*(p.yz-vec2(3.,0.))+vec2(3.,0.);
-    p.z+=travel*gait.x+toe*gait.w+hang*swing*side*6.8;
+    p.z+=travel*gait.x+toe*gait.w+(hang+hold)*swing*side*6.8;
     p.y+=roll*moving*gaitLift+toe*gait.y;
     p.z+=sit*11.;
     p.y+=sit+hang*1.7;
@@ -53,7 +53,7 @@ const pose=`
       vec2 pivot=vec2(side*12.,faceY-12.);
       p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
-      p.z+=tuck*7.;
+      p.z+=tuck*7.+hold*11.;
     }
     if(part==5.||part==8.||part==10.||part==11.){
       p.x*=1.+.066*gait.z;
@@ -179,7 +179,7 @@ export function travellers(root,uniforms){
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
-  const routes=[];
+  const routes=[],axis=V(0,0,1);
   const indoors={mode:'walk',edge:{kind:'exit'},speed:.24,wait:0,wave:0};
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
@@ -187,7 +187,7 @@ export function travellers(root,uniforms){
     const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
-    const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='bird';
+    const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='bird'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
     const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call'||s.bird.mode==='carry';
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
@@ -212,8 +212,14 @@ export function travellers(root,uniforms){
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(final?(1.28-a.bye)*4:hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
     orientFeet(dummy,a,yaw);
+    if(cling){
+      // Turn about the hands on the rim, legs out on the wind.
+      dummy.rotation.set(a.stream,a.yaw,0,'YXZ');
+      const c=Math.cos(a.stream),n=Math.sin(a.stream);
+      dummy.position.set(a.grip.x+a.side*(.031*n+.012*c),a.grip.y-.031*c+.012*n,a.grip.z);
+    }else if(a?.roll)dummy.rotateOnWorldAxis(axis,a.roll);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
-    const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
+    const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
     const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
     const danger=s.bird.mode==='carry'||s.bird.mode==='land'||s.bird.mode==='swoop';
@@ -227,7 +233,7 @@ export function travellers(root,uniforms){
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
     const waving=a?a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85):
       (s.world.time-3.58-(idx-25)*.42+31)%15.5<.88;
-    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):dangle?1.86+.25*Math.sin(f*14):0;
+    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
@@ -243,10 +249,10 @@ export function travellers(root,uniforms){
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
     // Reuse the motion state for lanterns, independent of luggage.
     const lamp=kind==='village' && s.world.map===4;
-    const state=lamp?2:dangle?1:kind==='exit'?-1:0;
+    const state=lamp?2:cling?1.25:dangle?1:kind==='exit'?-1:0;
     attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),state,inflate);
-    if((mode==='fall'&&a.age>.21)||mode==='return'){
-      const k=mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
+    if((mode==='fall'&&a.age>.21)||mode==='return'||mode==='float'){
+      const k=mode==='float'?ease(a.age*3):mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
       dummy.updateMatrix();seeds.setMatrixAt(seeds.count++,dummy.matrix);
     }
