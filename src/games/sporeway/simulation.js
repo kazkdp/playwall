@@ -9,6 +9,10 @@ import { sail,hopIn } from './boat.js';
 import { swing } from './vine.js';
 import { weigh } from './scales.js';
 import { spin } from './wheels.js';
+import { pop } from './stones.js';
+import { sweep } from './fan.js';
+import { wind } from './winder.js';
+import { glide } from './zip.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
@@ -22,7 +26,7 @@ const foot=V(),rim=V();
 const empty=[];
 // How the hands play each kind of crossing. The others are built from timber.
 const plays=[['chain',link],['fern',unroll],['rope',unwind],['draw',draw],['boat',sail],['wheels',spin],
-  ['scales',weigh],['vine',swing]];
+  ['scales',weigh],['vine',swing],['stones',pop],['fan',sweep],['winder',wind],['zip',glide]];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
   // Roll once per trip. The visual load never changes the puzzle mass.

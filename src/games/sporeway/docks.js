@@ -16,6 +16,10 @@ function plan(t,inward){
   if(t.boat)return both({half:.076});
   // The dish and the bollard need their side of the far bank.
   if(t.fern)return [{crown:true},{half:.062,posts:[],shift:-inward*.030}];
+  if(t.stones)return both({});
+  if(t.fan)return both({posts:[]});
+  if(t.winder)return [{half:.072},{posts:[],half:.066}];
+  if(t.zip)return both({half:.070,posts:[]});
   if(t.rope)return [{half:.066,posts:[]},null];
   if(t.vine)return both({posts:[]});
   // The path of a turning crossing is laid on top of the beam.

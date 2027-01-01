@@ -12,6 +12,10 @@ import { daisies } from './daisies.js';
 import { bascule } from './bascule.js';
 import { docks } from './docks.js';
 import { tightrope } from './tightrope.js';
+import { popups } from './popups.js';
+import { plume } from './plume.js';
+import { snail } from './snail.js';
+import { lift } from './lift.js';
 import { finish } from './joinery.js';
 import { blade,stump } from './parts.js';
 import { trunk } from './trunk.js';
@@ -19,7 +23,7 @@ import { readyTime } from './track.js';
 
 // How each kind of crossing is drawn. Plain timber is the fallen log.
 const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle],['wheels',daisies],
-  ['scales',balance],['vine',peapod],['rope',tightrope]];
+  ['scales',balance],['vine',peapod],['rope',tightrope],['stones',popups],['fan',plume],['winder',snail],['zip',lift]];
 export function construction(root,u){
   let track,stage,reed,rack,links,banks;
   function rebuild(s){
