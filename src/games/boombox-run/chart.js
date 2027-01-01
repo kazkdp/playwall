@@ -43,9 +43,9 @@ export function phraseAt(b){
 export const moves={
   wave:[0,.7,2,4],raise:[4.4,6.8,8.6,10.4],copy:[10,10.8,22.2,23.4],
   beckon:[27,28.5,29.8,31.7],swim:[31,33,62,64],both:[47,48,55,56],
-  peek:[62,63.7,65,66.8],groove:[63,65,93,95],watch:[96.15,97.32,98.92,100],
-  relief:[107,108.45,109.45,110.85],laugh:[117.8,118.85,119.8,120.95],
-  cheer:[122,124,126,128],copyLift:[8,11,21,24],dive:[27,32,120,124],
+  peek:[62,63.7,65,66.8],groove:[63,65,93,95],watch:[96.71,97.55,98.92,100],
+  relief:[107,108.12,109.16,109.99],laugh:[117.8,118.85,119.8,120.95],
+  cheer:[122,124,126,128],
 };
 export const strength=(b,w)=>hold(b,w[0],w[1],w[2],w[3]);
 export const turnOut=[23,27],turnHome=[120.5,124];
@@ -85,15 +85,15 @@ function safe(pass,offset,lane,drop,reach,repeat){
 }
 export const bubbles=[
   pop('giant',70,0,.30,.405,0,5,.145),
-  pop('alternate',74,-.325,.115,.366),pop('alternate',76,.313,.348,.37),
-  pop('stairs',78,-.09,.391,.365),pop('stairs',79,-.19,.27,.355),pop('stairs',80,-.285,.105,.39),
-  pop('rainbow',81.5,.028,.29,.39,1),pop('rainbow',82.75,.163,.092,.39),pop('rainbow',84,.311,.313,.357),
+  pop('alternate',74,-.36,.086,.366),pop('alternate',76,.355,.421,.37),
+  pop('stairs',78,-.041,.427,.365),pop('stairs',79,-.169,.245,.355),pop('stairs',80,-.339,.085,.39),
+  pop('rainbow',81.5,.015,.365,.39,1),pop('rainbow',82.75,.152,.082,.39),pop('rainbow',84,.356,.36,.357),
   // The butterfly opens from a shared stem into a two-hand chord.
-  pop('butterfly',PAIR,-.336,.215,.371),pop('butterfly',PAIR,.336,.215,.371),
-  pop('drum',90,-.238,.389,.38),pop('drum',92,.105,.388,.38),
+  pop('butterfly',PAIR,-.366,.207,.371),pop('butterfly',PAIR,.366,.207,.371),
+  pop('drum',90,-.294,.436,.38),pop('drum',92,.06,.433,.38),
   // First teach a solo lean. Subsequent runs also offer the reverse combo.
-  safe(fish[0],-1.85,.245,.325,.31,true),safe(fish[0],0,.326,.135,.363,true),
-  safe(fish[1],-1.85,.245,.325,.31,false),safe(fish[1],0,.326,.135,.363,false),
+  safe(fish[0],-1.7,.307,.202,.31,true),safe(fish[0],0,.357,.089,.363,true),
+  safe(fish[1],-1.7,.307,.202,.31,false),safe(fish[1],0,.357,.089,.363,false),
 ];
 export const plays=(e,run)=>!e.repeat||run>1;
 export const events=[...phrases,...calls,...bubbles,...fish].sort((a,b)=>a.start-b.start);

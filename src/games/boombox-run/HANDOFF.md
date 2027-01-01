@@ -1,47 +1,49 @@
 # Boombox Run · Ocean Commotion
 
-64-second adventure developed on `feat/boombox-run` from the Ocean Commotion assets in `a9a11b2`.
-Swimming, reaching and dodging are the choreography. Bop invites participation, and
-watching or missing any movement always lets the story continue on the music clock.
-Main-wall portal 21, order 261, room game. Beat Flow and the shared wall are untouched.
+Branch `feat/ocean-companions` starts from `f3fc6e5`, including the last Quest-tested
+version `df12474`. Kas's headset feedback supersedes the hovering, offset placement
+and air high five. This iteration is for development testing. Main stays separate.
 
-## Running the adventure
+## Contracts
 
-- Wave or return the offered high five to start or replay. Bop is 45–49 cm tall.
-  `game.js` fixes his floor anchor on entry. Each start captures a neutral head pose for play.
-  Glass-local +X is player right. The wall and camera stay anchored.
-- `score.js` fits reach to eye height, depth and side margins. A swept fingertip or palm
-  can pop. After contact, 4.6 cm of displacement readies that contact again at any speed.
-  Reacquisition starts a new segment. A lean over 5.2 cm held for more than 230 ms counts.
-- `chart.js` owns tempo, measured anchors, last beat, phrases, accents, motion envelopes,
-  vocal reservations, dialogue, flights, passes and scenery. `transport.js` maps Web Audio
-  seconds to beats and freezes on visibility loss. Keep `END` aligned with the last anchor.
-- The existing 64 s, 120 BPM `dive.ogg`, two-second voice slots in `bop.ogg`, and
-  `water.ogg` are unchanged. `audio.js` separates the buses and ducks beneath scheduled lines.
-  Mark sung spans in `vocals` before authoring dialogue against a future master.
-- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` keep the same rig, face, analyser,
-  physical speakers and meters. `poses.js` samples each gesture through its contact beat.
-  When facing the reef, Bop's local +X points to the player's left.
-- Each audible hand splash stirs a short current through the little fish and bubbles.
-  The stroke sets its side and timing. The current never moves the camera, Bop or the wall.
-- `encounters.js` pools films, pops and boot trails. Catch a giant, alternate, climb,
-  sweep, open into a chord and drum. The clownfish teaches leaning left. The tang adds
-  two right-side targets. On replay the first pass offers two left-side targets too.
-- `models.js` loads the same two fish. Their deformed capsule keeps a 40 cm head gap.
-  `bay.js` retains the 0x80 stencil and per-eye crossing clip. `wake.js` draws the meniscus.
-  `garden.js` packs the arch, wreck and reef together. `lagoon.js` animates schools and bells.
-- The pod releases audio, listeners and skeleton. PlaySystem owns tree and instance disposal.
-  The existing dev hook `__play().state` exposes run, beat, pose, lastPop and lean.
+- Main wall room game, order 261. Lock the wall, camera and room alignment.
+  Adventure actions are the choreography. No scoring, compulsory routines or stepping.
+- `game.js` anchors Bop once on the sightline to the usable wall centre at floorY.
+  The factor is 1.25 times the previous placement curve, about 56.6–60.8 cm tall.
+  Each start captures neutral reach again without moving the robot. Wall-local +Z enters the room.
+- `score.js` handles reach, swept contact, waves, lean and deformed fish bounds.
+  `hero.js` adds two banks of five nested sleeves per arm to the original skinned rig.
+  `poses.js` solves the glove pad in the moving waist frame and plants the loaded boot.
+  `palms.js` owns the contact ring, press and rebound, and borrows the SDK hand skin for
+  a depth-tested passthrough cutout. No SDK materials or skeletons are disposed by the mask.
+- Use an actual palm or controller grip for the high five. A wave is a separate start.
+  `swimming.js` tracks strokes on both sides, combining close starts into one splash.
+  `lagoon.js` animates the matching shoals, travelling current, arc and butterfly response.
+- `chart.js` retains the 128-beat, 120 BPM song and measured anchor support.
+  `audio.js` uses the unchanged dive, bop and water Ogg assets. AudioContext time drives
+  `transport.js`, including pause, resume, replay and the independent scene clocks.
+- `encounters.js` reuses the clownfish for the opening gag. It checks actual posed joints,
+  animated fish capsules and a 40 cm headset margin. `bay.js` keeps 0x80 and per-eye clipping.
+  `models.js`, `wake.js`, `garden.js` retain the two fish, meniscus, reef, arch and wreck.
+- `scenes.js` holds retimable whale and shark timelines. `deep.js` mounts one actor at a time,
+  clears it on transition or exit, and animates bubbles and the rock channel.
+  `swimmers.js` uses procedural geometry and deforming shaders. No new external assets.
+- The default song is 64 s. Vite dev and `--mode ocean-preview` also accept `?ocean=whale`,
+  `shark`, `dive-whale`, `dive-shark` or `tour`. See PLAY-REVIEW.md for exact instructions.
+  Direct scenes begin with the same invitation. Their foley is temporary. No freeze voice
+  was available. The eventual song, arrangement and vocal reservations remain open.
 
 ## Checks and next steps
 
-- 30/30 focused tests and production build passed. Existing Zod and chunk warnings remain.
-- At 72 simulated samples per second in four layouts, still palms got 2/15, full and
-  56% reaches 15/15, missing tracking 0/15. Replay with fingertip input got 17/17.
-- Quest 3 IWER with clock seeks exercised startup, mirroring, a pop, both fish,
-  replay and return home with no frame errors. Final glove adjustments were checked
-  with projected pose tests and mono renders. Two WebGL disposals left stable resource counts.
-- In a separate Chromium run, scripted 72 Hz samples drove the game for two full songs.
-  Both 6.3 cm leans registered in both runs, and a mid-pass exit stopped the backing track.
-- Use PLAY-REVIEW.md for physical checks. Stereo comfort, child participation and sustained
-  72–90 Hz still need Quest 3 testing.
+- Both production and ocean-preview builds passed with existing compile warnings.
+- Quest 3 IWER with programmatic palms and audio clock seeks started by contact, mirrored,
+  popped, passed both fish, replayed by touch and returned home with no frame errors.
+- A separate 72 Hz scripted WebGL run got 15 then 17 contacts and both leans per run.
+  Watch-only replay completed and a mid-pass exit released the sole backing track.
+- 37/37 focused tests. Four 72 Hz simulated layouts gave 2/15 still, 2/17 with lateral
+  oscillation, 15/15 at 56% and full movement, 0/15 without tracking and 17/17 on replay.
+- Chromium WebGL exercised each preview twice, an early exit and both freeze outcomes.
+  Captures use a neutral room and scripted inputs. No physical headset result for this branch.
+- Check high-five hand alignment, stereo fish and nose clearance, seated readability,
+  72–90 Hz, and whether the whale and shark cues are understood on Quest 3.
+- Keep this a preview pending Kas's review and explicit production authorisation.

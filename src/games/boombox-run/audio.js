@@ -22,8 +22,8 @@ function envelope(buffer){
   return out;
 }
 
-export function music(head,parent){
-  const {ctx,master}=audioOut(), clock=transport(ctx,tempo);
+export function music(head,parent,plan){
+  const {ctx,master}=audioOut(), clock=transport(ctx,plan);
   const notes=pops(ctx),bands=new Float32Array(5);
   const bus=ctx.createGain(),analyser=ctx.createAnalyser();
   analyser.fftSize=2048;analyser.smoothingTimeConstant=.18;
@@ -55,6 +55,28 @@ export function music(head,parent){
   // head-relative HRTF panner on the same AudioContext as the game bus.
   const wash=ctx.createPanner(),source=new Vector3(),listener=new Vector3(),inverse=new Quaternion();
   wash.panningModel='HRTF';wash.refDistance=1.05;wash.connect(bus);
+  const palm=ctx.createPanner();
+  palm.panningModel='HRTF';palm.refDistance=.42;palm.connect(bus);
+  // A short, dry noise transient with a softer second bounce. No downloaded
+  // sample, and no automatic gain increase for hitting harder.
+  const clap=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.102),ctx.sampleRate);
+  const data=clap.getChannelData(0);
+  let last=0;
+  for(let i=0;i<data.length;i++){
+    const t=i/ctx.sampleRate;
+    last=.54*last+.46*(Math.random()*2-1);
+    data[i]=last*(Math.exp(-t*64)+.44*Math.exp(-Math.abs(t-.016)*158));
+  }
+  function locate(node,p){
+    if(!head)return;
+    head.getWorldPosition(listener);head.getWorldQuaternion(inverse);
+    source.copy(p).applyMatrix4(parent.matrixWorld).sub(listener).applyQuaternion(inverse.invert());
+    for(const axis of ['X','Y','Z']){
+      const param=node['position'+axis],v=source[axis.toLowerCase()];
+      if(node===palm)param.setValueAtTime(v,ctx.currentTime);
+      else param.setTargetAtTime(v,ctx.currentTime,.02);
+    }
+  }
   function play(buffer,at,offset,duration,gain=1,out=bus,analyse=false){
     if(!buffer||dead||duration<=0)return;
     const node=ctx.createBufferSource(),g=ctx.createGain();
@@ -73,7 +95,7 @@ export function music(head,parent){
   function say(key){
     if(!speech)return;
     if(clock.playing){
-      if(!canSpeak(clock.beat,2))return;
+      if(!plan.playSong||clock.seconds>=tempo.duration||!canSpeak(clock.beat,2))return;
       for(const cue of calls){
         const dt=tempo.seconds(cue.start)-clock.seconds;
         if(dt<2&&dt>-cue.duration)return;
@@ -84,6 +106,11 @@ export function music(head,parent){
   }
   function schedule(){
     const start=clock.origin,now=ctx.currentTime,offset=clock.seconds;
+    for(const scene of plan.scenes)for(const [beat,from,length,volume] of scene.effects){
+      const at=start+scene.start+scene.map.seconds(beat),cut=Math.max(0,now-at);
+      play(foley,Math.max(at,now),from+cut,length-cut,volume,wash);
+    }
+    if(!plan.playSong||offset>=tempo.duration)return;
     const gain=play(track,now,offset,track.duration-offset,.88,bus,true);
     for(const e of calls){
       const at=start+tempo.seconds(e.start);
@@ -121,19 +148,23 @@ export function music(head,parent){
       }
     },
     cleared(side){play(foley,ctx.currentTime,11.12,.41,.63,lanes[1-side]);},
-    splash(side){play(foley,ctx.currentTime,side?7.68:5.06,1.24,.42,lanes[side*2]);},
-    wash(p){
-      if(!head)return;
-      head.getWorldPosition(listener);head.getWorldQuaternion(inverse);
-      source.copy(p).applyMatrix4(parent.matrixWorld).sub(listener).applyQuaternion(inverse.invert());
-      wash.positionX.setTargetAtTime(source.x,ctx.currentTime,.02);
-      wash.positionY.setTargetAtTime(source.y,ctx.currentTime,.02);
-      wash.positionZ.setTargetAtTime(source.z,ctx.currentTime,.02);
+    splash(mask){play(foley,ctx.currentTime,mask===2?7.68:5.06,1.02,.38,lanes[mask===3?1:mask===2?2:0]);},
+    flourish(){
+      for(let j=0;j<3;j++)play(notes[3+j],ctx.currentTime+.08*(j+1),0,.42,.21,lanes[0]);
     },
+    slap(p){
+      locate(palm,p);
+      const now=ctx.currentTime;
+      play(clap,now,0,.102,.84,palm);
+      play(foley,now,10.15,.18,.46,palm);
+      play(notes[0],now+.059,0,.39,.43,palm);
+      play(notes[2],now+.146,0,.44,.37,palm);
+    },
+    wash(p){locate(wash,p);},
     get talking(){
       if(!mouth)return 0;
       let elapsed=ctx.currentTime-spokenAt,slot=spokenSlot;
-      if(clock.playing){
+      if(clock.playing&&plan.playSong&&clock.seconds<tempo.duration){
         for(const e of calls){
           const t=clock.seconds-tempo.seconds(e.start);
           if(t>=0&&t<e.duration){elapsed=t;slot=slots.indexOf(e.voice);break;}
@@ -156,7 +187,7 @@ export function music(head,parent){
       dead=true;abort.abort();silence();clock.finish();
       analyser.disconnect();bus.disconnect();speech=track=foley=mouth=null;
       for(const lane of lanes)lane.disconnect();
-      wash.disconnect();
+      palm.disconnect();wash.disconnect();
     },
   };
 }

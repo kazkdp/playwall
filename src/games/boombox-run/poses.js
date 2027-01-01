@@ -1,3 +1,4 @@
+import { Vector3, Quaternion } from 'three';
 import { bubbles, fish, hold, ramp, clamp, smooth, END, plays, moves, strength, turnOut, turnHome, reactions, accents } from './chart.js';
 
 const pi=Math.PI;
@@ -7,13 +8,15 @@ const {sin,cos}=Math;
 // on either side of a note. Seeking never has to replay earlier keyframes.
 export function pose(bop,b,t,input){
   const {base,body,head,face,sides}=bop;
+  const act=input.act;
   const waiting=b<0,finished=b>=END;
   const {bass=0,reply=0,miss=0,talk=0,yaw=0,pitch=.25}=input;
+  const five=input.five,impact=five?.recoil??0,joy=five?.joy??0;
   const greeting=waiting||finished;
   const beckon=strength(b,moves.beckon);
   // Leave a beat for the player to see the warning face BEFORE the lean.
   const watch=strength(b,moves.watch);
-  const freeze=hold(b,95.0,95.65,96.38,97.22);
+  const freeze=act?act.stop:hold(b,95.0,95.65,96.38,97.22);
   const relief=strength(b,moves.relief);
   const laugh=strength(b,moves.laugh);
   const peek=strength(b,moves.peek);
@@ -28,19 +31,20 @@ export function pose(bop,b,t,input){
   const check=copyGaze(input,b);
   let nod=0;
   for(let i=0;i<accents.length;i++)nod+=hold(b-accents[i],-.2,.07,.12,.62);
-  const glance=beckon+watch+peek+relief-laugh+delight;
+  const doubleTake=hold(b,109.94,110.35,110.56,111.27);
+  const glance=act?act.look+act.turn:beckon+watch+peek+relief-laugh+delight-doubleTake;
   const giggle=relief+laugh+delight;
   const chuckle=giggle*sin(t*19);
   const turn=ramp(b,turnOut[0],turnOut[1])-ramp(b,turnHome[0],turnHome[1]);
   const social=1-turn;
   const wave=waiting?1-smooth((t-1.6)/1.1):strength(b,moves.wave);
-  const cheer=strength(b,moves.cheer);
+  const cheer=act?act.joy:strength(b,moves.cheer);
   const up=strength(b,moves.raise);
   const copy=strength(b,moves.copy);
-  const swim=strength(b,moves.swim),both=strength(b,moves.both);
+  const swim=act?act.swim:strength(b,moves.swim),both=strength(b,moves.both);
   const cycleTime=(Math.min(8,Math.max(0,b-32))/8+Math.max(0,b-40)/4)*2*pi;
   // Linger at extension and accelerate through the catch.
-  const stroke=cycleTime-.22*sin(cycleTime);
+  const stroke=act?act.stroke:cycleTime-.22*sin(cycleTime);
   const rock=swim*(1-both)*sin(stroke-.37);
   const breathe=sin(t*3.35)*Number(greeting);
   const prompt=waiting?hold((t+1)%5,2,2.6,3.2,4):0;
@@ -52,44 +56,69 @@ export function pose(bop,b,t,input){
     // With the back to the player, local +X maps to the player's left.
     lean+=f.side*hold(b,f.warn,f.warn+1.65,f.arrival+.35,f.arrival+2.3);
     tip+=f.side*hold(b,f.warn-.9,f.warn-.35,f.warn,f.warn+.5);
-    aim-=f.side*hold(b,f.start,f.start+1,f.arrival-1,f.arrival+.6);
+    aim-=f.side*hold(b,f.start,f.start+.57,f.arrival-1,f.arrival+.6);
   }
-  aim*=1-Math.max(relief,laugh); // Finish the glance before tracking the next fish.
+  aim*=1-Math.max(watch,doubleTake,relief,laugh); // Finish the glance before tracking the next fish.
+  const brace=hold(b,99,99.74,100.12,101.5)+hold(b,110.26,110.84,111.1,112.5);
   const roll=sin(b*pi/2)*dance*.082+.15*stumble;
   const shift=sin(b*pi/2-.42)*dance;
   const dip=up*.07+reply*.07+miss*.10+.11*bounce+.055*chuckle;
   const shoulder=copy*((input.hands?.[1]?.lift??0)-(input.hands?.[0]?.lift??0));
   const stride=turn*pi;
   base.rotation.y=stride;
-  body.position.set(42*lean-9*tip+roll*75+12*rock+13*shift,
-    137-7*nod-12*Math.abs(lean)-dip*80-7*swim+4*breathe+9*freeze-5*swim*cos(stroke*2),5*swim*sin(stroke));
+  body.position.set(50*lean-9*tip+roll*75+12*rock+13*shift,
+    137-19*brace-7*nod-12*Math.abs(lean)-dip*80-7*swim+4*breathe+9*freeze-5*swim*cos(stroke*2),5*swim*sin(stroke));
   body.rotation.set(.12*turn+.42*swim+dip-.06*cheer+.085*both*cos(stroke)-.105*freeze,
     -1.09*glance+.33*rock+.12*aim+.05*chuckle,
-    -.56*lean+.13*tip+roll+.098*rock+.10*shoulder+.12*bounce*(input.popSide??0)*(1-Math.abs(lean)),'ZXY');
+    -.64*lean+.13*tip+roll+.098*rock+.10*shoulder+.12*bounce*(input.popSide??0)*(1-Math.abs(lean)),'ZXY');
   head.rotation.set(-social*pitch-.46*Math.abs(glance)-.17*turn-.27*swim+dip+.082*nod-.15*freeze+.057*breathe,
     yaw*social+.35*check-1.56*glance+.64*aim-.14*shoulder+.09*groove*sin(b*pi/2)-.25*relief+.25*laugh,
     -.11*wave-.14*lean+.15*glance+.21*prompt+.095*chuckle+.18*miss*sin(12*t)-.5*roll+.12*shake*sin(26*t),'YXZ');
+  const slip=act?.slip??0;
+  if(bop.ears){
+    const ear=bop.ears[1];
+    ear.position.y=-3-slip*51-(act?.jolt??0)*17;
+    ear.position.z=-6-32*slip;
+    ear.position.x=110+54*slip;ear.rotation.z=-.66*slip;
+    ear.rotation.x=-.32*slip;
+  }
+  if(act){
+    body.position.y-=27*act.reaction;
+    body.rotation.z+=.22*act.stop-.14*act.catchEar+.19*act.reaction;
+    head.rotation.z-=.43*act.stop-.29*slip+.18*act.jolt;
+    head.rotation.x-=.17*act.listen+.28*act.reaction+.11*act.stop;
+    head.rotation.y+=.47*slip+.54*act.peek-.38*act.listen;
+  }
+  const dart=input.dart;
+  if(dart?.weight){
+    head.rotation.y+=dart.weight*dart.look;
+    head.rotation.x+=dart.weight*(.45*pitch-.25*dart.high);
+  }
+  const focus=five?.attention??0;
+  body.rotation.x+=.14*impact;
+  head.rotation.x+=.19*impact-.09*joy;
+  head.rotation.y+=(input.offer??1)*(.13*focus+.23*prompt);
   const scan=prompt*.085*sin(4*t);
-  face.gaze.value.set(.15*(yaw*social+aim-glance)-.18*shoulder+.20*check+scan,.075*pitch*social+.045*freeze);
+  face.gaze.value.set(.15*(yaw*social+aim-glance)-.18*shoulder+.20*check+scan+.16*focus*(input.offer??1),.075*pitch*social+.045*freeze);
+  if(dart?.weight)face.gaze.value.x+=.29*dart.look*dart.weight;
   const blink=.1+.9*clamp(Math.abs((t+1.1)%3.37-1.65)*13);
   face.lid.value=Math.max(watch,freeze,blink*(1-.93*hold(popped,0,.09,.16,.39)));
   face.wink.value=wink;
-  const surprise=Math.max(watch,freeze,miss*(1-giggle));
-  face.mood.value.set(Math.max(cheer,reply,up*.8,giggle,peek*.66)*(1-surprise),surprise);
+  const surprise=Math.max(act?.reaction??0,watch,freeze,miss*(1-giggle));
+  face.mood.value.set(Math.max(dart?.grin??0,cheer,joy,reply,up*.8,giggle,peek*.66)*(1-surprise),surprise);
   face.talk.value=talk;
 
   let cue=lean;
   for(const {s,foot,hand,arm,fingers,thumb} of sides){
-    // Turn on planted feet. Only kick while floating.
+    // Counter-rotate the loaded boot. Only the pivoting boot steps.
     const phase=b<turnHome[0]?clamp((b-turnOut[0])/(turnOut[1]-turnOut[0])):clamp((b-turnHome[0])/(turnHome[1]-turnHome[0]));
     const first=s<0?0:1;
     const step=phase*4-first;
     const part=smooth(step)+smooth(step-2);
     const lift=sin(pi*smooth(step))+sin(pi*smooth(step-2));
     const footAngle=(b<turnHome[0]?part:2-part)*pi/2-stride;
-    const kick=swim*sin(stroke*2+s*pi*.5);
-    foot.position.set(s*46*cos(footAngle),lift*27+swim*14+kick*13,-s*46*sin(footAngle)-swim*47+kick*27);
-    foot.rotation.x=.48*swim+.24*kick;
+    foot.position.set(s*46*cos(footAngle),lift*19,-s*46*sin(footAngle));
+    foot.rotation.x=0;
     foot.rotation.y=footAngle+s*.13;
 
     // Wrist paths in waist space. The flexible elbow divides each arc.
@@ -106,7 +135,7 @@ export function pose(bop,b,t,input){
     const paddle=swim*(1-both);
     const catchWater=sin(cycle-.52)*paddle;
     const shrug=swim*(1+cos(cycle))*.5*(1-both)+.5*both*(1+cos(stroke));
-    const flinch=freeze+watch*.6;
+    const flinch=freeze+watch*.6+brace*.72;
     const spread=.5-.5*cos(stroke);
     // Back toward the player. Local +X is their left. Blend consecutive
     // positions of the same wrist into a sweep, without dropping in between.
@@ -119,14 +148,12 @@ export function pose(bop,b,t,input){
       const beatDown=e.pattern==='drum';
       const wings=e.pattern==='butterfly';
       const giant=e.pattern==='giant';
-      // The far glove disappears behind the helmet when extended straight
-      // toward the wall. Fan that elbow out and keep its thrust shallower.
-      const far=offered===1;
+      // Both wrists must clear the silhouette from the centred sightline.
       const span=Math.abs(e.lane);
-      const width=far?232+156*span:169+235*span;
-      const forward=far?44:99;
+      const width=222+193*span;
+      const forward=54;
       px+=k*(giant?261:e.pass?298:width);
-      py+=k*(giant?47:e.pass?306-e.drop*235:248-537*e.drop);
+      py+=k*(giant?47:e.pass?306-e.drop*235:260-479*e.drop);
       pz+=k*(giant?136:e.pass?46:forward+e.reach*64);
       if(beatDown)drum+=k;
       windup+=ready*(beatDown?189:30);
@@ -166,8 +193,22 @@ export function pose(bop,b,t,input){
       y+=follow*(200*mirror.lift-18-y);
       z+=follow*(81+135*mirror.forward+76*over-z);
     }
-    y+=invite*118*(input.raise??0);
-    z+=invite*180*(input.extend??0);
+
+    if(act){
+      const reachEar=s>0?act.catchEar:0;
+      const signal=s>0?act.signal:0;
+      const lock=act.stop;
+      x+=lock*((s>0?221:241)-x);
+      y+=lock*((s>0?112:239)-y);
+      z+=lock*(44-z);
+      x+=reachEar*(177-x);y+=reachEar*(61+14*act.jolt-y);z+=reachEar*(-111-z);
+      x+=signal*(act.hurry?109:48);
+      y+=signal*(act.hurry?185+36*sin(13*t):195);
+      z+=signal*(act.hurry?79:83);
+    }
+    if(dart?.catch&&!offered){
+      x+=dart.catch*(253-x);y+=dart.catch*(247-y);z+=dart.catch*(117-z);
+    }
     const swing=.46*wag*sin(7*t)+.24*reach*sin(9*t)+fix*.74*sin(t*30)+cheer*.27*sin(t*10+variant);
     hand.position.set(s*x,y,z);
     const open=Math.max(high,guide,reach,pop,tap,flinch,.72*shrug);
@@ -179,11 +220,23 @@ export function pose(bop,b,t,input){
     const fold=(1-follow)*(.59*(1-open)+.44*reach*(1+sin(8*t)))+follow*(mirror?.curl??0)*1.18;
     for(let i=0;i<fingers.length;i++)fingers[i].rotation.x=fold*(.78+.18*i);
     thumb.rotation.x=.22+.45*fold;
+    if(dart?.catch&&!offered)hand.rotation.z*=1-dart.catch;
+    if(act){
+      const signal=s>0?act.signal:0;
+      hand.rotation.z*=1-Math.max(signal,act.stop);
+      hand.rotation.z+=s*(.47*act.stop+signal*.17);
+      for(let i=0;i<3;i++)fingers[i].rotation.x=(1-act.stop)*fingers[i].rotation.x+
+        (i===0||act.hurry?0:1.27*signal);
+    }
+    hand.scale.setScalar(1);
+    const extend=offered*(five?.reach??0);
+    if(extend>0)aimGlove(bop,hand,fingers,s,five,extend);
+    else for(let i=0;i<3;i++)fingers[i].rotation.z=-s*(i-1)*.17;
     arm.a.position.set(s*76,70+18*guide+14*pop+11*shrug+8*flinch,13*catchWater+9*both*cos(stroke));
-    arm.solve(hand.position,s*(19+13*high+15*paddle+18*both),-12-21*high-9*guide+17*catchWater,
+    arm.solve(hand.position,s*(19+extend*169+13*high+15*paddle+18*both),-12-extend*(78+42*impact)-21*high-9*guide+17*catchWater,
       -22-20*shrug);
   }
-  bop.settle(bass,Math.min(1,Math.max(-1,cue)),input.bands,Math.max(bounce,delight),delight?0:input.popSide);
+  bop.settle(Math.max(bass,joy),Math.min(1,Math.max(-1,cue)),input.bands,Math.max(joy,bounce,delight),delight?0:input.popSide);
 }
 
 // Look at the more active hand while copying. Confidence eases out when lost.
@@ -192,4 +245,23 @@ function copyGaze(input,b){
   const [left,right]=input.hands;
   const l=left.lift*left.confidence,r=right.lift*right.confidence;
   return strength(b,moves.copy)*clamp(l+r)*(r-l);
+}
+
+// Convert the front of the padded palm from glass metres into the moving
+// waist frame. This cancels idle sway, nods and impact recoil at the wrist.
+const goal=new Vector3(),pad=new Vector3(),q=new Quaternion(),glassQ=new Quaternion();
+function aimGlove(bop,hand,fingers,s,five,k){
+  const {root,body}=bop;
+  root.parent.localToWorld(goal.copy(five.point));
+  body.worldToLocal(goal);
+  body.getWorldQuaternion(q).invert().multiply(root.parent.getWorldQuaternion(glassQ));
+  const scale=1+.29*k;
+  pad.set(0,28,22).multiplyScalar(scale).applyQuaternion(q);
+  hand.position.lerp(goal.sub(pad),k);
+  hand.quaternion.slerp(q,k);
+  hand.scale.setScalar(scale);
+  for(let i=0;i<3;i++){
+    fingers[i].rotation.z=-s*(i-1)*(.17+k*(.1+.105*five.attention));
+    fingers[i].rotation.x*=1-k;
+  }
 }

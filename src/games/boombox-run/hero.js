@@ -101,11 +101,32 @@ function limb(kit,parent,s,leg){
       .rotateZ(-s*Math.PI/2),yellow,s*8,0,0,.55,0,s*.36);
     add(hub,ring(27,2.6,18).rotateY(Math.PI/2),aqua,s*12,0,0,.2,.28,s);
   }
+  // Two banks of nested enamel sleeves slide out of the original flexible
+  // upper and lower cuffs. The rims stay round at full travel.
+  const banks=leg?null:[a,b].map(()=>Array.from({length:5},(_,i)=>{
+    const tube=joint(parent,'telescoping sleeve'),rim=joint(parent,'collar');
+    const r=17-1.8*i;
+    add(tube,lathe([[r,-61],[r,-1],[r-1,0]],14),i%2?slate:navy,0,0,0,.63);
+    add(rim,lathe([[r-2,-4],[r+1,-4],[r+3,-2],[r+3,4],[r,6],[r-2,6]],14),
+      i%2?tangerine:yellow);
+    add(rim,ring(r+1,1.5,14).rotateX(Math.PI/2),aqua,0,5,0,.34,.52);
+    return {tube,rim};
+  }));
   const d=new Vector3();
   function span(part,end){
     d.subVectors(end,part.position);
-    part.scale.y=d.length()/60;
+    const length=d.length(),travel=banks?Math.max(0,length-94):0;
+    part.scale.y=(length-travel)/60;
     part.quaternion.setFromUnitVectors(down,d.normalize());
+    if(!banks)return;
+    const bank=banks[part===a?0:1],unit=travel/bank.length;
+    for(let i=0;i<bank.length;i++){
+      const {tube,rim}=bank[i],k=Math.min(1,unit/6);
+      tube.position.copy(part.position).addScaledVector(d,94+unit*i-3);
+      rim.position.copy(part.position).addScaledVector(d,94+unit*i);
+      tube.quaternion.copy(part.quaternion);rim.quaternion.copy(part.quaternion);
+      tube.scale.set(k,(unit+5)*k/60,k);rim.scale.setScalar(k);
+    }
   }
   function solve(end,dx,dy,dz){
     if(hub)hub.position.copy(a.position);
@@ -122,7 +143,7 @@ export function bop(parent){
   const base=group(root);base.scale.setScalar(.001);
   const kit=workshop(base),body=kit.joint(base,'waist',0,137,0);
   suit(kit,body);
-  const {head,face}=helmet(kit,body),{drivers,meters}=backpack(kit,body);
+  const {head,face,ears}=helmet(kit,body),{drivers,meters}=backpack(kit,body);
   const sides=[-1,1].map(s=>({
     s,leg:limb(kit,base,s,true),foot:boot(kit,base,s),
     arm:limb(kit,body,s,false),...glove(kit,body,s),
@@ -149,5 +170,5 @@ export function bop(parent){
       leg.solve(ankle,s*3,0,9+bend*.47);
     }
   }
-  return {root,base,body,head,face,sides,settle,drivers,dispose:coat.dispose};
+  return {root,base,body,head,face,ears,sides,settle,drivers,dispose:coat.dispose};
 }

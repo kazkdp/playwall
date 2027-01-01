@@ -75,6 +75,7 @@ function display(head){
 }
 
 function phones({joint,add},head){
+  const ears=[];
   // Rounded leather crown follows an ellipse, with a padded underside and piping.
   function band(rx,ry,z,w,d){
     const rows=Array.from({length:31},(_,i)=>.16+i*(Math.PI-.32)/30);
@@ -88,6 +89,7 @@ function phones({joint,add},head){
   for(const s of [-1,1]){
     add(head,band(135,108,-6+23*s,2,1.8),tangerine);
     const ear=joint(head,'earcup',s*110,-3,-6);
+    ears.push(ear);
     ear.rotation.y=s*1.43;
     add(ear,rounded(40,55,25,9,2),rust,0,46,19,.18);
     add(ear,rounded(36,44,22,8,2),orange,0,53,22);
@@ -104,6 +106,7 @@ function phones({joint,add},head){
     add(ear,disc(13,2),tangerine,0,0,51);
     add(ear,disc(8,3),aqua,0,0,52,.27,.6,s);
   }
+  return ears;
 }
 
 // A joined pair of eighth notes, cast in relief. Local +Z is towards the viewer.
@@ -144,7 +147,7 @@ export function helmet(kit,parent){
     }
     for(const v of [-1,1])add(back,disc(2.4,3,10),honey,s*33,v*30,-1.6);
   }
-  phones(kit,head);
+  const ears=phones(kit,head);
   const face=display(head);
-  return {head,face};
+  return {head,face,ears};
 }

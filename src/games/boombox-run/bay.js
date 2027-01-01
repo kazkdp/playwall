@@ -75,6 +75,7 @@ function water(root,time,h,journey,deep){
         float ceiling=smoothstep(1.74,4.8,p.y);
         col+=ceiling*lace(vec2(.77*p.x,p.y*5.))*.31;
         col*=1.-.12*ceiling;
+        col*=1.-.58*smoothstep(1.,1.48,deep);
         gl_FragColor=vec4(col,1.);
         ${finish}
       }`,
@@ -116,14 +117,21 @@ function water(root,time,h,journey,deep){
 export function reef(root,w,h,time){
   const journey={value:0},deep={value:0};
   water(root,time,h,journey,deep);
-  garden(root,time,w,h,journey);
+  const passage={value:0};
+  garden(root,time,w,h,journey,passage);
   const life=lagoon(root,time,w,h);
   const {channel,deep:trench,sunrise}=scenery;
-  return (t,b,run,current)=>{
+  return (t,b,run,current,scene)=>{
     const swim=ramp(b,channel[0],channel[1]),sink=ramp(b,trench[0],trench[1]);
     const returnToSun=ramp(b,sunrise[0],sunrise[1]);
     journey.value=(swim+.95*sink)*(1-returnToSun);
     deep.value=sink*(1-returnToSun);
-    life(t,b,run,current);
+    passage.value=0;
+    if(scene){
+      const whale=scene==='whale';
+      const submerge=ramp(b,0,5)*(1-ramp(b,whale?36:32,whale?40:36));
+      passage.value=submerge;journey.value=1.14*submerge;deep.value=(whale?1.48:.87)*submerge;
+    }
+    life(t,b,run,current,scene);
   };
 }
