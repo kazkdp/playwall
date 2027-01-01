@@ -20,7 +20,9 @@ export const HEAD=`
 // plants beside the path hold still.
 export const LEAN=`
   vec3 lean(vec3 p){
-    float k=max(0.,p.y-low)*smoothstep(.50,1.25,length(vec2(p.x-foot.x,p.z+.35)));
+    // Whatever stands at the glass holds still: the frame has to stay on the
+    // edge of its window, also in a gust.
+    float k=max(0.,p.y-low)*smoothstep(.50,1.25,length(vec2(p.x-foot.x,p.z+.35)))*(1.-smoothstep(-.20,-.05,p.z));
     float t=clock*.52+p.z*.45+p.x*.30;
     float g=wind*(.62+.38*sin(p.x*.9-p.z*.7-clock*1.35));
     return k*vec3(.009*sin(t)+.060*g,-.010*g,.007*cos(t*.83)+.012*g);
