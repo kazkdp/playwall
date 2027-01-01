@@ -11,8 +11,8 @@ import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,canoe,motes,reef } fr
 // travellers leave a turban shell under the ringed giant and go home into a
 // lotus on the other side. Below the waterline the glass shows the deep.
 const giants=[
-  {planet:[-.52,.41,-1,.33],axis:[.36,.80,.47],moon:[.30,.56,-1,.052],tint:[1,.50,.36]},
-  {planet:[-.52,.44,-1,.27],axis:[-.52,.74,.43],moon:[-.98,.30,-1,.085],tint:[.62,.52,.92]},
+  {planet:[-.52,.41,-1,.33],axis:[.36,.80,.47],moon:[.24,.60,-1,.045],tint:[1,.46,.30],far:[.60,.055,-1,.150],farTint:[.24,.52,.60]},
+  {planet:[-.52,.44,-1,.27],axis:[-.52,.74,.43],moon:[-1.02,.30,-1,.070],tint:[.60,.44,.96],far:[.02,.10,-1,.105],farTint:[.86,.40,.28]},
 ];
 function facing([x,y,z,r]){const p=V(x,y,z).normalize();return {x:p.x,y:p.y,z:p.z,w:r}}
 
@@ -22,6 +22,7 @@ export function lilyOcean(stage,interior,l,home,u,mask,test){
   const uniforms={...u,home:{value:+home},foot:{value:V(x,+home,l.sill)},
     heart:{value:{x:x-.114,y:home?-.02:-.30}},
     boat:{value:facing([0,0,-1,0])},planet:{value:facing(giant.planet)},moon:{value:facing(giant.moon)},
+    far:{value:facing(giant.far)},farTint:{value:V(...giant.farTint)},
     ringAxis:{value:V(...giant.axis).normalize()},planetTint:{value:V(...giant.tint)},wind:{value:0}};
 
   const sky=new Clay();
@@ -37,7 +38,7 @@ export function lilyOcean(stage,interior,l,home,u,mask,test){
   water.name='Ocean surface';water.renderOrder=-60;
 
   // Everything tall enough to be mirrored goes first.
-  forest(g,home,rand);
+  const haze=forest(g,home,rand);
   if(home)lotusHome(g,x);else turban(g,x,-.72);
   canoe(g,!home);
   const mirrored=g.index.length;
@@ -48,13 +49,13 @@ export function lilyOcean(stage,interior,l,home,u,mask,test){
   const inner=livingMaterial(uniforms,test),outer=livingMaterial(uniforms);
   const world=g.mesh(bank,inner);
   world.name=home?'Lotus home':'Turban shell';
-  // The reflection borrows the same buffers and stops after the tall things.
+  // The reflection borrows the same buffers and covers only the tall, near things.
   const twin=new BufferGeometry();
   for(const key in world.geometry.attributes)twin.setAttribute(key,world.geometry.attributes[key]);
   twin.setIndex(world.geometry.index);twin.boundingSphere=world.geometry.boundingSphere;
   const mirror=new Mesh(twin,mirrorMaterial(uniforms,test));
   mirror.name='Ocean reflection';mirror.renderOrder=-50;
-  mirror.geometry.setDrawRange(0,mirrored);bank.add(mirror);
+  mirror.geometry.setDrawRange(haze,mirrored-haze);bank.add(mirror);
 
   const back=new Clay(),lip=new Clay(),ground=new Clay(),film=new Clay();
   deck(back,x,home?-.30:-.82,0,l.sill);

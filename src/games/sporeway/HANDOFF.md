@@ -32,9 +32,8 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Keep s.clock local to the puzzle and s.world.time continuous while playing. Only the first reveal scales the portals. Both docks stay at layout.y across all crossings and celebrations. Only interior nodes vary in height. daylight.js shares six sky stops per world. Surface mist follows the weather. The full veil covers map changes only.
 ## Lily Ocean · crossings 1–5
 - ocean.js assembles a bank, ocean-garden.js models it, ocean-light.js holds every shader. Tags there pick the material; a fractional tag must stay under .5.
-- Planet, rings, moon, nebula and stars are computed per pixel along the view ray, so they sit at infinity for both eyes. `giants` in ocean.js sets the sky of each bank, daylight.js row 0 the evening. Change `heavens()` and the water's reflection follows.
-- The sea is a plane at WATER (−.052). Forest, home and canoe are drawn again upside down with GreaterDepth, so they only land on the water. Build mirrored things first, before `mirrored` is read.
-- A ray that enters the glass below WATER sees the deep, above it the sky. Keep that split in any new shader here.
+- Planet, rings, moon, nebula and stars are computed per pixel along the view ray, so they sit at infinity for both eyes. `giants` in ocean.js sets the sky of each bank (giant, moon, far giant), daylight.js row 0 the evening. `heavens(full)` writes two shaders: the sky, and a cheaper one for the water's reflection.
+- The sea is a plane at WATER (−.052). Forest, home and canoe are drawn again upside down with GreaterDepth, so they only land on the water. Build mirrored things first, before `mirrored` is read; the far row comes before `haze` and is skipped. The mantas are parked low and only the vertex shader moves them. woodland.js `inSight()` leaves out a bank once its window is over 75° from `s.gaze`, in every world. Drawing one bank instead of two is the main saving. A ray that enters the glass below WATER sees the deep, above it the sky. Keep that split in any new shader here.
 - The travellers' ledge is a lily pad, flat to the sill on the walking lane. The door is two petals. The first three arrivals ride the canoe from its next pass behind the flower.
 - horizons.js now only loads bluebells.webp for the Hollow. Only Bluebell Hollow uses habitats.js.
 ## Lantern Grove · crossings 6–10
@@ -51,9 +50,9 @@ Room game at 250. PlaySystem owns the locked wall, ring, passthrough and return.
 - Under the Leaves uses travellers heavy enough to tip the seesaw alone. The last crossing has a gate, curved bypass and spring flight. Both routes meet on the banked descent.
 ## Checks
 - 2026-12-31 snap-together crossings: Sporeway 59/59. Quest 3 IWER hands crossed The Rope Walk, joined and undid a piece on Short and Long, and unrolled the fern, seated the acorn and crossed, and hooked both drawbridge loops and crossed, ferried three over, turned all three daisies, lifted two parties on the scales, swung three over on the vine, and tickled the caterpillar awake, no frame errors. Physical Quest untested.
-- 2026-12-31 Lily Ocean: 707/707 repo tests, build. All five evenings, low quality and a low eye checked in mono WebGL: 22–32 calls, 210–300k triangles.
+- 2026-12-31 Lily Ocean, second pass: 710/710 repo tests, build. Opens in the Quest 3 emulator and the gaze follows the head, no errors. Dusk, night, rain, dawn, low eye, close up and low quality checked in mono WebGL: facing one bank 14–17 calls and 150–170k triangles on The Little Menace, both banks 265–385k by crossing.
 - All four worlds checked in mono WebGL at full and reduced quality. Offline Web Audio produced bounded samples in all four worlds. 1,152 sightlines into the four halls and covered walks were blocked. 204 walked plank centres clear. 649 full-size doorway samples kept the lead pack.
 ## Next on Quest 3
 0. Kas tries crossings 2-4, 6, 7, 9-11 and 14: strength of the pull, sag, click sound, taking a piece off, stroking the fern. Then agree the next designs: hand bridge (5), wind, bird with a shell shield, old crossings 12, 13, 15-20.
-1. Lily Ocean: depth of the sky, the waterline when leaning close, ripple shimmer and frame time. Bell level in the Hollow and sunset seed shimmer.
+1. Lily Ocean: depth of the sky, the waterline when leaning close, ripple shimmer, frame time (if it drops, thin the thickets and `put()` siblings first) and that no bank blinks out at the edge of view. Bell level in the Hollow and sunset seed shimmer.
 2. Drop from shoulder height onto both ledges, tilted timber and a full queue. Check hand tracking and sustained stereo frame time through replay.

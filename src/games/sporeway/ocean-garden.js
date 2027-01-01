@@ -1,7 +1,7 @@
 import { CatmullRomCurve3 } from 'three';
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,DRIFT,LAMP,ROCK } from './ocean-light.js';
+import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,DRIFT,LAMP,ROCK,MANTA } from './ocean-light.js';
 
 const {sin,cos,PI,abs,min,max,exp}=Math;
 const green=0x2f7d5c,plum=0x7c2b3c,gold=0xffc04d;
@@ -19,7 +19,7 @@ function raw(g,x,y,z,a,b,c){g.pos.push(x,y,z);g.colors.push(a,b,c);g.parts.push(
 // A water lily pad with the tall upturned rim of the giant ones.
 export function pad(g,x,z,r,seed,near=true){
   g.tag=PAD;
-  const n=near?32:16,rise=min(.075,.030+r*.055);
+  const n=near?z>-.95?44:30:20,rise=min(.075,.030+r*.055);
   const rows=near?[[.02,0],[.9,.0],[.97,.12],[1.0,.62],[1.03,1],[1.04,.9],[1.015,.2],[.97,-.6],[.97,-.6],[.03,-.9]]:
     [[.02,0],[.93,0],[1.01,.75],[1.03,1],[1.0,-.5]];
   // Beyond 1 marks the outside of the rim, beyond 2 the ribbed belly.
@@ -27,7 +27,7 @@ export function pad(g,x,z,r,seed,near=true){
   g.grid(n,rows.length-1,(u,v,i,j)=>{
     const [k,h]=rows[j],a=turn+.045+u*(TAU-.09);
     const wave=1+.018*sin(5*a+seed*9)+.011*sin(9*a);
-    const lift=h*rise*(1+.22*sin(7*a+seed*20));
+    const lift=h*rise*(1+.11*sin(5*a+seed*20)+.05*sin(11*a));
     raw(g,x-r*k*wave*sin(a),WATER+.012+lift+.004*sin(3*a+seed*7)*k,z+r*k*wave*cos(a),
       u,j>top?(j>top+3&&near?2+k:1.7):k,seed);
   },false);
@@ -38,19 +38,18 @@ export function parasol(g,x,z,h,r,seed,near=true,tip=.32){
   const lean=V((seed-.5)*.24*h,0,(fract(seed*7)-.5)*.2*h),y=WATER+h;
   const top=V(x+lean.x,y,z+lean.z),low=max(-1.15,WATER-.8);
   g.tag=STEM;
-  stalk(g,[V(x-lean.x*.7,low,z-.05),V(x-lean.x*.2,WATER,z),V(x+lean.x*.35,WATER+h*.55,z+lean.z*.4),top],
-    [.030*r+.006,.026*r+.006,.022*r+.005,.030*r+.005],green,near?7:4,near?12:6);
+  stalk(g,[V(x-lean.x*1.1,low,z-.05),V(x-lean.x*.5,WATER,z),V(x+lean.x*.1,WATER+h*.55,z+lean.z*.3),top],
+    [.040*r+.007,.036*r+.007,.028*r+.006,.040*r+.006],green,near?7:5,near?12:8);
   g.tag=LEAF;
-  const n=near?44:22,m=near?6:3,axis=V(sin(seed*40)*tip,1,cos(seed*31)*tip*.6+tip*.8).normalize();
+  const n=near?46:28,m=near?6:4,axis=V(sin(seed*40)*tip,1,cos(seed*31)*tip*.6+tip*.8).normalize();
   const right=V(axis.y,-axis.x,0).normalize(),front=V().crossVectors(right,axis);
-  const first=g.parts.length;
+  // A round shield, dished in the middle, its margin rolling in slow waves.
   g.grid(n,m,(u,v)=>{
-    const a=u*TAU,k=max(.015,v),wave=sin(5*a+seed*30)*.6+sin(8*a-seed*17)*.4;
-    const w=r*k*(1+.035*wave*k),up=r*(.17*k*k-.10*exp(-k*k*40)+.085*wave*k**4-.20*max(0,k-.82));
+    const a=u*TAU,k=max(.015,v**.85),wave=sin(3*a+seed*30)*.55+sin(5*a-seed*17)*.45+.16*sin(11*a+seed*9);
+    const w=r*k*(1+.045*sin(2*a+seed*50)*k+.02*wave*k),up=r*(.20*k*k-.11*exp(-k*k*40)+.085*wave*k**3-.13*k**7);
     const p=top.clone().addScaledVector(right,w*sin(a)).addScaledVector(front,w*cos(a)).addScaledVector(axis,up);
-    raw(g,p.x,p.y,p.z,u,v,seed);
+    raw(g,p.x,p.y,p.z,u,k,seed);
   },false);
-  return {top,first};
 }
 const fract=x=>x-Math.floor(x);
 
@@ -86,6 +85,13 @@ export function bloom(g,p,r,open,seed,near=true){
     }
   }
 }
+// A closed bud on a thin stalk, for the crowd between the big leaves.
+function bud(g,x,z,h,r,seed){
+  const p=V(x+(seed-.5)*.15*h,WATER+h,z);
+  g.tag=STEM;
+  stalk(g,[V(x,WATER-.5,z),V(x-(seed-.5)*.05*h,WATER+h*.5,z),V(p.x,p.y+.06*r,p.z)],[.07*r+.004,.06*r+.003,.12*r],green,4,5);
+  for(let i=0;i<5;i++)petal(g,p,(i+seed)*TAU/5,t=>[r*(.10+.95*sin(PI*min(1,t*.92+.06))*.42),r*1.25*t],r*.52,.5+.5*seed,2,5);
+}
 export function lily(g,x,z,r,seed,near=true){
   bloom(g,V(x,WATER+.02,z),r,.55+.4*fract(seed*5),seed,near);
 }
@@ -111,7 +117,7 @@ export function deck(g,x,start,end,sill){
     // The leaf ends in a round tip. Only the walking lane reaches the sill.
     const round=1-Math.sqrt(max(0,1-min(1,max(0,(abs(t)*span-.150)/.121))**2));
     // The rim lies down at the front lip, where the bridge begins.
-    return V(cx+t*span,h>0?h*(1-front)*(1+.18*sin(z*31+t*4)):h*(1-.62*front),z-front*(nose+sill*.62*round));
+    return V(cx+t*span,h>0?h*(1-front)*(1+.08*sin(z*17+t*4)):h*(1-.62*front),z-front*(nose+sill*.62*round));
   }
   g.tag=DECK;
   g.grid(section.length,steps,(u,v,i)=>{
@@ -227,7 +233,15 @@ export function lotusDoor(g,side){
 // Real distance, real size. The largest leaves are five metres across.
 export function forest(g,home,rand){
   const parts=[];
-  const put=(x,z,h,r,near)=>parts.push(()=>parasol(g,x,z,h,r,rand(),near,.36));
+  // Every big leaf has younger ones and a bud growing from the same root.
+  const put=(x,z,h,r,near,kin=2)=>parts.push(()=>{
+    for(let i=kin;i>0;i--){
+      const a=rand()*TAU,d=r*(.75+.5*rand()),k=.42+.25*rand();
+      if(i%2)parasol(g,x+d*sin(a),z-.25*r+.3*d*cos(a),h*(.34+.28*rand()),r*k,rand(),false,.30);
+      else bud(g,x+.7*d*sin(a),z+.1*r*cos(a),h*(.62+.25*rand()),r*.20,rand());
+    }
+    parasol(g,x,z,h,r,rand(),near,.36);
+  });
   const flower=(x,z,h,r,open,near)=>parts.push(()=>tallBloom(g,x,z,h,r,open,rand(),near));
   const lamp=(x,z,h,r,k)=>parts.push(()=>{
     tallBloom(g,x,z,h,r,.05,rand(),false);
@@ -236,7 +250,7 @@ export function forest(g,home,rand){
   // Sorted from the horizon forwards, which also layers the reflections.
   for(const side of [-1,1])for(let i=0;i<5;i++){
     const d=12.6-i*.9,x=side*(7.6-i*.55+rand()*2.2);
-    put(x,-d,2.0+rand()*2.6,1.5+rand()*1.1,false);
+    put(x,-d,2.0+rand()*2.6,1.5+rand()*1.1,false,i%2?2:1);
   }
   for(const [x,z,h,r,k] of [[-3.7,-11.6,.55,1.0,2],[1.6,-10.8,.45,.92,5],[4.4,-10.2,.8,1.25,1],[-6.3,-9.8,.9,1.2,7]])lamp(x,z,h,r,k);
   if(home){
@@ -245,24 +259,27 @@ export function forest(g,home,rand){
     lamp(-2.2,-6.5,.32,.56,3);put(2.45,-4.6,2.15,1.02,true);
     flower(-2.72,-3.9,1.26,.44,.45,false);put(1.62,-2.95,1.42,.62,true);
     put(-1.95,-2.75,1.02,.47,true);flower(1.36,-1.9,1.34,.27,.7,true);
-    put(-1.36,-1.72,.72,.30,true);
+    put(-1.36,-1.72,.72,.30,true);put(1.04,-.98,1.16,.44,true,0);
   }else{
     put(5.7,-7.5,3.3,1.8,false);flower(-5.4,-7.0,1.9,.95,.8,false);
     put(3.4,-6.2,2.3,1.2,false);lamp(-1.7,-7.6,.34,.62,3);
     put(-3.7,-5.0,1.5,.80,false);flower(2.35,-4.4,1.75,.52,.62,true);
     put(1.72,-3.3,1.64,.74,true);put(-2.3,-3.1,1.12,.50,true);
     flower(-1.52,-2.1,.80,.24,.6,true);put(1.42,-2.0,1.12,.42,true);
-    put(-1.24,-1.30,.50,.23,true);
+    put(-1.24,-1.30,.50,.23,true);put(1.02,-.95,1.12,.44,true,0);
   }
-  for(const build of parts)build();
+  // The last row stands in the haze, where its reflection never shows.
+  let haze=0;
+  for(const [i,build] of parts.entries()){build();if(i===9)haze=g.index.length}
+  return haze;
 }
 // Pads from the horizon to the glass. Leave dark water between groups so
 // the rings and the giant have somewhere to be reflected.
 export function raft(g,home,x,rand){
   const list=[];
-  for(let i=0;i<46;i++){
+  for(let i=0;i<84;i++){
     const z=-1.0-rand()**1.5*9,s=rand()<.5?-1:1;
-    const X=s*(.28+.12*-z+rand()*(.7-z*.62)),r=(.09+.19*rand())*(1+.16*-z);
+    const X=s*(.28+.12*-z+rand()*(.7-z*.62)),r=(.05+.24*rand()**1.5)*(1+.16*-z);
     list.push([X,z,r]);
   }
   list.push(...(home?[[-.98,-.36,.20],[-.62,-.30,.115],[-.84,-.74,.105],[-.36,-.13,.085],[1.10,-.30,.17]]:
@@ -297,20 +314,24 @@ export function abyss(g,l,home,x,rand){
     const z=-.16-rand()**1.4*3.4,X=(rand()*2-1)*(1.05-z*.55);
     const X2=X+(rand()-.5)*.35,z2=min(-.1,z+(rand()-.5)*.3),r=.007+.017*rand();
     const y=bed(X,z);
-    stalk(g,[V(X,y-.02,z),V(X+.10*sin(i*3),y+(WATER-y)*.36,z-.03),V(X2-.08*cos(i*2),y+(WATER-y)*.72,z2),V(X2,WATER,z2)],
-      [r*1.6,r,r*.9,r*1.2],i%3?0x397a5d:plum,near(z)?6:4,near(z)?12:7);
+    stalk(g,[V(X,y-.16,z),V(X+.10*sin(i*3),y+(WATER-y)*.36,z-.03),V(X2-.08*cos(i*2),y+(WATER-y)*.72,z2),V(X2,WATER,z2)],
+      [r*3.2,r,r*.9,r*1.2],i%3?0x397a5d:plum,near(z)?6:4,near(z)?12:7);
   }
   // The home's own root: a braid of stalks, wide enough to hold it up.
   for(let i=0;i<9;i++){
     const a=i*TAU/9,r=home?.17:.20,zc=home?-.55:-.86,xc=home?x:x-.19;
     const p=(k,t,y)=>V(xc+k*r*sin(a+t),y,min(-.03,zc+k*r*cos(a+t)));
     const y=bed(xc,zc);
-    stalk(g,[p(2.3,2.9,y-.03),p(1.05,1.9,y+(WATER-y)*.25),p(.55,.9,y+(WATER-y)*.6),p(1.15,0,-.055)],[.040,.030,.024,.044],[0x2f6f55,0x5d9a5a,0x6b3547][i%3],7,12);
+    stalk(g,[p(2.3,2.9,y-.14),p(1.05,1.9,y+(WATER-y)*.25),p(.55,.9,y+(WATER-y)*.6),p(1.15,0,-.055)],[.040,.030,.024,.044],[0x2f6f55,0x5d9a5a,0x6b3547][i%3],7,12);
   }
+  manta(g,.17,.3);manta(g,.42,0);
   // A coral garden along the foot of the glass, thinning into the blue.
-  for(let i=0;i<34;i++){
-    const z=-.06-rand()**1.5*2.2,X=(rand()*2-1)*(1.02-z*.45),y=bed(X,z)-.01,k=.55+.75*rand();
-    coral(g,V(X,y,z),k*(.8+.25*-z),i,rand,z>-.45);
+  // It grows in thickets with bare, rippled sand between them.
+  const thickets=[[-.80,-.34],[.62,-.30],[.12,-.52],[-.34,-.16],[.95,-.95],[-.62,-1.25],[.34,-1.5]];
+  for(let i=0;i<63;i++){
+    const [cx,cz]=thickets[i%7],a=i*2.4,q=(.05+.30*rand())*(1-.25*cz);
+    const z=min(-.055,cz+q*.8*cos(a)),X=cx+q*sin(a),k=(.75+.85*rand())*(1-.18*z)*(1.25-q);
+    coral(g,V(X,bed(X,z)-.014,z),k,i+(i/7|0),rand,z>-.5&&i%2===0);
   }
   for(let i=0;i<7;i++){
     const z=-.45-rand()*2.1,X=(rand()*2-1)*(.85-z*.3),y=floor+.38+rand()*.42;
@@ -322,6 +343,19 @@ export function abyss(g,l,home,x,rand){
   }
 }
 const near=z=>z>-1.1;
+// Two great wings, a pair of horns and a whip of a tail, facing +Z. Parked
+// 60 cm down, out of the walking lane, until the shader sends it swimming.
+export function manta(g,half,tag){
+  g.tag=MANTA+tag;
+  g.grid(26,12,(u,v)=>{
+    const s=2*u-1,a=abs(s),k=(1-a),loop=v*TAU;
+    const lead=half*(.50*k**1.15-.30*a*a),trail=half*(-.52*k**1.7-.38*a*a-.02);
+    const c=.5-.5*cos(loop),th=half*.125*k**1.5*sin(loop);
+    raw(g,s*half,th*(1.15-.5*c)-.6,trail+(lead-trail)*(1-c),a,c,0);
+  });
+  for(const s of [-1,1])g.cord([V(s*.10*half,-.6,.44*half),V(s*.13*half,-.01*half-.6,.60*half),V(s*.085*half,-.05*half-.6,.72*half)],[.040*half,.030*half,.008*half],0xffffff,5);
+  g.cord([V(0,.01*half-.6,-.45*half),V(0,-.6,-.9*half),V(0,-.02*half-.6,-1.55*half)],[.028*half,.012*half,.003*half],0xffffff,4);
+}
 function coral(g,p,k,i,rand,detail){
   const hue=[0xff7d6b,0xf6a24d,0xd65a9a,0x8f7be8,0x46c0a8,0xffc7a0][i%6];
   g.tag=CORAL;
@@ -331,16 +365,21 @@ function coral(g,p,k,i,rand,detail){
     const grow=(a,ang,len,r,depth)=>{
       const b=a.clone().add(V(sin(ang)*len,cos(ang)*len,(rand()-.5)*len*.5));
       const from=g.colors.length;
-      g.cord([a,b],[r,r*.72],hue,detail?6:4);
-      if(!depth){g.bean(b.x,b.y,b.z,r*.95,r*1.2,r*.95,0xfff0dc,5,3);return}
-      for(const s of [-1,1])grow(b,ang+s*(.34+.25*rand()),len*(.70+.12*rand()),r*.72,depth-1);
+      g.cord([a,b],[r,r*.74],hue,depth>1&&detail?6:4);
+      if(!depth){g.bean(b.x,b.y,b.z,r*.95,r*1.2,r*.95,0xffe2c4,5,3);return}
+      for(const s of [-1,1])grow(b,ang+s*(.30+.22*rand()),len*(.74+.12*rand()),r*.74,depth-1);
     };
-    grow(p,(rand()-.5)*.3,.062*k,.0125*k,detail?2:1);
+    grow(p,(rand()-.5)*.3,.046*k,.0115*k,detail?3:2);
   }else if(kind===1){
-    // Pipes with open, shaded tops.
-    for(let j=0;j<5;j++){
-      const a=j*2.4,q=.034*k*Math.sqrt(j),h=(.07+.09*rand())*k,r=(.013+.007*rand())*k;
-      g.lathe(p.x+q*sin(a),p.y,p.z+q*cos(a),[[0,r*.8],[h*.7,r],[h,r*1.35,r*1.35,0xfff0d8],[h*.97,r*.9,r*.9,0x5a2340],[h*.6,0,0,0x2a1028]],hue,detail?8:5);
+    // An anemone: a stout foot and a crown of lit, drifting fingers.
+    const h=.045*k,fingers=detail?13:8;
+    g.lathe(p.x,p.y,p.z,[[0,.030*k],[h*.6,.021*k],[h,.030*k],[h*1.02,0]],hue,detail?9:6);
+    for(let j=0;j<fingers;j++){
+      const a=j*2.4,q=.027*k*Math.sqrt((j+.5)/fingers),out=(.030+.030*rand())*k,up=(.060+.035*rand())*k;
+      g.cord([V(p.x+q*sin(a),p.y+h,p.z+q*cos(a)),V(p.x+(q+out*.55)*sin(a),p.y+h+up*.65,p.z+(q+out*.55)*cos(a)),
+        V(p.x+(q+out*.7)*sin(a+.3),p.y+h+up,p.z+(q+out*.7)*cos(a+.3))],[.0062*k,.0050*k,.0042*k],hue,detail?4:3);
+      const e=V(p.x+(q+out*.7)*sin(a+.3),p.y+h+up,p.z+(q+out*.7)*cos(a+.3));
+      g.bean(e.x,e.y,e.z,.0066*k,.0070*k,.0066*k,0xffe0c0,5,3);
     }
   }else if(kind===2){
     // Grooved domes.

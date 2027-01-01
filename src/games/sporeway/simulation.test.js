@@ -673,6 +673,34 @@ test(`the ${name} door clears an arriving traveller and closes after they enter`
 });
 }
 
+test('a bank is left out only when its whole window is behind the player',async()=>{
+  const {woodland}=await import('./woodland.js');
+  const s=create(0),root=new Group(),banks=woodland(root,s.layout,{});
+  s.world.time=6;
+  const shown=(eye,gaze)=>{
+    s.eye.copy(eye);s.gaze=gaze?.normalize();banks.update(s,1,transition(s));
+    return root.children.map(stage=>stage.children[0].visible);
+  };
+  const middle=V(0,.2,1),d=s.layout.depth;
+  assert.deepEqual(shown(middle),[true,true]);
+  assert.deepEqual(shown(middle,V(0,0,-1)),[true,false]);
+  assert.deepEqual(shown(middle,V(0,-.4,1)),[false,true]);
+  // Looking along the crossing, or down at the pieces, both edges count.
+  assert.deepEqual(shown(middle,V(-1,0,0)),[true,true]);
+  assert.deepEqual(shown(V(0,.2,d/2),V(0,-1,0)),[true,true]);
+  // No spot and turn of the head hides a point of glass inside the view.
+  for(let i=0;i<400;i++){
+    const eye=V(1.3*Math.sin(i*2.4),.5*Math.sin(i*1.3),d*((i*.618)%1)*.96+.03);
+    const gaze=V(Math.sin(i*.7),.7*Math.sin(i*1.9),Math.cos(i*.7)).normalize();
+    const seen=shown(eye,gaze.clone());
+    for(const [k,z] of [0,d].entries())for(let j=0;j<60&&!seen[k];j++){
+      const p=V(.95*Math.sin(j*2.4),s.layout.floor+2.3*((j*.618)%1),z).sub(eye).normalize();
+      assert(p.dot(gaze)<Math.cos(Math.PI/3));
+    }
+  }
+  banks.dispose();
+});
+
 test('room flights stay above the crossing, clear the eye and hands, and retire on replay',async()=>{
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){

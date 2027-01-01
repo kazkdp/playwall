@@ -1,4 +1,4 @@
-import { DataTexture,DoubleSide,GreaterDepth,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping,ShaderMaterial } from 'three';
+import { ConstantAlphaFactor,CustomBlending,DataTexture,DoubleSide,GreaterDepth,LinearFilter,LinearMipmapLinearFilter,OneMinusConstantAlphaFactor,RepeatWrapping,ShaderMaterial } from 'three';
 import { paint,random } from './craft.js';
 
 // Everything in the Lily Ocean is lit from here: the sky, its mirror image
@@ -7,7 +7,7 @@ import { paint,random } from './craft.js';
 // infinity for both eyes. That is what makes them look enormous.
 export const WATER=-.052;
 export const PAD=1,PETAL=2,LEAF=3,STEM=4,GLOW=5,SHELL=6,PEARL=7,DECK=8,SAND=9,CORAL=10,JELLY=11,
-  FISH=12,BOAT=13,DRIFT=14,LAMP=15,FILM=16,ROCK=17;
+  FISH=12,BOAT=13,DRIFT=14,LAMP=15,FILM=16,ROCK=17,MANTA=18;
 
 // One tileable noise picture: broad cloud, a second cloud, then grain.
 export function cloudMap(){
@@ -34,113 +34,142 @@ export function cloudMap(){
 const head=`
   uniform float veil,wind,home;
   uniform sampler2D cloudy;
-  uniform vec4 planet,moon;
-  uniform vec3 ringAxis,planetTint;
+  uniform vec4 planet,moon,far;
+  uniform vec3 ringAxis,planetTint,farTint;
   varying vec3 ray,eyeAt;
 `;
 // The eye relative to a vertex, in the bank's own axes. Works for each
 // eye without knowing how the headset draws the pair.
 const toRay='ray=p+transpose(mat3(modelViewMatrix))*modelViewMatrix[3].xyz;eyeAt=p-ray;';
 
-const sky=`
+// `full` paints the sky itself. The water only needs the big shapes, since
+// every ripple breaks them up, and covers far more of the view.
+const heavens=full=>`
   vec3 sunDir(){return normalize(vec3(sunPath.x,sunPath.y,-1.));}
   // The colour of far air. Distant leaves melt into exactly this.
   vec3 airTone(vec3 d){
-    float up=max(d.y,0.);
-    vec3 zenith=mix(vec3(.050,.115,.215),vec3(.014,.026,.105),sunPath.w);
-    vec3 middle=mix(vec3(.060,.225,.285),vec3(.048,.105,.23),sunPath.w);
-    vec3 rim=mix(vec3(.38,.41,.42),vec3(.56,.25,.20),sunPath.z);
-    rim=mix(rim,vec3(.045,.125,.215),.88*sunPath.w);
-    vec3 c=mix(middle,zenith,smoothstep(.14,.92,up));
-    c=mix(c,rim,exp(-up*8.));
+    float up=max(d.y,0.),dark=sunPath.w;
     float glow=max(0.,dot(d,sunDir()));
-    c+=mix(vec3(1.,.38,.25),vec3(.12,.36,.50),sunPath.w)*(.16*pow(glow,9.)+.42*pow(glow,60.));
-    c*=.86;
-    return mix(c,vec3(.17,.25,.31)*(1.-.45*sunPath.w),weather.x*.72);
+    vec3 zenith=mix(vec3(.022,.060,.130),vec3(.006,.011,.050),dark);
+    vec3 middle=mix(vec3(.052,.150,.215),vec3(.018,.050,.130),dark);
+    // Slate along the horizon, embers only round the sun.
+    vec3 ember=mix(vec3(.40,.43,.42),vec3(.78,.30,.18),sunPath.z);
+    vec3 rim=mix(vec3(.155,.270,.325),ember,(.16+.84*pow(glow,5.))*(1.-.90*dark));
+    rim=mix(rim,vec3(.030,.100,.170),.80*dark);
+    vec3 c=mix(middle,zenith,smoothstep(.10,.80,up));
+    c=mix(c,rim,exp(-up*7.));
+    c+=mix(vec3(1.,.36,.20),vec3(.10,.34,.46),dark)*(.12*pow(glow,9.)+.55*pow(glow,70.));
+    return mix(c,vec3(.115,.180,.225)*(1.-.5*dark),weather.x*.76);
   }
-  vec3 heavens(vec3 d,float detail){
+  vec3 globe(vec3 c,vec3 d,vec4 ball,vec3 tint,vec3 light,float haze){
+    float m=dot(d,ball.xyz),md=m*m-1.+ball.w*ball.w,me=fwidth(md)+1e-5;
+    float mb=smoothstep(-me,me,md)*step(0.,m);
+    if(mb>0.){
+      vec3 n=(d*(m-sqrt(max(md,0.)))-ball.xyz)/ball.w;
+      float seas=texture2D(cloudy,n.xy*.21+.4).r,day=smoothstep(-.10,.75,dot(n,light));
+      float limb=pow(1.-clamp(-dot(n,d),0.,1.),3.);
+      c=mix(c,airTone(d)*.62+tint*(.40+.85*seas)*day+tint*limb*(.10+.5*day),mb*haze);
+    }
+    return c;
+  }
+  vec3 heavens(vec3 d){
     vec3 c=airTone(d);
-    float clear=1.-.86*weather.x,up=max(d.y,0.);
+    float clear=1.-.90*weather.x,up=max(d.y,0.),dark=sunPath.w;
     float height=smoothstep(.02,.34,up);
     vec2 uv=d.xy/(1.15-d.z);
-    // Two crossing ribbons of rose and violet gas.
+    // A river of rose and violet gas, torn by finer cloud.
     float broad=texture2D(cloudy,uv*.83+vec2(.11,.37)).r;
-    float fine=texture2D(cloudy,uv*2.1+.35*broad).g;
     float band=uv.y-.34-.55*uv.x+.42*(broad-.5);
-    float gas=exp(-band*band*38.)*smoothstep(.30,.86,fine*.62+broad*.5);
+    ${full?`
+    float fine=texture2D(cloudy,uv*2.1+.35*broad).g;
+    float gas=exp(-band*band*34.)*smoothstep(.30,.86,fine*.62+broad*.5);
     float wisp=exp(-pow(uv.y-.21+.72*uv.x+.3*(fine-.5),2.)*70.)*smoothstep(.45,.8,broad);
-    c+=(vec3(.36,.055,.115)*gas+vec3(.13,.065,.27)*wisp)*clear*height*(.66-.38*sunPath.w);
-    c+=vec3(.62,.30,.27)*gas*gas*fine*fine*clear*height*.5;
+    c+=(vec3(.40,.050,.110)*gas+vec3(.10,.070,.28)*wisp)*clear*height*(.56-.20*dark);
+    c+=vec3(.85,.38,.34)*gas*gas*fine*fine*clear*height*.6;
     // Stars, filtered so they never crawl when the head moves.
-    if(detail>.5){
-      vec2 grid=uv*74.,cell=floor(grid);
-      float k=fract(52.98*fract(dot(cell,vec2(.06711,.00584))));
-      vec2 spot=fract(grid)-.5-.6*(vec2(fract(k*47.),fract(k*91.))-.5);
-      float aa=clamp(fwidth(grid.x),.05,.4);
-      float star=step(.8,k)*(1.-smoothstep(0.,aa*1.25,length(spot)))*(.06/aa);
-      c+=vec3(.82,.93,1.)*star*clear*smoothstep(.1,.5,up)*(.5+.9*sunPath.w)*(.72+.28*sin(clock*1.6+k*120.));
-    }
-    // The giant and its rings, both seen through the evening haze.
-    vec3 light=normalize(vec3(.80,.40,.27));
+    vec2 grid=uv*74.,cell=floor(grid);
+    float k=fract(52.98*fract(dot(cell,vec2(.06711,.00584))));
+    vec2 spot=fract(grid)-.5-.6*(vec2(fract(k*47.),fract(k*91.))-.5);
+    float aa=clamp(fwidth(grid.x),.05,.4);
+    float star=step(.74,k)*(1.-smoothstep(0.,aa*1.25,length(spot)))*(.06/aa)*(.35+1.5*pow(fract(k*313.),4.));
+    c+=mix(vec3(.72,.88,1.),vec3(1.,.82,.66),fract(k*29.))*star*clear*smoothstep(.06,.4,up)*(.45+1.5*dark)*(.72+.28*sin(clock*1.6+k*120.));
+    // Now and then after dark one of them falls.
+    float flight=clock*.14,turn=floor(flight),age=fract(flight)*9.;
+    if(dark>.3&&age<1.2){
+      vec2 from=vec2(fract(turn*.618)*1.1-.55,.42+.22*fract(turn*.381)),way=normalize(vec2(fract(turn*.271)-.5,-.32));
+      vec2 w=uv-from-way*age*.42;
+      float along=clamp(dot(w,-way),0.,.17),off=length(w+way*along);
+      c+=vec3(.8,.95,1.)*(1.-smoothstep(.0,.0032,off))*(1.-along/.17)*smoothstep(0.,.15,age)*smoothstep(1.2,.6,age)*clear*dark;
+    }`:`
+    float gas=exp(-band*band*34.)*smoothstep(.30,.80,broad);
+    c+=vec3(.36,.07,.14)*gas*clear*height*(.60-.25*dark);`}
+    // Low light from one side leaves the giants half in shadow.
+    vec3 light=normalize(vec3(.80,.60,-.04));
+    float haze=smoothstep(-.03,.34,up)*clear;
+    c=globe(c,d,far,farTint,light,.94*clear*smoothstep(-.03,.16,up));
+    // The giant and its rings, sinking into the evening haze.
     float b=dot(d,planet.xyz),disc=b*b-1.+planet.w*planet.w;
-    float haze=mix(.42,.96,smoothstep(-.02,.42,up))*clear;
     float edge=fwidth(disc)+1e-5,body=smoothstep(-edge,edge,disc)*step(0.,b);
-    vec3 surface=vec3(0.);
     if(body>0.){
       vec3 n=(d*(b-sqrt(max(disc,0.)))-planet.xyz)/planet.w;
       float lat=dot(n,ringAxis);
       float swirl=texture2D(cloudy,vec2(n.x*.33+clock*.0006,lat*.9)).r;
       float belt=texture2D(cloudy,vec2(.31,lat*.72+.055*swirl)).g;
-      float day=smoothstep(-.16,.62,dot(n,light));
-      surface=mix(planetTint*vec3(.62,.50,.50),mix(planetTint,vec3(1.,.80,.62),.50),smoothstep(.32,.66,belt));
-      surface*=(.66+.62*swirl)*day;
+      float lit=dot(n,light),day=smoothstep(-.12,.66,lit);
+      vec3 surface=mix(planetTint*vec3(.50,.30,.34),mix(planetTint,vec3(1.,.80,.60),.58),smoothstep(.30,.68,belt));
+      ${full?`
+      float fret=texture2D(cloudy,vec2(n.x*1.1+.5*swirl-clock*.0009,lat*3.4+.20*swirl)).g;
+      surface=mix(surface,planetTint*vec3(.62,.24,.22),smoothstep(.50,.78,fret)*.45);
+      surface+=vec3(.30,.20,.13)*smoothstep(.62,.30,fret)*smoothstep(.5,.8,belt);`:''}
+      surface*=(.58+.80*swirl)*day;
+      // A red seam where day turns to night, and a lit rim of air.
+      surface+=planetTint*vec3(.50,.10,.09)*smoothstep(-.20,.04,lit)*smoothstep(.34,.04,lit);
       float limb=1.-clamp(-dot(n,d),0.,1.);
-      surface+=planetTint*pow(limb,3.)*day*.85;
+      surface+=mix(planetTint,vec3(1.,.9,.8),.3)*pow(limb,3.)*smoothstep(-.30,.5,lit)*.9;
       // The rings throw a thin curved shadow over the cloud tops.
       float back=dot(n,ringAxis)/dot(light,ringAxis);
       float at=length(n-light*back);
-      surface*=1.-.45*step(back,0.)*smoothstep(1.32,1.4,at)*(1.-smoothstep(2.1,2.3,at));
-      c=mix(c,c*.42+surface*(.66-.24*sunPath.w),body*haze);
+      surface*=1.-.62*step(back,0.)*smoothstep(1.32,1.4,at)*(1.-smoothstep(2.1,2.3,at));
+      c=mix(c,airTone(d)*.50+surface*(.98-.34*dark),body*mix(.22,.97,haze)*clear);
     }
     float slope=dot(d,ringAxis),reach=dot(planet.xyz,ringAxis)/(abs(slope)<1e-4?1e-4:slope);
     vec3 q=(d*reach-planet.xyz)/planet.w;
-    float r=length(q),span=smoothstep(1.30,1.36,r)*(1.-smoothstep(2.32,2.52,r));
+    float r=length(q),span=smoothstep(1.28,1.36,r)*(1.-smoothstep(2.30,2.62,r));
     if(reach>0. && span>0.){
       float blur=clamp(fwidth(r)*9.,0.,1.);
       float lane=texture2D(cloudy,vec2(r*1.05,.13)).r;
-      float thread=texture2D(cloudy,vec2(r*2.3,.61)).b;
+      float thread=${full?'texture2D(cloudy,vec2(r*2.3,.61)).b':'.5'};
       float dense=mix(smoothstep(.25,.78,lane*.62+thread*.44),.5,blur);
-      dense*=1.-.92*smoothstep(.022,.0,abs(r-1.93)-.012);
+      // Hot white streaks between soft amber ones.
+      float streak=mix(smoothstep(.56,.92,thread*.72+lane*.42),.16,blur);
+      dense*=1.-.94*smoothstep(.022,.0,abs(r-1.93)-.012);
       float along=dot(q,light);
       float shade=along<0.?smoothstep(.93,1.03,length(q-light*along)):1.;
       float front=max(1.-body,step(reach,b-sqrt(max(disc,0.))));
-      vec3 ice=mix(vec3(1.,.50,.33),vec3(1.,.86,.72),smoothstep(1.4,2.2,r));
-      c=mix(c,c*.34+ice*(.10+.98*shade)*(1.-.38*sunPath.w),dense*span*front*haze*.92);
+      vec3 ice=mix(vec3(1.,.40,.22),vec3(1.,.74,.54),smoothstep(1.4,2.2,r));
+      vec3 fire=ice*(.06+1.02*shade)+vec3(1.,.84,.68)*streak*shade*.85;
+      c=mix(c,c*.30+fire*(1.-.30*dark),dense*span*front*smoothstep(.0,.24,up)*clear*.96);
     }
-    // A small companion with a soft terminator.
-    float m=dot(d,moon.xyz),md=m*m-1.+moon.w*moon.w,me=fwidth(md)+1e-5;
-    float mb=smoothstep(-me,me,md)*step(0.,m);
-    if(mb>0.){
-      vec3 n=(d*(m-sqrt(max(md,0.)))-moon.xyz)/moon.w;
-      float seas=texture2D(cloudy,n.xy*.21+.4).r;
-      c=mix(c,c*.75+vec3(.50,.56,.62)*(.45+.6*seas)*smoothstep(-.1,.7,dot(n,light)),mb*haze);
-    }
-    // Long cloud banks resting on the horizon, lit pink from below.
+    c=globe(c,d,moon,vec3(.60,.68,.74),light,haze);
+    // Long cloud banks resting on the horizon, lit from below.
     float bank=texture2D(cloudy,vec2(uv.x*.62+.0012*clock,up*2.6+.2)).r;
-    float puff=texture2D(cloudy,vec2(uv.x*1.9-.002*clock,up*5.)).g;
+    float puff=${full?'texture2D(cloudy,vec2(uv.x*1.9-.002*clock,up*5.)).g':'bank'};
     float cover=smoothstep(.47-.2*weather.x,.78,bank*.7+puff*.34)*smoothstep(.0,.05,up)*(1.-smoothstep(.17+.5*weather.x,.40+.5*weather.x,up));
-    vec3 lit=mix(airTone(d)*.62,airTone(vec3(d.x,.015,d.z))*1.12,smoothstep(.35,.75,puff));
-    return mix(c,lit,cover*.78);
+    vec3 lining=mix(airTone(d)*.50,airTone(vec3(d.x,.015,d.z))*1.25,smoothstep(.35,.75,puff));
+    return mix(c,lining,cover*.82);
   }
 `;
+const sky=heavens(true),glimpse=heavens(false);
 // What the deep looks like along a ray that enters below the waterline.
 const deep=`
   vec3 deepTone(vec3 d){
-    vec3 c=mix(vec3(.004,.030,.075),vec3(.012,.19,.235),smoothstep(-.75,.16,d.y));
+    vec3 c=mix(vec3(.001,.010,.040),vec3(.006,.150,.215),smoothstep(-.70,.16,d.y));
+    // Slow curtains of light hang from the surface.
     float shaft=texture2D(cloudy,vec2(d.x*.62-.32*d.y+.0022*clock,.27)).r;
-    c+=vec3(.05,.33,.33)*smoothstep(.45,.82,shaft)*smoothstep(-.62,.12,d.y);
-    c+=vec3(.36,.17,.10)*sunPath.z*pow(max(0.,1.-abs(d.x-sunPath.x)*1.3),4.)*smoothstep(-.4,.15,d.y);
-    return c*mix(1.,.62,sunPath.w);
+    float ray2=texture2D(cloudy,vec2(d.x*1.5-.70*d.y-.0031*clock,.71)).r;
+    c+=vec3(.06,.42,.42)*smoothstep(.45,.82,shaft)*(.45+.9*ray2)*smoothstep(-.62,.12,d.y);
+    c+=vec3(.42,.17,.09)*sunPath.z*pow(max(0.,1.-abs(d.x-sunPath.x)*1.3),4.)*smoothstep(-.4,.15,d.y);
+    return c*mix(1.,.50,sunPath.w);
   }
 `;
 const wash='c=mix(c,vec3(.58,.69,.71),veil);';
@@ -169,7 +198,7 @@ export function skyMaterial(uniforms,test){
         // Where did this ray cross the glass? Above the waterline is sky.
         float entry=eyeAt.y+d.y*eyeAt.z/max(.0001,-d.z);
         vec3 c;
-        if(entry>${WATER})c=heavens(normalize(vec3(d.x,max(d.y,.0),d.z)),1.);
+        if(entry>${WATER})c=heavens(normalize(vec3(d.x,max(d.y,.0),d.z)));
         else c=deepTone(d);
         ${wash}
         gl_FragColor=vec4(c,1.);
@@ -189,12 +218,12 @@ export function waterMaterial(uniforms,test){
     fragmentShader:common+head+`
       varying vec3 local;
       uniform vec3 foot;
-      ${sky}
+      ${glimpse}
       ${deep}
       float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
       void main(){
         vec3 d=normalize(ray);
-        float far=length(ray);
+        float away=length(ray);
         vec2 p=local.xz;
         vec2 swell=texture2D(cloudy,p*.17+vec2(.006,.011)*clock).rg-.5;
         vec2 chop=texture2D(cloudy,p*.71+.09*swell+vec2(-.017,.021)*clock).gr-.5;
@@ -207,18 +236,18 @@ export function waterMaterial(uniforms,test){
           float k=hash(cell),age=fract(clock*.9+k);
           vec2 o=fract(q)-.5-.3*(vec2(k,fract(k*17.))-.5);
           float ringlet=length(o)-.42*age;
-          tilt+=weather.x*(1.-age)*.55*normalize(o+.0001)*(1.-smoothstep(.0,.05,abs(ringlet)))*(1.-smoothstep(1.,3.,far));
+          tilt+=weather.x*(1.-age)*.55*normalize(o+.0001)*(1.-smoothstep(.0,.05,abs(ringlet)))*(1.-smoothstep(1.,3.,away));
         }
         vec3 c;
         if(gl_FrontFacing){
-          tilt/=1.+.10*far;
-          vec3 n=normalize(vec3(tilt.x,1.,tilt.y));
+          tilt/=1.+.10*away;
+          vec3 n=normalize(vec3(tilt.x,1.,tilt.y*1.7));
           vec3 r=reflect(d,n);r.y=abs(r.y)+.004;
           float facing=clamp(-dot(d,n),0.,1.);
           float mirror=mix(.10,1.,pow(1.-facing,3.));
-          vec3 body=mix(vec3(.003,.085,.105),vec3(.012,.25,.24),.5+swell.x+.5*chop.y);
+          vec3 body=mix(vec3(.002,.050,.075),vec3(.006,.190,.205),.5+swell.x+.5*chop.y);
           body*=mix(1.,.5,sunPath.w);
-          c=mix(body,heavens(normalize(r),0.),mirror*(1.-.28*paw));
+          c=mix(body,heavens(normalize(r)),mirror*(1.-.28*paw));
           // Sparks where the low sun catches a crest.
           float glint=pow(max(0.,dot(normalize(r),sunDir())),90.);
           c+=mix(vec3(1.,.63,.40),vec3(.45,.75,1.),sunPath.w)*glint*smoothstep(.10,.30,skin.x+.6*chop.x)*2.2*(1.-weather.x);
@@ -226,19 +255,24 @@ export function waterMaterial(uniforms,test){
           float seed=hash(floor(p*46.)),blip=length(fract(p*46.)-.5);
           float bloom=smoothstep(.52,.80,texture2D(cloudy,p*.41+.008*clock).r);
           c+=vec3(.10,.85,.80)*step(.90,seed)*(1.-smoothstep(.08,.34,blip))*(.5+.5*sin(clock*1.9+seed*90.))
-            *(.15+sunPath.w*1.5+.5*paw)*bloom*(1.-smoothstep(1.2,3.6,far));
+            *(.15+sunPath.w*1.5+.5*paw)*bloom*(1.-smoothstep(1.2,3.6,away));
           c+=vec3(.006,.075,.08)*bloom*sunPath.w;
           // Warm light from the lotus door or the mouth of the shell.
           vec2 lane=p-vec2(foot.x-.30,mix(-.86,-.22,home));
           c+=vec3(.60,.25,.07)*(.18+welcome)*exp(-dot(lane,lane)*7.)*(.7+4.*max(0.,chop.x));
+          // Breath of the sea: thin mist sliding between the pads.
+          float breath=texture2D(cloudy,p*vec2(.20,.42)+vec2(.010,.003)*clock).r*.65+.5*texture2D(cloudy,p*.9+vec2(.021,-.004)*clock).g;
+          c=mix(c,airTone(normalize(vec3(d.x,.05,d.z)))*1.10,smoothstep(.50,.92,breath)*smoothstep(1.,3.2,away)*(.34+.40*weather.y));
+          // The sea is cut by the glass. A bright bead of water seals it.
+          c+=vec3(.42,.72,.72)*smoothstep(.016,.0,-p.y)*(.55-.25*sunPath.w);
           vec3 mist=airTone(normalize(vec3(d.x,.012,d.z)));
-          c=mix(c,mist,smoothstep(3.5,14.5,far)*(.90+.10*weather.y));
+          c=mix(c,mist,smoothstep(3.5,14.5,away)*(.90+.10*weather.y));
         }else{
           // From below: a bright, broken window onto the evening.
           float lace=1.-abs(chop.x+chop.y+.5*skin.x)*5.;
           c=deepTone(vec3(d.x,.1,d.z))+vec3(.10,.42,.40)*smoothstep(.45,1.,lace);
           c+=airTone(normalize(vec3(d.x,.35,d.z)))*.4*smoothstep(.25,.8,d.y);
-          c=mix(c,deepTone(vec3(d.x,.0,d.z)),smoothstep(.6,5.,far));
+          c=mix(c,deepTone(vec3(d.x,.0,d.z)),smoothstep(.6,5.,away));
         }
         ${wash}
         gl_FragColor=vec4(c,1.);
@@ -278,9 +312,41 @@ const sway=`
     p.x+=-1.5*u+.09*sin(clock*.6+s)+wind*.2*u;
     p.y+=.12*sin(clock*.42+s*2.)+.05*sin(clock*1.1+s);
     p.z+=.1*cos(clock*.37+s);
-    pigment*=smoothstep(0.,.15,u)*smoothstep(1.,.8,u);
+    if(u<.04||u>.94)p.y-=40.;
   }
-  if(tag0>=${JELLY}. && tag0<=${DRIFT}.)local=p;
+  else if(tag0==${MANTA}.){
+    // A mother and her calf circle through the open water, wings rolling.
+    float calf=step(.25,part-tag0),ax=abs(p.x),size=mix(.42,.17,calf);
+    float a=clock*.145+2.2*home-calf*.62,beat=clock*1.25-ax/size*1.9+calf*1.7;
+    float reach=ax/size*ax/size;
+    p.y+=size*.34*reach*sin(beat);
+    n=normalize(n-vec3(sign(p.x)*.62*ax/size*sin(beat),0.,0.));
+    p.x+=.03*sin(clock*1.1+p.z*9.)*smoothstep(-.2,-.9,p.z/size);
+    // Lean into the turn so the whole back shows.
+    float lean=.30;
+    p.y+=p.x*lean;
+    vec2 way=vec2(cos(a),sin(a));
+    vec2 q=p.xz;
+    p.x=foot.x-.88+(.72+calf*.06)*way.x+q.x*way.x-q.y*way.y;
+    p.z=-1.36+.74*way.y+q.x*way.y+q.y*way.x;
+    p.y+=.13+.05*sin(clock*.23)+calf*.10;
+    n=vec3(n.x*way.x-n.z*way.y,n.y,n.x*way.y+n.z*way.x);
+  }
+  if(tag0>=${JELLY}. && tag0<=${DRIFT}. || tag0==${MANTA}.)local=p;
+`;
+const dew=`
+      // Beads of dew: dark at the edge, a bright spark, a pool of light.
+      float close=1.-smoothstep(.9,2.3,length(ray));
+      if(top>.5&&close>.01&&r<.95){
+        vec2 q=p.xz*38.,at=floor(q);
+        float h=hash(at),size=.10+.24*fract(h*17.);
+        vec2 o=(fract(q)-.5-.3*(vec2(fract(h*57.),fract(h*131.))-.5))/size;
+        float way=length(o);
+        float here=step(.80-.28*weather.x,h)*close*(1.-smoothstep(.82,1.,way));
+        if(tag==${DECK}.)here*=smoothstep(.085,.12,abs(p.x-foot.x));
+        c=mix(c,leaf*lux*(1.45-1.0*way*way)+airTone(vec3(0.,.3,-.95))*.45*smoothstep(-.1,.9,o.y),here);
+        c+=(vec3(1.,.93,.84)*(1.-smoothstep(.10,.30,length(o-vec2(-.30,-.34))))+vec3(.35,.45,.45)*smoothstep(.25,.62,o.y)*(1.-smoothstep(.62,.9,way)))*here;
+      }
 `;
 const living=`
   vec3 p=local,d=normalize(ray);
@@ -289,7 +355,7 @@ const living=`
   vec3 sun=sunDir();
   float entry=eyeAt.y+d.y*eyeAt.z/max(.0001,-d.z);
   bool under=p.y<${WATER}+.002 && (entry<${WATER} || p.z>0.);
-  float dark=sunPath.w,far=max(0.,-p.z);
+  float dark=sunPath.w,away=max(0.,-p.z);
   vec3 dome=mix(vec3(.40,.55,.62),vec3(.13,.21,.40),dark)*(.62+.38*n.y);
   vec3 low=mix(vec3(.92,.50,.36),vec3(.18,.42,.55),dark)*(1.-.6*weather.x);
   float facing=max(0.,dot(n,normalize(vec3(sun.x-.35,.62,.52))));
@@ -314,10 +380,13 @@ const living=`
     float rib=1.-smoothstep(.030/(r+.10),.030/(r+.10)+soft,abs(abs(cell)-fork));
     rib=max(rib,(1.-smoothstep(.02,.03+soft,abs(abs(abs(cell)-fork)-twig)))*step(.66,r)*.7);
     float ladder=smoothstep(.80,.98,sin(r*58.+5.*sin(w*6.283)+3.*grain))*(1.-smoothstep(.1,.5,soft));
-    vec3 leaf=mix(vec3(.018,.155,.118),vec3(.085,.36,.165),.62*grain+.42*r+.25*(seed-.5));
+    vec3 leaf=mix(vec3(.010,.115,.100),vec3(.085,.36,.150),.62*grain+.42*r+.25*(seed-.5));
     leaf=mix(leaf,vec3(.30,.20,.10),smoothstep(.62,.95,grain)*.30*r);
     leaf=mix(leaf,vec3(.36,.60,.31),rib*.62+ladder*.10);
-    vec3 belly=mix(vec3(.23,.040,.075),vec3(.62,.21,.16),rib*.85+.15*grain);
+    vec3 belly=mix(vec3(.34,.060,.095),vec3(.60,.19,.16),rib*.7+.20*grain);
+    // The blade puffs up between its veins like a quilt.
+    float quilt=smoothstep(.0,.20,abs(abs(cell)-fork))*(.6+.4*sin(r*58.+5.*sin(w*6.283)));
+    leaf*=.80+.34*quilt*(1.-.6*smoothstep(.1,.5,soft));
     float top=gl_FrontFacing==(flip<.5)&&!below?1.:0.;
     if(tag==${LEAF}.){
       belly=mix(vec3(.030,.20,.150),vec3(.16,.42,.20),rib);
@@ -333,8 +402,10 @@ const living=`
       // Beads of water and the sky's sheen on the waxy skin.
       float sheen=pow(1.-abs(d.y),3.)*top;
       c=mix(c,airTone(normalize(vec3(d.x,.18,d.z))),.26*sheen*(.5+grain));
-      c+=vec3(.7,.9,.9)*top*smoothstep(.93,.99,nap)*(.10+.3*weather.x);
+      //DEW
     }
+    // After dark a slow pulse of light runs out along the veins.
+    c+=vec3(.03,.50,.44)*rib*(.18+1.1*smoothstep(.72,1.,sin(r*4.2-clock*.8+seed*23.)))*dark*(1.-.5*weather.x)*(r>1.3?.0:tag==${DECK}.?.45:.8);
     if(tag==${DECK}.){
       c*=.74+.26*smoothstep(.0,.05,.30-abs(p.x-foot.x));
       float door=length(vec2(p.x-foot.x,(p.z-mix(-.70,-.09,home))*.8));
@@ -364,8 +435,8 @@ const living=`
     // Growth lines, flame stripes and a wash of mother of pearl.
     float along=c0.r*6.2831853,round=c0.g;
     float growth=sin(along*21.+1.6*sin(round*12.)+2.*grain);
-    float flame=smoothstep(.10,.62,sin(along*5.5+2.4*sin(round*9.4+1.)+1.2*grain));
-    vec3 lime=mix(vec3(1.,.78,.52),vec3(.86,.20,.13),flame*.86);
+    float flame=smoothstep(.10,.62,sin(along*9.5+2.4*sin(round*6.283+1.)+1.6*grain));
+    vec3 lime=mix(vec3(1.,.78,.52),vec3(.86,.20,.13),flame*.62);
     lime=mix(lime,vec3(.16,.33,.34),smoothstep(.45,1.,c0.b)*.80);
     c=lime*lux*(.90+.09*growth+.12*nap);
     vec3 pearl=.5+.5*cos(6.2831853*(vec3(.0,.33,.62)+1.1*edge+.4*n.y+.2*grain));
@@ -380,13 +451,22 @@ const living=`
     c+=vec3(1.,.46,.13)*(.20+.42*welcome+.22*dark)*(1.-smoothstep(.0,.55,inward));
   }else if(tag==${SAND}.){
     float ripple=sin(p.z*58.+7.*grain+3.*sin(p.x*5.));
-    c=vec3(.74,.60,.40)*(.74+.13*ripple+.24*nap)*(.55+.45*n.y);
+    c=vec3(.15,.27,.32)*(.74+.20*ripple*(1.-smoothstep(.5,2.5,away))+.24*nap)*(.55+.45*n.y);
   }else if(tag==${CORAL}.||tag==${ROCK}.){
     c=c0*(.60+.55*facing+.25*n.y+.24*(nap-.5))*(tag==${ROCK}.?.8+.5*grain:1.);
     c+=c0*edge*.9;
+    // Living coral keeps a light of its own, slow as breathing.
+    if(tag==${CORAL}.)c+=c0*smoothstep(.35,1.1,c0.r+c0.g*.5+c0.b*.5)*(.22+.55*dark)*(.75+.25*sin(clock*.8+p.x*6.+p.z*4.));
   }else if(tag==${JELLY}.){
     c=c0*vec3(1.,1.,0.)+vec3(0.,0.,c0.g*1.25);
-    c=c*(.30+1.35*edge+.35*dark)*(1.+.25*sin(clock*1.5+part*61.));
+    c=c*(.42+1.7*edge+.70*dark)*(1.+.25*sin(clock*1.5+part*61.));
+  }else if(tag==${MANTA}.){
+    // Velvet back, pale belly, and a scatter of lights along the wings.
+    float up=smoothstep(-.1,.35,n.y),span=c0.r,chord=c0.g;
+    c=mix(vec3(.42,.56,.60),vec3(.045,.170,.250),up)*(.60+.85*max(0.,n.y))+vec3(.08,.34,.40)*edge;
+    c+=vec3(.16,.30,.34)*up*smoothstep(.12,.0,abs(span-.34-.5*abs(chord-.5)))*.9;
+    vec2 q=vec2(span*15.,chord*11.);float h=hash(floor(q)+3.);
+    c+=vec3(.15,1.,.92)*step(.62,h)*(1.-smoothstep(.10,.34,length(fract(q)-.5)))*up*(.35+.9*dark)*(.6+.4*sin(clock*1.1-span*7.));
   }else if(tag==${FISH}.){
     c=mix(vec3(.95,.45,.13),vec3(1.,.86,.58),c0.g)*(.5+.5*facing+.4*edge)*c0.r;
   }else if(tag==${BOAT}.){
@@ -412,13 +492,14 @@ const living=`
     float net=texture2D(cloudy,q*1.25+.018*clock).r-texture2D(cloudy,q*1.41-.016*clock).g;
     float lace=1.-smoothstep(.0,.16,abs(net));
     float deepness=smoothstep(0.,1.15,${WATER}-p.y);
-    c*=mix(vec3(.80,1.,.95),vec3(.36,.70,.80),deepness)*mix(1.,.55,dark);
+    if(tag!=${JELLY}.&&tag!=${CORAL}.&&tag!=${MANTA}.)c*=mix(1.,.50,dark);
+    c*=mix(vec3(.80,1.,.95),vec3(.36,.70,.80),deepness);
     c+=c*lace*vec3(.8,1.3,1.1)*max(0.,.35+.65*n.y)*(1.-.7*deepness)*(1.-.4*dark);
-    if(p.z<0.)c=mix(c,deepTone(d),1.-exp(-.60*max(0.,length(vec3(p.x*.4,p.y*.2,p.z))-.10)));
+    if(p.z<0.)c=mix(c,deepTone(d),1.-exp(-(tag==${MANTA}.?.28:.72)*max(0.,length(vec3(p.x*.4,p.y*.2,p.z))-.10)));
   }else{
     float murk=1.-exp(-(.055+.05*weather.y+.10*weather.x)*max(0.,length(p)-1.));
     c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${GLOW}.||tag==${LAMP}.?.55:1.));
-    float mist=weather.y*smoothstep(.8,4.5,far)*(1.-smoothstep(.0,.42+.25*grain,p.y));
+    float mist=weather.y*smoothstep(.8,4.5,away)*(1.-smoothstep(.0,.42+.25*grain,p.y));
     c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
   }
 `;
@@ -431,7 +512,7 @@ const fields=`
   float anchor(vec3 p){return smoothstep(1.5,1.1,length(vec2(p.x-foot.x,p.z+.6)));}
 `;
 export function livingMaterial(uniforms,options={}){
-  return paint({...uniforms,flip:{value:0}},head+fields,sway+toRay,living+wash,options,head+fields+sky+deep);
+  return paint({...uniforms,flip:{value:0}},head+fields,sway+toRay,living.replace('//DEW',dew)+wash,options,head+fields+glimpse+deep);
 }
 
 // The same flowers upside down. They are drawn after the water and only
@@ -448,9 +529,11 @@ export function mirrorMaterial(uniforms,test){
     vec2 hit=eyeAt.xz+seen.xz*(eyeAt.y-(${WATER}))/max(.0001,-seen.y);
     float broken=texture2D(cloudy,hit*vec2(.9,2.6)+vec2(-.017,.021)*clock).g;
     float skin=texture2D(cloudy,hit*vec2(2.3,6.)+vec2(.031,-.026)*clock).r;
-    if(broken*.6+skin*.4>.60-.30*smoothstep(.2,2.2,above)-.08*weather.x)discard;
+    if(broken*.6+skin*.4>.70-.34*smoothstep(.1,2.2,above)-.10*weather.x)discard;
   `+living.replace('if(!gl_FrontFacing)n=-n;','if(gl_FrontFacing)n=-n;')+`
-    c=mix(vec3(.006,.085,.10)*mix(1.,.5,dark),c,.62);
-  `+wash,{...test,depthFunc:GreaterDepth,depthWrite:false},head+fields+'varying float above;'+sky+deep);
+    c*=.82;
+  `+wash,{...test,depthFunc:GreaterDepth,depthWrite:false,
+    // Half see-through, yet still drawn with the solid things.
+    blending:CustomBlending,blendSrc:ConstantAlphaFactor,blendDst:OneMinusConstantAlphaFactor,blendAlpha:.58},head+fields+'varying float above;'+glimpse+deep);
   return m;
 }
