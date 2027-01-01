@@ -44,9 +44,12 @@ export function shelves({x,bank,front},deck,l,home,inner,outer,name){
   lip.mesh(front,outer).name=name+' lip';
 }
 // Only the window can show what lies behind it, wherever the player looks.
+// A world is painted after the bridge and the people, which stand in front of
+// it: what they cover is then never worked out.
 export function behindGlass(edge,meshes){
   const visible=edge.reduce((r,p)=>Math.max(r,p.length()),0);
-  for(const {geometry} of meshes){
+  for(const mesh of meshes){
+    const {geometry}=mesh;mesh.renderOrder||=1;
     geometry.boundingSphere.center.set(0,0,0);geometry.boundingSphere.radius=visible;
   }
 }
