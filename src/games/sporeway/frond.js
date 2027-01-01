@@ -82,7 +82,7 @@ const surface=`
   c+=(vec3(1.,.78,.25)+pigment*.6)*1.35*exp(-back*back*520.)*exp(-wave*1.1)*step(wave,3.);
   c+=vec3(.5,.42,.1)*shy*furl*(.5+.5*sin(clock*6.))*.35;
 `;
-function acorn(){
+export function acorn(){
   const g=new Clay();
   g.tag=1;
   g.grid(28,16,(u,v)=>{
@@ -100,7 +100,7 @@ function acorn(){
   g.cord([V(0,.028,0),V(.002,.037,0),V(.006,.043,.002)],[.0045,.0036,.0042],0x6b4522,8);
   return g;
 }
-const varnish=`
+export const varnish=`
   vec3 nv=normalize(mat3(viewMatrix)*n);if(dot(nv,v)<0.)nv=-nv;
   float facing=clamp(dot(nv,v),0.,1.);
   vec3 r=(vec4(reflect(-v,nv),0.)*viewMatrix).xyz;

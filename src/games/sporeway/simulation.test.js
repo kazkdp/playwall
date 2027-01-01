@@ -1,3 +1,4 @@
+import { slot } from './scales.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3,Group,Matrix4,Raycaster } from 'three';
@@ -92,7 +93,43 @@ const turnAll=s=>{
   for(const f of s.track.wheels.list)if(!f.fixed)turn(s,f,f.goal-f.angle);
   run(s,40);assert.ok(s.track.wheels.closed);
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+const dropNut=(s,n,goal)=>{
+  const from=n.pos.clone(),over=goal.clone().add(V(0,.15,0));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(n.held);
+  for(const [a,b] of [[from,over],[over,goal]])for(let i=1;i<=25;i++)run(s,1,[hand(a.clone().lerp(b,i/25),true)]);
+  run(s,4,[hand(goal.clone(),true)]);run(s,3,[hand(goal.clone())]);
+};
+// Leave the acorns in and pull the empty cup down for the next party.
+const liftAll=s=>{
+  const w=s.track.scales;while(s.clock<1.2)run(s,1);
+  const riders=()=>s.folk.filter(m=>m.mode==='ride').length,left=()=>s.folk.filter(m=>m.mode==='walk'&&m.edge===s.track.entry).length;
+  for(let trip=0;trip<4&&riders()+left();trip++){
+    if(w.at>0){
+      const from=w.knob.clone(),low=from.clone().add(V(0,-.24,0));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(w.held);
+      for(let i=1;i<=40;i++)run(s,1,[hand(from.clone().lerp(low,i/40),true)]);
+      run(s,150,[hand(low,true)]);run(s,2,[hand(low)]);
+    }else for(let i=0;i<300&&riders()<w.seats&&left();i++)run(s,1);
+    for(const n of w.nuts)if(n.slot<0)dropNut(s,n,slot(w,w.nuts.filter(o=>o.slot>=0).length,V()));
+    for(let i=0;i<500&&riders();i++)run(s,1);
+  }
+};
+// Take the bud, carry the pod along its arc, wait, then open the hand.
+const pullPod=(s,angle,wait=0)=>{
+  const w=s.track.vine,first=w.angle,from=w.knob.clone();run(s,1,[hand(from)]);run(s,2,[hand(w.knob.clone(),true)]);assert.ok(w.held);
+  const at=q=>V(from.x,w.pivot.y-w.length*Math.cos(q)-.03,w.pivot.z+w.length*Math.sin(q));
+  for(let i=1;i<=50;i++)run(s,1,[hand(at(first+(angle-first)*i/50),true)]);
+  run(s,wait,[hand(at(angle),true)]);run(s,1,[hand(at(angle))]);
+};
+const swingAll=s=>{
+  const w=s.track.vine;while(s.clock<1.2)run(s,1);
+  const left=()=>s.folk.filter(m=>m.mode==='walk'&&m.edge===s.track.entry).length;let trips=0;
+  while(left()&&trips<8){
+    for(let i=0;i<900&&(w.caught||Math.abs(w.speed)>.1||Math.abs(w.angle)>.2);i++)run(s,1);
+    pullPod(s,-w.limit,170);trips++;
+    for(let i=0;i<500&&s.folk.some(m=>m.mode==='ride');i++)run(s,1);
+  }
+  return trips;
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -148,7 +185,7 @@ test('ordered scouts queue without overlap at the edge and progress to level two
   build(s);run(s,920);assert.equal(s.level,1);
 });
 test('gate chooses two complete routes and Inkcaps can use their separate steep branch',()=>{
-  for(const i of [9,11]){
+  for(const i of [11,19]){
     const s=create(i);build(s);const a=s.folk[0];
     s.gate=false;const left=choose(s,1,a);s.gate=true;const right=choose(s,1,a);
     assert.notEqual(left,right);assert.ok(left&&right);
@@ -158,7 +195,7 @@ test('Porcini torque exceeds a Scout and the flower platform returns after use',
   const weight=create(18),e=weight.track.edges[1];
   const angle=a=>{a.edge=e;a.u=.43;e.velocity=e.amount=0;mechanisms(weight,.015);a.edge=weight.track.entry;return e.amount};
   assert.ok(angle(weight.folk.find(a=>a.type==='brown'))>angle(weight.folk[1]));
-  const s=create(10),lift=s.track.edges[1],a=s.folk[0];
+  const s=create(14),lift=s.track.edges[1],a=s.folk[0];
   a.edge=lift;a.u=.9;
   for(let i=0;i<90;i++)mechanisms(s,1/90);
   assert.ok(lift.lit && lift.amount>.94);
@@ -375,7 +412,7 @@ test('short clear pockets win over blocked lanes and full scans stage the log ne
   assert.equal(p.slot,p.design);
 });
 test('staged timber fits the rack and lifting eases from the visible size',()=>{
-  const s=create(9),p=s.track.pieces[1];
+  const s=create(11),p=s.track.pieces[1];
   run(s,60);
   const loc=sample(p.design,.5,V(),false).sub(p.design.center).multiplyScalar(p.scale);
   const grip=hand(V(loc.z,loc.y,-loc.x).add(p.base),true);
@@ -735,7 +772,7 @@ test('high releases use the whole width of either ledge in all four worlds',()=>
 });
 
 test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[9,1,.63],[10,1,.47],[18,1,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[14,1,.47],[18,1,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -958,4 +995,43 @@ test('each flower fits only one way round, clicks in the hand and can be turned 
   const p=V();for(const u of [1/3,2/3]){s2.track.edges[0].live(u,p);assert.ok(Math.abs(p.x-s2.layout.x)<.012)}
   for(let i=0;i<3000&&s2.phase!=='celebrate';i++)run(s2,1);
   assert.equal(s2.arrived,s2.folk.length);
+});
+
+test('two acorns never lift a full cup, three do, and clearing them brings it back down',()=>{
+  const s=create(9),w=s.track.scales;run(s,300);
+  assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);assert.equal(w.at,-1);
+  const put=n=>dropNut(s,n,slot(w,w.nuts.filter(o=>o.slot>=0).length,V()));
+  put(w.nuts[0]);put(w.nuts[1]);run(s,120);assert.equal(w.at,-1,'still too light');
+  put(w.nuts[2]);let lift=0;while(w.at<1&&lift<400){run(s,1);lift++}
+  assert.ok(lift<130,`lifts within three seconds, took ${lift/45}`);run(s,60);
+  for(let i=0;i<500&&s.folk.some(m=>m.mode==='ride');i++)run(s,1);
+  assert.equal(w.at,1);assert.ok(s.folk.filter(m=>m.edge!==s.track.entry).length===3);
+  // Take every acorn out again and the empty cup sinks by itself.
+  for(const n of w.nuts){
+    const from=n.pos.clone(),out=from.clone().add(V(.02,.25,.25));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(n.held);
+    for(let i=1;i<=30;i++)run(s,1,[hand(from.clone().lerp(out,i/30),true)]);run(s,3,[hand(out)]);
+  }
+  run(s,330);assert.equal(w.at,-1);assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  assert.ok(w.nuts.every(n=>n.home));
+  liftAll(s);for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
+  assert.equal(s.arrived,6);
+});
+
+test('the vine swing carries three over when let go, and a half-hearted pull does not',()=>{
+  const s=create(10),w=s.track.vine;run(s,200);
+  assert.ok(s.folk.every(m=>m.mode==='walk'));
+  pullPod(s,-w.limit,170);
+  assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  let frames=0;while(s.folk.some(m=>m.mode==='ride')&&frames<400){run(s,1);frames++}
+  assert.ok(frames<330,`over and off in ${frames/45} s`);
+  assert.equal(s.arrived+s.folk.filter(m=>m.mode!=='done'&&m.edge===s.track.exit).length,3);
+  for(let i=0;i<900&&(w.caught||Math.abs(w.speed)>.1||Math.abs(w.angle)>.2);i++)run(s,1);
+  pullPod(s,-w.limit,170);assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  const t=create(10),v=t.track.vine;run(t,60);pullPod(t,-v.limit*.5);
+  let top=-9;for(let i=0;i<300;i++){run(t,1);top=Math.max(top,v.angle)}
+  assert.ok(top<v.limit*.6&&!v.caught);
+  assert.ok([...v.rope].every(p=>Number.isFinite(p.x+p.y+p.z)));
+  const all=create(10);assert.equal(swingAll(all),3);
+  for(let i=0;i<900&&all.phase!=='celebrate';i++)run(all,1);
+  assert.equal(all.arrived,9);
 });
