@@ -2,26 +2,17 @@
 // The builders and walkers use the same plank centres, even on a short survey.
 import { V,ease } from './layout.js';
 import { wallPoint } from './hollow-stem.js';
-import { villageWalk } from './landscape.js';
+import { TURF } from './hollow-garden.js';
 
-function span(map,x){
-  if(map===2)return Array.from({length:25},(_,i)=>{
-    // Clear the two cottage stilts and the descending belfry stair.
-    const t=i/24,p=villageWalk(1,t,V());
-    p.z+=.132-.039*t;
-    return p;
-  });
+// The sagging bridge of the seed roost.
+export function promenade(x){
   const a=wallPoint(x,.278,-1.16,.069),b=V(-.444,.162,-.609);
-  return Array.from({length:17},(_,i)=>{
+  const points=Array.from({length:17},(_,i)=>{
     const t=i/16,p=a.clone().lerp(b,t);
     p.y-=.121*Math.sin(Math.PI*t);
     p.z+=.038*Math.sin(Math.PI*t);
     return p;
   });
-}
-
-export function promenade(map,x){
-  const points=span(map,x);
   const axis=points[0].clone().sub(points[1]).setY(0).normalize();
   points.unshift(points[0].clone().addScaledVector(axis,.153));
   return points;
@@ -51,9 +42,10 @@ export function passage(g,points,wood,roof){
   g.cord(back,.008,0x75412d,5);
 }
 
-// Two worlds carry their people instead. In the ocean a canoe circles from
-// behind the flower to the open sea. In the heights a bumblebee flies a
-// loop round the city. Both always come past the front of the bank.
+// The other worlds carry their people instead. In the ocean a canoe circles
+// from behind the flower to the open sea. In the heights a bumblebee flies a
+// loop round the city, in the hollow a snail leaves its trail in the moss.
+// All of them come past the front of the bank.
 const drift=u=>2*Math.PI*(u+.045*Math.sin(2*Math.PI*u));
 function lapAt(time,lap,place,out){
   place(drift((time/lap+.004)%1),out);const {x,z}=out;
@@ -63,12 +55,16 @@ function lapAt(time,lap,place,out){
 const sea=(a,p)=>p.set(-.27+.66*Math.cos(a),0,-1.30-.50*Math.sin(a));
 const air=(a,p)=>p.set(-.35+.60*Math.cos(a),.33+.10*Math.sin(a+2.2)+.03*Math.sin(3*a),-1.14-.54*Math.sin(a));
 const falls=(a,p)=>p.set(-.80+.56*Math.cos(a),.36+.14*Math.sin(a+1)+.03*Math.sin(3*a),-1.85-.62*Math.sin(a));
+const trail=(a,p)=>p.set(-.34+.60*Math.cos(a),TURF,-1.13-.37*Math.sin(a));
 export const voyage=(time,out)=>lapAt(time,46,sea,out);
 export const flight=(time,out,home=true)=>lapAt(time,home?34:27,home?air:falls,out);
+export const amble=(time,out)=>lapAt(time,58,trail,out);
 // Seats run from front to back. `look` is when they turn to the player.
 const rides=[
   {lap:46,go:voyage,seats:[.11,-.01,-.13],sit:time=>-.030+.004*Math.sin(time*1.3),look:[18,33],waves:[20,27]},
   {lap:34,go:flight,seats:[.062,-.020,-.100],sit:time=>.074+.004*Math.sin(time*2.3),look:[16,29],waves:[18,24.5]},
+  // One on its neck, one right on top of the shell, one on the tail.
+  {lap:58,go:amble,seats:[.082,-.030,-.160],up:[.060,.203,.022],sit:()=>0,look:[27,49],waves:[31,42]},
 ];
 const aboard=ride=>(s,index,actor,p)=>{
   const {lap,look:[from,to],waves:[first,second]}=ride;
@@ -76,7 +72,7 @@ const aboard=ride=>(s,index,actor,p)=>{
   // They step in while the ride is hidden behind their home.
   if(Math.floor(time/lap)<=Math.floor(ready/lap))return false;
   const yaw=ride.go(time,p),along=ride.seats[index],age=(time/lap%1)*lap;
-  p.set(p.x+along*Math.sin(yaw),p.y+ride.sit(time),p.z+along*Math.cos(yaw));
+  p.set(p.x+along*Math.sin(yaw),p.y+ride.sit(time)+(ride.up?.[index]??0),p.z+along*Math.cos(yaw));
   p.set(l.sign*p.x,l.y+p.y,l.depth-p.z);
   const course=Math.atan2(l.sign*Math.sin(yaw),-Math.cos(yaw));
   const look=Math.atan2(s.eye.x-p.x,s.eye.z-p.z),turn=Math.atan2(Math.sin(look-course),Math.cos(look-course));
@@ -90,11 +86,10 @@ const aboard=ride=>(s,index,actor,p)=>{
 // route in reverse order. Measure gait along the sloping boards, not X.
 export function outing(map,x){
   if(rides[map])return aboard(rides[map]);
-  const points=promenade(map,x),length=[0],dir=V();
+  const points=promenade(x),length=[0],dir=V();
   for(let i=1;i<points.length;i++)length.push(length[i-1]+points[i].distanceTo(points[i-1]));
-  // Turn before the mossy shoulders of the terraces. In the Hollow,
-  // stop while the whole party is still visible to the left of the bell.
-  const end=length[map===2?10:12];
+  // Turn before the mossy shoulders of the terraces.
+  const end=length[12];
   const speed=.153,leg=end/speed,pause=2.1,cycle=2*leg+pause+2.6;
   return (s,index,actor,p)=>{
     const l=s.layout,v=s.world.villages[map];

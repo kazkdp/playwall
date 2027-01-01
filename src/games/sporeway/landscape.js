@@ -15,7 +15,7 @@ export const nextLevel=level=>level===levels.length-1?7:level+1;
 export const celebration=3.2;
 
 export function landscape(){
-  return {time:0,map:0,entered:0,wind:0,rotor:0,light:daylight(),
+  return {time:0,map:0,entered:0,wind:0,light:daylight(),
     villages:maps.map(()=>({count:0,celebrated:false,residents:[],arrivedAt:0}))};
 }
 export function arrive(world,{id,type,pack,seed}){
@@ -31,10 +31,8 @@ export function gust(time){
 }
 export function weather(world,dt){
   world.time+=dt;
-  // A slow pulse passes through the valley. Integrate the mill's speed
-  // instead of multiplying a changing speed by the whole session time.
+  // A slow pulse passes through the valley.
   world.wind=gust(world.time);
-  world.rotor+=dt*(.5+.58*world.wind);
 }
 
 // Only the timber retires. Both landings stay at the original survey height
@@ -46,10 +44,4 @@ export function transition(s){
   const incoming=s.world.entered?ease(1-(s.world.time-s.world.entered)/1.04):0;
   return {departure:s.layout.y,destination:s.layout.y,
     timber:ease((left-1.25)/.93),mist:Math.max(outgoing,incoming)};
-}
-
-// A shared survey of the little suspension walk behind the village.
-// In arrival-portal coordinates, +z faces the room.
-export function villageWalk(sign,t,out){
-  return out.set(sign*(-.72+1.71*t),-.047+.263*t-.167*Math.sin(t*Math.PI),-1.29-.12*t);
 }

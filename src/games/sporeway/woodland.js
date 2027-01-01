@@ -2,10 +2,9 @@ import { MeshBasicMaterial,EqualStencilFunc,ReplaceStencilOp } from 'three';
 import { group } from './craft.js';
 import { lilyOcean } from './ocean.js';
 import { cloudMap } from './ocean-light.js';
-import { bluebellHollow } from './bluebell-hollow.js';
+import { bluebellHollow } from './hollow.js';
 import { dandelionMeadow } from './dandelion-meadow.js';
 import { honeycombHeights } from './hive.js';
-import { horizons } from './horizons.js';
 import { mossVolume } from './moss.js';
 import { V,ease } from './layout.js';
 
@@ -33,7 +32,6 @@ function portal(root,l,b,u){
     colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:128,
     stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
   const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
-  const {cloudy,...shared}=u;
   let ocean,hive,hollow,field;
   return (s,scene,quality)=>{
     const {map,time}=s.world;
@@ -45,10 +43,10 @@ function portal(root,l,b,u){
       hive=honeycombHeights(stage,interior,l,b,u,mask,test);
     hive?.(map===1,quality,s);
     if(!hollow && (map===2 || s.level===9 && s.cheer>(b?.32:.09)))
-      hollow=bluebellHollow(stage,interior,l,b,shared,mask,test);
+      hollow=bluebellHollow(stage,interior,l,b,u,mask,test);
     hollow?.(map===2,quality,s);
     if(!field && (map===3 || s.level===14 && s.cheer>(b?.32:.09)))
-      field=dandelionMeadow(stage,interior,l,b,shared,mask,test);
+      field=dandelionMeadow(stage,interior,l,b,u,mask,test);
     field?.(map===3,height,quality,s);
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
@@ -57,14 +55,13 @@ function portal(root,l,b,u){
   };
 }
 export function woodland(root,layout,uniforms){
-  const skies=horizons();
-  // One small noise volume for moss and stone, one noise picture for the sea.
-  const u={...uniforms,...skies.uniforms,growth:{value:mossVolume()},cloudy:{value:cloudMap()}};
+  // One small noise volume for moss and stone, one noise picture for the rest.
+  const u={...uniforms,veil:{value:0},wind:{value:0},growth:{value:mossVolume()},cloudy:{value:cloudMap()}};
   const a=portal(root,layout,false,u),b=portal(root,layout,true,u);
   return {update(s,quality,scene){
-    skies.update(s,scene);
+    u.veil.value=scene.mist;u.wind.value=s.world.wind;
     a(s,scene,quality);b(s,scene,quality);
   },dispose(){
-    skies.dispose();u.growth.value.dispose();u.cloudy.value.dispose();
+    u.growth.value.dispose();u.cloudy.value.dispose();
   }};
 }

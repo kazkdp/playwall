@@ -26,6 +26,10 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: Bluebell Hollow
+- Decision (Claude, from Kas's art direction): one well-made flower carries the whole world. It is the carpet, the lamps and the way out, and its bulb is the way home. Nothing built by carpenters is left.
+- The flowers are real geometry, not a texture, so this is the heaviest bank so far at about 145-150k triangles. Open: frame time and shimmer of the far flowers on Quest. If it drops, thin `carpet()` and the far row in `giants()` first.
+
 ## 2027-01-01 — Sporeway: Honeycomb Heights
 - Decision (Claude, from Kas's art direction): the second world is a honeycomb city, because hexagonal cells can be traced per pixel with true depth. That gives thousands of rooms without extra triangles.
 - Shared world parts now live in `bank.js`, `village.js` and `hollow-stem.js`, renamed from the grove files. Open: frame time close to a comb on Quest.
