@@ -1,7 +1,7 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { RIBS,unrolled } from './fern.js';
-import { finish,GREEN,BRASS } from './joinery.js';
+import { blend,finish,GREEN,BRASS } from './joinery.js';
 import { moss } from './parts.js';
 
 // One mesh, bent along the live curl. The tag keeps the surface kind and the
@@ -15,13 +15,14 @@ function leaflet(g,t,L,side,rand){
   const long=(.052+.115*Math.sin(Math.PI*Math.min(1,t*.86+.13))**1.3)*(1-.55*t*t),wide=.0205-.008*t;
   const z=(t-.5)*L,x0=side*width(t)*.72,sweep=.34+.3*t+rand()*.05,tone=rand();
   g.tag=tag(LEAF,t);
-  g.grid(6,18,(u,v)=>{
-    const lobes=.72+.28*Math.abs(Math.sin(v*Math.PI*6.5)),w=wide*lobes*Math.sin(Math.PI*Math.min(1,v*.93+.07))**.55;
+  g.grid(4,46,(u,v)=>{
+    // Each leaflet is cut into small round lobes of its own, like a real fern.
+    const cut=Math.abs(Math.sin(v*Math.PI*9)),lobes=.50+.50*cut**.6,w=wide*1.12*lobes*Math.sin(Math.PI*Math.min(1,v*.93+.07))**.55;
     const q=u*2-1,fold=Math.abs(q);
     const x=x0+side*(long*v),d=q*w+long*v*v*sweep;
-    const y=-.002-.011*v+.026*v*v*-1+.0052*fold*(1-v)+.0024*Math.cos(v*40.8)*fold;
-    const c=tone>.5?0x5f9e2c:0x528f2f;
-    g.vertex(x,y,z+d,v>.82?0x9cc84a:c,(.72+.34*v)*(u===.5?1.28:1-.12*fold));
+    const y=-.002-.011*v+.026*v*v*-1+.0052*fold*(1-v)+.0030*(1-cut)*fold;
+    const c=blend(0x3f7a26,0x6ea236,.25*Math.round(tone*4));
+    g.vertex(x,y,z+d,blend(c,0xa8cc58,(v-.62)/.38),(.66+.34*v)*(u===.5?1.34:.80+.24*cut));
   },false);
 }
 function frondGeometry(L){
@@ -32,7 +33,7 @@ function frondGeometry(L){
     const rib=1+.045*Math.cos(a*6);
     g.tag=tag(STEM,v);
     g.vertex(-w*Math.sin(a)*rib,top>0?-.0035+.0035*top-.0022*Math.exp(-((w*Math.sin(a)/.006)**2)):-.0035+top*w*.86*rib,(v-.5)*L,
-      top>.1?0xa9c951:0x7ea23a,.8+.2*top);
+      top>.1?blend(0x8fae48,0xa4c45a,Math.abs(Math.sin(a*3))):blend(0x8a5f34,0x6a8c36,v*3.2),.74+.26*top);
   });
   const count=46;
   for(let i=1;i<count;i++)for(const side of [-1,1])leaflet(g,(i+(side>0?.0:.42))/count,L,side,rand);
@@ -63,7 +64,7 @@ const motion=`
   n=S*n.x+U*n.y+T*n.z;
 `;
 const surface=`
-  float kind=floor(id);
+  float kind=floor(id),at1=fract(id);
   vec3 nv=normalize(mat3(viewMatrix)*n);if(dot(nv,v)<0.){nv=-nv;n=-n;}
   vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.55+sunPath.y*.53,.38));
   float facing=clamp(dot(nv,v),0.,1.);
@@ -73,12 +74,15 @@ const surface=`
     float vein=pow(.5+.5*sin(abs(local.x)*430.-abs(local.y)*500.+local.z*90.),5.);
     c=pigment*(vec3(.46,.5,.44)+.52*max(0.,dot(n,sun)));
     c+=vec3(.42,.62,.08)*pigment.g*(.35+1.1*pow(max(0.,-dot(n,sun)),1.2))*(1.-.65*night);
-    c*=.93+.13*vein;
+    c*=.90+.15*vein+.05*sin(local.z*210.+local.x*60.);
+    c*=mix(vec3(1.06,.98,.80),vec3(.92,1.,.96),.5+.5*sin(at1*37.+sign(local.x)*2.));
     c*=mix(vec3(1.),vec3(1.12,1.02,.7),furl*.7);
     c+=vec3(.8,.95,.75)*(.05*pow(1.-facing,3.)+.13*pow(max(0.,dot(r,sun)),22.))*(1.-.6*night);
   }else{
-    c*=.95+.09*sin(local.x*900.)+.05*sin(local.z*260.+local.x*180.);
-    c+=vec3(.5,.55,.2)*pow(1.-facing,3.)*.3;
+    // Fine ribs, a mottled skin and a pale bloom of down at the edge.
+    float mottle=hash(floor(vec2(local.x*700.,local.z*260.)));
+    c*=.88+.10*sin(local.x*900.)+.06*sin(local.z*61.+local.x*180.)+.10*mottle;
+    c+=vec3(.55,.60,.34)*pow(1.-facing,2.2)*.34*(1.-.6*night);
   }
   float back=abs((.5*len-local.z)-wave*1.4);
   c+=(vec3(1.,.78,.25)+pigment*.6)*1.35*exp(-back*back*520.)*exp(-wave*1.1)*step(wave,3.);

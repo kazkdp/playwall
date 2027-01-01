@@ -70,3 +70,4 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - Decision (Kas): no bridge locks itself, the player's action does, with one hand. Each lock is a single state (`fixed`, `closed`, `hooked`, `pinned`), so a later rescue moment could open one again.
 - Decision (Kas): shared base parts instead of new ones per crossing. `parts.js` holds them. Approved order: step 1 kit, locks, leaf and rope; step 2 older bridges remade from the kit; step 3 new ways to cross and new things to turn.
 - A joined but slack span takes a longer, harder pull to come apart (17 cm for .35 s), so reaching for the cord cannot undo it.
+- Step 2, same day: the bank end of a bridge is one shared part (`doorstep`, placed by docks.js), because Kas judges the connection to the platform first. The fallen log lost its own shader; it is bent and lit like every other piece.
