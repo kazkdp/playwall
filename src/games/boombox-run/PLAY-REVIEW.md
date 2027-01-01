@@ -1,27 +1,28 @@
-# Ocean Commotion play check
+# Ocean Commotion • Quest 3 play check
 
-Have an adult set the wall with clear floor space in front. Try a comfortable
-seated position first, then try standing. No need to step, reach down or duck.
+Try a clear space with the wall anchored and an adult nearby. Start seated.
+A wave or a raised palm starts the music. Nothing requires stepping or jumping.
+Use the usual PlayWall preview. The home ring remains available throughout.
 
-| Song time | What to try | What to observe |
+| Song time | Try this | What to watch and listen for |
 | --- | --- | --- |
-| Greeting | Wave once or move a raised palm forward. | Bop notices you and starts. The tracking position stays on the floor when you look around. |
-| 0–16 s | At 5–11 seconds, sweep one hand outward, up and forward. Curl your fingers. | The matching glove follows while the other stays put. Try the other hand before Bop turns. |
-| 16–32 s | Follow a slow stroke, then try both hands. | Look for separate light rings, moving cones and five dancing bars. Swim early to hear Bop react to your splash. |
-| 32–48 s | Tap with one fingertip, swipe a palm across another bubble, then let one pass. | Look for a starry ripple with a distinct water pop and a note. Missed bubbles rise past your side. Pop both at 43.5 s for a chord and a delighted look back. Try the high and low reaches. |
-| 48–55 s | Lean left a little, or watch without moving. | The clownfish passes your right shoulder. Staying still should make it veer farther out. A lean gets a bubbly sound. Check its nose, belly and tail at the glass, then the sound over your shoulder. |
-| 55–61 s | Try a slight sustained right lean. | The tang passes on the left. Both boots stay planted. Listen for a laugh and the final hit at 62 s. |
-| 61–64 s | Celebrate and return the high five. | The next run starts cleanly with one backing track. |
+| Before the song | Look at Bop, then at the wall. Wave. | Both boots touch the floor and the shadow stays under him. |
+| 0–16 s | Raise one hand, move across and reach forward. Curl a finger. | Bop rises to copy you at 5–11 s. His gaze follows the action. He settles and turns away. |
+| 16–32 s | Swim slowly, then with both arms. | Look for boot bubbles, kicking feet, the moving cones and meter bars. Follow the arch as the wreck appears. |
+| 35–38 s | Push the giant bubble, then reach left and right. | Check the lit glove at 37 s and 38 s with the sound muted. The hand should stay out through each note. |
+| 39–42 s | Sweep up the stairs on the left. Trace the arch with the right hand. | Try a small movement and then just one fingertip. A passing bubble floats clear on a miss. |
+| 43.5–46 s | Open both arms on the paired bubbles. Then tap down twice. | Look for two open gloves, a chord, a proud glance, then left and right drum strokes. |
+| 48–55 s | Lean slightly left when the clownfish appears on the right. | The shoal scatters, Bop leans, and the passing sound follows the fish. First play teaches the lean alone. |
+| 55–61 s | Lean right and reach to the same side twice. | Both bubbles are away from the blue tang. Its nose, fins and tail should cross the glass with no cut edge or double image. |
+| 61–64 s | Celebrate, wave again and keep both palms still for the next bubble section. | One backing track. Resting hands get an occasional pop. On replay, the clownfish also brings two safe-side bubbles. |
 
-## On the headset
+## Comfort and recovery
 
-- Check how much you need to look down to see Bop at your preferred distance.
-  Check that a small seated gesture is enough, including in a short room.
-- Compare the spoken directions with the lit hand, shoulder and headphone.
-  Check the voice level on the built-in speakers.
-- From a safe stationary position, look at both ends of the window during each pass.
-  Check for a cut fin or tail, double images and discomfort. Stop if a pass feels too close.
-- Try lowering your hands and bringing them back. Open and close the system overlay.
-  Listen for a doubled beat or late speech. Confirm the wall and Bop remain anchored.
-- Check frame pacing at 72 and 90 Hz with both hands active, particularly at the
-  bubble pair and fish crossings. Pull the home ring during a pass, then re-enter.
+- Check whether Bop and each arriving bubble can be seen together, particularly in a short room.
+  Try a comfortable sustained lean of about 6 cm. No need to duck. Stay still on one pass.
+  The fish should bank outward. Stop if a pass feels too close.
+- Lower your hands out of view, then bring them back. Try the system overlay and resume.
+  Check for surprise pops, duplicated speech or drift against the beat.
+- Listen on the headset speakers. Check whether you can hear both directions and the quieter ad-libs.
+- With `?perf=1`, check the stair sweep, the pair and both combined crossings at 72 and 90 Hz.
+  Pull the home ring during a crossing. Reopen the game and check for leftover objects or audio.

@@ -3,7 +3,7 @@ import { audioOut } from '../kit.js';
 import guide from './assets/bop.ogg?url';
 import dive from './assets/dive.ogg?url';
 import water from './assets/water.ogg?url';
-import { calls, fish, tempo, clamp } from './chart.js';
+import { calls, fish, tempo, clamp, canSpeak } from './chart.js';
 import { backing, pops } from './groove.js';
 import { transport } from './transport.js';
 
@@ -72,6 +72,13 @@ export function music(head,parent){
   }
   function say(key){
     if(!speech)return;
+    if(clock.playing){
+      if(!canSpeak(clock.beat,2))return;
+      for(const cue of calls){
+        const dt=tempo.seconds(cue.start)-clock.seconds;
+        if(dt<2&&dt>-cue.duration)return;
+      }
+    }
     spokenAt=ctx.currentTime;spokenSlot=slots.indexOf(key);
     play(speech,spokenAt,spokenSlot*2,2,.85);
   }
@@ -80,14 +87,14 @@ export function music(head,parent){
     const gain=play(track,now,offset,track.duration-offset,.88,bus,true);
     for(const e of calls){
       const at=start+tempo.seconds(e.start);
-      if(at+1.78<=now||!speech)continue;
+      if(at+e.duration<=now||!speech)continue;
       const cut=Math.max(0,now-at);
-      play(speech,Math.max(now,at),slots.indexOf(e.voice)*2+cut,1.78-cut,.85);
+      play(speech,Math.max(now,at),slots.indexOf(e.voice)*2+cut,e.duration-cut,.85);
       if(!gain)continue;
       gain.setValueAtTime(.88,Math.max(now,at-.10));
       gain.linearRampToValueAtTime(.43,Math.max(now,at));
-      gain.setValueAtTime(.43,Math.max(now,at+1.32));
-      gain.linearRampToValueAtTime(.88,at+1.78);
+      gain.setValueAtTime(.43,Math.max(now,at+e.duration-.34));
+      gain.linearRampToValueAtTime(.88,at+e.duration);
     }
     for(const f of fish){
       const at=start+tempo.seconds(f.arrival)-2.5,cut=Math.max(0,now-at);
@@ -97,7 +104,7 @@ export function music(head,parent){
   return {
     ready,clock,say,bands,
     wake(){if(ctx.state==='suspended')ctx.resume().catch(()=>{});},
-    start(){silence();clock.start();schedule();},
+    start(){if(dead)return;silence();clock.start();schedule();},
     pause(){if(clock.pause())silence();},
     resume(){if(clock.resume())schedule();},
     finish(){silence();clock.finish();},
@@ -129,7 +136,7 @@ export function music(head,parent){
       if(clock.playing){
         for(const e of calls){
           const t=clock.seconds-tempo.seconds(e.start);
-          if(t>=0&&t<1.78){elapsed=t;slot=slots.indexOf(e.voice);break;}
+          if(t>=0&&t<e.duration){elapsed=t;slot=slots.indexOf(e.voice);break;}
         }
       }
       return elapsed>=0&&elapsed<2?mouth[slot*100+Math.floor(elapsed*50)]||0:0;

@@ -2,13 +2,15 @@ import {AssetManager, DoubleSide, ShaderMaterial} from '@iwsdk/core';
 import clown from './assets/fish-1.glb?url';
 import tang from './assets/fish-2.glb?url';
 import { crossingVertex, crossingFragment } from './bay.js';
+import { fish } from './chart.js';
 import { finish } from './toys.js';
 
 // Clown and tang have the most readable contrasting markings, oversized eyes
 // and compact fins. Each is one vertex-painted mesh with a baked skin.
 export function loadFish(roots,time,pane,alive){
-  return Promise.all([clown,tang].map(async(url,i)=>{
-    const gltf=await AssetManager.loadGLTF(url,'boombox-run-'+(i+1));
+  return Promise.all(fish.map(async({model:id},i)=>{
+    const url=id?tang:clown;
+    const gltf=await AssetManager.loadGLTF(url,'boombox-run-'+(id+1));
     if(!alive())return;
     const model=gltf.scene.clone(true);
     model.traverse(o=>{
@@ -19,7 +21,7 @@ export function loadFish(roots,time,pane,alive){
       o.frustumCulled=false;
       o.material=new ShaderMaterial({
         side:DoubleSide,forceSinglePass:true,vertexColors:true,
-        uniforms:{...pane,time,skin:{value:map},speed:{value:i?10:7.8}},
+        uniforms:{...pane,time,skin:{value:map},speed:{value:id?10:7.8}},
         vertexShader:`
           ${crossingVertex}
           uniform float time,speed;
@@ -32,7 +34,7 @@ export function loadFish(roots,time,pane,alive){
             p.z+=.023*tail*tail*sin(stroke);
             p.y+=.007*fin*sin(time*speed*1.6);
             vec3 n=normal;
-            n.x-=.56*tail*cos(stroke)*n.z;
+            n.x-=tail*(.851*tail*cos(stroke)-.36*sin(stroke))*n.z;
             windowPosition(p);
             N=mat3(modelMatrix)*n; V=cameraPosition-(modelMatrix*vec4(p,1.)).xyz;
             C=color;coord=uv;
@@ -46,15 +48,18 @@ export function loadFish(roots,time,pane,alive){
             windowClip();
             vec3 n=normalize(N),v=normalize(V);
             if(dot(n,v)<0.)n=-n;
-            vec3 key=normalize(vec3(-.45,.8,.55));
+            vec3 key=normalize(vec3(-.45,.85,.38));
             float rim=pow(1.-max(0.,dot(n,v)),3.);
-            vec3 light=mix(vec3(.42,.48,.72),vec3(1.32,1.23,1.06),smoothstep(-.56,.92,dot(n,key)));
-            vec3 c=C*texture2D(skin,coord).rgb*light+rim*vec3(.12,.54,.69);
-            c+=.37*pow(max(0.,dot(n,normalize(key+v))),46.);
+            vec3 light=mix(vec3(.30,.35,.53),vec3(1.18,1.09,.97),smoothstep(-.64,.95,dot(n,key)));
+            light+=vec3(.09,.15,.17)*max(0.,-n.y);
+            vec3 c=C*texture2D(skin,coord).rgb*light+rim*vec3(.045,.236,.285);
+            c+=.19*pow(max(0.,dot(n,normalize(key+v))),46.);
             // Silhouette in the deep, colour at the glass, a wet edge on exit.
             float depth=smoothstep(.18,3.5,-atGlass.z);
             c=mix(c,vec3(.008,.124,.235)+rim*vec3(.07,.39,.47),depth);
-            c+=vec3(.17,.58,.64)*exp(-abs(atGlass.z)*21.)*(.22+rim);
+            c+=vec3(.12,.41,.47)*exp(-abs(atGlass.z)*21.)*(.16+rim);
+            vec3 hot=max(c-.69,vec3(0.));
+            c=min(c,vec3(.69))+.31*hot/(.31+hot);
             gl_FragColor=vec4(c,1.);
             ${finish}
           }`,

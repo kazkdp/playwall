@@ -1,49 +1,44 @@
 # Boombox Run · Ocean Commotion
 
-64-second local revision. Not deployed. Main-wall portal 21, order 261, room game.
-Bop follows the written design pending comparison with the two-panel illustration.
-The original `assets/tentacle-trouble.mp3` is unchanged and never loaded.
+64-second prototype on local `feat/boombox-run`. The initial checkout contained Tentacle Trouble.
+Only the pod commits through upstream `a9a11b2` were brought forward. No production deployment.
+Main-wall portal 21, order 261, room game. Beat Flow and the shared wall are untouched.
 
 ## Running the adventure
 
-- Bop stands about 0.9–1.0 m tall, double the first build. Wave or return
-  his extended high five to start or replay. A palm in the air works too.
-- Beats 10–23 mirror each tracked palm across all three axes and map hand curl
-  to the glove. The old wobbly-arm slot is silent and no longer in the chart.
-- `game.js` anchors Bop to the SDK floor, samples PlayWall palms or grip points,
-  and records a neutral head position at each start. Glass-local +X is player right.
-- `chart.js` owns zero-based beats, phrases, voice calls, launches and arrivals.
-  At 120 BPM the four eight-bar sections begin at beats 0, 32, 64 and 96.
-- `transport.js` reads Web Audio time and handles visibility. `audio.js` schedules
-  the music, voice and Foley separately. All three Ogg reels are original Sound
-  recordings edited for this game. `dive.ogg` runs 64 s at 120 BPM with the final
-  accent at 62 s. `bop.ogg` uses 18 two-second slots and a measured mouth envelope.
-  `water.ogg` has the passing rush, hand splashes and bubble chord accents.
-  The rush uses a head-relative HRTF panner on the PlayWall bus to avoid wiring
-  nodes across the separate game and SDK audio contexts. `groove.js` provides
-  C major pop notes and the local fallback if the new master fails to load.
-- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` build Bop in millimetres.
-  One shared skin and a curved shader display. A pre-ducking analyser controls
-  two recessed drivers (7.5 mm travel), separate light rings and five meter bars.
-  `poses.js` animates the joints, winks, reactions and over-the-shoulder glances.
-- `garden.js` batches reef formations and kelp. `lagoon.js` animates pennants,
-  jellyfish and motes. `bay.js` masks the reef with stencil 0x80. Crossing meshes intersect the viewing
-  ray from each eye with the glass. `models.js` loads the clown and tang on the
-  main thread and preserves shared textures and geometry. All six GLBs remain.
-- `encounters.js` pools soap films, droplet sprays and hit flashes. Palm and tip
-  sweeps trigger a panned pop and pitched tail. Misses drift up and through.
-- `score.js` sizes both fish at 70% of the earlier length. The shoulder route
-  uses an oriented capsule with a 40 cm headset margin. A lean opens the lane.
-  Staying still triggers an extra outside bank. `wake.js` draws the ripples.
-- Normal play has no arrows. Add `?bopCue` in development to compare a small chevron.
-- PlaySystem owns tree disposal. Game code releases the skeleton, sources, audio
-  connections, pending audio fetches and page or session listeners.
+- Wave or return the offered high five to start or replay. Bop is 45–49 cm tall.
+  `game.js` fixes his floor anchor on entry. Each start captures a neutral head pose for play.
+  Glass-local +X is player right. The wall and camera stay anchored.
+- `score.js` fits reach to eye height, depth and side margins. A swept fingertip or palm
+  can pop. After contact, 4.6 cm of displacement readies that contact again at any speed.
+  Reacquisition starts a new segment. A lean over 5.2 cm held for more than 230 ms counts.
+- `chart.js` owns tempo, measured anchors, last beat, phrases, accents, motion envelopes,
+  vocal reservations, dialogue, flights, passes and scenery. `transport.js` maps Web Audio
+  seconds to beats and freezes on visibility loss. Keep `END` aligned with the last anchor.
+- The existing 64 s, 120 BPM `dive.ogg`, two-second voice slots in `bop.ogg`, and
+  `water.ogg` are unchanged. `audio.js` separates the buses and ducks beneath scheduled lines.
+  Mark sung spans in `vocals` before authoring dialogue against a future master.
+- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` keep the same rig, face, analyser,
+  physical speakers and meters. `poses.js` samples each gesture through its contact beat.
+  When facing the reef, Bop's local +X points to the player's left.
+- `encounters.js` pools films, pops and boot trails. Catch a giant, alternate, climb,
+  sweep, open into a chord and drum. The clownfish teaches leaning left. The tang adds
+  two right-side targets. On replay the first pass offers two left-side targets too.
+- `models.js` loads the same two fish. Their deformed capsule keeps a 40 cm head gap.
+  `bay.js` retains the 0x80 stencil and per-eye crossing clip. `wake.js` draws the meniscus.
+  `garden.js` packs the arch, wreck and reef together. `lagoon.js` animates schools and bells.
+- The pod releases audio, listeners and skeleton. PlaySystem owns tree and instance disposal.
+  The existing dev hook `__play().state` exposes run, beat, pose, lastPop and lean.
 
-## Verification and next checks
+## Checks and next steps
 
-- Check both fish passes in stereo, seated reach, controller-free hand tracking,
-  speaker movement, speech level and frame pacing on Quest 3. See PLAY-REVIEW.md.
-- Hardware comfort and sustained 72–90 Hz remain unverified.
-- 22 focused tests and production build passed. IWER verified three-axis copy,
-  both passes, replay and exit. Browser checks covered pause/resume, spectrum,
-  paired pops, player splash reactions and two scene disposal cycles.
+- 30/30 focused tests and production build passed. Existing Zod and chunk warnings remain.
+- At 72 simulated samples per second in four layouts, still palms got 2/15, full and
+  56% reaches 15/15, missing tracking 0/15. Replay with fingertip input got 17/17.
+- Quest 3 IWER with clock seeks exercised startup, mirroring, a pop, both fish,
+  replay and return home with no frame errors. Final glove adjustments were checked
+  with projected pose tests and mono renders. Two WebGL disposals left stable resource counts.
+- In a separate Chromium run, scripted 72 Hz samples drove the game for two full songs.
+  Both 6.3 cm leans registered in both runs, and a mid-pass exit stopped the backing track.
+- Use PLAY-REVIEW.md for physical checks. Stereo comfort, child participation and sustained
+  72–90 Hz still need Quest 3 testing.

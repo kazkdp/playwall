@@ -1,10 +1,10 @@
 import {
   InstancedMesh, Object3D, MeshBasicMaterial, ShaderMaterial, DoubleSide,
-  ConeGeometry, TubeGeometry, CatmullRomCurve3, Vector3,
+  ConeGeometry, TubeGeometry, CatmullRomCurve3, Vector3, Color,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mesh, painted, oval, lathe, stencil, finish, tau } from './toys.js';
-import { hold } from './chart.js';
+import { hold,fish as passes } from './chart.js';
 
 // Little striped reef fish in two schools. All markings and fins share one draw.
 function pennants(root){
@@ -21,7 +21,9 @@ function pennants(root){
   }
   const fish=new InstancedMesh(mergeGeometries(parts),new MeshBasicMaterial({
     vertexColors:true,...stencil,
-  }),20);
+  }),24);
+  const tint=new Color();
+  for(let i=0;i<fish.count;i++)fish.setColorAt(i,tint.setHex(i<14?0xfff7ec:0x368ba3));
   fish.frustumCulled=false;root.add(fish);
   return fish;
 }
@@ -82,23 +84,27 @@ export function lagoon(root,time,w,h){
   }),104);
   motes.frustumCulled=false;root.add(motes);
   const m=new Object3D();
-  return (t,b)=>{
-    const dash=hold(b,95.5,98,117,127);
+  return (t,b,run)=>{
+    const first=passes[0],second=passes[1];
+    const dash=hold(b,first.start-.8,first.start+1,first.arrival-2,first.arrival+2);
+    const scatter=hold(b,second.start-.8,second.start+1,second.arrival,second.end);
     for(let i=0;i<fish.count;i++){
-      const s=i<12?1:-1,a=i*2.41,j=i%12;
-      const phase=.31*t+.084*j+(s>0?0:1.9);
+      const far=i>=14;
+      const s=i<8?1:-1,a=i*2.41,j=i%8;
+      const flee=i<8?dash:scatter;
+      const phase=(far?.165:.31)*t+.084*j+(s>0?0:1.9)+.32*(run%3);
       const heading=Math.cos(phase);
-      m.position.set(s*(Math.sin(phase)*2.22+.25*Math.cos(a)+dash*4.5),
-        (s>0?.42:-.10)+.23*Math.sin(a)+.10*Math.sin(1.22*t+a)+dash*.72,
-        (s>0?-3.05:-2.23)+.49*Math.cos(phase)+.19*Math.sin(a));
+      m.position.set(s*(Math.sin(phase)*(far?4.3:2.22)+.25*Math.cos(a)+flee*3.1),
+        (far?1.22:s>0?.42:-.10)+.23*Math.sin(a)+.10*Math.sin(1.22*t+a)+flee*.88,
+        (far?-5.52:s>0?-3.05:-2.23)+.49*Math.cos(phase)+.19*Math.sin(a));
       m.rotation.set(0,Math.atan2(.22*Math.sin(phase),s*heading)+.19*Math.sin(t*6+a),
-        .09*Math.sin(t*2+a)+s*.42*dash);
+        .09*Math.sin(t*2+a)+s*.42*flee);
       m.scale.setScalar(.69+.24*Math.cos(a));
       m.updateMatrix();fish.setMatrixAt(i,m.matrix);
     }
     fish.instanceMatrix.needsUpdate=true;
     for(let i=0;i<bells.length;i++){
-      const a=t*.31+i*.87;
+      const a=t*.31+i*.87+.67*(run%3);
       bells[i].position.set((.41+.19*i)*w+.24*Math.sin(a)+dash*.92,
         h*.38+.23*Math.sin(a*.88)+.038*Math.cos(t*2.8+i*2.1),-1.83-i*.27);
       bells[i].rotation.z=-.14*Math.sin(a);

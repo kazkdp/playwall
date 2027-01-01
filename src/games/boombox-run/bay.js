@@ -2,6 +2,7 @@ import {
   AlwaysStencilFunc, ReplaceStencilOp, MeshBasicMaterial, ShaderMaterial,
   PlaneGeometry, Matrix4, Vector2,
 } from '@iwsdk/core';
+import { scenery,ramp } from './chart.js';
 import { garden } from './garden.js';
 import { lagoon } from './lagoon.js';
 import { mesh, stencil, finish } from './toys.js';
@@ -40,7 +41,7 @@ export function aperture(root,w,h){
 // Shallow turquoise overhead, tapering into deep blue in the ravine. The
 // ceiling and rolling sand are world surfaces with independent parallax.
 const light=`
-  uniform float time;
+  uniform float time,journey,deep;
   float lace(vec2 p){
     p+=.41*vec2(sin(1.6*p.y+time*.61),cos(1.7*p.x-time*.48));
     vec2 q=vec2(1.2*p.x+.82*p.y,1.31*p.y-.73*p.x);
@@ -49,9 +50,9 @@ const light=`
     return .036/(.048+k*k)+.027/(.045+l*l);
   }
 `;
-function water(root,time,h){
+function water(root,time,h,journey,deep){
   mesh(root,new PlaneGeometry(110,80),new ShaderMaterial({
-    ...stencil,uniforms:{time},
+    ...stencil,uniforms:{time,journey,deep},
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -62,23 +63,26 @@ function water(root,time,h){
       varying vec2 p;
       ${light}
       void main(){
-        vec3 col=mix(vec3(.001,.052,.22),vec3(.006,.48,.74),smoothstep(-3.4,1.4,p.y));
+        vec3 col=mix(vec3(.001,.022,.105),vec3(.006,.41,.68),smoothstep(-2.9,2.8,p.y));
+        col=mix(col,vec3(.002,.044,.213),deep*.61*(1.-smoothstep(-1.,4.,p.y)));
         col=mix(col,vec3(.04,.91,.89),smoothstep(-.3,5.,p.y));
-        vec2 sun=(p-vec2(2.3,4.7))*vec2(.19,.28);
+        vec2 sun=(p-vec2(2.7-journey,4.7))*vec2(.23,.36);
         col+=vec3(.33,.36,.18)*exp(-dot(sun,sun));
-        float x=(p.x-2.3)/(12.-min(9.,p.y))+.022*sin(.24*time);
+        float x=(p.x-2.7+journey)/(9.-min(7.,p.y))+.017*sin(.24*time);
         float rays=pow(.5+.23*sin(x*46.)+.19*sin(x*103.+.24*time)+.08*cos(x*224.),3.);
-        col+=vec3(.27,.52,.43)*rays*smoothstep(-3.9,2.4,p.y);
-        float ceiling=smoothstep(1.5,5.,p.y);
-        col+=ceiling*lace(vec2(.77*p.x,p.y*5.))*.38;
+        col+=vec3(.17,.44,.39)*rays*smoothstep(-3.9,2.4,p.y);
+        col+=vec3(.25,.39,.29)*exp(-42.*x*x)*smoothstep(-2.5,4.,p.y);
+        float ceiling=smoothstep(1.74,4.8,p.y);
+        col+=ceiling*lace(vec2(.77*p.x,p.y*5.))*.31;
+        col*=1.-.12*ceiling;
         gl_FragColor=vec4(col,1.);
         ${finish}
       }`,
   }),0,0,-11);
 
-  const ground=new PlaneGeometry(32,12,100,44).rotateX(-Math.PI/2).translate(0,0,-6);
+  const ground=new PlaneGeometry(32,12,72,36).rotateX(-Math.PI/2).translate(0,0,-6);
   mesh(root,ground,new ShaderMaterial({
-    ...stencil,uniforms:{time},
+    ...stencil,uniforms:{time,journey,deep},
     vertexShader:`
       varying vec3 q;
       void main(){
@@ -86,6 +90,7 @@ function water(root,time,h){
         float bend=q.x+.22*sin(q.z*2.);
         q.y+=.049*q.z+.049*sin(q.x*4.+q.z*3.)+.029*cos(5.*q.z+1.6*q.x);
         q.y+=.12*smoothstep(.2,1.,abs(bend));
+        q.y-=1.82*smoothstep(2.45,6.8,-q.z+.23*sin(q.x*2.));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);
       }`,
     fragmentShader:`
@@ -96,10 +101,12 @@ function water(root,time,h){
         float beds=smoothstep(.23,.91,abs(q.x+.22*sin(q.z*2.))+.14*q.z);
         float caustics=lace(q.xz*4.);
         vec3 sand=mix(vec3(.88,.76,.41),vec3(.14,.55,.54),beds);
-        sand*=.88+.092*ripple+.069*sin(3.*q.x+6.*q.z);
-        sand+=vec3(.46,.56,.42)*caustics;
+        sand*=.82+.074*ripple+.065*sin(3.*q.x+6.*q.z);
+        sand*=1.-.54*deep;
+        sand+=vec3(.27,.39,.32)*caustics;
+        sand*=1.-.40*smoothstep(.12,.48,abs(q.x)+q.z*.24);
         sand=mix(sand,vec3(.008,.30,.44),.69*beds+.1);
-        sand=mix(sand,vec3(.003,.092,.26),smoothstep(.75,5.6,-q.z));
+        sand=mix(sand,vec3(.003,.092,.26),smoothstep(.75,4.3,-q.z));
         gl_FragColor=vec4(sand,1.);
         ${finish}
       }`,
@@ -107,7 +114,16 @@ function water(root,time,h){
 }
 
 export function reef(root,w,h,time){
-  water(root,time,h);
-  garden(root,time,w,h);
-  return lagoon(root,time,w,h);
+  const journey={value:0},deep={value:0};
+  water(root,time,h,journey,deep);
+  garden(root,time,w,h,journey);
+  const life=lagoon(root,time,w,h);
+  const {channel,deep:trench,sunrise}=scenery;
+  return (t,b,run)=>{
+    const swim=ramp(b,channel[0],channel[1]),sink=ramp(b,trench[0],trench[1]);
+    const returnToSun=ramp(b,sunrise[0],sunrise[1]);
+    journey.value=(swim+.95*sink)*(1-returnToSun);
+    deep.value=sink*(1-returnToSun);
+    life(t,b,run);
+  };
 }

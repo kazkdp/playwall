@@ -4,19 +4,19 @@ import {
 } from '@iwsdk/core';
 import { mesh, group, finish, tau } from './toys.js';
 import { crossingVertex, crossingFragment } from './bay.js';
-import { fish,bubbles,clamp,ramp,PAIR } from './chart.js';
-import { bubbleAt,contact,fishAt,fishLength,fishTurn,leaned } from './score.js';
+import { fish,bubbles,clamp,ramp,PAIR,plays,reactions,moves } from './chart.js';
+import { bubbleAt,tryPop,reachProfile,fishAt,fishLength,fishTurn,leaned } from './score.js';
 import { surface } from './wake.js';
 import { melody } from './groove.js';
 import { loadFish } from './models.js';
 
 function soap(root,pane,time,geo){
-  const rupture={value:0};
+  const rupture={value:0},hue={value:0};
   const m=mesh(root,geo,new ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{...pane,time,rupture},
+    transparent:true,depthWrite:false,uniforms:{...pane,time,rupture,hue},
     vertexShader:`
       ${crossingVertex}
-      uniform float time,rupture;
+      uniform float time,rupture,hue;
       varying vec3 n,v;
       void main(){
         vec3 p=position;
@@ -28,7 +28,7 @@ function soap(root,pane,time,geo){
       }`,
     fragmentShader:`
       ${crossingFragment}
-      uniform float time,rupture;
+      uniform float time,rupture,hue;
       varying vec3 n,v;
       void main(){
         windowClip();
@@ -36,7 +36,7 @@ function soap(root,pane,time,geo){
         float f=1.-clamp(dot(N,V),0.,1.);
         vec3 r=reflect(-V,N);
         float film=sin(5.*N.x+3.*N.y+time*1.7)+.5*cos(6.*N.y-1.1*time);
-        float phase=18.*f+4.*N.y+film*1.5;
+        float phase=17.*f+4.*N.y+film*1.5+hue;
         vec3 tint=.54+.46*cos(phase+vec3(.1,2.1,4.3));
         vec3 c=mix(vec3(.16,.59,1.),tint,.87);
         float fringe=pow(.5+.5*cos(phase*2.2),4.)*smoothstep(.18,.61,f);
@@ -47,7 +47,7 @@ function soap(root,pane,time,geo){
                     smoothstep(.17,.29,f)*(1.-smoothstep(.36,.47,f));
         float gleam=glint+arc+.8*smoothstep(.983,.999,dot(r,normalize(vec3(.6,-.78,.42))));
         float rim=smoothstep(.57,.96,f);
-        float a=clamp(.081+.78*f*f+.19*fringe+.29*rim+.90*gleam,0.,1.);
+        float a=clamp(.108+.87*f*f+.19*fringe+.29*rim+.90*gleam,0.,1.);
         c+=vec3(.84,.92,1.)*(gleam+.43*rim);
         // An opening in the film races outwards from the touch.
         float tear=smoothstep(rupture-.075,rupture+.015,f+.079*film+.25);
@@ -56,7 +56,7 @@ function soap(root,pane,time,geo){
       }`,
   }));
   m.visible=false;m.renderOrder=3;
-  return {m,rupture,prev:new Vector3(),order:-1,burst:-1};
+  return {m,rupture,hue,prev:new Vector3(),order:-1,burst:-1};
 }
 
 // A palm strike leaves two short refractive arcs and a spray of four-point
@@ -120,6 +120,15 @@ function spray(root){
   return {
     toss,
     trail(p,t){if(t>lastTrail+.053){lastTrail=t;toss(p,3,.019);}},
+    jets(p){
+      if(p.z<.022)return;
+      for(let i=0;i<2;i++){
+        const q=pool[cursor++%pool.length];
+        q.p.copy(p);q.p.x+=(i-.5)*.027;
+        q.v.set(.08*Math.sin(cursor),.12+.13*i,.046);
+        q.falling=false;q.life=.51;q.size=.007+.003*i;
+      }
+    },
     update(dt){
       let count=0;
       for(const q of pool){
@@ -133,7 +142,7 @@ function spray(root){
       }
       drops.count=count;drops.instanceMatrix.needsUpdate=true;
     },
-    clear(){for(const q of pool)q.life=0;drops.count=lastTrail=0;},
+    clear(){for(const q of pool)q.life=0;drops.count=lastTrail=cursor=0;},
   };
 }
 
@@ -141,16 +150,24 @@ export function encounters(root,pane,time,w,h,sound,alive){
   const swimmers=fish.map(()=>group(root));
   const ready=loadFish(swimmers,time,pane,alive);
   const geometry=new SphereGeometry(1,28,18);
-  const pool=Array.from({length:5},()=>soap(root,pane,time,geometry));
+  // Size for overlapping flights and the final .82 beat of the rupture.
+  let capacity=1;
+  for(let i=0;i<bubbles.length;i++){
+    let j=i+1;
+    while(j<bubbles.length&&bubbles[j].start<=bubbles[i].end+.83)j++;
+    capacity=Math.max(capacity,j-i);
+  }
+  const pool=Array.from({length:capacity},()=>soap(root,pane,time,geometry));
   const sprayFx=spray(root),ripples=surface(root,w,h),tune=melody();
   const wrist=new Vector3(),front=new Vector3(0,0,1);
   let lastSplash=-10,nextSpray=0,strokes=0,acknowledged=false,duetMask=0;
   for(const q of pool)Object.assign(q,popLight(root));
   const passes=fish.map(()=>({held:0,participated:false,reacted:false,avoid:0,length:1}));
   const wake=new Vector3();
-  let previous=-1,trail=0;
+  let previous=-1,trail=0,bootAt=0,fit;
   function reset(base,space){
-    previous=-1;trail=nextSpray=strokes=duetMask=0;lastSplash=-10;acknowledged=false;
+    fit=reachProfile(base,space);
+    previous=-1;bootAt=trail=nextSpray=strokes=duetMask=0;lastSplash=-10;acknowledged=false;
     sprayFx.clear();ripples(null);tune.reset();
     for(const q of pool){q.order=q.burst=-1;q.m.visible=q.flash.visible=false;}
     for(const [i,f] of fish.entries()){
@@ -161,7 +178,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
   function update(dt,b,base,eye,input,state){
     state.bubble=null;state.fish=null;ripples(null);
     const now=time.value;
-    if(b>=32&&b<64&&now>trail){
+    if(state.phase==='swim'&&now>trail){
       for(let i=0;i<2;i++){
         const hand=input.hands[i];
         if(!hand.linked||hand.speed<=.16)continue;
@@ -169,7 +186,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
         if(b-lastSplash>1.52){
           lastSplash=b;sound.splash(i);strokes++;
         }
-        if(strokes>=2&&!acknowledged&&b>36&&b<42){
+        if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]){
           acknowledged=true;sound.say('splash');
         }
       }
@@ -177,19 +194,24 @@ export function encounters(root,pane,time,w,h,sound,alive){
     }
     for(let i=0;i<bubbles.length;i++){
       const e=bubbles[i];
-      if(b<e.start||b>e.end+.83)continue;
+      if(b<e.start||b>e.end+.83||!plays(e,input.run))continue;
       const q=pool[i%pool.length],m=q.m,p=m.position;
       const fresh=q.order!==i;
       if(fresh){
         q.order=i;q.burst=-1;q.rupture.value=0;m.visible=true;
+        q.hue.value=i*.8+.73*(input.run%3);
       }
       if(q.burst<0){
         q.prev.copy(p);
-        bubbleAt(p,e,b,base,eye);
+        bubbleAt(p,e,b,base,eye,fit);
         if(fresh||b-previous>.55)q.prev.copy(p);
         m.scale.setScalar(e.radius*ramp(b,e.start,e.start+.46));
-        const hand=p.z>.02&&input.hands.find((h,k)=>contact(h,p,e.radius+.071,q.prev)||
-          (input.tips&&contact(input.tips[k],p,e.radius+.028,q.prev)));
+        let hand=null;
+        if(b<e.end)for(let k=0;k<2;k++){
+          if(tryPop(input.hands[k],input.tips[k],p,q.prev,e)){
+            hand=input.hands[k];break;
+          }
+        }
         if(hand||b>=e.end){
           q.burst=b;
           q.hit=!!hand;
@@ -198,6 +220,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
           q.flash.scale.setScalar(e.radius*2.5);
           sprayFx.toss(p,hand?24:5,e.radius*.72);
           if(hand){
+            state.lastPop=e.arrival;
             hand.buzz?.(.15,26);
             const note=tune.hit(b,e);
             sound.pop(note,e.side);input.reply=1;input.popAt=b;input.popSide=e.side;
@@ -228,15 +251,15 @@ export function encounters(root,pane,time,w,h,sound,alive){
       run.avoid+=((run.participated?0:1)-run.avoid)*(1-Math.exp(-dt*5));
       const p=fishAt(obj.position,f,b,base,eye,run.length,w,h,run.avoid);
       state.fish=p;
-      const swim=(i?10:7.8)*now;
+      const swim=(f.model?10:7.8)*now;
       obj.rotation.set(.075*Math.cos(swim*.4),-Math.PI*.5+
-        f.side*fishTurn(b-f.arrival)+.07*Math.sin(swim),
+        f.side*fishTurn(b-f.arrival,f.arrival-f.cross)+.07*Math.sin(swim),
         -.10*f.side*run.avoid+.074*Math.sin(swim*.5),'YZX');
       obj.scale.setScalar(run.length/.206*ramp(b,f.start,f.start+1.25));
       wake.copy(p);wake.z-=.34*run.length;
       sprayFx.trail(wake,now);
       // The next silhouette can be visible while the previous rush recedes.
-      if(b>=f.arrival-5)sound.wash(p);
+      if(b>=f.cross-2)sound.wash(p);
       if(p.z>=-.5*run.length)ripples(p,run.length);
       if(p.z>0&&p.z<=run.length*.51&&now>nextSpray){
         nextSpray=now+.075;
@@ -245,7 +268,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
       if(b>f.arrival&&!run.reacted){
         run.reacted=true;
         if(run.participated){
-          input.reply=1;sound.cleared(f.side);
+          state.lean=-f.side;input.reply=1;sound.cleared(f.side);
           sprayFx.toss(wake,15,.12);
         }else input.miss=1;
       }
@@ -254,8 +277,17 @@ export function encounters(root,pane,time,w,h,sound,alive){
     sprayFx.update(dt);previous=b;
   }
   // Emit from the posed gloves independently of the player's tracking.
-  function paddle(hero,b){
-    if(b<32||b>=64||time.value<nextSpray)return;
+  function paddle(hero,b,lift){
+    // Reuse the swimming spray for the little rising pearls under the boots.
+    if(lift>.02&&time.value>=bootAt){
+      bootAt=time.value+(lift<.98?.093:.22);
+      for(const {foot} of hero.sides){
+        foot.getWorldPosition(wrist).applyMatrix4(pane.inverseGlass.value);
+        wrist.y-=.047;
+        sprayFx.jets(wrist);
+      }
+    }
+    if(b<moves.swim[1]-1||b>=moves.swim[3]||time.value<nextSpray)return;
     nextSpray=time.value+.084;
     for(const {hand,s} of hero.sides){
       hand.getWorldPosition(wrist).applyMatrix4(pane.inverseGlass.value);

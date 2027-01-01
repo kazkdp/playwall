@@ -1,17 +1,36 @@
-import {clamp, ramp, smooth} from './chart.js';
+import {clamp, ramp, smooth, strength, moves} from './chart.js';
 
-// Calibration is frozen for a run. Bop stays on the floor near the window.
-// In short rooms use the upper end of the height range and move off centre.
+// Calibrate once at entry. The point between the soles stays anchored even
+// during the hover. Looking around or leaning never moves the demonstration.
 export function placement(base,space){
-  const z=Math.max(.14,Math.min(base.z*.20,base.z-1.2,space.z1-.32));
-  const x=base.x*.64+((base.x>0?-1:1)*(.46-.34*ramp(base.z,.86,1.65)));
-  const scale=2*(.98+.10*clamp((1.5-base.z)/.72));
-  return {x:Math.max(space.x0+.39,Math.min(space.x1-.39,x)),y:space.floorY,z,scale};
+  const z=Math.max(.115,Math.min(base.z*.18,base.z-.94,space.z1-.32));
+  const side=base.x<-.12?1:-1;
+  const x=base.x+side*(.385+.09*ramp(base.z,1.35,2.4));
+  const scale=.99+.075*ramp(base.z,1.25,2.5);
+  const drop=Math.max(.285,Math.min(.46,.26*(base.z-z)));
+  const lift=Math.max(0,base.y-space.floorY-.23*scale-drop);
+  return {x:Math.max(space.x0+.28,Math.min(space.x1-.28,x)),y:space.floorY,z,scale,lift};
+}
+export function buoyancy(b){
+  const copy=strength(b,moves.copyLift),dive=strength(b,moves.dive);
+  const kick=strength(b,moves.swim);
+  return copy*(1+.022*Math.sin((b-10)*1.4))
+    +dive*(1+kick*(.032*Math.sin(b*1.57)-.058)+.021*strength(b,moves.groove)*Math.sin(b*1.57));
+}
+
+// Estimate reach from eye-to-floor distance rather than assuming adult arms.
+// Cap the spread on each side independently when close to a scanned boundary.
+export function reachProfile(base,space){
+  const size=.78+.22*ramp(base.y-space.floorY,.90,1.5);
+  const scale=Math.min(size,.80+.20*ramp(base.z,.55,1.15));
+  return {size,depth:Math.min(size,Math.max(.46,(base.z-.15)/.405)),
+    left:Math.min(scale,Math.max(.35,(base.x-space.x0-.06)/.37)),
+    right:Math.min(scale,Math.max(.35,(space.x1-base.x-.06)/.37))};
 }
 
 export function tracker(){
   return {valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,lift:0,
-    offered:0,across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
+    spent:false,hitX:0,hitY:0,hitZ:0,offered:0,across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
 }
 export function sample(h,p,dt,glass,baseY,tip=false){
   h.wave=0;
@@ -24,6 +43,9 @@ export function sample(h,p,dt,glass,baseY,tip=false){
   h.px=h.linked?h.x:p.x;h.py=h.linked?h.y:p.y;h.pz=h.linked?h.z:z;
   h.x=p.x;h.y=p.y;h.z=z;h.valid=true;
   h.speed=h.linked?distance/dt:0;
+  // One resting palm can catch a bubble. Opening a few centimetres of space
+  // starts another stroke, at any speed. No accumulated tracking jitter.
+  if(h.spent&&h.linked&&(h.x-h.hitX)**2+(h.y-h.hitY)**2+(h.z-h.hitZ)**2>.046**2)h.spent=false;
   const lift=clamp((p.y-baseY+.42)/.43);
   h.lift+=(lift-h.lift)*(h.linked?1-Math.exp(-dt*10):1);
   h.age+=dt;
@@ -76,15 +98,32 @@ export function leaned(state,offset,side,dt){
   return shift>.135||state.held>.23;
 }
 
-export function bubbleAt(p,e,b,base,eye){
+// Latch the hand and its fingertip together. No swept segment across lost
+// tracking, or from an old bubble position across a seek.
+export function tryPop(h,tip,p,prev,e){
+  if(p.z<=.02)return false;
+  const palm=h.linked&&!h.spent&&contact(h,p,e.radius+.071,prev);
+  const finger=tip?.linked&&!tip.spent&&contact(tip,p,e.radius+.028,prev);
+  if(!palm&&!finger)return false;
+  remember(h);
+  if(tip?.valid)remember(tip);
+  return true;
+}
+function remember(h){
+  h.hitX=h.x;h.hitY=h.y;h.hitZ=h.z;h.spent=true;
+}
+
+export function bubbleAt(p,e,b,base,eye,fit){
   const travel=e.arrival-e.start,u=clamp((b-e.start)/travel),drift=Math.max(0,b-e.arrival);
   const side=e.side||-1;
-  const reach=Math.min(.39,Math.max(.21,base.z*.53));
-  const lane=e.side*.235,handY=base.y-.24+e.height;
-  // Enter low and buoyant. Slow down through palm range and float upwards
-  // beyond it, with continuous depth velocity on the arrival beat.
+  const reach=e.reach*(fit?.depth??1);
+  const lane=e.lane*((side<0?fit?.left:fit?.right)??1);
+  const handY=base.y-e.drop*(fit?.size??1);
+  // Approach a single stroke along its arc. The butterfly grows apart while
+  // the drumming pair arrive from below the player's palms.
+  const spread=e.pattern==='butterfly'?.26+.74*ramp(u,.16,.92):1;
   const startY=Math.min(-.09,handY-.13);
-  p.x=base.x*smooth(u)+lane*(1+.33*(1-u))+.044*Math.sin(6.283*u)*(1-u)
+  p.x=base.x*smooth(u)+lane*spread+.036*Math.sin(6.283*u)*(1-u)
       +side*(.18*drift+.06*Math.sin(drift*1.4));
   p.y=startY+(handY-startY)*u+drift*(.075+.032*drift);
   const distance=base.z-reach+1.18;
@@ -107,22 +146,28 @@ export function fishLength(width,height,space,base,side){
 }
 export function fishAt(p,e,b,base,eye,length,width,height,avoiding=0){
   const s=e.side,t=b-e.arrival,u=clamp((b-e.start)/(e.arrival-e.start));
+  const span=e.arrival-e.cross,rate=base.z/span;
   // Match the slope at the glass. A short room needs an earlier slowdown
   // so the safety diversion does not look like a sideways kick at the pane.
-  const approach=.56+(base.z/3-.56)*ramp(t,-5.5,-3);
-  const departure=base.z/3+Math.max(0,.39-base.z/3)*ramp(t,0,2.2);
-  // Through glass at t=-3, through the neutral plane on the arrival beat.
-  const depth=t<-3?(t+3)*approach:t<0?base.z*(1+t/3):t*departure+base.z;
+  const approach=.56+(rate-.56)*ramp(b,e.cross-2.5,e.cross);
+  const departure=rate+Math.max(0,.39-rate)*ramp(t,0,2.2);
+  // Through glass at the crossing beat, through the neutral plane on the arrival beat.
+  const depth=b<e.cross?(b-e.cross)*approach:t<0?base.z*(1+t/span):t*departure+base.z;
   const entry=width*.117;
   const out=ramp(depth,-.32,base.z);
-  const arc=smooth(u)*.10*Math.sin(u*Math.PI*2);
+  // Present a broad flank in the reef before angling through the opening.
+  const arc=.38*(1-ramp(b,e.warn-.7,e.cross))+.07*Math.sin(u*Math.PI*2)*smooth(u);
   // Aim through the original shoulder lane. A lean opens that lane, while
   // staying put forces the fish to bank outwards. Never change sides.
   const shoulder=.28+.30*length;
   const lane=base.x*out+s*(entry+(shoulder-entry)*out+arc+.22*smooth(t/3)
-    +avoiding*.14*ramp(t,-3,-.45)*(1-ramp(t,.6,2.5)));
+    +avoiding*.14*ramp(b,e.cross,e.arrival-.45)*(1-ramp(t,.6,2.5)));
   p.y=(.065+.055*Math.sin(6.283*u))*(1-out)
       +(base.y-.305-.165*length)*out+.035*Math.sin(t*1.35);
+  // Skim over the guide before dipping toward the shoulder. Use the
+  // calibrated eye height, never the live lean, to choose the crest.
+  const crest=Math.min(height*.22,Math.max(.055,base.y+.185));
+  p.y+=crest*ramp(b,e.cross-2.6,e.cross)*(1-ramp(b,e.cross+.42,e.arrival-.18));
   p.z=depth;
 
   // The deformed mesh fits inside a capsule running along local X. Bound
@@ -130,7 +175,7 @@ export function fishAt(p,e,b,base,eye,length,width,height,avoiding=0){
   // YZX rotation makes its y component sin(bank) and x component
   // cos(yaw)*cos(bank). Use the full half-length for z.
   const half=fishSpine(length),gap=HEAD_GAP+fishGirth(length);
-  const dx=half*Math.sin(Math.min(Math.PI/2,fishTurn(t)+.07));
+  const dx=half*Math.sin(Math.min(Math.PI/2,fishTurn(t,span)+.07));
   const dy=Math.max(0,Math.abs(p.y-eye.y)-half*.18);
   const dz=Math.max(0,Math.abs(depth-eye.z)-half);
   const residual=gap*gap-dz*dz-dy*dy;
@@ -140,7 +185,9 @@ export function fishAt(p,e,b,base,eye,length,width,height,avoiding=0){
   return p;
 }
 
-export const fishTurn=t=>.04+.97*(1-ramp(t,-6.5,-3.1))+.22*holdTurn(t);
-const holdTurn=t=>ramp(t,-4,-3)*(1-ramp(t,-3,-1.4));
+export function fishTurn(t,span=3){
+  const since=t+span;
+  return .04+1.09*(1-ramp(since,-3.5,-.1))+.22*ramp(since,-1,0)*(1-ramp(since,0,1.6));
+}
 export const fishSpine=length=>.055*length/.206;
 export const fishGirth=length=>.070*length/.206;

@@ -1,6 +1,6 @@
 import {
   Color, Float32BufferAttribute, Vector3, ShaderMaterial, DoubleSide, TubeGeometry, CatmullRomCurve3,
-  PlaneGeometry, IcosahedronGeometry,
+  PlaneGeometry, IcosahedronGeometry, BoxGeometry, CylinderGeometry,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ramp } from './chart.js';
@@ -8,9 +8,9 @@ import { mesh, painted, oval, stencil, finish, lathe } from './toys.js';
 
 // One vertex-painted reef. The bend attribute lets just the kelp
 // move in the current, leaving the seabed and rocks rigid.
-export function garden(root,time,w,h){
+export function garden(root,time,w,h,journey){
   const pieces=[],tone=new Color(),tip=new Color(0xffed99);
-  let seed=761;
+  let seed=761,layer=0;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function part(g,c,x,y,z,roll=0,sway=0){
     g=painted(g,c,x,y,z,roll);
@@ -19,15 +19,17 @@ export function garden(root,time,w,h){
     // Bake soft darkening into the roots.
     const bend=new Float32Array(p.count);
     for(let i=0;i<p.count;i++){
-      const weight=Math.max(0,p.getY(i)-y);
+      const weight=Math.abs(p.getY(i)-y);
       bend[i]=weight*sway;
       if(sway){
-        const k=.42+.65*Math.min(1,weight*5);
+        const k=.28+.69*Math.min(1,weight*5);
         col.setXYZ(i,col.getX(i)*k,col.getY(i)*k,col.getZ(i)*k);
       }
     }
     g.setAttribute('bend',new Float32BufferAttribute(bend,1));
+    g.setAttribute('layer',new Float32BufferAttribute(new Float32Array(p.count).fill(layer),1));
     pieces.push(g);
+    return g;
   }
   function rock(x,y,z,rx,ry,rz,c){
     const g=new IcosahedronGeometry(1,1);
@@ -82,56 +84,120 @@ export function garden(root,time,w,h){
       if(j>=6)col.setXYZ(i,.12,.008,.08);
     }
   }
-  // An eroded arch behind the swim lane and a series of increasingly
-  // blue outcrops provide landmarks when the viewer looks around the pane.
-  for(let i=0;i<12;i++){
-    const a=Math.PI*i/11;
-    const x=-.61+1.9*Math.cos(a),y=-1.13+2.27*Math.sin(a);
-    rock(x,y,-4.85+.42*Math.sin(a),.54,.47,.51,0x11546a);
-    if(i>3&&i<9&&i%2)staghorn(x,y+.20,-4.59,.34+random()*.4,0xea6062);
+  // Scalloped table coral. A fluted living lip curls over the darker shelf.
+  function plate(x,y,z,k,tilt,c){
+    const g=lathe([[0,-.08],[.63,-.025],[1,.049],[.976,.107],[.86,.112],[.46,.039],[0,.024]],24);
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const a=Math.atan2(p.getZ(i),p.getX(i)),r=1+.11*Math.cos(5*a+y*8)+.067*Math.sin(3*a+x);
+      p.setXYZ(i,p.getX(i)*r,p.getY(i)+.081*Math.sin(5*a+x)*Math.hypot(p.getX(i),p.getZ(i)),p.getZ(i)*r*.76);
+    }
+    g.computeVertexNormals();
+    const col=part(g.scale(k,k,k).rotateX(.23),c,x,y,z,tilt).attributes.color;
+    for(let i=0;i<p.count;i++){
+      if(i%7===3)col.setXYZ(i,1,.73,.29);
+      if(i%7===0||i%7===1)col.setXYZ(i,.23,.021,.092);
+    }
   }
+  // A broken mast leaning over a half-buried hull. The high, ragged stern
+  // comes through the haze as the arch passes to port during the swim.
+  layer=2;
+  function timber(x,y,w,h,a=0,z=0,c=0x123b50){
+    part(new BoxGeometry(w,h,.11),c,x+3.32,y-1.24,-6.35+z,a-.19);
+  }
+  for(let i=0;i<15;i++){
+    const u=i/14-.5;
+    timber(3*u,1.5*u*u-.54*u-.25,.24,.72+.43*u,-u*.88,.23*Math.sin(3*u));
+  }
+  timber(.04,.062,2.8,.091);
+  timber(-1.14,.48,1,.3);timber(-1.18,.72,.94,.084);
+  timber(-.39,.96,.081,2.44);timber(-.24,1.78,1.29,.073,.06);
+  timber(.66,.46,.071,1.44,-.39);timber(.91,.95,.85,.07,-.14);
+  timber(-.84,1.09,.021,2.5,-.39);timber(.65,1.01,.019,2.57,.89);
+  timber(1.53,.26,1.01,.069,.52);
+  for(let i=0;i<7;i++)timber(-.81+.176*i,1.59-.019*i,.18,.23+random()*.32,.06,-.06,0x376778);
+  for(let i=0;i<5;i++)part(new CylinderGeometry(.046,.046,.12,8).rotateX(Math.PI/2),
+    0x67abba,2.46+i*.39,-1.24-i*.069,-6.05);
+  rock(3.38,-2.12,-6.39,2.28,.81,1.27,0x164962);
+  // Eroded basalt, offset pillars, a deep notch, and fronds hanging down
+  // into the light. A single contiguous silhouette leaves the lane open.
+  layer=1;
+  for(let i=0;i<15;i++){
+    const a=Math.PI*i/14;
+    const x=-1.24+1.77*Math.cos(a),y=-1.33+2.53*Math.sin(a)+.29*Math.cos(a);
+    const k=.305+.21*Math.pow(Math.cos(a),2)+.12*random();
+    rock(x,y,-4.39+.29*Math.sin(a),k*1.22,k,k*1.29,i%2?0x166271:0x104665);
+    if(i===4||i===10)staghorn(x,y+.23,-4.23,.57,0xf16a61);
+    if(i>6&&i<12){
+      for(let j=0;j<3;j++)leaf(x+.14*j,y-.23,-4.1,.22+.57*random(),0x13716b,Math.PI-.15+random()*.36);
+    }
+  }
+  rock(-3.54,-.47,-4.68,1.45,1.93,1.24,0x193e61);
+  rock(.57,-1.43,-4.57,1.08,1.11,.96,0x194359);
+  layer=0;
   for(let i=0;i<18;i++){
     const x=(i-9)*1.18;
-    rock(x,-2.65,-7.8-random(),1.2,1.1+random()*1.48,1.2,0x0d4564);
+    rock(x,-3.38,-8.4-random(),1.2,1.41+random()*1.62,1.2,0x0d4564);
   }
-  // Asymmetric shelves and distinct species instead of repeating a border.
-  for(const s of [-1,1]){
-    for(let j=0;j<5;j++){
-      const z=-.35-.83*j;
-      const k=Math.min(1.26,h/.86)*(.29-.156*z);
-      const x=s*(w*(.46+.059*random())-.37*z);
-      const y=-h*.53+.04*z+k*(.12+.47*random()+(j===3?.58:0));
-      rock(x+s*.29*k,y-.64*k,z,k*.92,k*.94,k*.69,0x173356);
-      rock(x,y-.29*k,z+.07*k,k*.74,k*.52,k*.62,0x116065);
-      for(let i=0;i<6;i++){
-        const r=k*(.21+random()*.28);
-        const a=-s*.13+(random()-.5)*.48;
-        const x0=x-s*k*(.49+.14*random()),y0=y+k*(.14-i*.12);
-        part(oval(r,r*.16,.72*r,10),i%2?0xd43e82:0xb649a3,x0,y0,z+.22*k,a);
-        part(oval(.96*r,r*.113,.71*r,10),i%2?0xff887b:0xffac56,x0,y0+.063*r,z+.22*k,a);
-      }
-      for(let i=0;i<5;i++){
-        const t=i/4;
-        leaf(x+s*(t-.21)*k,y-.02*k,z-.23*k,(.56+random()*.90)*k,
-          [0x00ac89,0x01d4aa,0x32bb76][i%3],s*(.45-.89*t));
-      }
-      if((j+(s>0?1:0))%2===0)staghorn(x-s*.19*k,y,z+.28*k,k*(.86+random()*.42),j%2?0xff7041:0xfe4367);
-      else for(let i=0;i<5;i++)
-        sponge(x+(i-2)*.204*k,y,z+.29*k,k*(.46+.51*random()),i%2?0xfa7227:0xf54165);
-      // Short, luminous anemones on the near ledge.
-      if(j<4)for(let i=-4;i<=4;i++){
-        const r=k*(.18+random()*.26),a=i*.27;
-        const xx=x-s*.36*k,yy=y-.21*k,zz=z+.53*k;
-        part(oval(k*.046,r,k*.044,7),0x5847af,xx,yy,zz,a);
-        part(oval(.049*k,.047*k,.049*k,6),i%2?0x31fff6:0xffdeb2,xx-r*Math.sin(a),yy+r*Math.cos(a),zz);
+
+  // Distinct clusters rather than a mirrored row. A close sponge garden,
+  // an outcrop of scroll coral, an overhanging grove and a distant sea fan.
+  const unit=Math.min(1.23,Math.max(.68,h/.98));
+  function outcrop(side,depth,offset,rise,size,species){
+    const x=side*(.436*w+offset),y=-h*.51+unit*rise,z=-depth,k=size*unit;
+    rock(x+side*.28*k,y-.74*k,z-.14*k,1.04*k,1.02*k,.71*k,0x143554);
+    rock(x,y-.32*k,z,.79*k,.59*k,.64*k,0x146171);
+    rock(x-side*.42*k,y-.57*k,z+.28*k,.47*k,.33*k,.41*k,0x137976);
+    for(let j=0;j<8;j++){
+      const a=j/7;
+      leaf(x+side*(a-.39)*k,y-.01*k,z-.24*k,(.51+random()*1.06)*k,
+        [0x089c95,0x17b89b,0x43c789,0x137f94][j%4],side*(.5-.97*a));
+    }
+    if(species==='fan'||species==='shelf'){
+      staghorn(x-side*.19*k,y,z+.24*k,k*(species==='fan'?1.07:.68),species==='fan'?0xff5264:0xff9756);
+      for(let j=0;j<6;j++)plate(x-side*(.41+.09*random())*k,y+k*(.13-.117*j),z+.46*k,
+        k*(.21+random()*.29),side*(.10-random()*.39),j%2?0xfb636b:0xff9233);
+    }else{
+      for(let j=0;j<7;j++){
+        const a=j/6;
+        sponge(x+side*(a-.51)*k,y-.07*k,z+.25*k,k*(.45+.78*random()),j%2?0xf44964:0xff823a);
       }
     }
+    if(depth>2)return;
+    const xx=x-side*.36*k,yy=y-.27*k,zz=z+.59*k;
+    for(let j=-6;j<=6;j++){
+      const r=k*(.15+random()*.25),a=j*.21;
+      part(oval(k*.04,r,k*.039,6),0x6a43c3,xx,yy,zz,a);
+      part(oval(.048*k,.048*k,.048*k,6),j%2?0x45ffe4:0xffcb97,xx-r*Math.sin(a),yy+r*Math.cos(a),zz);
+    }
+  }
+  outcrop(-1,.51,.03,.045,.35,'sponge');
+  outcrop(-1,1.43,.57,.29,.51,'fan');
+  outcrop(-1,2.94,.94,.14,.93,'shelf');
+  outcrop(1,.72,.13,.24,.49,'shelf');
+  outcrop(1,1.98,.81,.09,.62,'sponge');
+  outcrop(1,3.15,2.15,.38,.79,'sponge');
+  // A few small curls at the edge of the upper-left canopy.
+  for(let i=0;i<9;i++){
+    const x=-.51*w-i*.09;
+    rock(x,h*.90,-1.15,.22,.19,.27,0x125775);
+    leaf(x,h*.82,-1.09,.15+.29*random(),i%2?0x1bbe9a:0x098e83,3.3+.33*random());
+  }
+  // Crevice in the right shelf. A tiny hermit crab peers out behind the lip.
+  const cx=.395*w,cy=-h*.51+.13*unit,cz=-.36;
+  part(oval(.061,.044,.045,10),0xe65032,cx,cy,cz);
+  part(oval(.044,.057,.052,10),0xf5a349,cx+.024,cy+.024,cz-.034);
+  for(const s of [-1,1]){
+    part(oval(.024,.023,.025,8),0xfe6347,cx+s*.071,cy-.007,cz+.02);
+    part(oval(.013,.027,.013,8),0xffc561,cx+s*.021,cy+.037,cz+.019);
+    part(oval(.012,.015,.013,8),0x101e41,cx+s*.021,cy+.053,cz+.027);
+    part(oval(.004,.004,.004,6),0xffffff,cx+s*.02,cy+.061,cz+.036);
   }
   // Five-armed sea stars and small banks of tumbled stones on the sand.
   const sand=(x,z)=>-h*.52-.04+.049*z+.049*Math.sin(4*x+3*z)+.029*Math.cos(5*z+1.6*x)
     +.12*ramp(Math.abs(x+.22*Math.sin(2*z)),.2,1);
   for(const s of [-1,1]){
-    for(let j=0;j<18;j++){
+    for(let j=0;j<12;j++){
       const z=-.48-2.15*random(),x=s*(.32*w-.35*z+.21*(random()-.5));
       const radius=.018+.055*random();
       part(oval(radius,.59*radius,.78*radius,6),j%2?0x2f949a:0x75bcad,x,sand(x,z),z);
@@ -146,13 +212,18 @@ export function garden(root,time,w,h){
   }
   const geo=mergeGeometries(pieces);
   mesh(root,geo,new ShaderMaterial({
-    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time},
+    side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey},
     vertexShader:`
-      attribute float bend;
-      uniform float time;
+      attribute float bend,layer;
+      uniform float time,journey;
       varying vec3 tint;
       void main(){
         vec3 p=position;
+        if(layer>.5){
+          float arch=1.-step(1.5,layer);
+          p.x-=journey*mix(1.15,1.96,arch);
+          p.z+=journey*mix(.59,.82,arch);
+        }
         p.x+=bend*sin(time*1.46+p.y*6.+p.z*2.7+p.x*.8);
         vec3 n=normalize(normal);
         float sun=smoothstep(-.49,.97,dot(n,normalize(vec3(.31,.85,.4))));
@@ -162,7 +233,11 @@ export function garden(root,time,w,h){
         base+=sun*vec3(.16,.34,.32)*.052/(.066+k*k);
         base+=pow(1.-abs(n.z),3.)*vec3(.022,.074,.091);
         vec3 haze=mix(vec3(.002,.057,.18),vec3(.006,.39,.56),smoothstep(-1.9,2.6,p.y));
-        tint=mix(base,haze,depth*.87);
+        float shaft=.5+.5*sin(3.*p.x-1.3*p.y+time*.21);
+        base*=.79+.22*shaft+.086*sin(4.*p.x+3.*p.z);
+        float fog=depth*.75;
+        if(layer>1.5)fog=mix(.98,.40,smoothstep(.48,1.66,journey));
+        tint=mix(base,haze,fog);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`varying vec3 tint;void main(){
