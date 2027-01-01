@@ -203,6 +203,9 @@ export function travellers(root,uniforms){
     const contact=log?(log.piece?settle(log.piece):0)-log.pulse*tapDepth:0;
     const peek=hero?ease((a.wait-.12)*4)*ease((.86-a.wait)*4):0;
     const notice=a?.notice?Math.sin(Math.PI*clamp((t-a.notice)*2,0,1)):0;
+    // On a single rope they hold both arms out and teeter.
+    const teeter=kind==='rope'&&mode==='walk'?ease(a.u*9)*ease((1-a.u)*9):0;
+    if(teeter)acting.z=Math.max(acting.z,teeter*(1.5+.16*Math.sin(f*6.1)));
     const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
     const turn=a&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
@@ -210,7 +213,7 @@ export function travellers(root,uniforms){
     dummy.position.copy(p);
     orientFeet(dummy,a,yaw);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
-    const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
+    const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
     const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
     const danger=s.bird.mode==='carry'||s.bird.mode==='land'||s.bird.mode==='swoop';

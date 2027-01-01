@@ -1,5 +1,5 @@
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
-import { responsive } from './craft.js';
+import { paint,responsive } from './craft.js';
 import { hiveSky,hiveMaterial } from './hive-light.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
@@ -7,6 +7,7 @@ import { groveSky,groveMaterial } from './grove-light.js';
 import { frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
 import { material as clock } from './clocks.js';
 import { ropework } from './linkage.js';
+import { KNOTS } from './rope.js';
 import { leafy,varnish } from './frond.js';
 import { surface as lacquer } from './coracle.js';
 import { finish } from './joinery.js';
@@ -17,7 +18,7 @@ import { finish } from './joinery.js';
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=u=>[
-  ropework(u),leafy(u),varnish(u),
+  paint(u),ropework(u),ropework(u,{},undefined,'',KNOTS),leafy(u),varnish(u),
   hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,finish(u).mat,
   hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),

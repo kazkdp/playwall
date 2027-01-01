@@ -1,7 +1,7 @@
 import { advice } from './boat.js';
 import { vineHint } from './vine.js';
 import { hintFor,slot } from './scales.js';
-import { turnLeft } from './wheels.js';
+import { heart,turnLeft } from './wheels.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
   ShaderMaterial,DoubleSide,DynamicDrawUsage } from 'three';
 import { V,ease } from './layout.js';
@@ -112,15 +112,20 @@ export function effects(root){
       }
       const fern=s.track.fern;
       if(fern&&!fern.pinned&&s.clock>4){
-        // Trace the move that helps now: unroll the tip, or fetch the acorn.
-        const held=s.palms.some(h=>h.held===fern.acorn),k=(t*.5)%1;
-        if(fern.ready){
-          if(!held){v.lerpVectors(fern.acorn.pos,fern.hold,ease(k*1.3));dot(v.x,v.y+.07+.1*Math.sin(Math.PI*Math.min(1,k*1.3)),v.z,.0075*ease((1-k)*5),0xffea75)}
-          for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(fern.hold.x+.05*Math.cos(q),fern.hold.y+.008,fern.hold.z+.05*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
-        }else if(fern.rest>1){
-          v.copy(fern.centre);v.z+=ease(k*1.3)*Math.min(.34,fern.end.z-fern.centre.z);
-          dot(v.x,v.y+fern.radius+.03,v.z,.0075*ease((1-k)*5),0xffea75);
+        // Trace the pull from the curl all the way into the dish.
+        const k=(t*.45)%1,q=ease(k*1.3);
+        if(fern.rest>1){
+          v.copy(fern.acorn.pos);v.lerp(fern.hold,q);
+          dot(v.x,v.y+.05+.10*Math.sin(Math.PI*q)*(1-fern.near),v.z,.0075*ease((1-k)*5),0xffea75);
         }
+        if(fern.near>.2)for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(fern.hold.x+.05*Math.cos(q),fern.hold.y+.008,fern.hold.z+.05*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+      }
+      const line=s.track.rope;
+      if(line&&!line.hooked){
+        // From the loop over to the bollard, which wears a ring of lights.
+        const k=(t*.45)%1,q=ease(k*1.3),{post}=line;
+        for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*(3+5*line.near);dot(post.x+.045*Math.cos(q),post.y+.012,post.z+.045*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
+        if(line.idle>1&&s.clock>4){v.lerpVectors(line.ring,post,q);dot(v.x,v.y+.03+.16*Math.sin(Math.PI*q),v.z,.0075*ease((1-k)*5),0xffea75)}
       }
       const ferry=s.track.boat;
       if(ferry&&ferry.rest>1&&s.clock>4){
@@ -132,7 +137,12 @@ export function effects(root){
       if(bloom&&!bloom.closed&&s.clock>4){
         // Sweep the short way round from a golden petal to its place.
         const f=bloom.list.find(f=>!f.fixed),k=(t*.45)%1;
-        if(f&&f.rest>.8){
+        if(f?.ready){
+          // Down onto the button, then a ripple where it lands.
+          const top=heart(f),q=ease(k*1.6);
+          dot(f.c.x,top+.022+.10*(1-q),f.c.z,.0080*ease((1-k)*4),0xffea75);
+          if(k>.6)for(let i=0;i<9;i++){const a=i/9*Math.PI*2,r=.022+.05*(k-.6);dot(f.c.x+r*Math.cos(a),top+.016,f.c.z+r*Math.sin(a),.004*(1-k)*2.5,0xffd336)}
+        }else if(f&&f.rest>.8){
           const q=f.angle-(bloom.roll?0:f.bend*f.side)+turnLeft(f)*ease(k*1.3),r=f.reach*(bloom.roll?1.25:.86),up=r*Math.cos(q);
           dot(f.c.x+r*Math.sin(q),f.c.y+(bloom.roll?up:.035),f.c.z+(bloom.roll?0:up),.0075*ease((1-k)*5),0xffea75);
         }
@@ -170,7 +180,12 @@ export function effects(root){
           }
         };
         for(const q of ends)ring(socketPoint(q.to),q===chain.lean||chain.lean?.to===q.to);
-        if(!held&&s.clock>4){
+        if(chain.joined){
+          // Everything is hooked up. Only the cord is left to pull.
+          const {cord}=chain,k=(t*.6)%1;
+          if(!cord.held)dot(cord.pos.x,cord.pos.y-.07-.15*ease(k*1.3),cord.pos.z,.0080*ease((1-k)*5),0xffea75);
+          for(let i=0;i<12;i++){const q=i/12*Math.PI*2+t*3;dot(cord.pos.x+.036*Math.cos(q),cord.pos.y-.05,cord.pos.z+.036*Math.sin(q),.0040,i%3?0xffd336:0xfff3ae)}
+        }else if(!held&&s.clock>4){
           // Show one next move: a waiting piece, or the end still in the gap.
           const root=chain.near.link,parts=root&&component(root.p);
           const tail=parts?.at(-1),open=tail?tail.x[tail.flip?0:tail.x.length-1]:chain.near.p;

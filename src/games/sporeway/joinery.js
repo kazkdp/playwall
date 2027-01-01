@@ -4,7 +4,7 @@ import { WIDE,crest } from './wheels.js';
 
 // Everything the turning and swinging crossings are made of: one surface
 // shader, the path that joins like a ball in a socket, bark, hooks and rings.
-export const PETAL=1,PATH=2,SEED=3,GREEN=4,DEW=5,BARK=6,CAP=7,CUT=8,HULL=9,LAMP=10,SILK=11,BRASS=12;
+export const PETAL=1,PATH=2,SEED=3,GREEN=4,DEW=5,BARK=6,CAP=7,CUT=8,HULL=9,LAMP=10,SILK=11,BRASS=12,RINGS=13,YARN=14;
 // The path and its rims stand proud of the banks by this much.
 export const LIFT=.003;
 // A shade between two colours, in steps, so the palette stays small.
@@ -60,6 +60,20 @@ const surface=`
   else if(kind==10.)c=pigment*(.72+.42*facing+.5*night)+c*.2;
   else if(kind==11.)c=pigment*(.62+.35*max(0.,dot(n,sun))+.4*pow(spark,6.))*mix(vec3(1.),vec3(.6,.72,1.),night*.5);
   else if(kind==12.)c=c*.42+pigment*sky*(.35+.65*pow(1.-facing,2.))+vec3(1.,.86,.55)*(pow(spark,36.)*1.1+.2*pow(spark,5.))*day;
+  else if(kind==13.){
+    // A sawn top: rings that wander round the heart, and a few dry cracks.
+    vec2 q=local.xz;float a=atan(q.x,q.y),far=length(q)*(1.+.045*sin(a*3.+.7)+.025*sin(a*5.+2.)),w=fwidth(far);
+    float year=sin(far*1000.+1.6*sin(far*210.)+.5*sin(a*9.)),late=smoothstep(.1,.95,year)*(1.-smoothstep(.0012,.004,w));
+    float ray=sin(a*64.+5.*sin(far*90.))*smoothstep(.008,.03,far);
+    float split=exp(-pow(sin(a*1.5+.4+.25*sin(far*80.))*far*330.,2.))*smoothstep(.016,.05,far)*(1.-smoothstep(.0008,.003,w));
+    c*=1.03-.24*late+.03*ray-.5*split;
+    c*=mix(vec3(.82,.70,.58),vec3(1.),smoothstep(.004,.034,far));
+    c+=sky*.05*pow(1.-facing,2.);
+  }else if(kind==14.){
+    // Laid cord, with a pale halo of loose fibres.
+    c*=.93+.16*hash(floor(local.xy*1700.)+floor(local.zx*1700.));
+    c+=vec3(.26,.18,.08)*pow(1.-facing,3.)*day;
+  }
   c+=vec3(.62,.4,.14)*focus*pow(1.-facing,2.)*.5;
   float front=abs(out1-wave*.62);
   c+=vec3(1.,.72,.2)*.75*exp(-front*front*900.)*exp(-wave*1.9)*step(wave,3.)*glow;

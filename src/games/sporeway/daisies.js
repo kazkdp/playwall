@@ -1,7 +1,8 @@
 import { Mesh } from 'three';
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,spline } from './craft.js';
-import { LOG,WIDE,crest } from './wheels.js';
+import { LOG,PROUD,WIDE,crest } from './wheels.js';
+import { pushpin } from './parts.js';
 import { PETAL,PATH,SEED,GREEN,DEW,BARK,CAP,CUT,LIFT,finish,ribbon,landing,limb,barkSkin,tuft,blend } from './joinery.js';
 
 // Four flowers and a log for wheels.js to turn. Each is one draw, plus its
@@ -251,15 +252,20 @@ function cradles(w,floor){
   });
   return g;
 }
+// How high the lock button sits in each heart, and what it looks like.
+const seats={daisy:[.0160,'red'],lily:[.0172,'rose'],poppy:[.0200,'gold'],toadstool:[.0266,'red'],log:[LOG.axis-.001,'wood']};
 export function daisies(parent,s,u){
   const w=s.track.wheels,root=group(parent),{floor}=s.layout,still=finish(u);
-  const shapes=new Map();
+  const shapes=new Map(),pins=new Map();
   const views=w.list.map(f=>{
     const own=finish(u,1),key=[f.look,f.side,f.reach.toFixed(4),f.look==='toadstool'||w.roll?f.i:0].join();
     if(!shapes.has(key))shapes.set(key,blooms[f.look](f,random(811+f.i)).geometry());
     const stem=w.roll?null:stalk(f,floor).mesh(root,still.mat);
     const turn=group(root);turn.add(new Mesh(shapes.get(key),own.mat));
-    return {f,own,turn,stem};
+    const [seat,look]=seats[f.look],press=finish(u);
+    if(!pins.has(look))pins.set(look,pushpin(look).geometry());
+    const pin=new Mesh(pins.get(look),press.mat);turn.add(pin);
+    return {f,own,turn,stem,pin,press,seat};
   });
   if(w.roll)views.push({stem:cradles(w,floor).mesh(root,still.mat)});
   // The same joint is laid into both banks.
@@ -269,13 +275,15 @@ export function daisies(parent,s,u){
   return k=>{
     root.visible=k>.001;
     plates.position.y=-.02*(1-ease(k));
-    for(const {f,own,turn,stem} of views){
+    for(const {f,own,turn,stem,pin,press,seat} of views){
       const grow=Math.max(.001,ease(k*1.5-(f?.i??0)*.12));
       if(stem){stem.scale.y=grow;stem.position.y=floor*(1-grow)-(f?.dip??0)}
       if(!f)continue;
       turn.scale.setScalar(grow);
       turn.position.set(f.c.x,floor+(f.c.y-floor)*grow-f.dip+(w.roll?LIFT:0)+(w.roll?.003:.009)*f.up,f.c.z);
       if(w.roll)turn.rotation.z=-f.angle;else turn.rotation.y=f.angle;
+      pin.position.y=seat-.0015+PROUD*f.rise*(1-f.pin);
+      press.focus.value=f.ready?1+.8*Math.sin(s.clock*6):0;
       const {closed,wave}=f.part,late=f.at*.16;
       own.focus.value=f.focus;
       own.call.value=!f.fixed&&s.phase==='crossing'?.4+.4*Math.sin(s.clock*3.4-f.i*1.3):0;

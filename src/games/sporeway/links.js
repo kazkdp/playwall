@@ -7,7 +7,7 @@ import { V,clamp,ease } from './layout.js';
 // The acorn hangs at CUP below the treads, clear of every foot.
 export const NODES=13,HEAD=.022,CUP=.042;
 const last=NODES-1,up=V(0,1,0);
-const slack=1.045,taut=1.005;
+const slack=1.045,HANGS=.10,DRAW=.13,taut=1.005;
 const a=V(),b=V(),t=V(),axis=V(),goal=V();
 const low=p=>p.flip?1:0,high=p=>p.flip?0:1;
 const tip=(p,end)=>p.x[end?last:0];
@@ -31,7 +31,12 @@ export function chain(layout,start,end,kinds,units=kinds.length){
       link:[null,null],spin:[0,0],open:[0,0],heading:-sign*Math.PI/2,turned:0,from:0,wave:9,sliding:false};
   });
   const c={pieces,units,tight:slack,near:{peg:true,p:start.clone(),link:null},far:{peg:true,p:end.clone(),link:null},
-    clicks:0,closed:false,closedAt:0,hum:0,lean:null,time:0};
+    clicks:0,joined:false,closed:false,closedAt:0,hum:0,lean:null,time:0};
+  // A cord on the bank nearer the player. Only a good pull on it, with the
+  // whole span hooked up, draws the bridge tight.
+  const near=Math.abs(layout.eye.z-start.z)<Math.abs(layout.eye.z-end.z),bank=near?start:end,out=near?1:-1;
+  const eyelet=V(bank.x-sign*.10,bank.y-.012,bank.z+out*.022),rest=eyelet.clone().add(V(0,-HANGS,out*.012));
+  c.cord={eyelet,rest,out,pos:rest.clone(),vel:V(),held:0,recover:false,pull:0,focus:0,wave:9,tick:0};
   for(let i=0;i<4;i++)for(const p of pieces)frame(p,1);
   return c;
 }
@@ -155,15 +160,47 @@ function join(s,q){
   rebase(s,parts);
   for(const h of s.palms)if(h.held&&parts.includes(h.held))h.buzz?.(.6,48);
   s.emit('click',p,c.clicks++);
-  if(bottom(parts)&&top(parts)){
-    c.closed=true;c.closedAt=c.time;
-    parts.forEach((v,i)=>{
-      const e=s.track.edges[i];
-      e.link=v;e.length=e.arc=v.length*taut;e.start=at(v,0);e.end=at(v,last);
-      e.b=i===parts.length-1?s.track.last:i+1;
-    });
-    s.emit('tight',parts[1]?.x[6]??p);
+  if(bottom(parts)&&top(parts)){c.joined=true;s.emit('lean',c.cord.pos)}
+}
+// The cord is all the way out, so the bridge is as tight as it gets.
+function tighten(s){
+  const c=s.track.chain,parts=component(c.near.link.p);
+  c.closed=true;c.closedAt=c.time;c.cord.wave=0;
+  parts.forEach((v,i)=>{
+    const e=s.track.edges[i];
+    e.link=v;e.length=e.arc=v.length*taut;e.start=at(v,0);e.end=at(v,last);
+    e.b=i===parts.length-1?s.track.last:i+1;
+    // One light runs the whole way over, piece after piece.
+    v.wave=-.14*i;v.from=v.flip?v.length/2:-v.length/2;
+  });
+  s.emit('click',c.cord.pos,3);s.emit('tight',parts[1]?.x[6]??parts[0].x[6]);
+}
+function haul(s,dt){
+  const c=s.track.chain,k=c.cord;k.wave+=dt;
+  let hand=null;
+  for(const h of s.palms){
+    if(h.held===k&&(!h.grip||h.lost>.14)){k.held&=~h.bit;h.held=null}
+    if(h.seen&&h.press&&!h.held&&!h.passenger&&!h.locked&&!c.closed&&h.contact.distanceTo(k.pos)<.055){
+      h.held=k;k.held|=h.bit;h.offset.subVectors(k.pos,h.contact).clampLength(0,.02);h.buzz?.(.1,20);s.emit('rustle',k.pos);
+    }
+    if(h.held===k)hand=h;
   }
+  k.focus+=((hand?1:0)-k.focus)*(1-Math.exp(-dt*8));
+  // It gives a few centimetres before the span is whole, and no more.
+  const most=HANGS+(c.joined?DRAW:.03);
+  if(hand?.seen){
+    a.addVectors(hand.contact,hand.offset).sub(k.eyelet);
+    a.clampLength(HANGS*.5,most);a.add(k.eyelet);k.pos.lerp(a,1-Math.exp(-dt*26));k.vel.setScalar(0);
+  }else{
+    // Made fast, it hangs out at its full length.
+    a.copy(k.rest);if(c.closed)a.y-=DRAW;
+    a.sub(k.pos).multiplyScalar(70).addScaledVector(k.vel,-7);
+    k.pos.addScaledVector(k.vel.addScaledVector(a,dt),dt);
+  }
+  k.pull=c.closed?1:c.joined?clamp((k.pos.distanceTo(k.eyelet)-HANGS)/DRAW,0,1):0;
+  const tick=Math.floor(k.pull*6);
+  if(tick>k.tick){s.emit('creak',k.eyelet);hand?.buzz?.(.15+.05*tick,16)}k.tick=tick;
+  if(c.joined&&!c.closed&&k.pull>.94){if(hand){hand.held=null;hand.press=false;k.held=0;hand.buzz?.(.6,48)}tighten(s)}
 }
 
 // A soft pose, never a rigid one. Verlet carries the wobble around it.
@@ -290,7 +327,7 @@ function part(s,p,end){
   const q=p.link[end];
   if(!q)return;
   if(q.peg)q.link=null;else q.p.link[q.end]=null;
-  p.link[end]=null;p.free=.55;p.turned=.55;p.strain=0;
+  p.link[end]=null;s.track.chain.joined=false;p.free=.55;p.turned=.55;p.strain=0;
   p.heading=0;
   s.emit('pop',tip(p,end));
 }
@@ -298,8 +335,10 @@ function part(s,p,end){
 export function link(s,dt){
   const c=s.track.chain;c.time+=dt;
   const reach=s.layout.assist?.2:.165,touch=s.layout.assist?.05:.038;
+  haul(s,dt);
   let ends=sockets(c);
   for(const h of s.palms){
+    if(h.held===c.cord)continue;
     if(h.press&&!h.held&&!h.passenger&&!h.locked)grab(s,c,h);
     if(!h.held)continue;
     const p=h.held;
@@ -318,7 +357,7 @@ export function link(s,dt){
       if(q&&q.d<reach*.6){join(s,q.q);ends=sockets(c)}
     }
   }
-  if(c.closed)c.tight+=(taut-c.tight)*(1-Math.exp(-dt*6));
+  c.tight+=(slack+(taut-slack)*c.cord.pull-c.tight)*(1-Math.exp(-dt*(c.closed?6:12)));
   const groups=[];
   for(const p of c.pieces){
     p.free=Math.max(0,p.free-dt);
@@ -375,26 +414,28 @@ export function link(s,dt){
   }
   for(const p of c.pieces)if(!p.home)frame(p,.2);
   if(best&&tip(best.from,best.end).distanceTo(socketPoint(best.to))<touch)join(s,best);
-  for(const h of s.palms)if(h.held&&!h.held.home){
+  for(const h of s.palms)if(h.held?.x&&!h.held.home){
     a.addVectors(h.contact,h.offset);
     // Let go rather than drag a tied bridge across the room.
     const p=h.held,away=a.distanceTo(p.x[h.node]),g=component(p),base=bottom(g),far=top(g);
     let pulled=away>.075;
     // Carrying a tied piece well off its line means "I want this one back".
-    if(!c.closed&&(base||far)){
+    if(!c.joined&&(base||far)){
       const i=g.indexOf(p),d=(measure(g.slice(0,i))+(p.flip?last-h.node:h.node)*p.length/last)*c.tight;
       reachOut(c,(base??far).p,base?1:-1,base?d:measure(g)*c.tight-d,goal);
       pulled||=goal.distanceTo(a)>.23;
     }
+    // Hooked up at both ends it takes a long, hard pull, never a slip.
+    if(c.joined)pulled=away>.17;
     p.strain=pulled&&!c.closed?p.strain+dt:0;
-    if(!c.closed&&(p.strain>.16||away>.17)&&p.link.some(Boolean)){
+    if(!c.closed&&(p.strain>(c.joined?.35:.16)||away>.17&&!c.joined)&&p.link.some(Boolean)){
       const parts=g,i=parts.indexOf(p);
       if(base)part(s,p,low(p));
       else if(far)part(s,p,high(p));
       else if(parts.length>1)part(s,p,i?low(p):high(p));
       continue;
     }
-    if(away>.17){s.emit('creak',h.contact);drop(h)}
+    if(away>(c.joined&&!c.closed?.3:.17)){s.emit('creak',h.contact);drop(h)}
   }
   for(const p of c.pieces)for(const e of [0,1]){
     const lit=ends.some(q=>q.from===p&&q.end===e||q.to.p===p&&q.to.end===e)?1:0;

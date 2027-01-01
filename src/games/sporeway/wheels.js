@@ -2,13 +2,16 @@ import { V,clamp,ease } from './layout.js';
 
 // Turntables stand in the gap: flowers and toadstools that spin on their
 // stalks, or logs that roll in their cradles. Each carries one stretch of
-// path, and there is a single way round that joins it to its neighbours.
+// path, and there is a single way round that joins it to its neighbours. Once
+// it lines up a button rises in its heart, and pressing that locks it.
 // Every joint is a ball in a socket: the path arrives as a half round tongue
 // and leaves from a half round notch, both struck from the same centre, so
 // they fit at any angle between two flowers.
 export const WIDE=.046;
 export const LOG={r:.066,axis:.047};
 const TAU=Math.PI*2,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+// The button stands this far up when it waits for a finger.
+export const PROUD=.019;
 const first=[1.35,-2.2,-1.15,2,-1.6],a=V();
 // How high the path stands above its joints, 0 at the heart, 1 at a joint.
 export const crest=(look,t)=>look==='log'?0:look==='toadstool'?.021*(1-t*t):look==='poppy'?.008*ease(1-t):.0105*ease(1-t);
@@ -23,7 +26,7 @@ export function wheels(layout,parts,{looks,roll=false,geared=false}){
       // Alternate flowers lean towards the player and away.
       const side=(i%2?1:-1)*-layout.sign,c=V(start.x+side*bow,start.y-(roll?LOG.axis:0),start.z+d*(2*i+1));
       const f={part,i:w.list.length,at:i,side,c,d,look:looks[i],goal:0,angle:first[w.list.length%5]*(roll?1.25:1),speed:0,held:0,recover:false,
-        fixed:false,free:true,wave:9,focus:0,rest:0,notch:0,dip:0,push:0,up:1,reach:roll?LOG.r:Math.hypot(d,bow),bend:Math.atan2(bow,d)};
+        fixed:false,ready:false,pin:0,rise:0,wave:9,focus:0,rest:0,notch:0,dip:0,push:0,up:1,reach:roll?LOG.r:Math.hypot(d,bow),bend:Math.atan2(bow,d)};
       part.list.push(f);w.list.push(f);
       part.path.push(V(c.x,start.y,c.z),V(start.x,start.y,start.z+2*d*(i+1)));
     }
@@ -48,6 +51,9 @@ const ahead=(w,f,p)=>w.roll?p.y-f.c.y:p.z-f.c.z;
 const bearing=(w,f,p)=>Math.atan2(p.x-f.c.x,ahead(w,f,p));
 const off=(w,f,p)=>Math.hypot(p.x-f.c.x,ahead(w,f,p));
 const beside=(w,f,p,room)=>w.roll?Math.abs(p.z-f.c.z)<f.d:Math.abs(p.y-f.c.y)<room;
+// The height of the path at the heart, where the button sits.
+export const heart=f=>f.part.start.y+.003+crest(f.look,0)-f.dip;
+const nearPin=(f,p)=>{const up=p.y-heart(f);return up>-.035&&up<.055&&Math.hypot(p.x-f.c.x,p.z-f.c.z)<.042};
 export function spin(s,dt){
   const w=s.track.wheels;
   for(const part of w.parts)part.wave+=dt;
@@ -59,9 +65,11 @@ export function spin(s,dt){
     let best=0,found=null;
     for(const f of w.list){
       const r=off(w,f,h.contact)-f.reach-(w.roll?.045:.03);
-      if(!f.part.closed&&beside(w,f,h.contact,.075)&&r<best){best=r;found=f}
+      if(!f.fixed&&beside(w,f,h.contact,.075)&&r<best){best=r;found=f}
     }
     if(!found)continue;
+    // Pinching the raised button is as good as pushing it down.
+    if(found.ready&&nearPin(found,h.contact)){found.pin=1;h.press=false;continue}
     h.held=found;found.held|=h.bit;h.twist=wrap(found.angle-bearing(w,found,h.contact));
     h.buzz?.(.1,20);s.emit('rustle',h.contact);
   }
@@ -86,12 +94,11 @@ export function spin(s,dt){
     f.rest=f.held||Math.abs(f.speed)>.1?0:f.rest+dt;
     const left=wrap(f.goal-f.angle);
     if(hands)want/=hands;
-    if(f.fixed){
-      // Set, but a firm turn still frees it until the path is whole.
-      if(hands&&Math.abs(want)>.3){f.fixed=false;s.emit('pop',f.c)}
-      f.speed+=(left*260+(hands?want*30:0)-f.speed*19)*dt;
-    }else if(hands){
-      f.speed+=(clamp(want*20,-7,7)-f.speed)*(1-Math.exp(-dt*24));
+    if(f.fixed)f.speed+=(left*260-f.speed*19)*dt;
+    else if(hands){
+      // It leans into place under the fingers, so the spot is easy to feel.
+      const pull=Math.abs(left)<.2&&Math.abs(want)<.3?left*.8:0;
+      f.speed+=(clamp((want+pull)*20,-7,7)-f.speed)*(1-Math.exp(-dt*24));
       // Geared flowers push their neighbours round the other way.
       if(w.geared)for(const o of part.list)if(Math.abs(o.at-f.at)===1&&!o.fixed&&!o.held)o.speed+=(-f.speed*.85-o.speed)*(1-Math.exp(-dt*14));
     }else{
@@ -100,15 +107,23 @@ export function spin(s,dt){
     }
     const last=f.angle;
     f.angle+=f.speed*dt;
-    if(!f.fixed&&!closed&&(!f.free||Math.abs(left)>.24)){
-      f.free=false;
-      const now=wrap(f.goal-f.angle),crossed=left*now<=0&&Math.abs(left)<.5;
-      if((Math.abs(now)<.07||crossed)&&Math.abs(f.speed)<4.5){
-        f.fixed=true;f.free=true;f.wave=0;f.angle=f.goal-now;
-        for(const h of s.palms)if(h.held===f){f.held&=~h.bit;h.held=null;h.press=false;h.buzz?.(.6,48)}
+    const level=!f.fixed&&Math.abs(wrap(f.goal-f.angle))<(f.ready?.16:.07)&&Math.abs(f.speed)<(f.ready?3:1.1);
+    if(level&&!f.ready){s.emit('lean',f.c);for(const h of s.palms)if(h.held===f)h.buzz?.(.3,26)}
+    f.ready=level;
+    // Push the button down with a finger, a palm or a fist.
+    if(f.ready){
+      for(const h of s.palms)if(h.seen&&!h.locked&&h.velocity.y<-.03&&[h.contact,h.tip,h.p].some(p=>p&&nearPin(f,p)))f.pin+=-h.velocity.y*dt/PROUD;
+      if(f.pin>=.9){
+        f.fixed=true;f.ready=false;f.wave=0;
+        for(const h of s.palms){
+          const on=h.held===f;if(on){f.held&=~h.bit;h.held=null;h.press=false}
+          if(on||h.seen&&nearPin(f,h.p))h.buzz?.(.6,48);
+        }
         s.emit('click',f.c,w.list.filter(q=>q.fixed).length);
       }
     }
+    if(f.fixed)f.pin=1;else f.pin=clamp(f.pin,0,1)*Math.exp(-dt*3);
+    f.rise+=((f.ready?1:0)-f.rise)*(1-Math.exp(-dt*(f.fixed?40:13)));
     // Loose ones float a little above their sockets and drop in with a knock.
     f.up+=((f.fixed?0:1)-f.up)*(1-Math.exp(-dt*(f.fixed?26:9)));
     // A soft tick for every petal that passes.
