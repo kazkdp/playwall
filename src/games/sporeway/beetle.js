@@ -1,10 +1,8 @@
 import { Clay,TAU,group,spline } from './craft.js';
 import { SHELL,LEG,glass,lacquer,wingShape } from './insects.js';
 import { V,clamp,ease } from './layout.js';
-import { place } from './landing.js';
-import { sample,supported } from './track.js';
 import { react } from './reactions.js';
-import { busy,hang,onBridge,turnTo } from './trouble.js';
+import { beside,busy,ground,hang,onBridge,turnTo } from './trouble.js';
 
 // Somebody is going the wrong way. A great horned beetle climbs over the rim
 // near the far bank and marches at the queue, shoving whoever is in front
@@ -12,15 +10,6 @@ import { busy,hang,onBridge,turnTo } from './trouble.js';
 // else, or hold a hand in its way and it turns round.
 const LONG=.072,SPEED=.062,MOST=3;
 const at=V(),next=V(),pull=V();
-// The path under a place on the crossing, and which way it slopes.
-function ground(s,z,out){
-  const e=s.track.edges.find(e=>supported(e)&&z>=e.start.z-.001&&z<=e.end.z+.001);
-  if(!e)return null;
-  let a=0,b=1;
-  for(let i=0;i<9;i++){const m=(a+b)/2;if(place(e,m,out).z<z)a=m;else b=m}
-  return e;
-}
-export function beside(h,p,r){return h.seen&&!h.locked&&h.contact&&h.contact.distanceTo(p)<r}
 export const beetle={
   // Before any hand can reach for the bridge below it.
   claim(s,t,h){
