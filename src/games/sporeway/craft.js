@@ -128,9 +128,9 @@ export function spline(points,steps){
   out.push(points[last]);return out;
 }
 // A surface that warms up near a hand, and sends a wave of light when used.
-export function responsive(u,skin,glow=0){
+export function responsive(u,skin,glow=0,extra=''){
   const own={focus:{value:0},glow:{value:glow},wave:{value:9}};
-  return {...own,mat:paint({...u,...own},'','',skin,{},'uniform float focus,glow,wave;')};
+  return {...own,mat:paint({...u,...own},'','',skin,{},'uniform float focus,glow,wave;'+extra)};
 }
 
 // One shader family for painted timber, fabric and velvet. Directional

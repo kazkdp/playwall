@@ -75,7 +75,7 @@ What mattered most was how objects connected across height and depth. Even with 
 
 ## Keep the crossing within reach
 
-Set both ledges to the same surveyed height once. The first and last nodes of every crossing have zero vertical offset. Keep changes of slope inside the route, including slides, seesaws and flower platforms. While celebrating, retire the timber and leave the platforms in place.
+Set both ledges to the same surveyed height once. The first and last nodes of every crossing have zero vertical offset. Keep changes of slope inside the route, including flower and toadstool platforms. While celebrating, retire the timber and leave the platforms in place.
 
 Give each loose piece its own reachable resting place and enough space for fingertips on a compact rack. Grip at the visible wood or leaf, carry it from that point and release over the socket. Check both the silhouette and the actual pickup position after changing a piece’s profile.
 

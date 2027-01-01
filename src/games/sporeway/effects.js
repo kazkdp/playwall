@@ -1,5 +1,5 @@
 import { advice } from './boat.js';
-import { vineHint,podPoint } from './vine.js';
+import { vineHint } from './vine.js';
 import { hintFor,slot } from './scales.js';
 import { turnLeft } from './wheels.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
@@ -7,7 +7,7 @@ import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object
 import { V,ease } from './layout.js';
 import { orientFeet,palmPoint } from './hands.js';
 import { component,sockets,socketPoint } from './links.js';
-import { compatible,sample } from './track.js';
+import { compatible } from './track.js';
 
 export function effects(root){
   const o=new Object3D(),color=new Color(),v=V();
@@ -100,7 +100,7 @@ export function effects(root){
         }
       }
       for(const e of s.track.edges){
-        if(e.kind==='link'||e.piece||e.kind==='air'||(e.kind==='hand'&&e.assist))continue;
+        if(e.linked||e.kind==='link'||e.piece||(e.kind==='hand'&&e.assist))continue;
         let active=false,near=false;
         for(const p of s.track.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
         if(!active && e.kind!=='hand' && s.clock<7) continue;
@@ -133,8 +133,8 @@ export function effects(root){
         // Sweep the short way round from a golden petal to its place.
         const f=bloom.list.find(f=>!f.fixed),k=(t*.45)%1;
         if(f&&f.rest>.8){
-          const q=f.angle+Math.PI-Math.atan2(bloom.bow,bloom.d)*-1+turnLeft(f)*ease(k*1.3),r=bloom.reach*.86;
-          dot(f.c.x+r*Math.sin(q),f.c.y+.035,f.c.z+r*Math.cos(q),.0075*ease((1-k)*5),0xffea75);
+          const q=f.angle-(bloom.roll?0:f.bend*f.side)+turnLeft(f)*ease(k*1.3),r=f.reach*(bloom.roll?1.25:.86),up=r*Math.cos(q);
+          dot(f.c.x+r*Math.sin(q),f.c.y+(bloom.roll?up:.035),f.c.z+(bloom.roll?0:up),.0075*ease((1-k)*5),0xffea75);
         }
       }
       const weights=s.track.scales;
@@ -144,20 +144,12 @@ export function effects(root){
         if(need==='nut'&&nut){v.lerpVectors(nut.pos,slot(weights,0,V()),q);dot(v.x,v.y+.05+.12*Math.sin(Math.PI*q),v.z,size,0xffea75)}
         if(need==='cup')dot(weights.knob.x,weights.knob.y-.03-.2*q,weights.knob.z,size,0xffea75);
       }
-      const nap=s.track.sleeper;
-      if(nap&&s.clock>4&&nap.rest>1.2&&(!nap.attached||s.track.edges[0].drowsy)){
-        // Little sparks scribble back and forth over its side: tickle here.
-        const mid=nap.x[6];
-        for(let i=0;i<3;i++)dot(mid.x+nap.inward*.065,mid.y+.03+.02*Math.sin(t*9+i*.5),mid.z+.07*Math.sin(t*4.5+i*.22),.0065-.0015*i,0xffea75);
-      }
-      const pea=s.track.vine;
-      if(pea&&s.clock>4){
-        // Draw the arc that the pod should follow from where it hangs.
-        const way=vineHint(s),k=(t*.45)%1;
+      for(const pea of s.track.vine?.list??[])if(s.clock>4){
+        // Draw the arc that the boat should follow from where it hangs.
+        const way=vineHint(s,pea),k=(t*.45)%1;
         if(way){
           const q=pea.angle+(way*pea.limit-pea.angle)*ease(k*1.3);
-          podPoint(pea,pea.inward*.09,0,0,v);
-          dot(v.x,pea.pivot.y-pea.length*Math.cos(q)+.02,pea.pivot.z+pea.length*Math.sin(q),.0075*ease((1-k)*5),0xffea75);
+          dot(pea.p.x+pea.inward*.09,pea.pivot.y-pea.length*Math.cos(q)+.02,pea.pivot.z+pea.length*Math.sin(q),.0075*ease((1-k)*5),0xffea75);
         }
       }
       const bridge=s.track.draw;
@@ -209,14 +201,6 @@ export function effects(root){
       const y=l.y+.68-((i*.57+t*1.15)%1.05);
       const x=l.x+.42*Math.sin(i*2.1)+(.045+.09*s.world.wind)*(l.y-y);
       dot(x,y,l.sill+l.span*((i*.618)%1),.00155*rain,0xa7d0f4,9);
-    }
-    // Warm pin lights follow the Guide, even on moving surfaces.
-    if(s.lit && s.phase==='crossing')for(const e of s.track.edges) if(e.piece && !e.roof){
-      for(let j=0;j<=8;j++){
-        sample(e,j/8,v);
-        const wave=Math.sin(j*.8-t*5);
-        dot(v.x+(j%2?1:-1)*.051,v.y+.012,v.z,.004+.002*wave,0x78fffb);
-      }
     }
     sparks.instanceMatrix.needsUpdate=true;
     if(sparks.instanceColor)sparks.instanceColor.needsUpdate=true;

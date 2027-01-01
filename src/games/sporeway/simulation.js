@@ -5,7 +5,6 @@ import { graph,choose,readyTime,tapTime,testEnd,mechanisms,supported } from './t
 import { link } from './links.js';
 import { unroll } from './fern.js';
 import { sail,hopIn } from './boat.js';
-import { tickle } from './snooze.js';
 import { swing } from './vine.js';
 import { weigh } from './scales.js';
 import { spin } from './wheels.js';
@@ -21,7 +20,7 @@ const foot=V(),rim=V();
 const empty=[];
 // How the hands play each kind of crossing. The others are built from timber.
 const plays=[['chain',link],['fern',unroll],['draw',draw],['boat',sail],['wheels',spin],
-  ['scales',weigh],['vine',swing],['sleeper',tickle]];
+  ['scales',weigh],['vine',swing]];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
   // Roll once per trip. The visual load never changes the puzzle mass.
@@ -50,8 +49,8 @@ export function start(s,index){
   track.exit.end.z+=track.exit.length;
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],entry));
   const bird={mode:'away',time:0,p:V(),home:V(),from:V(),victim:null,done:false};
-  Object.assign(s,{def,level:index,track,folk,bird,clock:0,gate:null,gateCool:0,arrived:0,
-    phase:'opening',cheer:0,nextHint:7,farewell:0,door:0,lit:false});
+  Object.assign(s,{def,level:index,track,folk,bird,clock:0,arrived:0,
+    phase:'opening',cheer:0,nextHint:7,farewell:0,door:0});
   advanceLight(s,0);
   for(const h of s.palms) h.held=h.passenger=null;
 }
@@ -89,7 +88,7 @@ export function board(s,a,h){
     if(cost<best && clearPalm(s,a,h,u,v)){best=cost;a.px=u;a.pz=v;if(!cost)break}
   }
   if(!Number.isFinite(best))return false;
-  const caught=a.mode==='fall'||a.mode==='return'||a.mode==='flight'||a.mode==='pinch';
+  const caught=a.mode==='fall'||a.mode==='return'||a.mode==='pinch';
   a.push=a.destination=a.gag=a.focus=a.drop=null;a.test=0;a.tapped=a.deployed=a.jam=false;
   a.caught=caught;
   if(caught)react(a,'catch',s.clock,.76);
@@ -192,7 +191,7 @@ function stepOff(s,a,dt){
   const {track}=s;
   for(let i=-1;i<track.edges.length;i++){
     const e=i<0?track.exit:track.edges[i];
-    if(e.gap||e.roof||e.kind!=='exit'&&!supported(e)) continue;
+    if(e.gap||e.kind!=='exit'&&!supported(e)) continue;
     for(let k=0;k<=24;k++){
       const t=k/24;
       place(e,t,tmp);
@@ -281,8 +280,6 @@ function rescue(s,a){
       a.edge=s.track.exit;a.u=0;
     } else if(!supported(a.edge) && a.edge!==s.track.entry){
       a.edge=s.track.entry;a.u=.04;
-    } else if(a.edge.kind==='air'){
-      a.edge=s.track.exit;a.u=0;
     } else a.u=clamp(a.u+.09,0,.98);
     return;
   }
@@ -331,13 +328,12 @@ function walk(s,a,dt){
     return;
   }
   const left=(1-a.u)*e.length;
-  const next=e.b===s.track.last?s.track.exit:choose(s,e.b,a);
+  const next=e.b===s.track.last?s.track.exit:choose(s,e.b);
   const last=e===s.track.exit;
-  const slide=e.kind==='chute'||e.kind==='bank';
-  let speed=a.spec.speed*(1+.072*Math.sin(a.seed))*(slide?2.24:1);
+  let speed=a.spec.speed*(1+.072*Math.sin(a.seed));
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
-  // Reserve space across a seam too, including when two branches merge.
+  // Reserve space across a seam too.
   for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch' && b.mode!=='perch'){
     const sep=a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
@@ -361,39 +357,11 @@ function walk(s,a,dt){
   if(hand)blocked=true;
   // Panic never crosses an unsupported seam or reverses into a follower.
   const gag=s.clock>=a.cue&&s.clock<a.until?a.gag:null;
-  const back=gag==='reverse'&&!slide&&!last;
+  const back=gag==='reverse'&&!last;
   if(gag==='dash'||gag==='late'&&s.clock-a.cue>.76)speed*=1.82;
   if(back)speed*=1.43;
   if(gag==='freeze'||gag==='hide'||gag==='duck'||gag==='trip'||gag==='catch'||
       gag==='late'&&s.clock-a.cue<.76)blocked=true;
-  if(e.kind==='flower' && !e.lit){
-    if(a.type==='glow'||s.lit || a.wait>2){e.lit=true;s.lit=true;s.emit('chime',a.p)}
-    else if(a.u>.17) blocked=true;
-  }
-  if((e.kind==='seesaw'||e.kind==='flower') && a.u>.95 && e.amount<.955) blocked=true;
-  if(e.kind==='flower') {
-    for(const b of s.folk) if(b.edge===e && b!==a && b.mode==='walk' && b.u>a.u) speed*=.94;
-  }
-  // Reserve a landing before launching into a merge. A shorter branch
-  // yields to a walker already descending the long route.
-  if(next?.kind==='air' && left<.025){
-    const landing=choose(s,next.b,a);
-    if(!landing) blocked=true;
-    for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='pinch' && b.mode!=='palm'){
-      if(b.edge===next || b.edge===landing && b.u*b.edge.length<.09) blocked=true;
-      if(b.edge.b===next.b && b.edge!==next && (1-b.u)*b.edge.length<.35) blocked=true;
-    }
-  }
-  if(next?.kind==='flower'){
-    if(next.amount>.045) blocked=blocked||left<.085;
-    for(const b of s.folk) if(b.edge===next && b!==a && b.mode==='walk' && left<.083) blocked=true;
-  }
-  if(e.kind==='spring' && a.u>.91 && !a.charged){
-    if(!a.charging){a.charging=.22;s.emit('creak',a.p)}
-    e.pulse=Math.min(1,a.spec.mass*.68);a.charging-=dt;
-    if(a.charging<=0){a.charged=true;a.charging=0}
-    else blocked=true;
-  }
   if(last && s.arrived===s.folk.length-1 && a.u>.49 && !a.farewell){
     if(!a.bye){a.bye=1.28;a.wave=1.28;s.farewell=s.clock;s.emit('hello',a.p)}
     a.bye-=dt;blocked=true;if(a.bye<=0) a.farewell=true;
@@ -436,7 +404,7 @@ function walk(s,a,dt){
   a.u=Math.min(1,a.u+step/e.length);
   const beat=Math.floor(a.pace*2);
   a.pace+=Math.abs(step)/a.spec.stride;
-  if(beat!==Math.floor(a.pace*2) && a.p.z>-.12 && !slide)
+  if(beat!==Math.floor(a.pace*2) && a.p.z>-.12)
     s.emit(e.kind==='entry'?'moss':'step',a.p,a.type);
   place(e,a.u,a.p);
   place(e,a.u+.023,ahead);
@@ -464,9 +432,6 @@ function walk(s,a,dt){
     }
   } else if(next){
     a.edge=next;a.u=0;a.wait=0;
-    if(a.type==='glow'){s.lit=true;next.lit=true}
-    if(next.kind==='air'){mode(a,'flight');s.emit('bounce',a.p,a.type)}
-    if(next.kind==='chute') s.emit('slide',a.p);
   }
 }
 function updateActor(s,a,dt){
@@ -525,17 +490,6 @@ function updateActor(s,a,dt){
     }
     case 'perch': wait(s,a,dt);break;
     case 'fall': rescue(s,a);break;
-    case 'flight': {
-      const glide=a.type==='parasol',t=Math.min(1,a.age/(glide?1.48:.83));
-      a.u=t;place(a.edge,t,a.p);
-      a.p.y+=4*t*(1-t)*(glide?.13:.265/a.spec.mass);
-      if(t===1){
-        const n=choose(s,a.edge.b,a);
-        if(n && free(s,a,a.p)) land(s,a,n,0);
-        else fall(s,a);
-      }
-      break;
-    }
   }
   // Once a step-off starts, the supporting hand cannot recapture the
   // same feet on their way to the board.
@@ -577,12 +531,6 @@ function tick(s,dt){
     }
   }
   s.door=Math.max(0,s.door-dt*.66);
-  s.gateCool-=dt;
-  for(const e of s.track.edges) if(e.kind==='gate' && e.piece && s.gateCool<=0){
-    for(const h of s.palms) if(h.seen && !h.grip && h.tip.distanceTo(e.end)<.16 && h.velocity.length()>.045){
-      s.gate=!s.gate;s.gateCool=.7;s.emit('snap',e.end);break;
-    }
-  }
   mechanisms(s,dt);
   for(const a of s.folk) updateActor(s,a,dt);
   if(s.def.bird) visit(s,dt,fall);

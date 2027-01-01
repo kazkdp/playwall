@@ -1,7 +1,7 @@
 import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { sample,supported } from './track.js';
-import { GIRTH } from './snooze.js';
+import { LOG,crest } from './wheels.js';
 
 // Where a traveller comes down when a hand lets go. Everything solid that
 // one can see below them counts: both platforms to their rims, finished
@@ -37,31 +37,33 @@ export function perchPoint({kind,on,u,x,z},out){
     at(Math.max(0,u-.03),out);at(Math.min(1,u+.03),next);
     const level=Math.hypot(next.x-out.x,next.z-out.z)>Math.abs(next.y-out.y)*1.3;
     at(u,out);
-    // A caterpillar is as round as it is long.
-    if(on.girth)out.y+=GIRTH*on.girth;
     return level&&!on.slot;
   }
   if(kind==='flower'){
+    // Flowers and toadstools are domed, and turn with whoever stands there.
     const c=Math.cos(on.angle),n=Math.sin(on.angle);
-    out.set(on.c.x+x*c+z*n,on.c.y+.006-on.dip,on.c.z+z*c-x*n);
+    out.set(on.c.x+x*c+z*n,on.c.y+.002+crest(on.look,Math.min(1,Math.hypot(x,z)/on.reach))-on.dip,on.c.z+z*c-x*n);
   }else if(kind==='cup')out.set(on.cups[1].x+x,on.cups[1].y+.002,on.cups[1].z+z);
   else out.set(on.x+x,on.y,on.z+z);
   return true;
 }
-// Round tops: flowers, the free cup, tree stumps and the toadstool.
+// Round tops: flowers and toadstools, the free cup and tree stumps. Logs that
+// roll are stood on along their highest line, which never moves.
 function discs(s){
   const t=s.track,list=[],stump=(p,y)=>list.push({kind:'stump',on:V(p.x,y,p.z),r:.08});
-  for(const f of t.wheels?.list??[])list.push({kind:'flower',on:f,r:f.radius??t.wheels.reach*.95});
+  for(const f of t.wheels?.list??[]){
+    if(t.wheels.roll)for(const k of [-.5,0,.5])list.push({kind:'stump',on:V(f.c.x,f.c.y+LOG.r,f.c.z+k*f.d),r:.05,part:f.part});
+    else list.push({kind:'flower',on:f,r:f.reach*.95,part:f.part});
+  }
   if(t.scales)list.push({kind:'cup',on:t.scales,r:t.scales.radius*.8});
-  if(t.sleeper){const {bed,ring}=t.sleeper;list.push({kind:'stump',on:V(bed.x,bed.y-.004,bed.z),r:ring+.06})}
   for(const p of [...t.chain?.pieces??[],...t.fern?[t.fern.acorn]:[],...t.scales?.nuts??[]])stump(p.base,p.base.y-.034);
   if(t.draw)stump(t.draw.peg,t.draw.peg.y-.034);
-  for(const p of t.pieces)if(p.base.y>=s.layout.floor+.12)stump(p.base,p.base.y-(p.kind==='log'?.093:.053)*p.restScale);
+  for(const p of t.pieces)if(p.base.y>=s.layout.floor+.12)stump(p.base,p.base.y-.093);
   return list;
 }
 // Boats, pods and cups with a free place. `seat` is the place they take.
 function carriers(s){
-  const {boat,vine,scales}=s.track,all=[boat,...vine?.list??[vine],scales].filter(Boolean);
+  const {boat,vine,scales}=s.track,all=[boat,...vine?.list??[],scales].filter(Boolean);
   return all.flatMap(on=>{
     const riders=s.folk.filter(m=>m.mode==='ride'&&(!on.edge||m.edge===on.edge));
     let seat=0;while(riders.some(m=>m.seat===seat))seat++;
@@ -109,7 +111,7 @@ function platform(s,a,best){
   return best===before?best:Math.min(best,.06);
 }
 export function findLanding(s,a){
-  const {edges,chain,pieces,wheels,sleeper}=s.track;
+  const {edges,chain,pieces,wheels}=s.track;
   let best=Infinity;
   a.drop=null;
   best=platform(s,a,best);
@@ -127,18 +129,18 @@ export function findLanding(s,a){
     }
   };
   for(const e of edges){
-    if(e.roof || e.kind==='air')continue;
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
-    else if(e.live&&!wheels&&!sleeper)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
+    else if(e.live&&!wheels)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
   for(const p of chain&&!chain.closed?chain.pieces:[])walk({kind:'chain',on:p},.112,p.length,(u,t)=>perchPoint(t,tmp));
-  if(sleeper&&!supported(edges[0]))walk({kind:'chain',on:sleeper},GIRTH*2,1,(u,t)=>perchPoint(t,tmp));
-  for(const p of pieces)if(!p.slot&&!p.support&&!p.design.roof&&p.kind!=='flower')
+  for(const p of pieces)if(!p.slot)
     walk({kind:'board',on:p},p.design.width*p.scale,p.design.length*p.scale,(u,t)=>perchPoint(t,tmp));
   for(const c of carriers(s))
     if(Math.abs(a.p.x-c.p.x)<c.wide+.03&&Math.abs(a.p.z-c.p.z)<c.long+.03)
       best=consider(s,a,c,0,tmp.set(a.p.x,c.p.y+.002,a.p.z),best);
   for(const d of discs(s)){
+    // A finished path comes before the petals beside it.
+    if(d.part?.closed&&isPath(a.drop))continue;
     const o=d.kind==='flower'?d.on.c:d.kind==='cup'?d.on.cups[1]:d.on;
     let x=a.p.x-o.x,z=a.p.z-o.z;const r=Math.hypot(x,z);
     if(r>d.r+.03)continue;

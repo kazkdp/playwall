@@ -1,9 +1,9 @@
-// Edges: material, first and last node, optional lateral bow (toward
-// the outside of the crossing). Both docks stay at the surveyed sill. Only interior nodes vary.
-// 'air' and 'hand' are deliberate gaps, never inventory pieces.
+// Edges: material, first and last node. Both docks stay at the surveyed sill.
+// Only interior nodes vary. 'hand' is a deliberate gap, never a piece.
+// `wheels` turn on the spot (wheels.js), a `vine` swings (vine.js) and `links`
+// snap together in any order (links.js).
 export const levels=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
-  // Free building: links.js joins the listed pieces in any order.
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope']}],
   // Six units wide. Three, two and one fit exactly. Another two hangs slack.
@@ -11,33 +11,33 @@ export const levels=[
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
     {links:[['cane',1],['rope',3],['shell',2],['rope',2]],units:6}],
   ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true,rain:true}],
-  ['A Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
-    [['split',0,1],['hand',1,2],['split',2,3]]],
+  ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
+    [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
   ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
   ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,rain:true,count:9}],
-  ['The Little Menace','red puff chanterelle red',[[0,0],[.5,0],[1,0]],
-    [['curve',0,1,.08],['split',1,2]],{bird:true}],
-  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:true}],
+  ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
+  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],
   ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
-  ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:true,count:9}],
-  ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.22,0],[.43,0],[.77,.09],[1,0]],
-    [['gate',0,1],['curve',1,3,.22],['spring',1,2,-.07],['air',2,3],['arch',3,4],['canopy',1,3,.22]],
-    {bird:true,count:20}],
-  ['Leapfrog','ink glow',[[0,0],[.25,0],[.75,0],[1,0]],
-    [['split',0,1],['split',1,2],['split',2,3]],{relay:true,rain:true,count:5}],
-  ['The Sleepy Caterpillar','puff glow red chanterelle',[[0,0],[1,0]],[['back',0,1]],{sleeper:true}],
-  ['Moon Garden','glow ink',[[0,0],[.23,-.09],[.5,.13],[1,0]],
-    [['bank',0,1,.095],['flower',1,2],['chute',2,3]]],
-  ['Buttercup Bend','puff red chanterelle',[[0,0],[.33,.065],[.69,.065],[1,0]],
-    [['curve',0,1,.111],['arch',1,2,-.064],['bank',2,3,.084]]],
-  ['Riding the Breeze','parasol puff parasol',[[0,0],[.26,.16],[.72,-.08],[1,0]],
-    [['ramp',0,1],['air',1,2],['curve',2,3,-.063]]],
-  ['The Pollen Lift','glow brown chanterelle',[[0,0],[.32,-.06],[.62,.12],[1,0]],
-    [['bank',0,1,.094],['flower',1,2],['chute',2,3]]],
-  ['Under the Leaves','ink red chanterelle brown',[[0,0],[.27,.13],[.73,.02],[1,0]],
-    [['split',0,1],['seesaw',1,2],['canopy',1,2],['arch',2,3,-.062]],{bird:true}],
-  ['A Thousand Wishes','red parasol ink puff glow chanterelle brown',[[0,0],[.21,0],[.4,0],[.74,.12],[1,0]],
-    [['gate',0,1],['curve',1,3,-.195],['spring',1,2,.067],['air',2,3],['bank',3,4,.092]],{count:16}],
+  ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
+  ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],bird:true,count:20}],
+  ['The Two Bells','ink glow',[[0,0],[.42,0],[.58,0],[1,0]],
+    [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},rain:true,count:6}],
+  ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
+    {wheels:{looks:['toadstool','toadstool','toadstool']}}],
+  ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
+    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
+  ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
+    {wheels:{looks:['poppy','poppy','poppy'],geared:true}}],
+  ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
+  ['The Rolling Logs','glow brown chanterelle',[[0,0],[1,0]],[['petals',0,1]],
+    {wheels:{looks:['log','log','log'],roll:true}}],
+  // Seven units to choose from for a gap of six.
+  ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
+    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6,bird:true}],
+  ['A Thousand Wishes','red parasol ink puff glow chanterelle brown',[[0,0],[1,0]],[['petals',0,1]],
+    {wheels:{looks:['daisy','toadstool','lily','poppy','daisy']},count:16}],
 ].map(([name,cast,nodes,edges,rules])=>({name,cast:cast.split(' '),nodes,edges,count:12,...rules}));
 
 export const species={

@@ -47,13 +47,13 @@ const near=(f,h)=>{
   return Math.min(c.distanceTo(f.knob)-.02,hull,cord);
 };
 // Whoever stands right at the lip goes next.
-export function nextUp(s){
+export function nextUp(s,edge=s.track.entry){
   let first=null;
-  for(const m of s.folk)if(m.mode==='walk'&&m.edge===s.track.entry&&!m.inset&&(1-m.u)*m.edge.length<.012&&(!first||m.u>first.u))first=m;
+  for(const m of s.folk)if(m.mode==='walk'&&m.edge===edge&&!m.inset&&(1-m.u)*m.edge.length<.012&&(!first||m.u>first.u))first=m;
   return first;
 }
-export function hopIn(s,m,place){
-  Object.assign(m,{mode:'ride',seat:place,sat:false,age:0,wait:0,inset:0,hover:false,released:false,jam:false,gag:null,lean:0,slope:0,speed:0,edge:s.track.edges[0]});
+export function hopIn(s,m,place,edge=s.track.edges[0]){
+  Object.assign(m,{mode:'ride',seat:place,sat:false,age:0,wait:0,inset:0,hover:false,released:false,jam:false,gag:null,lean:0,slope:0,speed:0,edge});
   m.from.copy(m.p);s.emit('bounce',m.p,m.type);
 }
 // Step out onto the start of an edge once nobody is standing there.
