@@ -9,7 +9,7 @@ import { meadowSky,meadowMaterial } from './meadow-light.js';
 import { plants,hollowStalk,budHome,budDoor,ladybird,perch,pollen,deck,foothold,rim } from './meadow-garden.js';
 
 // Dandelion Meadow. Clocks as big as houses stand against a low sun, over a
-// valley that is gold with flowers to the skyline. The plants grow up from
+// valley that is silver with down to the skyline. The plants grow up from
 // the real floor and the path runs through at the height of their heads.
 // The travellers leave through a hollow stalk and go home into a great bud,
 // which opens a little further for everyone who gets there.

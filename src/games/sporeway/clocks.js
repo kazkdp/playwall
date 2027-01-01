@@ -142,12 +142,18 @@ const fragment=room=>`
       float root=sqrt(m),t=-b-root,px=length(fwidth(d))*max(.1,-b)*.72;
       vec3 h1=o+d*t,h2=o+d*(-b+root);
       float spin=info.w,c0=cos(spin),s0=sin(spin),n=floor(info.y+.5);
-      float edge=smoothstep(0.,.10,m),lamp=lit(floor(info.z)),loss=max(0.,fract(info.z)-.01);
+      // The outline is the tips of hairs, not the rim of a bubble.
+      vec3 tip=normalize(h1+h2);
+      float tufts=texture2D(cloudy,vec2(atan(tip.x,tip.y)*1.3+spin,tip.z*.7+spin)).b;
+      float edge=smoothstep(.02+.14*tufts,.20+.34*tufts,m),lamp=lit(floor(info.z)),loss=max(0.,fract(info.z)-.01);
       vec3 g1=vec3(h1.x*c0+h1.z*s0,h1.y,h1.z*c0-h1.x*s0),g2=vec3(h2.x*c0+h2.z*s0,h2.y,h2.z*c0-h2.x*s0);
-      vec2 front,back;
-      if(px*sqrt(n)>.55){
+      vec2 front,back;float nut=0.,small=0.;
+      if(px*sqrt(n)>(ease>.5?.34:.50)){
         // Too small to see a single hair.
-        front=vec2(.66*(1.-smoothstep(1.-loss-.05,1.-loss+.05,dot(g1,vec3(.62,.45,.64)))));back=front;
+        // Thin in the middle, thick towards the rim, with a brown heart.
+        float speck=texture2D(cloudy,g1.xy*.9+g1.z*.5+spin).b;
+        front=vec2((.30+.28*smoothstep(.95,.35,m))*(.35+.75*speck+.55*tufts)*(1.-smoothstep(1.-loss-.05,1.-loss+.05,dot(g1,vec3(.62,.45,.64)))));back=front;
+        small=1.;nut=smoothstep(.06,.012,1.-m);
       }else{
         // Seen edge on, the hairs crowd together.
         float slant=px/(.10+.90*root);
@@ -162,13 +168,14 @@ const fragment=room=>`
       vec3 near=milk*(cool*.62*(.6+.4*h1.y)+shine*(l1*.46+blaze*.40));
       vec3 deep=milk*(cool*.42+shine*(l2*.38+blaze*.62))*.86;
       float rim=pow(1.-root,2.2);
-      near+=shine*rim*(.10+.55*blaze);
+      near+=shine*rim*(.10+.55*blaze)*(1.-.7*step(.001,small));
       // A breath of down fills the head. It is thickest round the edge.
       float fog=(.13+.42*rim+.12*inner)*max(front.y,back.y);
       float a2=back.x*.74,a1=front.x*(.90+.10*rim);
       col=deep*a2+heart*(1.-a2*.5);alpha=1.-(1.-a2)*(1.-.32*lamp*inner);
       col=mix(col,(near+deep)*(.36+.10*rim)*(1.-.25*inner),fog);alpha=1.-(1.-alpha)*(1.-fog);
       col=mix(col,near+heart*.45,a1);alpha=1.-(1.-alpha)*(1.-a1);
+      col=mix(col,vec3(.30,.17,.07)*(cool+shine*.5),nut*.8);alpha=max(alpha,nut*.8);
       col*=edge;alpha*=edge;
     }else{
       float px=length(fwidth(disc.xy))*.72,w=abs(info.w);
