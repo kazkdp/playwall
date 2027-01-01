@@ -1110,6 +1110,27 @@ test('the boat sails three settlers away from the flower and never back',async()
   assert(seen>900&&waves>50);
 });
 
+test('three settlers skate out between the crystals and away, clear of the ice home',async()=>{
+  const {outing,skate,track,TRIP}=await import('./homeward.js');
+  const s=create(5),l=s.layout,x=Math.abs(l.x),ride=outing(5),p=V(),at=V(),actor={};
+  s.world.villages[5].residents=[0,1,2].map(id=>({id,ready:3}));
+  // The crown of crystals round the home reaches .65 m, and the glass is a wall.
+  for(const q of track())assert(Math.hypot(q.x-x,q.z+.462)>.75&&q.z<-.9);
+  assert(track().at(-1).z<-12);
+  let seen=0,waves=0;
+  for(let time=3.1;time<3+TRIP;time+=.1){
+    s.world.time=time;
+    for(let i=0;i<3;i++){
+      if(!ride(s,i,actor,p))continue;
+      seen++;waves+=actor.wave;
+      skate(time-3-i*1.9,at);
+      assert(Number.isFinite(actor.yaw)&&Math.abs(p.y-l.y+.056)<1e-6);
+      assert(Math.hypot(l.sign*p.x-at.x,l.depth-p.z-at.z)<1e-6);
+    }
+  }
+  assert(seen>900&&waves>50);
+});
+
 test('the snail carries three settlers round the hollow, clear of the bulb',async()=>{
   const {outing,amble}=await import('./homeward.js');
   const s=create(2),l=s.layout,x=Math.abs(l.x),ride=outing(2),p=V(),snail=V(),actor={};
