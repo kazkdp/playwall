@@ -277,7 +277,7 @@ export function travellers(root,uniforms){
         const person=residents[i];
         neighbour.spec=species[person.type];
         if(!walk(s,i,neighbour,point))continue;
-        put(s,person.type,point,neighbour.yaw,.96+.065*Math.sin(person.seed),
+        put(s,person.type,point,neighbour.yaw,(.96+.065*Math.sin(person.seed))*neighbour.size,
           neighbour,person.id,person.pack);
       }
     }

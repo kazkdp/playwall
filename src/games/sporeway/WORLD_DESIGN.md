@@ -89,8 +89,8 @@ The first three arrivals in each valley keep their cap, size and luggage through
 
 | World | Where to look |
 | --- | --- |
-| Lily Ocean | They ride the dugout canoe round the lotus and wave from the open water. |
-| Honeycomb Heights | They ride a bumblebee round the combs and wave as it passes the glass. |
+| Lily Ocean | They sail off in a boat with a lotus petal for a sail, wave as they pass, and fade into the haze. |
+| Honeycomb Heights | Nothing carries them for now. The bumblebee was removed (Kas, 2027-01-01). |
 | Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
 | Dandelion Meadow | They sink out of the sky under three seeds, drift past the bud and are lifted away again. |
 
@@ -101,7 +101,7 @@ Each valley has five connected periods of light. The simulation advances the sky
 | Valley | Crossing sequence | What to watch and hear |
 | --- | --- | --- |
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
-| Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the bumblebee, then night insects. |
+| Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the night insects. |
 | Bluebell Hollow | Rose dusk, moonrise, rain, clearing skies, starlight | A huge moon climbing out of the flowers, mist sliding through the valley, wind crossing the carpet in waves, more bells lit each time somebody gets home. Every arrival rings them. Frogs and tiny far bells. |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Giant clocks lit from behind, gusts that cross the gold and carry seeds over the crossing, more lamps in the clocks and a wider flower for each arrival, then the sun going down behind them under the first stars |
 

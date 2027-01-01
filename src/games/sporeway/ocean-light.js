@@ -218,6 +218,7 @@ export function waterMaterial(uniforms,test){
     fragmentShader:common+head+`
       varying vec3 local;
       uniform vec3 foot;
+      uniform vec4 boat;
       ${glimpse}
       ${deep}
       float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
@@ -237,6 +238,15 @@ export function waterMaterial(uniforms,test){
           vec2 o=fract(q)-.5-.3*(vec2(k,fract(k*17.))-.5);
           float ringlet=length(o)-.42*age;
           tilt+=weather.x*(1.-age)*.55*normalize(o+.0001)*(1.-smoothstep(.0,.05,abs(ringlet)))*(1.-smoothstep(1.,3.,away));
+        }
+        if(boat.w>.01){
+          // Two soft folds open behind the boat, with ripples in between.
+          vec2 o=p-boat.xy;o=vec2(o.x*cos(boat.z)-o.y*sin(boat.z),-o.x*sin(boat.z)-o.y*cos(boat.z));
+          float aft=o.y+.20,arm=abs(o.x)-.035-.20*max(aft,0.);
+          float trail=smoothstep(0.,.16,aft)*exp(-aft*.85)*boat.w;
+          float fold=exp(-arm*arm*900./(1.+5.*max(aft,0.)));
+          vec2 wake=vec2(sign(o.x)*.16*fold,.045*sin(aft*52.-clock*3.)*step(arm,0.))*trail;
+          tilt+=vec2(wake.x*cos(boat.z)-wake.y*sin(boat.z),-wake.x*sin(boat.z)-wake.y*cos(boat.z));
         }
         vec3 c;
         if(gl_FrontFacing){
@@ -284,7 +294,8 @@ const sway=`
   float tag0=floor(part+.5);
   if(tag0==${BOAT}.){
     float a=boat.z;
-    p.y+=.006*sin(clock*.9+p.x*2.);
+    // It rides the swell, and is small only where nobody can see it.
+    p.y-=${WATER};p*=boat.w;float roll=.030*sin(clock*.83);p.y+=p.x*roll+p.z*.014*sin(clock*1.1)+(${WATER});
     p=vec3(boat.x+p.x*cos(a)+p.z*sin(a),p.y+.004*sin(clock*1.3),boat.y-p.x*sin(a)+p.z*cos(a));
     n=vec3(n.x*cos(a)+n.z*sin(a),n.y,-n.x*sin(a)+n.z*cos(a));
   }else if(tag0==${LEAF}. || tag0==${STEM}. || tag0==${PETAL}. || tag0==${GLOW}.){
@@ -332,7 +343,7 @@ const sway=`
     p.y+=.13+.05*sin(clock*.23)+calf*.10;
     n=vec3(n.x*way.x-n.z*way.y,n.y,n.x*way.y+n.z*way.x);
   }
-  if(tag0>=${JELLY}. && tag0<=${DRIFT}. || tag0==${MANTA}.)local=p;
+  if(tag0>=${JELLY}. && tag0<=${DRIFT}. || tag0==${MANTA}. || tag0==${BOAT}.)local=p;
 `;
 const dew=`
       // Beads of dew: dark at the edge, a bright spark, a pool of light.
@@ -470,9 +481,32 @@ const living=`
   }else if(tag==${FISH}.){
     c=mix(vec3(.95,.45,.13),vec3(1.,.86,.58),c0.g)*(.5+.5*facing+.4*edge)*c0.r;
   }else if(tag==${BOAT}.){
-    float lamp=step(.55,part);
-    c=c0*lux*(.86+.24*nap)+c0*edge*.8;
-    c=mix(c,c0*(1.5+.6*sin(clock*2.4)*.15+dark),lamp);
+    // Back into the boat's own frame: q.z runs along the planks.
+    float a=boat.z;vec2 o=p.xz-boat.xy;
+    vec3 q=vec3(o.x*cos(a)-o.y*sin(a),p.y,o.x*sin(a)+o.y*cos(a));
+    float flicker=.94+.06*sin(clock*2.4)*sin(clock*3.7);
+    vec3 from=q-vec3(0.,.10,-.33);
+    vec3 glow=vec3(1.,.50,.16)*flicker*(.30+.85*dark)*exp(-dot(from,from)*14.);
+    if(part>.72){
+      float fold=.86+.14*cos(q.y*420.);
+      c=c0*(1.25+.9*dark)*flicker*fold*(.72+.45*abs(dot(n,d)));
+    }else if(part>.58){
+      // A petal: veins fan out from the foot, the tip blushes.
+      float u=abs(c0.r-.5)*2.,t=c0.g,vein=sin((c0.r-.5)*(44.+18.*(1.-t))+2.*sin(t*5.));
+      vec3 silk=mix(vec3(1.,.86,.72),vec3(.93,.34,.50),smoothstep(.10,1.05,t+.30*u*u-.10));
+      silk*=.92+.07*vein+.10*nap;
+      c=silk*(lux*.80+.12)+silk*mix(vec3(1.,.62,.40),vec3(.34,.44,.90),dark)*(.30+.55*through);
+      c+=silk*(edge*.30+glow*1.5+vec3(1.,.46,.18)*(.10+.26*dark)*(1.-t));
+    }else{
+      float fibre=texture2D(cloudy,vec2(q.z*.9,q.y*5.+q.x*2.)).b,knot=texture2D(cloudy,vec2(q.z*2.1,q.y*9.)).r;
+      c=c0*(lux*1.10+.05)*(.66+.50*fibre+.22*knot);
+      // Varnish above, dark and wet along the waterline.
+      float wet=smoothstep(.030,.004,q.y-(${WATER}));
+      c*=1.-.45*wet;
+      vec3 r=reflect(d,n);
+      c+=airTone(normalize(vec3(r.x,abs(r.y)+.02,-abs(r.z))))*(.05+.55*edge+.18*wet*edge);
+      c+=low*pow(max(0.,dot(r,normalize(vec3(sun.x-.2,.6,.5)))),22.)*.35+c0*glow*2.4;
+    }
   }else if(tag==${DRIFT}.){
     c=c0*mix(vec3(1.05,.85,.62),vec3(.55,1.25,1.15),dark);
   }else if(tag==${FILM}.){
@@ -501,6 +535,7 @@ const living=`
     c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${GLOW}.||tag==${LAMP}.?.55:1.));
     float mist=weather.y*smoothstep(.8,4.5,away)*(1.-smoothstep(.0,.42+.25*grain,p.y));
     c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
+    if(tag==${BOAT}.)c=mix(c,airTone(normalize(vec3(d.x,.03,d.z))),smoothstep(5.,13.,away)*(part>.72?.75:.96));
   }
 `;
 const fields=`

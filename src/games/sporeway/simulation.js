@@ -1,11 +1,10 @@
 import { advanceLight } from './daylight.js';
-import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
-import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } from './track.js';
+import { graph,choose,readyTime,tapTime,testEnd,mechanisms,supported } from './track.js';
 import { link } from './links.js';
 import { unroll } from './fern.js';
-import { sail } from './boat.js';
+import { sail,hopIn } from './boat.js';
 import { swing } from './vine.js';
 import { weigh } from './scales.js';
 import { spin } from './wheels.js';
@@ -14,9 +13,10 @@ import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { obstruction,react } from './reactions.js';
 import { visit } from './visitor.js';
+import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 
 const ahead=V(),tmp=V(),target=V();
-const foot=V(),rim=V(),rotation=new Euler();
+const foot=V(),rim=V();
 const empty=[];
 // How the hands play each kind of crossing. The others are built from timber.
 const plays=[['chain',link],['fern',unroll],['draw',draw],['boat',sail],['wheels',spin],
@@ -59,15 +59,7 @@ export function simulation(layout,emit=()=>{},index=0){
   start(s,index);
   return s;
 }
-function place(e,u,out){
-  if(e.kind==='entry'||e.kind==='exit') return out.lerpVectors(e.start,e.end,u);
-  sample(e,u,out);
-  const held=e.temporary;
-  if(held && !e.piece) out.sub(e.center).multiplyScalar(held.scale)
-    .applyEuler(rotation.set(held.tilt,held.rotation,0,'YXZ')).add(held.pos);
-  return out;
-}
-function mode(a,name){a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
+function mode(a,name){a.spot=null;a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
 export function fall(s,a){
   a.push=a.drop=a.focus=a.gag=null;a.jam=false;a.lean=a.slope=0;
   mode(a,'fall');a.from.copy(a.p);a.lock=.04;a.speed=0;a.hand=null;a.failures++;
@@ -77,10 +69,6 @@ function land(s,a,e,u){
   a.edge=e;a.u=u;a.hand=null;a.lock=.46;a.squash=.7*a.spec.mass;
   a.deployed=false;a.jam=false;a.lean=0;
   mode(a,'walk');react(a,'balance',s.clock,.46);s.emit('land',a.p,a.type);
-}
-function free(s,a,p){
-  for(const b of s.folk)if(b!==a && b.mode==='walk' && b.p.distanceToSquared(p)<.005)return false;
-  return true;
 }
 function clearPalm(s,a,h,x,z){
   for(const b of s.folk)if(b!==a&&b.hand===h&&(b.px-x)**2+(b.pz-z)**2<.00384)return false;
@@ -137,67 +125,27 @@ function pick(s,h){
   s.emit('pluck',a.p,a.type);h.buzz?.(.12,24);
 }
 
-// The landing lights and release use the same vertical projection. Rank
-// the surface under the feet ahead of lower decks on a looping route.
-// Check occupancy separately so a crowded lane cannot erase the floor.
-function consider(s,a,e,u,p,best){
-  const height=a.p.y-p.y;
-  if(height<-.069)return best;
-  const cost=Math.hypot(p.x-a.p.x,p.z-a.p.z)+Math.abs(height)*.025;
-  if(a.drop && p.y<a.mark.y-.085)return best;
-  const higher=a.drop && p.y>a.mark.y+.085;
-  if(!higher && cost>=best)return best;
-  let score=cost;
-  for(const b of s.folk)if(b!==a){
-    if(b.mode==='transfer' && b.mark.distanceToSquared(p)<.005 ||
-       b.mode==='walk' && b.p.distanceToSquared(p)<.005){
-      score+=.18;break;
-    }
+// Come down on whatever `findLanding` chose. False if nothing is below.
+function touchDown(s,a){
+  const to=a.drop;
+  if(!to)return false;
+  a.drop=null;a.push=a.destination=a.gag=null;a.balance=a.lean=a.slope=0;a.hand=null;
+  if(to.kind==='seat'){
+    hopIn(s,a,to.seat);a.spot=null;
+    if(to.on.edge)a.edge=to.on.edge;
+    return true;
   }
-  if(!higher && score>=best)return best;
-  a.drop=e;a.dropU=u;a.mark.copy(p);
-  return score;
+  a.from.copy(a.p);
+  a.duration=clamp(Math.sqrt(Math.max(0,a.p.y-a.mark.y)/2.6),.12,.78);
+  // The hand that let go is still right below. It may not catch again yet.
+  mode(a,'transfer');a.released=true;a.lock=.22;
+  if(isPath(to)){
+    a.edge=to;a.u=a.dropU;
+    if(to===s.track.entry||to===s.track.exit)a.inset=a.mark.x-s.layout.x;
+    a.hover=!free(s,a,a.mark);
+  }else a.spot=to;
+  return true;
 }
-function findLanding(s,a){
-  const {entry,exit,edges}=s.track,l=s.layout;
-  let best=Infinity;
-  a.drop=null;
-  // The playable lips extend farther towards the centre of the room
-  // than towards the outer rail. Both banks mirror with the surveyed lane.
-  const side=(a.p.x-l.x)*l.sign;
-  const half=.225;
-  if(Math.abs(side+.116)<=half+.012){
-    const home=a.p.z>l.depth*.5,e=home?exit:entry;
-    const z=home?l.depth-a.p.z:a.p.z;
-    const front=l.sill-Math.min(.055,l.sill*.6)*ease((Math.abs(side)-.064)/.233);
-    if(z>=-.02 && z<=front+.017){
-      const depth=clamp(z,.012,front-.008);
-      tmp.set(l.x+l.sign*clamp(side,-.116-half+.037,half-.153),l.y,home?l.depth-depth:depth);
-      const u=(tmp.z-e.start.z)/e.length;
-      best=consider(s,a,e,u,tmp,best);
-      // Give a returning passenger a patch beside a full departure queue.
-      if(best>=.18 && Math.abs(side)<.09){
-        tmp.x=l.x-l.sign*.105;
-        best=consider(s,a,e,u,tmp,best);
-      }
-    }
-  }
-  for(const e of edges){
-    if(!supported(e))continue;
-    const steps=Math.ceil(e.length/.018);
-    const radius=e.width*.5+.014;
-    for(let j=0;j<=steps;j++){
-      const u=j/steps;
-      place(e,u,tmp);
-      const dx=tmp.x-a.p.x,dz=tmp.z-a.p.z;
-      if(dx*dx+dz*dz>radius*radius)continue;
-      // No invisible extension along a missing span.
-      if(a.p.z<e.start.z-.018 || a.p.z>e.end.z+.018)continue;
-      best=consider(s,a,e,u,tmp,best);
-    }
-  }
-}
-
 function ferry(s,h,dt){
   const a=h.passenger;
   if(!a)return;
@@ -220,12 +168,7 @@ function ferry(s,h,dt){
   for(const other of s.palms)if(other!==h && other.seen && other.open &&
     catches(other,a.p,a.p)&&board(s,a,other))return;
   findLanding(s,a);
-  if(!a.drop){fall(s,a);return}
-  a.from.copy(a.p);a.edge=a.drop;a.u=a.dropU;a.drop=null;
-  a.duration=clamp(Math.sqrt(Math.max(0,a.p.y-a.mark.y)/2.6),.12,.78);
-  a.balance=a.lean=0;mode(a,'transfer');a.released=true;
-  if(a.edge===s.track.entry||a.edge===s.track.exit)a.inset=a.mark.x-s.layout.x;
-  a.hover=!free(s,a,a.mark);
+  if(!touchDown(s,a))fall(s,a);
 }
 
 function approach(s,a,goal,dt){
@@ -318,6 +261,11 @@ function carry(s,a,dt){
 function rescue(s,a){
   const t=a.age;
   if(t<1.65){
+    // Anything solid on the way down ends the fall there.
+    if(t>.03){
+      findLanding(s,a);
+      if(touchDown(s,a)){a.failures--;return}
+    }
     const drop=a.type==='parasol'?.12:.23;
     a.p.y=Math.max(s.layout.floor+.16,a.from.y-drop*ease(Math.min(1,t*2.5))-.075*t);
     a.p.x=a.from.x+.05*Math.sin(t*4);
@@ -336,6 +284,31 @@ function rescue(s,a){
     return;
   }
 }
+// Stand where there is no way on: wobble, wave for a lift, and after a while
+// float back to the queue. A path finished under their feet takes them along.
+const patience=9;
+function perch(s,a){
+  const on=a.spot;
+  mode(a,'perch');a.spot=on;a.speed=0;a.squash=.7*a.spec.mass;a.lock=.3;a.deployed=false;
+  react(a,'balance',s.clock,.6);s.emit('land',a.p,a.type);
+}
+function wait(s,a,dt){
+  const was=a.age-dt;
+  if(!perchPoint(a.spot,a.p)){
+    findLanding(s,a);
+    if(!touchDown(s,a))fall(s,a);
+    return;
+  }
+  face(a,s.eye.x-a.p.x,s.eye.z-a.p.z,dt*.6);
+  for(const at of [1.2,4.4])if(was<at&&a.age>=at){a.wave=.8;s.emit('hello',a.p,a.type)}
+  if(a.spot.on.kind&&supported(a.spot.on)||a.age>1&&Math.floor(a.age*2)!==Math.floor(was*2)){
+    const spot=a.spot;
+    findLanding(s,a);
+    if(isPath(a.drop)||a.drop?.kind==='seat'){touchDown(s,a);return}
+    a.drop=null;a.spot=spot;
+  }
+  if(a.age>patience){a.from.copy(a.p);a.edge=s.track.entry;a.u=.04;mode(a,'return');s.emit('puff',a.p)}
+}
 function walk(s,a,dt){
   const e=a.edge;
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
@@ -346,7 +319,10 @@ function walk(s,a,dt){
     const step=clamp(-a.inset,-a.spec.speed*dt,a.spec.speed*dt);
     target.x+=a.inset+step;
     face(a,step,0,dt);
-    if(!free(s,a,target)){a.speed=0;return}
+    // Whoever is nearer the lane goes first, or two side by side would wait
+    // for each other for ever.
+    if(s.folk.some(b=>b!==a && b.mode==='walk' && b.p.distanceToSquared(target)<.005 &&
+      (Math.abs(b.inset)-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
     a.inset+=step;a.p.copy(target);a.speed=a.spec.speed;
     a.pace+=Math.abs(step)/a.spec.stride;
     return;
@@ -358,7 +334,7 @@ function walk(s,a,dt){
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
   // Reserve space across a seam too.
-  for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch'){
+  for(const b of s.folk) if(b!==a && b.mode!=='done' && b.mode!=='palm' && b.mode!=='pinch' && b.mode!=='perch'){
     const sep=a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
     if(b.inset || b.hover)continue;
@@ -471,6 +447,13 @@ function updateActor(s,a,dt){
     case 'transfer':
     case 'return': {
       const r=a.mode==='return',t=clamp(a.age/(r?1.55:a.duration),0,1);
+      if(a.spot){
+        // Somewhere to stand, but no way on from there.
+        if(!perchPoint(a.spot,target)){fall(s,a);break}
+        a.p.lerpVectors(a.from,target,t);a.p.y=a.from.y+(target.y-a.from.y)*t*t;
+        if(t===1)perch(s,a);
+        break;
+      }
       if(!r && a.edge.a>=0 && a.edge!==s.track.exit && !supported(a.edge)){fall(s,a);break}
       place(a.edge,a.u,target);
       target.x+=a.inset;
@@ -492,7 +475,12 @@ function updateActor(s,a,dt){
         a.p.y+=ease(t*2)*(.089+.007*Math.sin(a.age*21));
         if(t===1 && free(s,a,target)){
           a.from.copy(a.p);a.hover=false;a.age=0;a.duration=.19;
-        }else if(!a.released && a.age>2.5)fall(s,a);
+        }else if(a.released && a.age>.5){
+          // Somebody else took the place, so come down beside them.
+          findLanding(s,a);
+          if(a.drop && (!isPath(a.drop) || free(s,a,a.mark)))touchDown(s,a);
+          else a.drop=null;
+        }else if(a.age>2.5)fall(s,a);
       }else if(t===1){
         if(free(s,a,target))land(s,a,a.edge,a.u);
         else if(r&&a.age>2.5){a.edge=s.track.exit;a.u=.25;a.from.copy(a.p);a.age=0}
@@ -500,15 +488,16 @@ function updateActor(s,a,dt){
       }
       break;
     }
+    case 'perch': wait(s,a,dt);break;
     case 'fall': rescue(s,a);break;
   }
   // Once a step-off starts, the supporting hand cannot recapture the
   // same feet on their way to the board.
-  if(a.mode==='transfer' || a.mode==='done' || a.lock>0 || a.mode==='walk' && (a.p.z<0 || a.edge===s.track.exit)) return;
+  if(a.mode==='transfer' && !a.released || a.mode==='ride' || a.mode==='done' || a.lock>0 || a.mode==='walk' && (a.p.z<0 || a.edge===s.track.exit)) return;
   for(const h of s.palms){
     // A waiting traveller can hop sideways onto a deliberately offered
     // palm. A pass over a moving line should never sweep up the queue.
-    if(catches(h,a.prev,a.p) || h.open && h.seen && a.mode==='walk' && a.wait>.17 &&
+    if(catches(h,a.prev,a.p) || h.open && h.seen && (a.mode==='perch' || a.mode==='walk' && a.wait>.17) &&
       h.p.distanceTo(a.p)<.134 && h.p.y<a.p.y+.025 && h.p.y>a.p.y-.082 &&
       h.p.z>a.p.z-.018 && h.velocity.lengthSq()<.12){
       if(board(s,a,h)) break;

@@ -2,7 +2,7 @@ import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { cushion } from './moss.js';
 import { NOSE,along,corner,curve,fract,ledge,reach,settle } from './garden.js';
-import { COMB,WAX,HONEY,BARK,MOSS,LEAF,DECK,HALL,DOOR,FUR,WING,SHINE,DRIFT,DROP,SWARM } from './hive-light.js';
+import { COMB,WAX,HONEY,BARK,MOSS,LEAF,DECK,HALL,DOOR,DRIFT,DROP,SWARM } from './hive-light.js';
 
 const {sin,cos,PI,abs,min,max,sqrt}=Math;
 const umber=0x6a4430,clay=0x80553a;
@@ -35,16 +35,24 @@ function cluster(g,o,rand,layers=3){
 const hex=a=>{const s=abs(sin(a)),c=abs(cos(a));return 1/max(c,s*.8660254+c*.5)};
 const A=.088;
 // A great comb with one cell big enough to walk into. The cell is the door.
+// It is as round as a gourd and closes behind itself. Its cells are laid out
+// along the curve, so they never stretch where it turns away.
+const ROUND=.25;
 export function threshold(g,x,z,o,seed){
   const ring=(a,k)=>V(x+A*k*hex(a)*sin(a),A-.002+A*k*hex(a)*cos(a),0);
-  g.tag=COMB;
-  g.grid(60,13,(u,v)=>{
-    const a=u*TAU,p=ring(a,1.05);
+  g.tag=COMB+.25;
+  const first=.25,last=2.55,rows=26,walked=[];
+  g.grid(72,rows,(u,v,i,j)=>{
+    const a=u*TAU,p=ring(a,1.05),f=first+(last-first)*v;
     const up=max(0,cos(a)),down=max(0,-cos(a)),S=abs(sin(a))**.8*(sin(a)<0?-o.left:o.right);
-    const X=x+S*(1+.05*sin(a*5+seed)),Y=A+(up**.8*o.top-down**.8*o.bottom)*(1+.03*sin(a*7));
-    const t=v**1.25;
-    g.raw(p.x+(X-p.x)*t,p.y+(Y-p.y)*t,z+.012-o.roll*t**3.2+.030*sin(PI*min(1,t*1.5))+.014*sin(a*3+t*6+seed)*t,
-      o.r,comb(seed)+.02+.95*min(1,max(0,(1.2-Y)/1.3)),0);
+    const X=S*(1+.05*sin(a*5+seed))+x-p.x,Y=A+(up**.8*o.top-down**.8*o.bottom)*(1+.03*sin(a*7))-p.y;
+    const out=(sin(f)-sin(first))/(1-sin(first)),back=ROUND*(cos(first)-cos(f)),E=Math.hypot(X,Y);
+    // How far the skin has run from the door to here.
+    const step=(last-first)/rows,at=f-step/2;
+    walked[i]=j?walked[i]+step*Math.hypot(E*cos(at)/(1-sin(first)),ROUND*sin(at)):0;
+    const soft=min(1,v*4),y=p.y+Y*out;
+    g.raw(p.x+X*out,y,z+.012-back+soft*.010*sin(a*3+f*3+seed),
+      p.x+X/E*walked[i],comb(seed)+.02+.95*min(1,max(0,(1.2-y)/1.3)),p.y+Y/E*walked[i]);
   });
   // A rolled wax frame, then the hall behind it, widening out of sight.
   g.tag=WAX;
@@ -176,7 +184,7 @@ export function* heights(g,home,rand){
     cluster(g,{x:X,y:3.15,z,w:.82+.5*rand(),h:1.3+2.1*rand(),r:.085,seed:i+40,n:10,m:8},rand,3);
     if(i%3===2)yield;
   }
-  // The middle distance frames an open well of air where the bee flies.
+  // The middle distance frames an open well of air.
   const mid=home?[[-2.35,1.95,-3.5,.95,2.5],[-1.30,2.2,-4.3,.80,1.9],[1.9,2.1,-3.6,1.0,2.6],[.55,2.4,-4.6,.75,1.7],[-3.3,2.3,-4.8,1.1,3.3]]:
     [[2.1,2.1,-3.5,1.0,2.7],[1.0,2.3,-4.4,.80,1.9],[-3.2,2.2,-4.4,1.1,2.9],[.05,2.5,-4.8,.70,1.5]];
   bough(g,[V(-5,2.9,-5),V(-2.2,2.15,-4),V(.6,2.45,-4.4),V(2.3,2.1,-3.7),V(5,2.8,-4.5)],[.34,.25,.22,.25,.34],12,26);
@@ -313,45 +321,4 @@ export function rim(g,edge,floor){
     const high=ease((p.y-.6)/.8);
     strand(g,p.x,p.y-.006,.006,(.035+.13*fract(i*.377))*(.3+.7*high),.0055+.0045*fract(i*.23),i);
   }
-}
-
-// ----------------------------------------------------------- the bumblebee
-// Faces +Z around the origin. Three travellers fit along its back.
-export function bumblebee(g,rand){
-  const parts=[[0,0,-.085,.083,.080,.112,.52,.92],[0,.006,.055,.076,.074,.072,.16,.40],[0,-.010,.142,.050,.048,.040,0,.06]];
-  for(const [k,[X,y,z,a,b,c,s0,s1]] of parts.entries()){
-    g.tag=FUR;
-    const at=(u,v)=>{
-      // Poles lie along the body so the stripes wrap round it.
-      const q=v*PI,r=sin(q);return V(X+a*r*sin(u*TAU),y+b*r*cos(u*TAU),z+c*cos(q));
-    };
-    const s=v=>s0+(s1-s0)*v;
-    g.grid(22,14,(u,v)=>{const p=at(u,v);g.raw(p.x,p.y,p.z,s(v),.2,k)});
-    for(let i=0;i<[900,680,160][k];i++){
-      const u=rand(),v=.04+.92*rand(),p=at(u,v),o=V(X,y,z),out=p.clone().sub(o);
-      out.set(out.x/a/a,out.y/b/b,out.z/c/c).normalize();
-      const side=V().crossVectors(out,V(rand()-.5,rand()-.5,rand()-.5)).normalize(),len=.0065+.005*rand();
-      const base=g.parts.length;
-      for(const [dx,h,tip] of [[-1,-.003,.2],[1,-.003,.2],[0,len,1]]){
-        const q=p.clone().addScaledVector(side,dx*.0019).addScaledVector(out,h);q.z-=tip>.5?len*.5:0;
-        g.raw(q.x,q.y,q.z,s(v),tip,k);
-      }
-      g.index.push(base,base+1,base+2);
-    }
-  }
-  g.tag=SHINE;
-  for(const s of [-1,1]){
-    g.bean(s*.035,.004,.160,.018,.025,.020,0x1c0d12,12,8,0);
-    g.cord([V(s*.016,.022,.172),V(s*.030,.062,.196),V(s*.046,.064,.226)],[.0040,.0032,.0042],0x24120e,5);
-    for(const [z,f] of [[.095,.05],[.055,0],[.01,-.05]]){
-      g.cord([V(s*.045,-.050,z),V(s*.082,-.066,z+f*.5),V(s*.078,-.112,z+f)],[.0075,.0065,.0042],0x24120e,6);
-    }
-    // Saddlebags of pollen.
-    g.bean(s*.084,-.092,.000,.016,.022,.018,0xffa51e,9,6);
-  }
-  g.tag=WING;
-  for(const s of [-1,1])for(const [len,wide,z,a] of [[.175,.060,.075,.20],[.115,.042,.020,-.30]])g.grid(8,8,(u,v)=>{
-    const r=v*len,half=wide*sin(PI*min(1,.12+.88*v)**.75)**.7*(u*2-1);
-    g.raw(s*(.050+r*cos(a)-half*sin(a)*.5),.062+.004*cos(u*PI*2),z+r*sin(a)+half,v,u,a);
-  },false);
 }
