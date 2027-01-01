@@ -1,16 +1,18 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { CORE,NOSE,TOP,arch,corner,curve,doorway,fract,girth as profile,ledge,mossBank,opening,reach,settle,stalk as cord,twine } from './garden.js';
+import { CORE,NOSE,TOP,arch,corner,curve,hall,hoop,fract,girth as profile,mossBank,opening,reach,settle,stalk as cord,twine } from './garden.js';
 import { seat,blown } from './clocks.js';
 import { PETAL,STALK,LEAF,MEAD,SPRIG,MOSS,BUD,HALL,DOOR,DECK,BLOOM,TUBE,HEART,THREAD,SHINE,DRIFT,LADY,PEBBLE } from './meadow-light.js';
 
 const {sin,cos,PI,abs,min,max,sqrt}=Math;
 const frame=a=>{const e=V(abs(a.y)>.9?1:0,abs(a.y)>.9?0:1,0).cross(a).normalize();return [e,V().crossVectors(a,e)]};
+// How far round a tube, there and back again, so no pattern shows a seam.
+const round=u=>1-abs(2*(u-Math.floor(u))-1);
 // A stalk whose colours say how far round, how far up, and which one.
 function stalk(g,points,radii,sides,steps,seed){
   const from=g.colors.length,first=from/3;
   cord(g,points,radii,sides,steps,STALK);
-  g.numbers(from,(_,k)=>[((k-first)%sides)/sides,Math.floor((k-first)/sides)/steps,seed]);
+  g.numbers(from,(_,k)=>[round((k-first)%sides/sides),Math.floor((k-first)/sides)/steps,seed]);
 }
 
 // ------------------------------------------------------------ the one flower
@@ -61,24 +63,32 @@ function scales(g,p,a,size,n,seed){
     },false);
   }
 }
-// A lion's tooth leaf along a path. The teeth point back to the root, the
-// last lobe is the largest.
+// A lion's tooth leaf along a path. Every tooth swells slowly towards the
+// root, ends in a point that hangs back and is cut in sharply behind it.
+const TEETH=[[0,.36,0],[.07,1,.62],[.34,.82,.30],[.66,.56,.08]];
 function toothed(g,points,width,seed,lod=0,tag=LEAF){
-  const teeth=[11,8,5][lod],rows=teeth*2,cols=[6,4,2][lod],path=curve(points,rows*2),d=V(),up=V(),p=V();
+  const teeth=lod>1?5:8,bites=lod?lod>1?TEETH.slice(0,2):TEETH.slice(0,3):TEETH,rows=teeth*bites.length,cols=[6,4,2][lod],fine=48;
+  const path=curve(points,fine),d=V(),up=V(),p=V(),reach=points[0].distanceTo(points[points.length-1]);
   // Flat across its own course, with a little roll. It never flips over.
-  const end=points[points.length-1],side=V(points[0].z-end.z,.25*sin(seed*20)*points[0].distanceTo(end),end.x-points[0].x).normalize();
+  const end=points[points.length-1],side=V(points[0].z-end.z,.25*sin(seed*20)*reach,end.x-points[0].x).normalize();
+  let w=0,back=0,t=0;
   g.tag=tag;
-  g.grid(cols,rows,(u,t,i,j)=>{
+  g.grid(cols,rows,(u,_,i,j)=>{
     if(!i){
-      const k=j*2;
-      d.subVectors(path[min(k+1,rows*2)],path[max(0,k-1)]).normalize();
+      const n=min(teeth-1,Math.floor(j/bites.length)),[phase,wide,hang]=j===rows?[1,.02,0]:bites[j%bites.length];
+      t=(n+phase)/teeth;
+      const k=min(fine-1,Math.floor(t*fine));
+      d.subVectors(path[min(k+1,fine)],path[max(0,k-1)]).normalize();
+      p.copy(path[k]).lerp(path[k+1],t*fine-k);
       up.crossVectors(d,side).normalize();if(up.y<0)up.negate();
+      // Small teeth on the stem, the largest lobe just before the tip.
+      const last=ease((t-.70)/.10),size=(.30+.70*ease(t*1.25))*(.86+.28*fract(seed*9+n*.37))*(1-.62*ease((t-.86)/.14));
+      w=width*size*(wide+(1-wide)*.45*last)+.003;back=width*size*hang*(1-.5*last);
     }
-    const s=2*u-1,tip=ease((t-.72)/.14),shape=(.34+.66*ease(t*1.35))*(1-ease((t-.88)/.12)**2)*(1-.25*fract(seed*9+j*.31));
-    const tooth=j%2?1:.46+.46*tip,w=width*shape*tooth+.004;
-    p.copy(path[j*2]).addScaledVector(d,j%2?-s*s*width*.38*(1-tip*.7):0);
-    const fold=.34*w*abs(s)-.34*w*s*s;
-    g.raw(p.x+side.x*w*s+up.x*fold,p.y+side.y*w*s+up.y*fold,p.z+side.z*w*s+up.z*fold,u,t,fract(seed));
+    const s=2*u-1,a=abs(s);
+    // The blade rises off its midrib, and its rim falls in soft waves.
+    const fold=w*(.36*a-.52*s*s)+width*.10*s*s*sin(t*21+seed*9+s);
+    g.raw(p.x+side.x*w*s+up.x*fold-d.x*back*a**1.6,p.y+side.y*w*s+up.y*fold-d.y*back*a**1.6,p.z+side.z*w*s+up.z*fold-d.z*back*a**1.6,u,t,fract(seed));
   },false);
 }
 
@@ -168,12 +178,12 @@ export function* plants(g,clocks,home,x,low,hero,rand){
   const at=perch(home);
   tree(at.x,at.z,.60,.135,0,'sun',{bow:0,thick:at.r/1.05,axis:V(home?.35:-.35,1,.45),leaves:5,spread:.26});
   const near=home?[[.98,-.62,.74,.155,0,'clock',{n:150,loss:.42}],[-1.06,-.78,.30,.19,0,'clock',{n:150,loss:.12}],[1.13,-.50,.20,.12,1,'clock',{n:130}],[-.46,-.62,-.16,.13,0,'sun',{leaves:4}],[-.50,-1.5,.24,.19,1,'clock',{n:150,loss:.25}],[1.30,-1.5,1.22,.30,1,'clock',{n:190,lamp:4}]]:
-    [[.66,-.78,.16,.155,0,'sun',{}],[1.05,-.95,.80,.20,0,'clock',{n:160,loss:.38}],[-.90,-.42,.04,.14,0,'clock',{n:140,loss:.1}],[-.58,-.60,-.20,.12,1,'clock',{n:130,leaves:4}],[.62,-1.55,1.18,.25,1,'clock',{n:180,lamp:3}],[-1.15,-.62,.62,.07,1,'bud',{}]];
+    [[.80,-.98,.34,.125,0,'sun',{bow:.10}],[1.05,-.95,.80,.20,0,'clock',{n:160,loss:.38}],[-.90,-.42,.04,.14,0,'clock',{n:140,loss:.1}],[-.58,-.60,-.20,.12,1,'clock',{n:130,leaves:4}],[.62,-1.55,1.18,.25,1,'clock',{n:180,lamp:3}],[-1.15,-.62,.62,.07,1,'bud',{}]];
   yield;
   for(const a of near){tree(...a);yield}
   // House sized, then bigger than houses.
   const mid=home?[[.72,-3.2,1.25,.52,1,'clock',{n:210,lamp:2}],[-2.15,-3.5,1.55,.66,1,'clock',{n:210,lamp:5}],[2.35,-3.0,.80,.46,1,'clock',{n:200}],[-.28,-4.6,.72,.44,1,'clock',{n:190,loss:.3,lamp:7}],[-1.35,-3.0,.36,.33,1,'clock',{n:180,loss:.2}],[1.75,-4.4,1.9,.62,1,'clock',{n:200,lamp:9}]]:
-    [[-.10,-3.4,.98,.50,1,'clock',{n:210,lamp:2}],[2.05,-3.1,1.50,.64,1,'clock',{n:210,lamp:5}],[-2.35,-3.2,.95,.46,1,'clock',{n:200,loss:.15}],[.95,-4.5,.60,.42,1,'clock',{n:190,loss:.35,lamp:8}],[1.15,-2.5,.25,.27,1,'sun',{head:1}],[-1.75,-4.6,1.75,.60,1,'clock',{n:200,lamp:4}]];
+    [[-.10,-3.4,.98,.50,1,'clock',{n:210,lamp:2}],[2.05,-3.1,1.50,.64,1,'clock',{n:210,lamp:5}],[-2.35,-3.2,.95,.46,1,'clock',{n:200,loss:.15}],[.95,-4.5,.60,.42,1,'clock',{n:190,loss:.35,lamp:8}],[1.35,-2.5,.35,.24,1,'clock',{n:180,loss:.2}],[-1.75,-4.6,1.75,.60,1,'clock',{n:200,lamp:4}]];
   for(const [i,a] of mid.entries()){tree(...a);if(i%3===2)yield}
   const far=home?[[-1.35,-7.6,2.15,1.25],[2.9,-7.0,2.6,1.15],[.95,-9.4,1.45,.95],[-4.4,-7.4,2.9,1.35],[-3.1,-10.4,1.75,1.15],[3.6,-10.8,2.0,1.3],[-.3,-11.6,1.20,.85],[5.6,-8.2,2.2,1.2]]:
     [[1.75,-7.4,2.25,1.30],[-2.6,-7.2,2.45,1.15],[-.75,-9.6,1.50,1.0],[4.3,-7.6,2.8,1.3],[3.3,-10.6,1.7,1.15],[-4.1,-10.2,2.1,1.3],[.6,-11.8,1.15,.8],[-5.6,-8.0,2.2,1.2]];
@@ -189,8 +199,9 @@ export function* plants(g,clocks,home,x,low,hero,rand){
     toothed(g,[V(X,low-.02,z-.10),V(X+reach*.08,low+(top-low)*.62,z-.10),V(X+reach*.45,top,z-.02),V(X+reach,top-.16*abs(reach)-.05,z+.10)],w,s,0);
   // The ground, closed down to the floor where the glass cuts it.
   g.tag=MEAD;
-  g.grid(54,36,(u,v,i,j)=>{
-    const d=14.2*v**1.9,X=(2*u-1)*(3.6+d*1.9),z=-d;
+  g.grid(60,36,(u,v,i,j)=>{
+    // Fine in the middle, and far out to both sides: nobody sees it end.
+    const d=14.2*v**1.9,s=2*u-1,X=s*(2.6+d*1.5)+s**3*(5+d*.9),z=-d;
     g.raw(X,j?ground(X,z):low-.01,z-.001,1,ease((Math.hypot(X-x,z+.45)-.15)/.5),0);
   },false);
   const list=[];
@@ -214,6 +225,7 @@ export function* plants(g,clocks,home,x,low,hero,rand){
     const d=.9+7*(i/170);
     list.push([(i%2?1:-1)*(1.3+d*.98+rand()*(1.2+d*.7)),-d,.34+.3*rand(),d<3.5?2:3]);
   }
+  for(let i=0;i<64;i++)list.push([(i%2?1:-1)*(2.6+3.6*rand()+i*.03),-.5-4.5*i/64,.36+.34*rand(),3]);
   list.sort((a,b)=>b[1]-a[1]);
   for(const [i,[X,z,h,lod]] of list.entries()){
     if(i%90===89)yield;
@@ -240,22 +252,23 @@ export function hollowStalk(g,x,low){
     return line[k].clone().addScaledVector(s,r*sin(a)).addScaledVector(u,r*cos(a));
   };
   g.tag=STALK;
-  g.grid(30,40,(u,t,i,j)=>{const p=ring(j,u*TAU,R(t)*(1+.014*cos(u*TAU*10)));g.raw(p.x,p.y,p.z,u,.45+.5*t,.37)});
+  g.grid(30,40,(u,t,i,j)=>{const p=ring(j,u*TAU,R(t)*(1+.014*cos(u*TAU*10)));g.raw(p.x,p.y,p.z,round(u),.45+.5*t,.37)});
   g.tag=TUBE;
-  g.grid(26,40,(u,t,i,j)=>{const p=ring(j,u*TAU,R(j/40)-.014);g.raw(p.x,p.y,p.z,u,t,0)});
-  g.grid(30,2,(u,t)=>{const p=ring(0,u*TAU,R(0)-.014+.015*t);p.z+=.005*sin(t*PI);g.raw(p.x,p.y,p.z,u,0,1)});
+  g.grid(26,40,(u,t,i,j)=>{const p=ring(j,u*TAU,R(j/40)-.014);g.raw(p.x,p.y,p.z,round(u),t,0)});
+  g.grid(30,2,(u,t)=>{const p=ring(0,u*TAU,R(0)-.014+.015*t);p.z+=.005*sin(t*PI);g.raw(p.x,p.y,p.z,round(u),0,1)});
   // Torn ribbons roll back on themselves, as dandelion stalks do in water.
-  for(const [a0,w,turns,r0] of [[-2.05,.34,1.5,.060],[-1.25,.30,1.9,.050],[-.55,.26,1.4,.058],[.20,.30,2.1,.046],[.95,.30,1.5,.058],[1.75,.34,1.8,.055]]){
-    g.grid(3,26,(u,t)=>{
-      const a=a0+(2*u-1)*w*(1-.45*t),s=t*turns*TAU,r=r0*(1-.58*t);
+  for(const [a0,w,turns,r0] of [[-2.15,.24,1.9,.034],[-1.62,.25,2.3,.042],[-1.08,.24,1.8,.050],[-.55,.25,2.4,.040],[-.03,.24,2.0,.052],[.50,.25,2.5,.038],[1.04,.25,1.9,.048],[1.58,.24,2.3,.040],[2.12,.24,1.8,.034]]){
+    g.grid(4,38,(u,t)=>{
+      const a=a0+(2*u-1)*w*(1-.80*t**1.4),s=t*turns*TAU,r=r0*(1-.70*t);
       // Out along the stalk's own line, then round and back over the rim.
       const go=r0*sin(min(s,PI/2))*(s<PI/2?1:0)+(s>=PI/2?r0-(r0-r)+(-r+r*sin(s)):0);
       const up=s<PI/2?r0*(1-cos(s)):r0-r*cos(s);
       const p=ring(0,a+.55*t*(a0>0?1:-1),R(0)-.004+up*1.05);
-      g.tag=TUBE;g.raw(p.x,p.y,min(p.z+go+.002,-.655),a/TAU,.1*t,1);
+      g.tag=TUBE;g.raw(p.x,p.y,min(p.z+go+.002,-.655),abs(a)/PI,t,2);
     },false);
   }
   // Leaves it came down on, and one that leans over the way out.
+  rest(g,x-.10,-.30,low,.17);
   toothed(g,[V(x+.50,low,-1.55),V(x+.40,low*.4,-1.42),V(x+.12,-.10,-1.25),V(x-.32,-.16,-1.10)],.13,.41,0);
   toothed(g,[V(x+.55,low,-1.35),V(x+.52,.10,-1.36),V(x+.36,.44,-1.20),V(x+.02,.43,-.98)],.105,.77,0);
   toothed(g,[V(x-.30,low,-1.45),V(x-.33,.0,-1.45),V(x-.28,.36,-1.34),V(x-.06,.50,-1.16)],.085,.13,0);
@@ -265,7 +278,7 @@ export function hollowStalk(g,x,low){
 // its scales, and every arrival lets the flower on top open a little more.
 const shape=[[-.52,.045],[-.50,.085],[-.45,.165],[-.37,.245],[-.27,.310],[-.14,.358],[-.012,.376],[.10,.368],[.20,.338],[.30,.288],[.38,.232],[.45,.180]];
 const girth=profile(shape),gap=opening(2.0,.72);
-export function budHome(g,x,low){
+export function budHome(g,clocks,x,low){
   const rows=[-.52,-.50,-.45,-.37,-.27,-.14,-.05,-.013,...arch,.225,.26,.30,.34,.38,.42,.45];
   const skin=(a,y,out=0)=>{const R=girth(y)+out;return V(x+R*sin(a),y,CORE+R*cos(a))};
   g.tag=BUD;
@@ -281,7 +294,7 @@ export function budHome(g,x,low){
     g.raw(p.x,p.y,p.z,(key+.5+.48*s)/13,.40+.19*t,0);
   },false);
   for(let i=0;i<13;i++)scale((i+.5)*TAU/13,.26,.50+.03*sin(i*5),.066,.050,i);
-  for(const s of [-1,1]){scale(s*.40,-.02,.30,.060,.022,3);scale(s*.68,-.10,.24,.080,.026,5)}
+  for(const s of [-1,1]){scale(s*.47,-.02,.30,.060,.022,3);scale(s*.68,-.10,.24,.080,.026,5)}
   // The outermost ones have let go and curl right down.
   for(let i=0;i<11;i++){
     const a=(i+.5)*TAU/11+.28,facing=cos(a)>.55;
@@ -289,16 +302,17 @@ export function budHome(g,x,low){
     const c=V(sin(a),0,cos(a)),q=(r,y)=>{const p=V(x+c.x*r,y,CORE+c.z*r);p.z=min(p.z,-.012);return p};
     if(!facing)toothless(g,[q(.28,-.33),q(.46,-.30),q(.56,-.43),q(.53,-.60)],.062,i/11);
   }
-  doorway(g,x,gap,{lip:LEAF,thick:.0120,paint:[.8,.5,.2],hall:HALL});
+  porch(g,clocks,x);
   // The flower. The shader arranges its petals, see CROWN in meadow-light.js.
   const layers=6;
   for(let j=0;j<layers;j++){
-    const lay=j/(layers-1),n=Math.round(50*(1-.55*lay));
+    const lay=j/(layers-1),n=Math.round(60*(1-.55*lay));
     for(let i=0;i<n;i++){
       const key=fract(j*.377+i*.618),b=TAU*(i+.5*(j%2)+.25*key)/n;
       g.grid(2,6,(u,t)=>{g.tag=BLOOM+.9*(lay-.5);g.raw(2*u-1,t,lay-40,b,key,t)},false);
     }
   }
+  rest(g,x-.20,-.17,low,.61);
   stalk(g,[V(x,-.48,CORE),V(x+.01,min(-.53,low*.6),CORE-.01),V(x+.04,low-.05,CORE-.04)],[.066,.050,.064],14,8,.3);
   for(const [points,w,s] of [
     [[V(x+.05,low,CORE),V(x+.28,low*.45,-.42),V(x+.58,low*.32,-.34),V(x+.86,low*.62,-.26)],.115,.13],
@@ -315,15 +329,42 @@ function toothless(g,points,width,seed){
     g.raw(p.x+side.x*w*s,p.y-.18*w*s*s,p.z+side.z*w*s,u,t,seed);
   },false);
 }
+// Round the door: two young stalks wound together, and a thin lip inside them.
+// Tiny clocks stand along the top, and one more lights up for each arrival.
+function porch(g,clocks,x){
+  const line=hoop(x,1.13,.010);
+  for(const k of [0,1]){
+    const from=g.colors.length,n=line.length;
+    g.tag=STALK;
+    g.cord(line.map((p,i)=>{
+      const a=i*.50+k*PI,out=V(p.x-x,max(0,p.y-.05),0).normalize();
+      return p.clone().addScaledVector(out,.0062*sin(a)).add(V(0,0,.0062*cos(a)));
+    }),line.map(()=>.0088),0xffffff,8);
+    g.numbers(from,(_,q)=>{const s=q-from/3;return [round(s%8/8),.60-.5*abs(Math.floor(s/8)/n-.5)*2,.2+.5*k]});
+  }
+  const lip=hoop(x,1.01,.008),from=g.colors.length;
+  g.cord(lip,lip.map(()=>.0042),0xffffff,7);
+  g.numbers(from,()=>[.2,.9,.4]);
+  const row=hoop(x,1.36,.034);
+  for(let i=0;i<9;i++){
+    const k=6+i*4,foot=line[k],p=row[k].clone().add(V(0,.006*sin(i*2.1),.004*cos(i*1.7))),r=.0150+.0025*sin(i*2.6);
+    stalk(g,[foot,foot.clone().lerp(p,.5).add(V(0,0,.006)),p],[.0022,.0017,.0013],5,5,.3+.05*i);
+    g.tag=HEART;const at=g.colors.length;
+    g.bean(p.x,p.y,p.z,r*.2,r*.2,r*.2,0xffffff,6,4,0);g.numbers(at,()=>[1+(i*5)%9,0,i]);
+    clocks.head(p,r,{n:52,lamp:1+(i*5)%9,spin:i*1.7});
+  }
+  hall(g,x,HALL);
+}
 export function budDoor(g){
-  // One more scale, hung on its left edge at the local origin.
+  // One pale petal, hung on its left edge at the local origin. Red: across,
+  // green: how high, blue: 1 on the inside.
   const half=.090;
   g.tag=DOOR;
-  for(const back of [0,1])g.grid(14,16,(u,t)=>{
-    const y=-.004+(TOP-.006)*t,w=max(.0015,gap(y)*.955),s=2*u-1;
-    g.raw(half+w*s,y,back?-.004:.016*(1-s*s)*(1-t**3)-.0005,(6.5+.47*s)/13,.41+.16*t,0);
+  for(const back of [0,1])g.grid(18,24,(u,t)=>{
+    const y=-.004+(TOP+.0035)*(1-(1-t)**1.9),w=max(.0010,gap(max(0,y))*.965),s=2*u-1;
+    g.raw(half+w*s,y,back?-.004:.017*(1-s*s)*(1-t**3)-.0005,s*w/.094,y/TOP,back);
   },false);
-  g.tag=SHINE;g.bean(half+.050,.072,.014,.0065,.0065,.0060,0xffc060,8,5);
+  g.tag=SHINE;g.bean(half+.060,.066,.012,.0052,.0052,.0050,0xffc060,9,6);
 }
 
 // ------------------------------------------------------- life in the meadow
@@ -351,23 +392,57 @@ export function pollen(g,rand){
 }
 
 // ---------------------------------------------------------------- the path
-// One leaf lies across as a gangway. Its walking line is exactly flat, the
-// teeth hang off either side. Both halves share every point at the glass.
+// A flower stalk, split down its length and unrolled. Inside it is smooth and
+// pale, and both edges have curled up as dandelion stalks do. Every point of
+// the upper side has its partner underneath, so the cut front shows the curl.
+const HALF=.246;
+const split=(()=>{
+  const top=[],under=[];
+  const belly=t=>-.0095-.0135*Math.exp(-t*t*26)-.006*(1-t*t);
+  for(const t of [0,.12,.28,.46,.64,.78,.890]){top.push([t,0,0]);under.push([t,belly(t),2])}
+  // The curl winds outwards, up and over, then down into itself.
+  const X=.2355,turns=1.32,n=13;
+  for(let i=1;i<=n;i++){
+    const k=i/n,a=-PI/2+k*turns*TAU,r=.0165-.0085*k,out=r+.0034-.0012*k;
+    top.push([(X+r*cos(a))/HALF,.0165+r*sin(a),.25+.75*k]);
+    under.push([(X+out*cos(a))/HALF,.0165+out*sin(a),1+.5*(1-k)**3]);
+  }
+  const flip=list=>list.slice(1).map(([t,h,c])=>[-t,h,c]).reverse();
+  return {top:[...flip(top),...top],under:[...flip(under),...under]};
+})();
 export function deck(g,x,start,end,sill){
-  const top=[[-1.5,-.030],[-1.22,-.004],[-1.0,.012],[-.955,.008],[-.92,0],[-.6,0],[-.3,0],[0,0],[.3,0],[.6,0],[.92,0],[.955,.008],[1.0,.012],[1.22,-.004],[1.5,-.030]];
-  const section=[...top,[1.0,-.014],[.5,-.018],[.16,-.030],[0,-.052],[-.16,-.030],[-.5,-.018],[-1.0,-.014]];
-  const steps=max(8,Math.round((end-start)/.022));
-  const point=(z,[t,h])=>{
-    const front=ease((z-.2*sill)/(.8*sill)),tail=ease((-z-.45)/.3);
-    // Saw teeth, pointing back along the leaf.
-    const saw=fract(z/.118+(t>0?.4:0)+20),tooth=(1-saw)**.8*(1-front);
-    const body=.206-.020*tail,extra=abs(t)>1.01?(abs(t)-1)*2*.065*tooth:0,round=corner(abs(t)*body,.120,.13);
-    const span=min(abs(t),1)*body+extra;
-    return V(x-.114+.02*tail+Math.sign(t)*span,h*(abs(t)>1.01?tooth+.15:1)*(h>0?1-front:1-.3*front),z-front*(NOSE+sill*.55*round));
+  const home=start>-.5;
+  const {top,under}=split,section=[...top,...[...under].reverse()],n=top.length;
+  const point=(z,[t0,h])=>{
+    // Indoors the curls shrink away, so nothing stands in the hall.
+    const up=home?ease((z+.135)/.06):1,t=Math.sign(t0)*(min(abs(t0),.890)+max(0,abs(t0)-.890)*up);
+    const front=ease((z-.2*sill)/(.8*sill)),tail=ease((-z-.45)/.3),a=abs(t);
+    // The edges were torn by hand: no two places are quite as wide.
+    const wave=(.0065*sin(z*13+t*2)+.003*sin(z*37+t))*(1-front)*ease((a-.86)/.06);
+    const span=HALF-.020*tail,round=corner(a*span,.150,.112);
+    return V(x-.114+.02*tail+t*span+Math.sign(t)*wave,h>0?h*up*(1-.62*front)*(1+.14*sin(z*23+t*2)):h*(1-.25*front),z-front*(NOSE+sill*.58*round));
   };
+  const steps=max(8,Math.round((end-start)/.022));
+  // Red: 0 on top, 1 along the curl, 2 underneath. Green: how far across.
   g.tag=DECK;
-  const across=t=>.5+.5*max(-1,min(1,t/1.3));
-  ledge(g,{top,section,steps,point,start,end,sill,paint:([t],z)=>[across(t),z===undefined?1:(z+.9)/1.1,.3]});
+  g.grid(section.length,steps,(u,v,i)=>{
+    const z=end+(start-end)*v,s=section[i],p=point(z,s);
+    g.raw(p.x,p.y,min(end,max(start,p.z)),s[2],s[0],0);
+  });
+  if(end===sill)g.grid(n-1,4,(u,v,i,j)=>{
+    const a=PI*j/4,p=point(end,top[i]),q=point(end,under[i]),k=(1-cos(a))/2;
+    g.raw(p.x+(q.x-p.x)*k,p.y+(q.y-p.y)*k,min(end,p.z+(q.z-p.z)*k+NOSE*sin(a)),top[i][2]*(1-k)+under[i][2]*k,top[i][0],sin(a));
+  },false);
+}
+// Something has to hold it up: a young stalk with its green cup spread wide.
+function rest(g,x,z,low,seed){
+  const p=V(x,-.030,z);
+  stalk(g,[V(x+.07,low-.03,z-.10),V(x+.05,low*.62,z-.05),V(x-.01,low*.25,z),p.clone().add(V(0,-.05,0))],[.020,.016,.014,.017],10,12,seed);
+  for(let i=0;i<9;i++){
+    const a=i*TAU/9+seed,c=V(sin(a),0,cos(a)),q=(r,y)=>V(x+c.x*r,y,min(-.012,z+c.z*r));
+    g.tag=LEAF;
+    toothless(g,[q(.012,-.088),q(.040,-.062),q(.078,-.036),q(.112,-.052)],.024,seed+i/9);
+  }
 }
 
 // ----------------------------------------------------------- the room's edge
@@ -377,7 +452,7 @@ export function foothold(g,l,w,home){
   const tall=X=>.050+.070*abs(X/w)**2+.024*sin(X*8+home*2)+.014*sin(X*19);
   mossBank(g,w,floor,depth,home,rand,{tall,count:20,moss:MOSS,pebble:PEBBLE,stone:0x7d7668,paint:a=>[min(1,a),0,0]});
   for(let i=0;i<11;i++){
-    const X=(i/5-1)*w*.88+(rand()-.5)*.09,z=min(depth*.5,.05+.04*rand()),h=.10+.12*rand()+.08*abs(X/w),s=rand();
+    const X=(i/5-1)*w*.88+.10*sin(i*2.4)+(rand()-.5)*.09,z=min(depth*.5,.05+.04*rand()),h=.07+.19*rand()**1.5+.08*abs(X/w),s=rand();
     g.grid(5,3,(u,t)=>{g.tag=SPRIG+.3*t;g.vertex(X+.02*sin(s*40)*t*t+.0034*sin(u*TAU),floor+.02+h*t,z+.0034*cos(u*TAU),0x86a850,.5+.5*t)});
     // Two in flower, the others still closed.
     blossom(g,V(X+.02*sin(s*40),floor+.02+h,z),V(.3*sin(s*50),1,.55),.030+.014*rand(),{lod:1,seed:s,open:i%5===2?.9:.06});

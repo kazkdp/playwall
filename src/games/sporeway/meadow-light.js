@@ -43,7 +43,7 @@ export const AIR=`
     vec3 c=mix(middle,zenith,smoothstep(.12,.85,d.y));
     c=mix(c,rim,exp(-abs(d.y-.04)*(d.y>.04?4.6:3.))*(.55+.45*pow(glow,3.)));
     c=mix(c,base,smoothstep(.0,-.5,d.y));
-    return c+sunTone()*(.060*pow(glow,5.)+.22*pow(glow,34.));
+    return c+sunTone()*(.050*pow(glow,5.)+.13*pow(glow,34.));
   }
   // Sunbeams fan out between the great heads and turn very slowly.
   float beams(vec3 d){
@@ -72,16 +72,16 @@ const sky=`
     vec2 q=vec2(uv.x*.62+.0009*clock,uv.y*1.05+.31),to=normalize(s.xy/(1.15-s.z)-uv+.0001)*.035;
     float big=texture2D(cloudy,q).r*.66+texture2D(cloudy,q*2.7+.13).g*.27+texture2D(cloudy,q*4.9).b*.15;
     float lee=texture2D(cloudy,q+to).r*.66+texture2D(cloudy,(q+to)*2.7+.13).g*.27+.075;
-    float tower=smoothstep(.65,.78,big+.14*smoothstep(.34,.0,uv.y)-.34*smoothstep(.10,.62,uv.y))*smoothstep(-.02,.05,d.y);
+    float tower=smoothstep(.63,.86,big+.14*smoothstep(.34,.0,uv.y)-.34*smoothstep(.10,.62,uv.y))*smoothstep(-.02,.05,d.y);
     float open=clamp(.5+(big-lee)*4.2,0.,1.);
     vec3 shade=mix(mix(vec3(.20,.33,.47),vec3(.27,.16,.28),gold),vec3(.085,.065,.160),dark);
     vec3 white=mix(vec3(.66,.72,.74),vec3(.90,.40,.20),gold)*(1.-.66*dark);
-    vec3 cloud=mix(shade,white,open*.80)+shine*pow(toward,12.)*.36*(1.-smoothstep(.72,.92,big));
+    vec3 cloud=mix(shade,white,open*.80)+shine*pow(toward,16.)*.20*(1.-smoothstep(.72,.92,big));
     c=mix(c,mix(cloud,airTone(d),.30*exp(-max(0.,d.y)*7.)),tower*.86);
     float a=texture2D(cloudy,vec2(uv.x*.50+.0016*clock,uv.y*2.3)).r,f=texture2D(cloudy,vec2(uv.x*1.4-.0019*clock+.2*a,uv.y*6.1)).g;
     c=mix(c,white*.92+shine*pow(toward,14.)*.3,smoothstep(.52,.80,a*.66+f*.40)*smoothstep(.14,.42,d.y)*.26*(1.-tower));
     // The sun itself, soft enough to look towards.
-    c+=shine*(smoothstep(.9975,.9986,toward)*1.3+.55*pow(toward,420.)+.16*pow(toward,26.));
+    c+=shine*(smoothstep(.9975,.9986,toward)*1.1+.50*pow(toward,420.)+.10*pow(toward,30.));
     return c+shine*beams(d)*.10;
   }
 `;
@@ -123,7 +123,7 @@ const motion=`
     float a=mix(.05+.10*key-.12*(1.-lay),mix(1.04,.10,lay),open),b=mix(.10,mix(.62,.30,lay),open)+.10*(key-.5);
     float len=${f(CROWN.long)}*mix(1.,.74,lay)*(.90+.14*key)*(.80+.20*open);
     float h=(sin(a+b*t)-sin(a))/b*len,r=(cos(a)-cos(a+b*t))/b*len+${f(CROWN.r)}*(1.-.92*lay);
-    float half0=.0165*(1.-.3*lay)*pow(max(.0001,sin(3.14159*min(1.,.22+.74*t))),.45);
+    float half0=.0125*(1.-.3*lay)*pow(max(.0001,sin(3.14159*min(1.,.22+.74*t))),.45);
     vec3 out0=vec3(sin(round),0.,cos(round)),side=vec3(cos(round),0.,-sin(round));
     float th=a+b*t;
     p=out0*r+side*w.x*half0+vec3(0.,h-.006*w.x*w.x,0.);
@@ -153,7 +153,7 @@ const motion=`
     pigment=tag0==${LADY}.?position*20.:pigment;
     p=vec3(bug.x,y,bug.y)+out1*(bug.z+p.z)+side1*q.x+vec3(0.,q.y,0.);
     n=out1*n.z+side1*m.x+vec3(0.,m.y,0.);
-  }else if(tag0==${PETAL}.||tag0==${STALK}.||tag0==${LEAF}.||tag0==${HEART}.||tag0==${THREAD}.)p+=lean(p);
+  }else if(tag0==${PETAL}.||tag0==${STALK}.||tag0==${LEAF}.||tag0==${HEART}.||tag0==${THREAD}.||tag0==${TUBE}.)p+=lean(p);
   if(tag0==${BLOOM}.||tag0>=${SHINE}.)local=p;
 `;
 const fields=`
@@ -177,7 +177,7 @@ const living=`
   float dark=sunPath.w,gold=sunPath.z,away=max(0.,-p.z);
   float grain=texture2D(cloudy,p.xy*1.3+p.z*vec2(.9,1.1)).r;
   float nap=texture2D(cloudy,p.xy*6.1+p.zz*4.7).b;
-  float edge=pow(1.-abs(dot(n,d)),3.);
+  float edge=pow(1.-abs(dot(n,d)),3.),fine0=length(fwidth(p.xz));
   // Down among the stalks it is dim and green, with pools of sun.
   float under=smoothstep(mix(low,0.,.95),low*.72,p.y)*(1.-.75*smoothstep(1.6,4.5,away));
   vec3 dome=mix(mix(vec3(.25,.40,.52),vec3(.36,.30,.42),gold),vec3(.13,.13,.30),dark)*(.64+.36*n.y);
@@ -193,11 +193,12 @@ const living=`
     // c0 = root to tip, layer, which flower. The middle is always warmest.
     float t=c0.r,lay=c0.g,key=c0.b,u=part*2.;
     if(tag==${BLOOM}.){key=c0.g;t=c0.b;lay=.4+.3*part;u=0.;}
+    float root0=tag==${BLOOM}.?(.50+.50*smoothstep(.05,.75,t))*(.84+.32*fract(key*7.)):1.;
     float fibre=texture2D(cloudy,vec2(u*.9+key*7.,t*.13)).b;
     vec3 silk=mix(vec3(.72,.19,.010),vec3(1.,.55,.022),smoothstep(.05,.62,t));
     silk=mix(silk,vec3(1.05,.80,.10),smoothstep(.55,1.,t)*.75);
     silk=mix(vec3(.10,.26,.045),silk,smoothstep(-.15,.25,t));
-    silk*=.74+.44*fibre;
+    silk*=(.74+.44*fibre)*root0;
     silk*=.86+.34*abs(u);
     c=silk*(lux*.90+.02)*(.58+.42*smoothstep(.0,.5,t))*(inside&&tag==${PETAL}.?.78:1.);
     c+=silk*shine*(through*.95+.12)*sift*(.55+.45*t);
@@ -210,41 +211,75 @@ const living=`
     }
   }else if(tag==${STALK}.){
     // c0 = round, root to tip, which plant. A hollow, milky tube.
-    float line=texture2D(cloudy,vec2(c0.r*1.9+c0.b*5.,c0.g*.22)).b,rib=.5+.5*sin(c0.r*6.2831853*9.);
+    float line=texture2D(cloudy,vec2(c0.r*1.9+c0.b*5.,c0.g*.22)).b,rib=.5+.5*sin(c0.r*28.);
     vec3 sap=mix(vec3(.36,.105,.085),vec3(.155,.360,.085),smoothstep(.02,.42,c0.g+.16*line));
     sap=mix(sap,vec3(.44,.56,.24),.20*line+.14*rib);
+    sap*=.84+.24*rib;
     c=sap*lux*1.05*(.70+.45*line);
     // The sun comes through the wall: bright at both rims, soft between.
     float wall=pow(1.-abs(dot(n,d)),1.6);
     c+=mix(sap,vec3(.62,.70,.22),.45)*shine*(wall*.85+through*.55+.10)*sift;
-  }else if(tag==${LEAF}.||tag==${DECK}.){
+  }else if(tag==${LEAF}.){
     // c0 = across, root to tip, which leaf. Veins run out to every tooth.
-    float u=(c0.r-.5)*2.,t=c0.g,key=c0.b,top=smoothstep(.5,.9,n.y);
-    float mid0=1.-smoothstep(.035,.11,abs(u)),teeth=tag==${DECK}.?9.:8.;
-    float branch=fract(t*teeth+abs(u)*.55),vein=(1.-smoothstep(.0,.10,min(branch,1.-branch)))*(1.-abs(u)*.5);
+    float u=(c0.r-.5)*2.,t=c0.g,key=c0.b,a=abs(u);
+    float mid0=1.-smoothstep(.030,.10,a);
+    float branch=fract(t*8.-.07),vein=(1.-smoothstep(.0,.11,min(branch,1.-branch)))*(1.-a*.6);
     float web=texture2D(cloudy,vec2(u*.7+key*3.,t*1.9)).b,wide=texture2D(cloudy,vec2(u*.2+key,t*.5)).r;
     vec3 green=mix(vec3(.008,.095,.050),vec3(.060,.285,.050),.55*web+.45*wide);
     green=mix(green,vec3(.30,.50,.14),vein*.45);
     green=mix(green,vec3(.50,.44,.22),mid0*.5);
+    // A thin paler rim, as on every young leaf.
+    green=mix(green,vec3(.34,.46,.16),smoothstep(.86,1.,a)*.45);
     c=green*lux*1.12*(.80+.25*web);
     c+=mix(vec3(.25,.60,.060),vec3(.42,.38,.050),gold*.5)*through*(.25+.60*web)*(1.-.45*vein)*shine*sift*(1.-.6*mid0);
     c+=shine*pow(max(0.,dot(reflect(d,n),normalize(vec3(sun.x,.52,-.55)))),14.)*.20*sift;
     c+=mix(vec3(.18,.34,.30),shine,.35)*edge*.24*sift;
-    if(tag==${DECK}.){
-      c=mix(c,c*.82+airTone(normalize(vec3(d.x,.30,d.z)))*.16,top*pow(1.-abs(dot(n,d)),3.));
-      float door=length(vec2(p.x-foot.x,(p.z-mix(-.70,-.07,home))*.75));
-      c+=vec3(1.,.50,.13)*(.07+.36*welcome+.26*dark)*exp(-door*door*26.);
-      float guests=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
-      float feet=length(vec2(p.x-foot.x+.093+guests*.076,1.3*(p.z-foot.z+.097)));
-      c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home);
-    }
     // Dew, each drop with the sun in it. None on the walking line.
-    vec2 b=(tag==${DECK}.?p.xz:p.xy+p.z*vec2(.3,.8))*mix(40.,26.,min(1.,away)),at=floor(b);float h=hash(at),size=.10+.24*fract(h*17.);
+    vec2 b=(p.xy+p.z*vec2(.3,.8))*mix(40.,26.,min(1.,away)),at=floor(b);float h=hash(at),size=.10+.24*fract(h*17.);
     vec2 o=(fract(b)-.5-.3*(vec2(fract(h*57.),fract(h*131.))-.5))/size;
-    float path=tag==${DECK}.?top*smoothstep(.085,.12,abs(p.x-foot.x)):1.;
-    float here=step(.80,h)*path*(1.-smoothstep(1.2,2.4,length(ray)))*(1.-smoothstep(.8,1.,length(o)));
+    float here=step(.86,h)*(1.-smoothstep(1.2,2.4,length(ray)))*(1.-smoothstep(.8,1.,length(o)));
     c=mix(c,c*.55+airTone(vec3(d.x,.5,d.z))*.22,here);
     c+=(shine*1.5*(1.-smoothstep(.10,.34,length(o-vec2(-.28,.36))))+shine*.35*smoothstep(.45,.95,length(o))*step(o.y,0.))*here;
+  }else if(tag==${DECK}.){
+    // The split stalk. c0 = top, curl or belly, and how far across. Silky
+    // ribs run its whole length, as they do inside the stalk they leave by.
+    float w=c0.g,below=step(1.52,c0.r),curl=smoothstep(.20,.95,c0.r)*(1.-below),top=(1.-below)*smoothstep(.80,.97,n.y);
+    float wander=texture2D(cloudy,vec2(w*.30,p.z*.6)).r-.5,way=w*13.+wander*.5,cell=fract(way)-.5,soft=clamp(fwidth(way)*1.3,0.,1.);
+    float rib=(1.-smoothstep(.0,.36,abs(cell)))*(1.-soft)+.34*soft,fibre=.30+.45*texture2D(cloudy,vec2(w*1.05,p.z*.34)).b;
+    n=normalize(n+vec3(sin(cell*6.2831853)*-.13*(1.-soft)*(1.-.7*curl),0.,0.));
+    facing=max(0.,dot(n,normalize(vec3(sun.x-.20,.80,.34))));
+    lux=mix(dome+shine*facing*(.20+.55*pool),lux,below);
+    vec3 pith=mix(vec3(.060,.215,.105),vec3(.225,.440,.170),.20+.80*fibre);
+    pith=mix(pith,vec3(.42,.52,.27),smoothstep(.45,1.,abs(w))*.45+.08*rib);
+    vec3 blush=mix(vec3(.47,.62,.27),vec3(.66,.25,.27),smoothstep(.80,1.35,c0.r+.5*(fibre-.5))*(1.-.6*below)*.75);
+    vec3 skin=mix(pith,blush,max(curl,below*.60)*(.80+.20*fibre));
+    c=skin*(lux*1.12+.03)*(.88+.16*fibre);
+    if(below>.5)c=skin*(lux*.8+.06)+vec3(.30,.38,.10)*shine*(.24+.26*fibre)*(1.-.35*rib);
+    // The curl is thin enough for the sun to shine through.
+    c+=blush*shine*curl*(.10+.34*through+.26*edge);
+    // The cut front: pale, moist and a little fibrous.
+    float cut0=smoothstep(.2,.9,c0.b)*(1.-curl);
+    c=mix(c,mix(vec3(.38,.50,.22),vec3(.62,.68,.38),fibre)*(lux+.10),cut0*.75);
+    c=mix(c,c*.84+airTone(normalize(vec3(d.x,.30,d.z)))*.20,(1.-below)*pow(1.-abs(dot(n,d)),3.));
+    // Parachutes have come down on it over the years and left their stars.
+    // Where everybody walks only the dust of them remains.
+    float lane=1.-smoothstep(.055,.120,abs(p.x-foot.x+.03*wander)),frost=0.;
+    for(int i=0;i<2;i++){
+      vec2 g=p.xz*(i==0?17.:27.)+float(i)*vec2(.37,.71),at=floor(g);float h=hash(at+float(i)*7.);
+      vec2 o=fract(g)-.5-.22*(vec2(fract(h*57.),fract(h*131.))-.5);
+      float r=length(o)/(.16+.24*fract(h*17.)*fract(h*17.)+.05),a=atan(o.y,o.x)*2.3873+h*9.,px=fine0*(i==0?17.:27.)*3.;
+      float gap=abs(fract(a)-.5)*r*1.3,line=1.-smoothstep(.035,.035+.05+px,gap);
+      line=mix(line,.30,smoothstep(.2,.6,px));
+      frost=max(frost,step(.44,h)*(line*(1.-smoothstep(.80,1.,r))*(.45+.55*r)+.8*(1.-smoothstep(.05,.13,r))+.10*(1.-smoothstep(.9,1.,r))));
+    }
+    float glint=.75+.25*sin(clock*.7+p.x*31.+p.z*23.);
+    c=mix(c,(dome*1.1+shine*(.42+.35*pool))*vec3(.92,.96,.94),frost*top*(1.-curl)*(1.-lane)*(.25+.45*smoothstep(.15,.9,abs(w)))*glint);
+    c=mix(c,vec3(.74,.68,.48)*(lux+.06),top*lane*smoothstep(.35,.75,texture2D(cloudy,p.xz*19.).b)*.24);
+    float door=length(vec2(p.x-foot.x,(p.z-mix(-.70,-.07,home))*.75));
+    c+=vec3(1.,.50,.13)*(.12+.45*welcome+.30*dark)*exp(-door*door*24.)*(.7+.4*fibre)*(1.-below);
+    float guests=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
+    float feet=length(vec2(p.x-foot.x+.093+guests*.076,1.3*(p.z-foot.z+.097)));
+    c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home);
   }else if(tag==${SPRIG}.){
     // Small plants carry their own colour, k0 is the height up the stem.
     float gusty=wind*smoothstep(.55,1.,.5+.5*sin(p.x*.9-p.z*.7-clock*1.35));
@@ -253,47 +288,66 @@ const living=`
   }else if(tag==${MEAD}.||tag==${MOSS}.){
     vec2 q=p.xz;
     float clump=texture2D(cloudy,q*.47).r,tuft=texture2D(cloudy,q*1.9+p.y).g,speck=texture2D(cloudy,q*5.3+p.yy*3.).b;
+    if(tag==${MOSS}.){q+=p.y*vec2(.62,1.);tuft=texture2D(cloudy,q*1.9).g;speck=texture2D(cloudy,q*4.3).b;}
     vec3 green=mix(vec3(.010,.060,.022),vec3(.110,.250,.040),smoothstep(.25,.80,speck*.55+.5*tuft));
     c=green*(lux*1.25+.02)*(.62+.60*speck)+vec3(.20,.34,.12)*edge*.14*sift;
     if(tag==${MEAD}.){
       // Further off the heads close up into drifts of silver down, with a
       // breath of gold where a few are still in flower.
-      float far=smoothstep(2.2,5.2,away);
+      float far=smoothstep(3.,7.,away);
       float fine=texture2D(cloudy,q*vec2(2.6,3.6)).b;
       vec3 down=mix(vec3(.40,.50,.42),vec3(.80,.82,.78),fine);
       down=mix(down,vec3(.78,.56,.12),smoothstep(.60,.74,texture2D(cloudy,q*.23+.4).g)*.45);
       float cover=smoothstep(.30,.62,clump*.6+fine*.55)*far;
       float wave=wind*smoothstep(.4,1.,sin(p.x*.9-p.z*.7-clock*1.35));
-      c=mix(c,down*(dome*1.1+shine*(.34+.30*pool+.4*wave)),cover*.66);
+      c=mix(c,down*(dome*1.1+shine*(.34+.30*pool+.4*wave)),cover*.50);
       c*=.62+.38*c0.g;
     }else c*=.55+.45*c0.r;
-  }else if(tag==${BUD}.||tag==${DOOR}.){
-    // c0 = round the bud, how far up it, which lamp. Pointed scales overlap
-    // like tiles, and lamplight shows through the seams.
-    float turn=c0.r,h=c0.g,on=lit(1.);
-    float row=h*5.2,base=floor(row),seam=1.,rise=0.;
+  }else if(tag==${BUD}.){
+    // c0 = round the bud, how far up it. Pointed scales overlap like tiles,
+    // each in the shade of the one above it, thin and downy at the rim.
+    float turn=c0.r,h=c0.g,row=h*5.2,base=floor(row),seam=1.,rise=0.,shade=1.,which=0.;
     for(int i=0;i<2;i++){
       float at=base-1.+float(i),up=row-at;
       vec2 m=vec2(fract(turn*13.+.5*mod(at,2.))-.5,up*.5);
-      float half1=.52*pow(1.-max(0.,m.y*2.-1.),.62);
-      float gap=half1-abs(m.x);
-      if(gap>0.){seam=gap;rise=m.y;break;}
+      float gap=.52*pow(1.-max(0.,m.y*2.-1.),.62)-abs(m.x);
+      if(gap>0.){seam=gap;rise=m.y;which=floor(turn*13.+.5*mod(at,2.))+at*3.;break;}
+      shade=smoothstep(-.05,.13,-gap);
     }
-    float line=texture2D(cloudy,vec2(turn*6.,h*.18)).b,wide=texture2D(cloudy,vec2(turn*2.,h*.3)).r;
-    vec3 skin=mix(vec3(.060,.205,.060),vec3(.200,.400,.085),.5*line+.35*rise+.25*wide);
-    skin=mix(skin,vec3(.46,.55,.17),smoothstep(.55,1.,rise)*.55);
-    skin=mix(skin,vec3(.34,.15,.10),smoothstep(.93,1.,rise)*.8);
-    c=skin*lux*(.55+.55*smoothstep(.0,.16,seam))*(.86+.3*line);
-    c+=skin*shine*(edge*1.1+through*.6)*sift;
-    float lampAt=exp(-pow((h-.52)*2.5,2.));
-    float leak=(1.-smoothstep(.0,.075,seam))*.9+.30*(1.-smoothstep(.0,.30,seam))+.16;
-    float glowing=on*lampAt*leak*(.42+.34*dark+.55*welcome);
-    if(tag==${BUD}.&&h>.42&&h<.80){
+    float line=texture2D(cloudy,vec2(turn*6.,h*.18)).b,wide=texture2D(cloudy,vec2(turn*2.,h*.3)).r,rim=1.-smoothstep(.0,.13,seam);
+    float keel=1.-smoothstep(.0,.10,abs(seam-.5));
+    vec3 skin=mix(vec3(.030,.135,.072),vec3(.120,.300,.105),.45*line+.35*rise+.3*wide+.12*fract(which*.37));
+    // A grey bloom lies over the older skin, the tips have blushed.
+    skin=mix(skin,vec3(.24,.38,.30),.30*smoothstep(.4,.8,nap)*(1.-rise));
+    skin=mix(skin,vec3(.44,.17,.17),smoothstep(.70,1.,rise)*.62);
+    skin=mix(skin,vec3(.40,.50,.24),rim*.13+.10*keel);
+    c=skin*lux*1.16*(.58+.42*shade)*(.84+.3*line);
+    c+=mix(skin,vec3(.42,.50,.16),.4)*shine*(edge*.9+through*.5+rim*.03)*sift*shade;
+    // Lamplight from the rooms inside comes through the thin parts.
+    float lampAt=exp(-pow((h-.52)*2.3,2.)),glowing=lampAt*(.34+.16*rim+.40*(1.-smoothstep(.0,.42,seam)))*(.05+.46*dark+.42*welcome);
+    if(h>.42&&h<.80){
       vec2 m=vec2((fract(turn*9.)-.5)*3.+.45*sin(clock*.31+floor(turn*9.)*2.),(h-.52)*8.5-.04*abs(sin(clock*1.9+floor(turn*9.)*4.)));
       glowing*=1.-.5*guest(m,.10)*max(step(abs(floor(turn*9.)-3.),.5),step(abs(floor(turn*9.)-5.),.5)*step(5.,weather.z));
     }
-    c+=vec3(1.30,.55,.080)*glowing*(.45+.55*abs(dot(n,d)));
-    self=.3*on;
+    c+=vec3(1.25,.50,.080)*glowing*(.40+.60*abs(dot(n,d)))*(.5+.5*shade);
+    self=.3;
+  }else if(tag==${DOOR}.){
+    // c0 = across, height, 1 on the inside. A pale petal with a round window:
+    // a dandelion clock pressed in it, dark against the lamp behind.
+    vec2 q=vec2(c0.r,(c0.g-.50)*2.08);
+    float r=length(q),a=atan(q.y,q.x),line=texture2D(cloudy,vec2(c0.r*.9+.3,c0.g*.22)).b;
+    vec3 silk=mix(vec3(.46,.40,.36),vec3(.86,.78,.66),.2+.8*line);
+    silk=mix(silk,vec3(.58,.20,.24),smoothstep(.45,1.,length(vec2(c0.r,max(0.,c0.g-.45)*1.3)))*.75);
+    c=silk*(lux*.95+.10)+silk*vec3(1.,.55,.22)*(.10+.22*dark+.20*welcome);
+    float glass=1.-smoothstep(.40,.42,r),ray0=abs(fract(a*2.5464791)-.5)*r*.3927*2.;
+    float hair=1.-smoothstep(.010,.026,ray0),web=max(hair*step(r,.34),1.-smoothstep(.055,.075,r));
+    // Every ray ends in a little tuft of down.
+    float s=(floor(a*2.5464791)+.5)/2.5464791;
+    web=max(web,(1.-smoothstep(.030,.050,length(q-vec2(cos(s),sin(s))*.335)))*.55);
+    vec3 pane=vec3(1.22,.62,.16)*(.62+.30*dark+.35*welcome)*(1.15-1.1*r);
+    c=mix(c,mix(pane,vec3(.20,.085,.030),web*.82),glass);
+    c=mix(c,vec3(.20,.085,.060)*(lux+.25),(1.-smoothstep(.016,.034,abs(r-.415))));
+    self=.5*glass;
   }else if(tag==${HALL}.){
     float deep=smoothstep(.01,.24,c0.r);
     vec2 h=vec2(p.x-foot.x,p.y-.09);
@@ -304,12 +358,18 @@ const living=`
   }else if(tag==${TUBE}.){
     // Inside the hollow stalk. c0 = round, how deep, 1 for the cut edge.
     float line=texture2D(cloudy,vec2(c0.r*3.1,c0.g*.30)).b,deep=c0.g;
-    vec3 wall=mix(vec3(.66,.74,.38),vec3(.24,.46,.13),smoothstep(.0,.55,deep))*(.72+.45*line);
-    float sunny=.30+.70*smoothstep(-.3,.9,cos(c0.r*6.2831853));
+    vec3 wall=mix(vec3(.40,.54,.27),vec3(.30,.42,.12),smoothstep(.0,.55,deep))*(.84+.24*line);
+    float sunny=.30+.70*smoothstep(-.3,.9,cos(c0.r*3.14159));
     c=wall*(dome*.55+shine*sunny*(.52-.25*smoothstep(.2,1.,deep)));
-    c+=vec3(1.,.58,.16)*exp(-pow((deep-.52)*4.,2.))*(.24+.5*dark);
-    c*=1.-.72*smoothstep(.62,1.,deep);
-    c=mix(c,vec3(.62,.74,.30)*(.55+.55*line)*(lux+.05)+vec3(.50,.66,.20)*shine*(through*.8+edge*.5+.08),c0.b);
+    // The sun finds its way in further back and fills the passage with gold.
+    c+=vec3(1.10,.56,.15)*smoothstep(.06,.55,deep)*(.42+.10*line)*(.8+.35*dark+.4*welcome);
+    if(c0.b>.5){
+      // The rim, and the ribbons that curl away from it: pith and blush.
+      float far=step(1.5,c0.b)*c0.g,fold=.5+.5*sin(c0.r*75.);
+      vec3 pith=mix(vec3(.30,.44,.20),vec3(.60,.68,.40),.25+.75*line);
+      pith=mix(pith,vec3(.62,.225,.235),smoothstep(.15,.95,far)*.80)*(.90+.14*fold);
+      c=pith*(lux*.95+.06)+pith*shine*(through*.85+edge*.55+.06);
+    }
     self=.3;
   }else if(tag==${HEART}.){
     // The middle of a clock. c0 = its lamp, how bare it is, which one.
@@ -343,7 +403,7 @@ const living=`
     c=c0*(lux*1.3+.02)*(.62+.7*nap);
   }else c=c0*lux;
   // Lamplight on whatever grows close to the way in.
-  if(tag!=${BUD}.&&tag!=${HALL}.&&tag!=${DECK}.&&tag!=${BLOOM}.&&tag!=${TUBE}.){
+  if(tag!=${BUD}.&&tag!=${HALL}.&&tag!=${DECK}.&&tag!=${DOOR}.&&tag!=${BLOOM}.&&tag!=${TUBE}.){
     vec3 door=p-vec3(foot.x-.05,.06,mix(-.70,-.02,home));
     c+=(min(c0,vec3(1.))*.3+.05)*vec3(1.,.46,.12)*exp(-dot(door,door)*9.)*(.10+.7*welcome+.6*dark);
   }
@@ -356,7 +416,7 @@ const living=`
     // A low morning mist lies between the stalks.
     float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
     float lake=smoothstep(low+.20+.7*(roll-.30),low-.05,p.y)*smoothstep(1.2,3.,away)*(1.-smoothstep(5.,9.,away));
-    c=mix(c,far*.80+shine*.10,lake*weather.y*.60);
+    c=mix(c,far*vec3(.58,.80,.84)+shine*.08,lake*weather.y*.40);
     c+=shine*beams(d)*.11*smoothstep(.9,5.,away);
   }
 `;

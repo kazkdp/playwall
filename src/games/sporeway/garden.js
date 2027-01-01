@@ -47,6 +47,20 @@ export function doorway(g,x,gap,{lip,thick,paint,hall}){
     g.raw(x+(p.x-x)*q,max(-.012,.08+(p.y-.08)*q),z,d[j],0,0);
   });
 }
+// The outline of the door, `k` times its size, as a line for a frame.
+export const hoop=(x,k,z=0)=>Array.from({length:45},(_,i)=>{
+  const a=PI*(i/44-.5),y=max(-.012,TOP*k*cos(a)**.80),t=min(1,max(0,y)/(TOP*k));
+  return V(x+.094*k*Math.sign(a)*max(0,1-t**2.3)**.70,y,-.086-.045*ease((y-.05)/.16)+z);
+});
+// The lamplit hall behind such a frame. Red is how far in.
+export function hall(g,x,tag){
+  g.tag=tag;
+  const ring=hoop(x,1),k=[1.03,1.04,1.22,1.28,1.22,.52,0],d=[0,.03,.06,.13,.19,.205,.206];
+  g.grid(ring.length,6,(u,v,i,j)=>{
+    const p=ring[i],q=k[j],z=j<2?p.z-d[j]:-.086-d[j];
+    g.raw(x+(p.x-x)*q,max(-.012,.08+(p.y-.08)*q),z,d[j],0,0);
+  });
+}
 
 // ---------------------------------------------------------------- the path
 // A ledge from its cross-section: `top` is what one sees from above,
