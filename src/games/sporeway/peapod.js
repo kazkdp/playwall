@@ -3,15 +3,15 @@ import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,spline } from './craft.js';
 import { KNOT,RING,lean } from './vine.js';
 import { bender,ropeLay,outward,tag } from './linkage.js';
-import { PETAL,SEED,GREEN,BARK,CAP,CUT,HULL,LAMP,SILK,BRASS,LIFT,finish,landing,limb,barkSkin,tuft,ring,winding } from './joinery.js';
+import { PETAL,SEED,GREEN,BARK,CAP,CUT,HULL,LAMP,SILK,BRASS,LIFT,finish,limb,barkSkin,tuft,ring,winding } from './joinery.js';
 
 // Four little boats for vine.js to swing. Each has its own hull, rope, post
 // and handle, and all of them carry the same four rings for the same hooks.
 const looks={
-  pod:{wide:.047,deep:.053,cord:0x7fae37,rim:0xb4dc5c,out:0x6fb52c,inn:0xc9e58a,hook:0x86b03a,metal:GREEN,path:{col:0x9ccb4a,tip:0xb9dd6a,rim:0xdcf09c}},
-  walnut:{wide:.055,deep:.056,cord:0xc79a55,rim:0xe0b578,out:0xa97443,inn:0x8a5632,hook:0xe2a63f,metal:BRASS,path:{col:0xd9a25e,tip:0xe9ba78,rim:0xffdca0}},
-  bell:{wide:.050,deep:.054,cord:0x6f9a58,rim:0xc9b4ff,out:0x6a55d8,inn:0xa994f6,hook:0x7c69d6,metal:GREEN,path:{col:0x9c86ee,tip:0xb8a6fa,rim:0xe2d8ff}},
-  puff:{wide:.053,deep:.050,cord:0xd8c487,rim:0xf0dc9c,out:0xd3b25f,inn:0xa98442,hook:0xd9bd6e,metal:GREEN,path:{col:0xe0c476,tip:0xeed694,rim:0xfff0bf}},
+  pod:{wide:.047,deep:.053,cord:0x7fae37,rim:0xb4dc5c,out:0x6fb52c,inn:0xc9e58a,hook:0x86b03a,metal:GREEN},
+  walnut:{wide:.055,deep:.056,cord:0xc79a55,rim:0xe0b578,out:0xa97443,inn:0x8a5632,hook:0xe2a63f,metal:BRASS},
+  bell:{wide:.050,deep:.054,cord:0x6f9a58,rim:0xc9b4ff,out:0x6a55d8,inn:0xa994f6,hook:0x7c69d6,metal:GREEN},
+  puff:{wide:.053,deep:.050,cord:0xd8c487,rim:0xf0dc9c,out:0xd3b25f,inn:0xa98442,hook:0xd9bd6e,metal:GREEN},
 };
 const sheer=t=>.013+.021*Math.abs(t)**3;
 function hull(w,look){
@@ -306,13 +306,10 @@ export function peapod(parent,s,u){
     const pairs=[-1,1].map(bank=>{const {g,base,dir}=hooks(w,bank,look),m=g.mesh(root,plain.mat);m.position.copy(base);return {m,dir,base}});
     return {w,bend,body,grip,stand,hang,knob,pairs};
   });
-  const docks=new Clay();
-  landing(docks,s.track.nodes[0],-1,looks[look].path);landing(docks,s.track.nodes.at(-1),1,looks[look].path);
-  const plates=docks.mesh(root,plain.mat),shelf=s.track.edges.find(e=>e.kind==='ledge');
+  const shelf=s.track.edges.find(e=>e.kind==='ledge');
   const middle=shelf&&ledge(shelf,floor).mesh(root,plain.mat);
   return k=>{
     const grow=Math.max(.001,ease(k));root.visible=k>.001;
-    plates.position.y=-.02*(1-grow);
     if(middle){middle.scale.y=grow;middle.position.y=floor*(1-grow)}
     for(const {w,bend,body,grip,stand,hang,knob,pairs} of views){
       bend.grow(grow);stand.scale.y=grow;stand.position.y=floor*(1-grow);
