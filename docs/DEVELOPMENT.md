@@ -71,3 +71,8 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - Decision (Kas): shared base parts instead of new ones per crossing. `parts.js` holds them. Approved order: step 1 kit, locks, leaf and rope; step 2 older bridges remade from the kit; step 3 new ways to cross and new things to turn.
 - A joined but slack span takes a longer, harder pull to come apart (17 cm for .35 s), so reaching for the cord cannot undo it.
 - Step 2, same day: the bank end of a bridge is one shared part (`doorstep`, placed by docks.js), because Kas judges the connection to the platform first. The fallen log lost its own shader; it is bent and lit like every other piece.
+
+## 2027-01-01 — Sporeway: rescue moments
+- Kas: building the bridge is the first play, helping the mushrooms when something goes wrong is the second. Only on crossings they walk by themselves, not every time, all of it in the room. Kas approved the whole list, one at a time, each live before the next, and would rather have things three.js draws well than a massive creature in front of the player.
+- Shared frame: `incidents.js` (list and runner), `trouble.js` (hanging, floating, coming back). One file per kind, with its own logic and drawing.
+- The wind blows away from the player: nothing flies at the face, and the ones left hanging look at the player over the rim.

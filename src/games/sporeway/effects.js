@@ -27,8 +27,8 @@ export function effects(root){
   const pool=Array.from({length:52},()=>({p:V(),vel:V(),life:0}));
   let index=0;
   function emit(name,p){
-    if(name!=='snap'&&name!=='click'&&name!=='cheer'&&name!=='rustle'&&name!=='palm') return;
-    const count=name==='cheer'?44:name==='palm'?4:name==='snap'?23:name==='click'?30:13;
+    if(name!=='snap'&&name!=='click'&&name!=='cheer'&&name!=='rustle'&&name!=='palm'&&name!=='saved') return;
+    const count=name==='cheer'?44:name==='palm'?4:name==='saved'?16:name==='snap'?23:name==='click'?30:13;
     for(let i=0;i<count;i++){
       const q=pool[index++%pool.length];
       q.p.copy(p);q.life=.56+Math.random()*.38;
@@ -84,6 +84,11 @@ export function effects(root){
       if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.wood?.005:.009)*ease(q.life*6),q.tint,.37);
     }
     if(s.phase==='crossing'){
+      // Whoever needs a hand wears a ring of gold dots once it is calm.
+      for(const a of s.folk)if((a.mode==='hang'||a.mode==='float')&&a.age>1.6&&s.trouble.force<.3)for(let i=0;i<6;i++){
+        const q=i*Math.PI/3+t*2.2;
+        dot(a.p.x+.052*Math.sin(q),a.p.y+.028,a.p.z+.052*Math.cos(q),.0034,i%3?0xffd336:0xfff3ae);
+      }
       for(const h of s.palms){
         const a=h.passenger;
         if(!a?.drop)continue;
