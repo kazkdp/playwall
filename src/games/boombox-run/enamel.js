@@ -1,4 +1,4 @@
-import { Bone, Matrix4, Sphere, Vector3, Skeleton, SkinnedMesh, ShaderMaterial, Float32BufferAttribute, Uint8BufferAttribute } from '@iwsdk/core';
+import { Bone, Matrix4, Sphere, Vector2, Vector3, Skeleton, SkinnedMesh, ShaderMaterial, Float32BufferAttribute, Uint8BufferAttribute } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, finish } from './toys.js';
 
@@ -7,7 +7,7 @@ import { painted, finish } from './toys.js';
 // including the actual hand used for the high five and the moving diaphragms.
 export function workshop(root) {
   const bones=[], parts=[];
-  const light={value:0},bass={value:0};
+  const stereo={value:new Vector2()},light={value:0},bass={value:0};
   function joint(parent,name,x=0,y=0,z=0){
     const b=new Bone();b.name=name;b.position.set(x,y,z);parent.add(b);bones.push(b);
     return b;
@@ -30,11 +30,12 @@ export function workshop(root) {
   }
   function build(){
     const mat=new ShaderMaterial({
-      vertexColors:true,uniforms:{light,bass},
+      vertexColors:true,uniforms:{light,bass,stereo},
       vertexShader:`
         #include <skinning_pars_vertex>
         attribute vec3 surface;
         uniform float light,bass;
+        uniform vec2 stereo;
         varying vec3 N,V,albedo;
         varying vec2 coat;
         void main(){
@@ -45,8 +46,12 @@ export function workshop(root) {
           V=cameraPosition-w.xyz;
           float cue=max(0.,surface.z*light);
           float glow=surface.y;
-          if(glow<0.)glow=0.6+bass*.8;
           albedo=mix(color,vec3(.13,1.,.86),cue*.78);
+          if(glow< -1.5){
+            float pulse=glow< -2.5?stereo.y:stereo.x;
+            albedo=mix(.29*color,vec3(.21,1.,.9),pulse);
+            glow=.16+1.32*pulse;
+          }else if(glow<0.)glow=.45+bass*.8;
           coat=vec2(surface.x,glow+cue*.86);
           gl_Position=projectionMatrix*viewMatrix*w;
         }`,
@@ -84,7 +89,7 @@ export function workshop(root) {
     skin.boundingSphere=new Sphere(new Vector3(0,218,0),460);
     root.add(skin);
     parts.length=0;
-    return {skin,light,bass,dispose:()=>skeleton.dispose()};
+    return {skin,light,bass,stereo,dispose:()=>skeleton.dispose()};
   }
   return {joint,add,build};
 }

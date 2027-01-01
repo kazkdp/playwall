@@ -13,11 +13,11 @@ const bezel=rows=>loft(rows,([w,h,z],c,s)=>{
 },56);
 
 function display(head){
-  const gaze={value:new Vector2()},mood={value:new Vector2()},lid={value:1},talk={value:0};
+  const gaze={value:new Vector2()},mood={value:new Vector2()},wink={value:0},lid={value:1},talk={value:0};
   // The visor is a single continuous curved surface all the way to its rubber lip.
   const glass=bezel(Array.from({length:11},(_,i)=>[96*(1-i/10),64*(1-i/10),115]));
   mesh(head,glass,new ShaderMaterial({
-    uniforms:{gaze,mood,lid,talk},
+    uniforms:{gaze,mood,lid,talk,wink},
     vertexShader:`
       varying vec2 p; varying vec3 N,V;
       void main(){
@@ -28,7 +28,7 @@ function display(head){
       }`,
     fragmentShader:`
       uniform vec2 gaze,mood;
-      uniform float lid,talk;
+      uniform float lid,talk,wink;
       varying vec2 p; varying vec3 N,V;
       float light(float d){
         float aa=clamp(fwidth(d),.009,.065);
@@ -48,26 +48,30 @@ function display(head){
         vec2 q=p-gaze;
         vec2 e=vec2(abs(q.x)-.59,q.y-.105);
         float happy=mood.x,oh=mood.y;
-        float bend=happy*(.10-3.7*e.x*e.x);
-        vec2 rad=vec2(.14+.036*oh,.32-.224*happy+.029*oh);
-        rad.y*=lid;
+        float blink=wink*step(0.,q.x);
+        float bend=max(happy,blink)*(.105-3.2*e.x*e.x);
+        vec2 rad=vec2(.14+.103*oh+.068*max(happy,blink),.32-.253*happy+.074*oh);
+        rad.y*=mix(lid,.115,blink);
         float d=length(vec2(e.x,max(abs(e.y-bend)-max(0.,rad.y-rad.x),0.))*
                                    vec2(1.,max(1.,rad.x/rad.y)))-rad.x;
         vec2 m=p-gaze*.46;
-        m.y+=.435;
+        m.y+=.435+.055*oh;
         float x=clamp(m.x,-.236,.236);
         float smile=length(vec2(m.x-x,m.y+(.11-2.35*x*x)))-.042;
-        float open=length(m*vec2(1.,1.4-.68*oh))-(.105+.08*talk);
-        float mouth=mix(smile,open,max(oh,talk));
+        float open=length(m*vec2(1.,1.4-.68*oh))-(.082+.128*talk+.049*oh);
+        float mouth=mix(smile,open,max(oh,smoothstep(.04,.46,talk)));
+        // A navy pupil appears only during the big startled double take.
+        float pupil=length(e-vec2(.022,.026))-.117*oh;
+        d=max(d,-pupil-(1.-smoothstep(.4,.9,oh)));
         c+=vec3(.014,.84,1.)*light(min(mouth,d));
         c+=vec3(.20,.5,.46)*smoothstep(.12,.24,e.y)*(1.-smoothstep(-.06,.02,d));
         vec2 cheek=vec2(abs(p.x)-.946,p.y+.29);
-        c+=vec3(.014,.33,.45)*exp(-dot(cheek,cheek*vec2(44.,136.)));
+        c+=vec3(.014+.53*happy,.33,.45)*exp(-dot(cheek,cheek*vec2(44.,136.)));
         gl_FragColor=vec4(c,1.);
         ${finish}
       }`,
   }));
-  return {gaze,mood,lid,talk};
+  return {gaze,mood,lid,talk,wink};
 }
 
 function phones({joint,add},head){

@@ -3,12 +3,15 @@ import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,spline } from './craft.js';
 import { LOG,PROUD,WIDE,crest } from './wheels.js';
 import { pushpin } from './parts.js';
+import { bodies,pillar } from './turners.js';
 import { PETAL,PATH,SEED,GREEN,DEW,BARK,CAP,CUT,LIFT,finish,ribbon,landing,limb,barkSkin,tuft,blend } from './joinery.js';
 
 // Four flowers and a log for wheels.js to turn. Each is one draw, plus its
 // stalk, and every one of them carries the same path with the same joints.
 const gold={col:0xffc636,tip:0xffb01f,rim:0xffe28a},cream={col:0xf6dfae,tip:0xf0c987,rim:0xfff6dc},wood={col:0xeab064,tip:0xe2a152,rim:0xffd696,kind:CUT};
-const skins={daisy:gold,lily:{col:0xffcf4a,tip:0xffb52e,rim:0xfff0ae},toadstool:cream,poppy:gold,log:wood};
+const skins={daisy:gold,lily:{col:0xffcf4a,tip:0xffb52e,rim:0xfff0ae},toadstool:cream,poppy:gold,log:wood,
+  starfish:{col:0xffe2a8,tip:0xf6c987,rim:0xfff6e0},moth:{col:0xffd768,tip:0xffb938,rim:0xfff3c4},cone:cream,
+  comb:{col:0xfff0b4,tip:0xffe08a,rim:0xfffbe6},geode:{col:0xf4ecff,tip:0xd8c8fa,rim:0xffffff}};
 
 // One petal: `shape(v)` is its outline, 0 to 1, and `lift(v,q)` its height.
 // Wherever it meets the path it tucks itself underneath.
@@ -175,10 +178,18 @@ function barrel(f,rand){
   }
   return g;
 }
+// A round landing in the middle, where the two halves of a path meet.
+function hub(g,f){
+  const {col,tip,rim}=skins[f.look],y=crest(f.look,0)+LIFT;
+  g.tag=PATH;g.lathe(0,0,0,[[y-.012,.030,undefined,rim],[y-.001,.0345,undefined,rim],[y+.0016,.0330,undefined,rim],[y+.0018,.0300,undefined,rim],[y+.0006,.0275,undefined,tip],[y+.0004,0,undefined,col]],col,36);
+}
 const blooms={daisy,lily,poppy,toadstool,log:barrel};
+// The rest share one recipe: a body of their own under the same path.
+for(const [look,body] of Object.entries(bodies))blooms[look]=(f,rand)=>{const g=new Clay();body(g,f,rand);path(g,f);hub(g,f);return g};
 
 // Stalks, each after its own kind, rooted in a tuft on the floor.
 function stalk(f,floor){
+  if(bodies[f.look])return pillar(f,floor);
   const g=new Clay(),rand=random(77+f.i*31),h=f.c.y-floor,{x,z}=f.c,thick=f.look==='toadstool',p=[],r=[];
   const sway=thick?.016:.03,under=thick?.004:.018;
   for(let k=0;k<=34;k++){
@@ -253,12 +264,13 @@ function cradles(w,floor){
   return g;
 }
 // How high the lock button sits in each heart, and what it looks like.
-const seats={daisy:[.0160,'red'],lily:[.0172,'rose'],poppy:[.0200,'gold'],toadstool:[.0266,'red'],log:[LOG.axis-.001,'wood']};
+const seats={daisy:[.0160,'red'],lily:[.0172,'rose'],poppy:[.0200,'gold'],toadstool:[.0266,'red'],log:[LOG.axis-.001,'wood'],
+  starfish:[.0160,'blue'],moth:[.0160,'rose'],cone:[.0160,'red'],comb:[.0160,'wood'],geode:[.0160,'blue']};
 export function daisies(parent,s,u){
   const w=s.track.wheels,root=group(parent),{floor}=s.layout,still=finish(u);
   const shapes=new Map(),pins=new Map();
   const views=w.list.map(f=>{
-    const own=finish(u,1),key=[f.look,f.side,f.reach.toFixed(4),f.look==='toadstool'||w.roll?f.i:0].join();
+    const own=finish(u,1),key=[f.look,f.side,f.reach.toFixed(4),f.look==='toadstool'||bodies[f.look]||w.roll?f.i:0].join();
     if(!shapes.has(key))shapes.set(key,blooms[f.look](f,random(811+f.i)).geometry());
     const stem=w.roll?null:stalk(f,floor).mesh(root,still.mat);
     const turn=group(root);turn.add(new Mesh(shapes.get(key),own.mat));

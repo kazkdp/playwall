@@ -79,9 +79,11 @@ const surface=`
   float front=abs(out1-wave*.62);
   c+=vec3(1.,.72,.2)*.75*exp(-front*front*900.)*exp(-wave*1.9)*step(wave,3.)*glow;
 `;
-export function finish(u,glow=0){
+// `header` and `motion` are for something that moves in its own vertex shader,
+// and `paint` is drawn on top of its surface.
+export function finish(u,glow=0,header='',motion='',paint=''){
   const call={value:0};
-  return {call,...responsive({...u,call},surface,glow,'uniform float call;')};
+  return {call,...responsive({...u,call},surface+paint,glow,'uniform float call;',header,motion)};
 }
 
 // A stretch of path from `from` to `to` along `angle`, seen from (x,y,z).

@@ -1,14 +1,17 @@
 import { wind } from './wind.js';
 import { dragonfly } from './dragonfly.js';
+import { beetle } from './beetle.js';
 
 // What can go wrong, by the name a row in levels.js gives as `trouble`. Each
 // has `step(s,t,dt)`. `t.mode` starts at 'wait' and ends at 'done'.
-const kinds={wind,dragonfly};
+export const kinds={wind,dragonfly,beetle};
 
 export function trouble(def){
   const kind=def.trouble;
   return kind?{kind,mode:'wait',time:0,force:0,dir:1,lost:[],shut:false}:null;
 }
+// Something loose goes into the hand before anything below it does.
+export function claim(s,h){if(s.trouble&&h.press)kinds[s.trouble.kind].claim?.(s,s.trouble,h)}
 // `watch` is what everybody looks at, `fall` lets go of somebody in the air.
 export function trip(s,dt,fall){
   const t=s.trouble;

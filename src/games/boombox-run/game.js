@@ -38,7 +38,7 @@ function directionalCue(level){
 }
 
 export default {
-  create({PW,PH,group,room,head,world,space,listener}){
+  create({PW,PH,group,room,head,world,space}){
     const glass=room?.glassZ??0,level=branch(group,0,0,glass);
     level.visible=false;
     const pane=aperture(level,PW,PH),time={value:0};
@@ -46,19 +46,20 @@ export default {
     const chevron=import.meta.env.DEV&&new URLSearchParams(location.search).has('bopCue')
       ? directionalCue(level):null;
     ground(hero.root);
-    const sound=music(listener,level);
+    const sound=music(head,level);
     let dead=false,opened=false,placed=false,greeted=false,age=0,offerAt=0,tracked=false;
     const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
     const eye=new Vector3(),base=new Vector3(),target=new Vector3();
     const hands=[tracker(),tracker()];
-    const input={hands,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
+    const input={hands,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
     const state={ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
     const xr=world?.renderer?.xr,session=xr?.getSession();
     const extents=()=>space?.()??{floorY:-level.matrixWorld.elements[13],z1:3.5,x0:-2,x1:2};
-    Promise.all([action.ready,sound.ready]).then(()=>{
+    Promise.allSettled([action.ready,sound.ready]).then(results=>{
+      for(const r of results)if(!dead&&r.status==='rejected')console.warn('Reef asset unavailable',r.reason);
       if(!dead)state.ready=true;
-    }).catch(e=>{if(!dead){state.ready=true;console.warn('Reef asset unavailable',e);}});
+    });
 
     function interrupt(){
       tracked=false;
@@ -86,7 +87,7 @@ export default {
       h.buzz?.(.21,34);
       base.copy(eye);
       action.reset(base,extents());
-      input.reply=1;input.miss=0;state.phase='meet';
+      input.popAt=input.duetAt=-10;input.reply=1;input.miss=0;state.phase='meet';
       sound.start();
     }
     function update(dt,_t,_touches,sources=[]){
@@ -129,6 +130,7 @@ export default {
       input.bass=sound.pulse(dt);input.talk=sound.talking;
       shoal(time.value,b);
       pose(hero,b,time.value,input);
+      action.paddle(hero,b);
       chevron?.(b);
       if((waiting||replay)&&state.ready){
         target.set(0,30,15);

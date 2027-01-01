@@ -51,7 +51,10 @@ export function loadFish(roots,time,pane,alive){
             vec3 light=mix(vec3(.42,.48,.72),vec3(1.32,1.23,1.06),smoothstep(-.56,.92,dot(n,key)));
             vec3 c=C*texture2D(skin,coord).rgb*light+rim*vec3(.12,.54,.69);
             c+=.37*pow(max(0.,dot(n,normalize(key+v))),46.);
-            c=mix(c,vec3(.01,.38,.55),smoothstep(-.3,3.8,-atGlass.z));
+            // Silhouette in the deep, colour at the glass, a wet edge on exit.
+            float depth=smoothstep(.18,3.5,-atGlass.z);
+            c=mix(c,vec3(.008,.124,.235)+rim*vec3(.07,.39,.47),depth);
+            c+=vec3(.17,.58,.64)*exp(-abs(atGlass.z)*21.)*(.22+rim);
             gl_FragColor=vec4(c,1.);
             ${finish}
           }`,

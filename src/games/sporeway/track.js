@@ -2,6 +2,10 @@ import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
 import { rope,sampleRope } from './rope.js';
+import { stones,sampleStones } from './stones.js';
+import { fan,sampleFan } from './fan.js';
+import { winder,sampleMat } from './winder.js';
+import { zipline } from './zip.js';
 import { boat } from './boat.js';
 import { vines } from './vine.js';
 import { scales } from './scales.js';
@@ -10,7 +14,7 @@ import { drawbridge,sampleDraw } from './drawbridge.js';
 
 const steps=72;
 // Spans with their own way to play, which are never timber on a rest.
-const own=new Set(['link','frond','draw','ferry','petals','swing','ledge','rope']);
+const own=new Set(['link','frond','draw','ferry','petals','swing','ledge','rope','stones','fan','mat','zip']);
 
 // Precompute an arc-length table. Rendering,
 // walking, grasp tests and landing all query the same centre line.
@@ -49,6 +53,10 @@ export function graph(layout,level) {
   if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
   const line=level.rope&&rope(layout,nodes[0],nodes.at(-1));
   if(line)edges[0].live=(u,out)=>sampleRope(line,u,out);
+  const caps=level.stones&&stones(layout,nodes[0],nodes.at(-1)),ribs=level.fan&&fan(layout,nodes[0],nodes.at(-1)),mat=level.winder&&winder(layout,nodes[0],nodes.at(-1));
+  if(caps)edges[0].live=(u,out)=>sampleStones(caps,u,out);
+  if(ribs)edges[0].live=(u,out)=>sampleFan(ribs,u,out);
+  if(mat)edges[0].live=(u,out)=>sampleMat(mat,u,out);
   const draw=level.draw&&drawbridge(layout,nodes[0],nodes.at(-1));
   if(draw)edges[0].live=(u,out)=>sampleDraw(draw,u,out);
   const weights=level.scales&&scales(layout,nodes[0],nodes[1]);
@@ -60,7 +68,7 @@ export function graph(layout,level) {
   const turning=level.wheels&&wheels(layout,parts('petals'),level.wheels);
   for(const part of turning?.parts??[])part.edge.live=(u,out)=>samplePetals(part,u,out);
   return {nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vines(layout,parts('swing'),level.vine),
-    scales:weights,wheels:turning,fern:frond,rope:line,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
+    scales:weights,wheels:turning,fern:frond,rope:line,draw,stones:caps,fan:ribs,winder:mat,zip:level.zip&&zipline(layout,nodes[0],nodes.at(-1)),boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 

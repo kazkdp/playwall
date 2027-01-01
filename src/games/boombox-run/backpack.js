@@ -8,7 +8,7 @@ export function backpack(kit,body){
   const {joint,add}=kit;
   const pack=joint(body,'stereo',0,45,-42);
   pack.rotation.set(-.13,Math.PI,0,'YXZ');
-  const drivers=[];
+  const drivers=[],meters=[];
   add(pack,rounded(165,86,46,23,3),honey,0,0,5);
   add(pack,rounded(170,90,36,18,2),navy,0,0,13,.24);
   const perimeter=(r,c,s)=>{
@@ -35,14 +35,22 @@ export function backpack(kit,body){
     rim([[39,52],[43,65],[43,68],[42,70],[40,71],[37,70],[36,67],[36,56]],honey);
     add(pack,ring(40,2.7,36),butter,x,0,69);
     rim([[38,64],[38,69],[36,71],[32,70],[30,66],[30,50]],seal,.25);
-    add(pack,ring(34.5,1.7,36),aqua,x,0,70,.25,-1);
+    // Two light pipes with separate low/mid responses. A dark bed keeps
+    // the ice-blue highlights readable in sunlight.
+    add(pack,ring(34.5,2.75,40),0x083b54,x,0,70,.28);
+    add(pack,ring(34.5,2.35,40),0x11cbd7,x,0,71,.13,s<0?-2:-3);
+    for(let j=0;j<16;j++){
+      const a=j*tau/16;
+      add(pack,rounded(1.35,4.5,1.4,.6),navy,x+34.5*Math.cos(a),34.5*Math.sin(a),73,.2,0,0,a+Math.PI/2);
+    }
     rim([[33,68],[32,70],[30,71],[28,70],[26,66],[25,61],[24,52]],navy,.19);
     add(pack,ring(28,1,36),slate,x,0,68);
-    // Rigid piston in a fixed rubber roll. 4 mm excursion, recessed even at peak.
+    // Rigid piston in a fixed rubber roll. 7.5 mm travel, recessed even at peak.
     const cone=joint(pack,'woofer',x,0,0);
     drivers.push(cone);
     add(cone,lathe([[27,64],[25,64],[21,59],[15,55],[9,53],[0,53]],36)
       .rotateX(Math.PI/2),0x38486b,0,0,0,.42);
+    add(cone,ring(18.5,.72,32),slate,0,0,57.5,.26);
     add(cone,ring(13,1.6),seal,0,0,56,.22);
     add(cone,lathe([[12,54],[12,57],[10,60],[6,62],[0,63]],24)
       .rotateX(Math.PI/2),orange);
@@ -58,10 +66,13 @@ export function backpack(kit,body){
   add(pack,new ShapeGeometry(baffle,18),yellow,0,0,67);
   add(pack,rounded(53,16,20,7,2),honey,0,43,42);
   add(pack,rounded(44,11,15,5),orange,0,49,42);
-  add(pack,rounded(37,15,5,2.4),seal,0,26,67);
-  for(let i=-2;i<=2;i++)
-    add(pack,rounded(3,10-3*Math.abs(i),2,1),aqua,i*6,26,70,.15,-1);
+  add(pack,rounded(37,18,5,2.4),seal,0,28,68);
+  for(let i=-2;i<=2;i++){
+    const bar=joint(pack,'spectrum',i*5.7,21,71);
+    meters.push(bar);
+    add(bar,rounded(3.8,14,2.5,1),i===0?butter:aqua,0,7,0,.17,.62);
+  }
   for(let i=-1;i<=1;i++)
     add(pack,rounded(25-6*i,2.5,2.5,1),honey,0,-28+i*5,67);
-  return drivers;
+  return {drivers,meters};
 }

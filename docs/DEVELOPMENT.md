@@ -26,6 +26,12 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: bridges in three steps
+- Decision (Kas): the player makes every lock, with one hand; base parts are shared (`parts.js`, `docks.js`); subtle changes on a few basic ideas so there is still something new after fifty games.
+- New moving things keep their state in one plain module (stones, fan, winder, zip) and draw it in another. The fan has a vertex shader of its own because pleated silk has to follow two ribs at once; everything else bends with `bender()` or moves as a whole.
+- A new turning thing is a body, a pillar and two rows in daisies.js. Tests find crossings by name, so the order can change.
+- Next: Kas's Quest look, then more versions of the four new ideas (other fans, mats, lifts and steps) towards fifty crossings.
+
 ## 2027-01-01 — Sporeway: second pass over every world
 - Kas: one world at a time, screenshots of both sides, fix, publish, next. Platforms, connections and doors matter most because they are always in view.
 - Lily Ocean done first. The ledge footprint stayed the same so bridges and dropped mushrooms are unaffected. Detail went into the shader, and near-to-far drawing plus a plainer reflection pay for most of it.
@@ -78,4 +84,5 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - Kas: building the bridge is the first play, helping the mushrooms when something goes wrong is the second. Only on crossings they walk by themselves, not every time, all of it in the room. Kas approved the whole list, one at a time, each live before the next, and would rather have things three.js draws well than a massive creature in front of the player.
 - Shared frame: `incidents.js` (list and runner), `trouble.js` (hanging, floating, coming back). One file per kind, with its own logic and drawing.
 - Animal attack: a dragonfly, not a bird. Feathers never looked good here; lacquer, facet eyes and glass wings do, and 30 cm is enough to scare a mushroom without filling the player's view.
+- The beetle is the rescue you solve by moving the trouble, not the mushrooms. It is never hurt: it is carried off or turned round.
 - The wind blows away from the player: nothing flies at the face, and the ones left hanging look at the player over the rim.
