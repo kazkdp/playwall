@@ -220,10 +220,10 @@ test('a small shoo movement averts the bird, ignored bird releases safely',()=>{
 test('all authored crossings, assisted gap and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
   // Bird calls also update the village greeters, who have no walker state.
-  const pose=travellers(new Group(),{}),s=create(),world=s.world,skies=[];
+  const pose=travellers(new Group(),{}),s=create(),world=s.world,skies=[],worlds=world.villages.length;
   for(let i=0;i<levels.length;i++){
     assert.equal(s.level,i);
-    assert.equal(world.map,i%4);
+    assert.equal(world.map,i%worlds);
     const village=world.villages[world.map],before=village.count;
     const original=village.residents.slice();
     build(s);
@@ -251,7 +251,7 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
       if(s.level!==i){
         // The celebration ends at the sky this valley has on the next visit,
         // even if a short route completed early.
-        skies[i%4]=[x,y,dark,rain];
+        skies[i%worlds]=[x,y,dark,rain];
         const then=skies[world.map];
         if(then&&i+1<levels.length){
           assert.deepEqual([world.light.x,world.light.y,world.light.dark,world.light.rain],then);
@@ -271,13 +271,14 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
   assert.equal(s.level,0);
   assert.equal(world.map,0);
   for(const [map,v] of world.villages.entries())
-    assert.equal(v.count,levels.reduce((sum,l,i)=>sum+(i%4===map)*l.count,0));
+    assert.equal(v.count,levels.reduce((sum,l,i)=>sum+(i%worlds===map)*l.count,0));
 });
-test('four crossings show every valley and eight show every kind of crossing',()=>{
+test('the first crossings show every valley and eight show every kind of crossing',()=>{
   const kind=l=>['links','fern','wheels','draw','boat','vine','scales'].find(k=>l[k])??'log';
   const all=new Set(levels.map(kind));
   assert.equal(new Set(levels.slice(0,all.size).map(kind)).size,all.size);
-  assert.equal(new Set([0,1,2,3].map(mapFor)).size,landscape().villages.length);
+  const worlds=landscape().villages.length;
+  assert.equal(new Set(levels.slice(0,worlds).map((_,i)=>mapFor(i))).size,worlds);
   // No design comes back before all of them were seen.
   const seen=new Set();let at=0;
   do{seen.add(at);at=nextLevel(at)}while(!seen.has(at));
@@ -723,8 +724,8 @@ test('a pinch must start at the wood and stay attached until the player lets go'
   assert.equal(p.slot,p.design);
 });
 
-test('high releases use the whole width of either ledge in all four worlds',()=>{
-  for(const level of [0,5,10,15])for(const sign of [-1,1])for(const home of [false,true]){
+test('high releases use the whole width of either ledge in every world',()=>{
+  for(const level of landscape().villages.keys())for(const sign of [-1,1])for(const home of [false,true]){
     const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},level);
     const a=s.folk[0],e=home?s.track.exit:s.track.entry;
     s.folk.length=1;run(s,235);
