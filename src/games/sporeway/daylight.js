@@ -12,8 +12,9 @@ const skies=[
   // A great moon climbs out of the flowers and over the hollow.
   [[-.50,.11,.85,.34,.40],[-.44,.20,.45,.62,.45],[-.36,.33,.12,.90,.50],
    [-.27,.42,.04,.92,.85],[-.18,.47,.08,.88,.60],[-.06,.53,.02,1,.34]],
-  [[-.63,.16,.54,.11,.51],[-.51,.37,.18,0,.23],[-.41,.65,.06,0,.1],
-   [-.29,.5,.23,0,.14],[-.21,.29,.73,.08,.17],[-.14,.073,1,.35,.36]],
+  // The sun stays low behind the clocks all day and sets at the last one.
+  [[-.46,.12,.72,.10,.55],[-.40,.24,.25,0,.30],[-.33,.33,.10,0,.20],
+   [-.25,.24,.42,.02,.24],[-.17,.13,.88,.14,.34],[-.09,.035,1,.62,.44]],
 ];
 
 export function daylight(){
@@ -54,41 +55,3 @@ export function lightScene(s,u){
   u.night.value=d.dark+(1-d.dark)*d.rain*.48;
   u.harvest.value=d.amber*(1-.72*d.rain);
 }
-
-// Applied to sky pixels only. Distant pinpricks are filtered to avoid
-// subpixel flicker when the player's head moves.
-export const skyLight=`
-  vec3 skyColour(vec3 sky,vec3 ray,vec3 source,float moon){
-    float arc=max(0.,dot(ray,source));
-    float horizon=1.-smoothstep(.01,.54,abs(ray.y));
-    float warm=sunPath.z*(1.-weather.x);
-    vec3 dusk=mix(vec3(.23,.097,.265),vec3(1.36,.49,.123),horizon);
-    sky=mix(sky,dusk,warm*(.31+.38*horizon));
-    float stars=smoothstep(.48,.97,sunPath.w);
-    sky=mix(sky,vec3(.008,.014,.073)+vec3(.104,.068,.163)*horizon,.77*stars);
-    if(stars>.001){
-      vec2 uv=ray.xy*32.;
-      vec2 cell=floor(uv);
-      float k=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
-      float radius=length(fract(uv)-.5);
-      float aa=clamp(fwidth(uv.x),.038,.29);
-      sky+=vec3(.74,.91,1.)*stars*step(.83,k)*smoothstep(0.,.14,ray.y)*(.8+.2*cos(clock*1.7+94.*k))
-        *(.045/aa)*(1.-smoothstep(.0,aa*1.3,radius));
-    }
-    vec3 glow=mix(vec3(1.2,.71,.23),vec3(.38,.55,1.),moon);
-    sky+=glow*pow(arc,38.)*(.65+.3*warm);
-    sky+=mix(vec3(2.,1.5,.62),vec3(1.1,1.3,1.6),moon)*smoothstep(.997,.9976,arc);
-    float cloud=.5+.5*sin(13.*ray.x+7.*ray.y+.15*clock+sin(19.*ray.y));
-    return mix(sky,vec3(.22,.32,.44)*(.68+.34*cloud)*(1.-.63*night),weather.x*.79);
-  }
-`;
-
-// Mist hugs terrain, never a full-screen transparent layer.
-export const groundMist=`
-  vec3 lowMist(vec3 c,vec3 p,float base){
-    float roll=.5+.5*sin(4.*p.x+2.8*p.z+.31*clock+sin(5.*p.z+.15*clock));
-    float density=weather.y*smoothstep(.24,1.84,-p.z)*
-      (1.-smoothstep(.0,.35+.29*roll,abs(p.y-base)));
-    return mix(c,mix(vec3(.76,.85,.73),vec3(.23,.31,.61),night),density*(.18+.35*roll));
-  }
-`;

@@ -3,9 +3,8 @@ import { group } from './craft.js';
 import { lilyOcean } from './ocean.js';
 import { cloudMap } from './ocean-light.js';
 import { bluebellHollow } from './hollow.js';
-import { dandelionMeadow } from './dandelion-meadow.js';
+import { dandelionMeadow } from './meadow.js';
 import { honeycombHeights } from './hive.js';
-import { mossVolume } from './moss.js';
 import { V,ease } from './layout.js';
 
 // Is any part of the window at depth z within 75 degrees of the gaze? Each
@@ -33,9 +32,8 @@ function portal(root,l,b,u){
     stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
   const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
   let ocean,hive,hollow,field;
-  return (s,scene,quality)=>{
+  return (s,quality)=>{
     const {map,time}=s.world;
-    const height=b?scene.destination:scene.departure;
     if(!ocean && map===0)ocean=lilyOcean(stage,interior,l,b,u,mask,test);
     ocean?.(map===0,quality,s);
     // Each later valley is built during the celebration before it.
@@ -47,7 +45,7 @@ function portal(root,l,b,u){
     hollow?.(map===2,quality,s);
     if(!field && (map===3 || s.level===14 && s.cheer>(b?.32:.09)))
       field=dandelionMeadow(stage,interior,l,b,u,mask,test);
-    field?.(map===3,height,quality,s);
+    field?.(map===3,quality,s);
     const k=ease((time-(b?3.06:0))/.78);
     stage.visible=k>.004;
     stage.scale.setScalar(Math.max(.001,k));
@@ -55,13 +53,13 @@ function portal(root,l,b,u){
   };
 }
 export function woodland(root,layout,uniforms){
-  // One small noise volume for moss and stone, one noise picture for the rest.
-  const u={...uniforms,veil:{value:0},wind:{value:0},growth:{value:mossVolume()},cloudy:{value:cloudMap()}};
+  // One small noise picture serves all four worlds.
+  const u={...uniforms,veil:{value:0},wind:{value:0},cloudy:{value:cloudMap()}};
   const a=portal(root,layout,false,u),b=portal(root,layout,true,u);
   return {update(s,quality,scene){
     u.veil.value=scene.mist;u.wind.value=s.world.wind;
-    a(s,scene,quality);b(s,scene,quality);
+    a(s,quality);b(s,quality);
   },dispose(){
-    u.growth.value.dispose();u.cloudy.value.dispose();
+    u.cloudy.value.dispose();
   }};
 }

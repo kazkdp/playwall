@@ -26,6 +26,11 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-27 — IWSDK 1.3.0
 - Upgraded for the smaller startup download; the release notes list no breaking changes. Excluded `spatialUI` (unused; bring it back in vite.config.js if a grown-ups' screen ever needs panels). Kept `audio`: a trial that excluded it built and passed all tests, but it would have removed the shared AudioListener and with it many games' positional sound, which unit tests don't catch.
 
+## 2027-01-01 — Sporeway: Dandelion Meadow
+- Decision (Claude, from Kas's "if dandelions, go big and massive"): seed heads are spheres filled in by the shader, so size and number cost almost no triangles. Bank 133-143k triangles, below Bluebell Hollow.
+- They are see-through, so the cost is in pixels instead. Open: frame time on Quest with the great clock filling the view. When the game's quality drops, heads skip their far side.
+- Removed the nine files only the old meadow used, the moss noise volume, and everything in `bank.js` but the window cut.
+
 ## 2027-01-01 — Sporeway: Bluebell Hollow
 - Decision (Claude, from Kas's art direction): one well-made flower carries the whole world. It is the carpet, the lamps and the way out, and its bulb is the way home. Nothing built by carpenters is left.
 - The flowers are real geometry, not a texture, so this is the heaviest bank so far at about 145-150k triangles. Open: frame time and shimmer of the far flowers on Quest. If it drops, thin `carpet()` and the far row in `giants()` first.
