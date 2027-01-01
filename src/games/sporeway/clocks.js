@@ -131,7 +131,9 @@ const fragment=room=>`
     if(${room?'mid.z<0.':'info.x>3.5&&mid.z>=0.'})discard;
     vec3 d=normalize(ray),s=sunDir(),shine=sunTone();
     float toward=max(0.,dot(d,s)),dark=sunPath.w;
-    float blaze=.40+1.0*pow(toward,5.)+1.5*pow(toward,40.);
+    // Towards the sun only the hairs burn. The down between them stays clear,
+    // or the great heads melt into one white cloud.
+    float blaze=.40+.70*pow(toward,5.)+.9*pow(toward,40.),hush=1.-.55*pow(toward,14.);
     vec3 cool=mix(vec3(.40,.56,.74),vec3(.16,.24,.52),dark),milk=mix(vec3(1.),vec3(1.06,.86,.74),sunPath.z);
     vec3 col;float alpha;
     if(info.x<.5){
@@ -170,8 +172,8 @@ const fragment=room=>`
       float rim=pow(1.-root,2.2);
       near+=shine*rim*(.10+.55*blaze)*(1.-.7*step(.001,small));
       // A breath of down fills the head. It is thickest round the edge.
-      float fog=(.13+.42*rim+.12*inner)*max(front.y,back.y);
-      float a2=back.x*.74,a1=front.x*(.90+.10*rim);
+      float fog=(.13+.42*rim+.12*inner)*hush*max(front.y,back.y);
+      float a2=back.x*.74*(.45+.55*hush),a1=front.x*(.90+.10*rim);
       col=deep*a2+heart*(1.-a2*.5);alpha=1.-(1.-a2)*(1.-.32*lamp*inner);
       col=mix(col,(near+deep)*(.36+.10*rim)*(1.-.25*inner),fog);alpha=1.-(1.-alpha)*(1.-fog);
       col=mix(col,near+heart*.45,a1);alpha=1.-(1.-alpha)*(1.-a1);

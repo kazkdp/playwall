@@ -1,7 +1,7 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { cushion } from './moss.js';
-import { CORE,NOSE,TOP,along,arch,corner,curve,fract,girth as profile,ledge,mossBank,opening,reach,settle,stalk,twine } from './garden.js';
+import { CORE,NOSE,TOP,along,arch,corner,curve,fract,girth as profile,hall,hoop,ledge,mossBank,opening,reach,settle,stalk,twine } from './garden.js';
 import { PETAL,STALK,BLADE,EARTH,MEAD,SPRIG,MOSS,BULB,HALL,DOOR,DECK,SNAIL,SHELL,SHINE,DRIFT,ROOT,CAP,
   STAMEN,PEBBLE,DRIP,MIST } from './hollow-light.js';
 
@@ -296,10 +296,6 @@ export function bulbHome(g,x){
 }
 // Round the door: a fat roll of bulb skin, a thinner one inside it, and a
 // stem wound along the top whose little bells light up with each arrival.
-const hoop=(x,k,z=0)=>Array.from({length:45},(_,i)=>{
-  const a=PI*(i/44-.5)*1.0,y=max(-.012,TOP*k*cos(a)**.80),t=min(1,max(0,y)/(TOP*k));
-  return V(x+.094*k*Math.sign(a)*max(0,1-t**2.3)**.70,y,-.086-.045*ease((y-.05)/.16)+z);
-});
 function frame(g,x){
   g.tag=BULB;
   for(const [k,z,r,paint] of [[1.13,.008,.0135,[.1,.30,1.72]],[1.005,.006,.0060,[.3,.52,1.35]]]){
@@ -323,13 +319,7 @@ function frame(g,x){
       g.grid(2,3,(u,t)=>{const m=p.clone().lerp(tip,t),e=(2*u-1)*.0052*sin(PI*min(1,t*.85+.12));g.raw(m.x-n.y*e,m.y+n.x*e,m.z+.004*sin(PI*t)-.5*abs(e),.6+.4*t,0,0)},false);
     }
   }
-  // The hall behind it. Red is how far in, the rest places the picture.
-  g.tag=HALL;
-  const ring=hoop(x,1,0),k=[1.03,1.04,1.22,1.28,1.22,.52,0],d=[0,.03,.06,.13,.19,.205,.206];
-  g.grid(ring.length,6,(u,v,i,j)=>{
-    const p=ring[i],q=k[j],z=j<2?p.z-d[j]:-.086-d[j];
-    g.raw(x+(p.x-x)*q,max(-.012,.08+(p.y-.08)*q),z,d[j],0,0);
-  });
+  hall(g,x,HALL);
 }
 export function bulbDoor(g){
   // One petal, hung on its left edge at the local origin. Red: across,

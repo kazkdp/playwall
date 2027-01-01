@@ -81,6 +81,18 @@ From the second pass (2027-01-01):
 - A reward you can see growing: the home is a bud, and the flower on top opens a little for everyone who gets there.
 - Numbers passed to a pixel arrive slightly off. Keep whole numbers away from the edge before `floor()`, or the picture breaks up into dots.
 
+From the second pass (2027-01-01):
+- The platform, the way out and the path between them are one plant: a hollow stalk, split and unrolled. Its curled edges (a spiral in the cross-section, each upper point with a partner below) show the curl at the cut front.
+- Dropped mushrooms land up to 22.5 cm either side of the platform's middle. Keep raised rims outside that, and let them shrink away before the hall.
+- Put the world's own sign on the surface. Parachute stars, drawn in the shader and worn away where feet pass, say dandelion at once. Different sizes, or they look printed.
+- A pale door with a round window in a green house is found at once. Tiny clocks round its frame light up with each arrival.
+- Edges lit in orange turned the bud into a drawing. Shade under each scale gives depth, and the glow belongs in the evening.
+- Leaves looked folded from card until each tooth got a slow swell, a point hanging back and a sharp cut behind it.
+- Towards the sun let only the hairs burn and keep the down between them clear, or all the clocks melt into one white cloud.
+- A pattern round a tube: count there and back again (`round`) and no seam can show, closed or not.
+- Inside and outside of a hollow thing must lean with the wind together, or one pokes through the other.
+- `hoop` and `hall` in garden.js give any arched home a frame and a lamplit hall.
+
 ### What the Lantern Grove showed
 - Kas missed this world after it was replaced, so its outlook is the rule: warm caps, moss, round amber windows, homes stacked up a hillside.
 - It was the clock, the shelter, the luggage and the covered passage that looked weird. Without them, with the same mushroom at every size, it became far richer for fewer triangles.

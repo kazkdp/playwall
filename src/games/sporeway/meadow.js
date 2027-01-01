@@ -1,5 +1,5 @@
 import { Vector4 } from 'three';
-import { Clay,group,random } from './craft.js';
+import { Clay,group,nearFirst,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
@@ -26,9 +26,10 @@ export function* dandelionMeadow(stage,interior,l,home,u,mask,test){
 
   const g=new Clay(),clocks=clockwork();
   // Near things first, so they hide the detail behind them.
-  if(home)budHome(g,x,low);else hollowStalk(g,x,low);
+  if(home)budHome(g,clocks,x,low);else hollowStalk(g,x,low);
   yield;
   const essential=yield* plants(g,clocks,home,x,low,hero,rand);
+  g.index=nearFirst(g,essential);yield;
   ladybird(g);
   const most=g.index.length;
   pollen(g,rand);
