@@ -31,7 +31,7 @@ export const levels=[
     {wheels:{looks:['starfish','starfish','starfish']}}],
   ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
   ['The Pine Cone Turn','brown red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['cone','cone','cone']}}],
+    {wheels:{looks:['cone','cone','cone']},trouble:'acorn'}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],trouble:'dragonfly',count:20}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],

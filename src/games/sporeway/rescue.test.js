@@ -157,3 +157,21 @@ test('a hand in the way gets the tongue instead',()=>{
   until(s,()=>t.mode==='look',5,()=>[hand(t.mouth.clone().lerp(a.p,.6))]);
   assert.ok(a.mode==='walk'||a.mode==='done'||a.mode==='palm');
 });
+test('an acorn chases them, a hand stops it, and it can be carried off',()=>{
+  let s=scene('acorn'),t=s.trouble,drops=0,last='';
+  until(s,()=>{
+    if(t.mode!==last&&t.mode==='drop')drops++;last=t.mode;
+    if(t.p)assert.ok(['rest','done','warn'].includes(t.mode)||t.p.distanceTo(s.eye)>.25);
+    return s.phase==='celebrate';
+  },120);
+  assert.ok(drops>=2&&t.lost.length>=2,`${drops} ${t.lost.length}`);
+  s=scene('acorn');t=s.trouble;
+  until(s,()=>t.mode==='roll',20);
+  until(s,()=>t.mode==='stop',5,()=>[hand(t.p.clone().add(V(0,.02,.08)))]);
+  until(s,()=>t.mode==='fall',3,()=>[hand(t.p.clone().add(V(0,.02,.08)))]);
+  assert.equal(t.lost.length,0);until(s,()=>t.mode==='roll',20);
+  const pinch=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]},p=t.p.clone();
+  advance(s,1/45,pinch(p,false));advance(s,1/45,pinch(t.p.clone(),true));assert.equal(t.mode,'held');
+  for(let i=1;i<20;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.012*i,.004*i,0)),true));
+  advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');until(s,()=>t.mode==='rest',9);
+});
