@@ -1,8 +1,8 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { cushion } from './moss.js';
-import { NOSE,along,corner,curve,fract,ledge,reach,settle } from './garden.js';
-import { COMB,WAX,HONEY,BARK,MOSS,LEAF,DECK,HALL,DOOR,DRIFT,DROP,SWARM } from './hive-light.js';
+import { NOSE,along,corner,curve,fract,reach,settle } from './garden.js';
+import { COMB,WAX,HONEY,BARK,MOSS,LEAF,DECK,HALL,DOOR,PEARL,DRIFT,DROP,SWARM } from './hive-light.js';
 
 const {sin,cos,PI,abs,min,max,sqrt}=Math;
 const umber=0x6a4430,clay=0x80553a;
@@ -18,22 +18,24 @@ function tongue(g,{x,y,z,w,h,r,seed=0,turn=0,top=()=>y,n=14,m=10}){
   g.tag=COMB;
   g.grid(n,m,(u,v)=>{
     const a=sin((u-.5)*PI),t=sin(v*PI/2);
-    const half=w/2*(t<.3?.90+.10*ease(t/.3):max(0,1-((t-.3)/.7)**2.6)**.5)*(1+.05*sin(t*9+seed*7));
-    const X=half*a+.07*w*sin(t*2.6+seed*5)*t,Y=-h*t*(1+.03*sin(u*9+seed*3));
+    const half=w/2*(t<.3?.90+.10*ease(t/.3):max(0,1-((t-.3)/.7)**2.3)**.55)*(1+.05*sin(t*9+seed*7));
+    const X=half*a+.07*w*sin(t*2.6+seed*5)*t,Y=-h*t*(1+.03*sin(u*9+seed*3)*(1-t**6));
     const Z=th*(sqrt(max(0,1-a**4))*sqrt(max(0,1-t**8))-1)+.035*w*sin(u*5+t*3+seed*11);
     const at=x+X*c+Z*s;
     g.raw(at,y+Y+(top(at)-y)*(1-t),z-X*s+Z*c,r,comb(seed)+.02+.95*t,turn);
   },false);
 }
+// The middle of a bough at any x, its thickness and how it runs there.
+function inWood(limb,X){
+  let k=1;while(k<limb.length-1&&limb[k].x<X)k++;
+  const a=limb[k-1],b=limb[k],t=max(0,min(1,(X-a.x)/max(1e-4,b.x-a.x)));
+  return {y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,r:limb.r(min(limb.length-1,k-1+t)/(limb.length-1)),slope:(b.z-a.z)/max(1e-4,b.x-a.x)};
+}
 // Combs hang from a bough, never from the air. Each root sits inside the wood,
 // follows its slope and runs along it. A second tongue may grow behind the
 // first, as bees really build them. Returns where the front one ends.
 function hang(g,limb,x,o,rand,layers=2){
-  const at=X=>{
-    let k=1;while(k<limb.length-1&&limb[k].x<X)k++;
-    const a=limb[k-1],b=limb[k],t=max(0,min(1,(X-a.x)/max(1e-4,b.x-a.x)));
-    return {y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,r:limb.r(min(limb.length-1,k-1+t)/(limb.length-1)),slope:(b.z-a.z)/max(1e-4,b.x-a.x)};
-  };
+  const at=X=>inWood(limb,X);
   let end;
   for(let i=layers-1;i>=0;i--){
     const w=o.w*(i?.66+.2*rand():1),X=x+(i?(rand()<.5?-1:1)*o.w*(.20+.16*rand()):0),p=at(X);
@@ -44,8 +46,8 @@ function hang(g,limb,x,o,rand,layers=2){
   }
   return end;
 }
-// The outline of a hexagon standing on its flat side.
-const hex=a=>{const s=abs(sin(a)),c=abs(cos(a));return 1/max(c,s*.8660254+c*.5)};
+// The outline of a hexagon on its flat side, with corners worn round.
+const hex=a=>{const s=sin(a)*.8660254,c=cos(a)*.5;return (abs(2*c)**16+abs(s+c)**16+abs(s-c)**16)**(-1/16)};
 const A=.088;
 // A great comb with one cell big enough to walk into. The cell is the door.
 // It is as round as a gourd and closes behind itself. Its cells are laid out
@@ -67,27 +69,36 @@ export function threshold(g,x,z,o,seed){
     g.raw(p.x+X*out,y,z+.012-back+soft*.010*sin(a*3+f*3+seed),
       p.x+X/E*walked[i],comb(seed)+.02+.95*min(1,max(0,(1.2-y)/1.3)),p.y+Y/E*walked[i]);
   });
-  // A rolled wax frame, then the hall behind it, widening out of sight.
-  g.tag=WAX;
-  const frame=Array.from({length:37},(_,i)=>{const p=ring(i*TAU/36,1.10);p.z=z+.016;return p});
-  g.cord(frame,.013,0xf0b052,7);
+  // The frame: a fat roll of wax, a string of honey pearls that light up, a
+  // thin inner lip. Then the hall behind it, widening out of sight.
+  const roll=(k,out,r,n,col)=>{
+    g.tag=WAX;
+    const line=Array.from({length:n+1},(_,i)=>{const p=ring(i*TAU/n,k);p.z=z+out;return p});
+    g.cord(line,line.map((_,i)=>r*(1+.07*sin(i*TAU/n*7)+.05*sin(i*TAU/n*11+1))),col,8);
+  };
+  roll(1.235,.010,.0112,60,0xd98a2c);roll(1.005,.020,.0052,60,0xf0b458);
+  for(let i=0;i<24;i++){
+    const p=ring((i+.5)*TAU/24,1.088),r=.0070*(1+.14*sin(i*2.4));
+    if(p.y<.004)continue;
+    g.tag=PEARL;
+    const from=g.colors.length;
+    g.bean(p.x,p.y,z+.024,r,r,r,0xffffff,8,5,0);
+    g.numbers(from,()=>[i/24,0,0]);
+  }
   g.tag=HALL;
-  const k=[1.10,1.06,1.30,1.34,1.30,.55,0],d=[.016,-.012,-.050,-.15,-.208,-.218,-.219];
-  g.grid(36,6,(u,v,i,j)=>{
+  const k=[1.03,1.04,1.30,1.34,1.30,.55,0],d=[.016,-.012,-.050,-.15,-.208,-.218,-.219];
+  g.grid(48,6,(u,v,i,j)=>{
     const p=ring(u*TAU,1),q=k[j];
-    g.raw(x+(p.x-x)*q,max(-.012,A+(p.y-A)*q),z+d[j],-d[j],0,0);
+    g.raw(x+(p.x-x)*q,max(-.012,A+(p.y-A)*q),z+d[j],-d[j],u*48,j>3?1:0);
   });
-  // Honey has run over the lintel and set there.
-  for(const [t,len,r] of [[-.72,.050,.0065],[-.5,.085,.0085],[.55,.040,.0060],[.78,.070,.0075]])
-    strand(g,x+t*A*1.1,A+A*1.13*(abs(t)>.58?.62:1.02),z+.030,len*.6,r,seed+t);
 }
 export function capDoor(g){
   // Hung on its left corner at the local origin. Just a sealed cell.
   g.tag=DOOR;
-  for(const side of [1,0])g.grid(36,7,(u,v)=>{
+  for(const side of [1,0])g.grid(48,9,(u,v)=>{
     const a=u*TAU,k=.985*v,h=hex(a)*A*k,X=h*sin(a),Y=h*cos(a);
-    const bulge=.020*(1-v**4)+.0022*cos(v*26)*(1-v);
-    g.raw(A*1.1547+X,A-.002+Y,side?bulge:-.006,.86,.50+.1*v,.17+.5*(1-v));
+    const bulge=.016*(1-v**4)+.006*ease((v-.74)/.10)*ease((1-v)/.10);
+    g.raw(A*1.1547+X,A-.002+Y,side?bulge:-.006,X/A,Y/A,1-v);
   });
   g.tag=HONEY;
   const from=g.colors.length;
@@ -105,22 +116,19 @@ function strand(g,x,y,z,len,r,seed,sides=7){
     g.raw(x+r*k*sin(a),y-len*t,z+r*k*cos(a),.35+.4*k*.5,t*len*6+seed,.15);
   });
 }
-// A wide, slow fall: a back sheet and thick ropes in front that wander,
-// merge and part again on the way down.
-function honeyfall(g,x,z,w,top,bottom,seed,speed=1,ropes=5,m=20){
+// Honey wells out under a bough and draws down into a few long ropes, each
+// with a round shoulder and a slow swell in it. It never starts in the air.
+function honeyfall(g,limb,x,w,bottom,seed,speed=1,ropes=3,m=24){
   g.tag=HONEY;
-  const H=top-bottom;
-  const sheet=(X0,wide,depth,out,k,n)=>g.grid(n,m,(u,v)=>{
-    const s=2*u-1,t=v**1.7,y=H*t,over=ease(v/.14);
-    const wander=w*(.10*sin(y/w*.9+k*2.1)+.05*sin(y/w*2.3+k*4))*ease(t*3);
-    const half=wide/2*(1+.22*sin(y/w*1.5+k*3)+.12*(1-over));
-    g.raw(x+X0*(1-.18*ease(t*2))+s*half+wander,top-y+.16*w*sin(PI*min(1,over))*(1-over),
-      z-.60*w*(1-over)+out+depth*sqrt(max(0,1-s*s)),.12+.85*(1-s*s),y/w*1.6+k*.37,speed*(1+.25*sin(k*5)));
-  },false);
-  sheet(0,w,.16*w,0,seed,14);
-  for(let i=0;i<ropes;i++){
-    const q=(i+.5)/ropes*2-1;
-    sheet(q*w*.44,w*(.20+.13*fract(i*.618+seed*.3)),w*(.13+.06*(i%2)),w*.10,seed+i*1.3,10);
+  for(let k=0;k<ropes;k++){
+    const q=ropes>1?k/(ropes-1)*2-1:0,pick=fract(k*.618+seed*.37),r=w*(.11+.09*pick),X=x+q*w*.42,p=inWood(limb,X);
+    const top=p.y-p.r*.2,z=p.z+p.r*(.35+.3*pick),end=k===1?bottom:top+(bottom-top)*(.35+.5*pick);
+    g.grid(12,m,(u,v)=>{
+      const a=u*TAU,t=v**2.1,y=(top-end)*t;
+      const R=r*(.34+1.5/(1+(y/r*.55)**1.5)+.09*sin(y/w*2.1+k*2))*(v<1?1:.2);
+      g.raw(X-q*w*.10*ease(t*5)+R*sin(a)+.05*w*sin(y/w*.6+k*2.3)*ease(t*4),top-y,z+R*.8*cos(a),
+        .15+.8*abs(cos(a)),y/w*1.1+k*.37,speed*(1+.25*sin(k*5)));
+    });
   }
 }
 
@@ -134,10 +142,11 @@ function trunk(g,x,z,r,y0,y1,seed,n=22,m=10,col=umber){
     g.vertex(x+lean+k*sin(a),y,z+k*cos(a),col,.86+.2*sin(a*5+seed*9));
   });
 }
-function bough(g,points,radii,sides=14,steps=28,col=umber){
+// With `flare` its ends swell where they grow out of a trunk.
+function bough(g,points,radii,sides=14,steps=28,col=umber,flare=0){
   const path=curve(points,steps);
   g.tag=BARK;
-  g.cord(path,path.map((_,i)=>along(radii,i/steps)*(1+.025*sin(i*1.9)+.05*sin(i*.7))),col,sides);
+  g.cord(path,path.map((_,i)=>along(radii,i/steps)*(1+.025*sin(i*1.9)+.05*sin(i*.7))+flare*max(0,1-min(i,steps-i)/steps/.10)**2),col,sides);
   path.r=t=>along(radii,t);
   return path;
 }
@@ -206,18 +215,15 @@ export function* heights(g,home,rand){
   for(let i=0;i<9;i++)spray(g,V(-4+i+rand()*.5,2.5,-3.9-rand()*.6),.42,4,rand,1.3,3,5);
   yield;
   if(home){
-    honeyfall(g,-3.05,-7.25,1.0,2.85,-7,2,.8,4,16);
+    honeyfall(g,left,-3.1,1.1,-7,2,.8,3,20);
   }else{
-    // The great fall leaves a cleft in the nearest tree.
     trunk(g,-2.25,-4.15,.92,-9,12,1.7,40,24);yield;
-    honeyfall(g,-1.94,-3.20,.72,1.42,-6,1,1,6,26);
-    honeyfall(g,-2.52,-3.16,.36,.86,-6,4,.8,3,22);
-    yield;
-    // A dead limb of that tree reaches over the spring, with one old comb.
+    // A limb of the nearest tree, where the great fall wells out beside one old comb.
     const stub=bough(g,[V(-2.75,1.86,-3.55),V(-2.1,1.80,-3.05),V(-1.5,1.90,-2.92),V(-.85,2.12,-3.02)],[.20,.15,.11,.05],12,18);
-    hang(g,stub,-1.86,{w:.74,h:.60,r:.058,seed:71,n:20,m:14},rand,1);
+    hang(g,stub,-2.26,{w:.58,h:.60,r:.058,seed:71,n:20,m:14},rand,1);
+    yield;honeyfall(g,stub,-1.50,.56,-6,1,1,4,34);
     spray(g,V(-.88,2.12,-2.98),.24,4,rand,1,4,5);
-    honeyfall(g,2.9,-7.7,.9,3.5,-7,6,.8,4,16);
+    honeyfall(g,right,3.7,1.1,-7,6,.8,3,20);
   }
   for(let i=0;i<46;i++){
     g.tag=SWARM+(i*.618%1)*.48;
@@ -230,7 +236,7 @@ export function* nearby(g,home,x,l,rand){
   const bottom=l.floor-l.y;
   const under=home?[V(-7,-.9,-3.2),V(-2.6,-.55,-1.25),V(-1.1,-.36,-.78),V(x-.2,-.25,-.42),V(x+.5,-.24,-.42),V(2.3,-.05,-.8),V(6,.5,-2)]:
     [V(-7,-1.1,-3.4),V(-2.6,-.62,-1.5),V(-1.0,-.42,-.92),V(x-.25,-.26,-.52),V(x+.5,-.25,-.50),V(2.3,-.02,-.8),V(6,.5,-2)];
-  const limb=bough(g,under,[.40,.24,.18,.19,.21,.32,.4],20,64);
+  const limb=bough(g,under,[.40,.24,.18,.19,.21,.32,.4],20,64,umber,.75);
   mossy(g,limb,.15,rand,1,p=>abs(p.x-x+.1)<.36);
   yield;
   // Deep combs hang below the ledge, with open air between them.
@@ -250,7 +256,7 @@ export function* nearby(g,home,x,l,rand){
   for(let j=0;j<3;j++)strand(g,x-.25+j*.15,-.05,-.040,.07+.10*fract(j*.618+.2),.006+.002*(j%2),j);
   // Overhead, a second limb closes the top of the window.
   const over=bough(g,home?[V(-7,2.6,-3.6),V(-2.8,1.85,-2.0),V(-1.0,1.46,-1.15),V(.3,1.36,-.50),V(1.1,1.38,-.54),V(2.4,1.7,-1.0),V(6,2.4,-1.8)]:
-    [V(-7,3.1,-3.6),V(-2.8,2.15,-1.9),V(-1.1,1.66,-1.35),V(-.1,1.47,-1.02),V(.8,1.25,-.90),V(1.7,.72,-1.25),V(2.4,.3,-1.6)],[.40,.30,.20,.17,.20,.28,.32],18,58);
+    [V(-7,3.1,-3.6),V(-2.8,2.15,-1.9),V(-1.1,1.66,-1.35),V(-.1,1.47,-1.02),V(.8,1.25,-.90),V(1.7,.72,-1.25),V(2.4,.3,-1.6)],[.40,.30,.20,.17,.20,.28,.32],18,58,umber,.75);
   mossy(g,over,.13,rand,1);
   yield;
   const top=home?[[-.92,.36,.46],[1.26,.44,.95]]:[[-.66,.34,.50],[1.24,.40,.80]];
@@ -265,8 +271,8 @@ export function* nearby(g,home,x,l,rand){
   trunk(g,tx,tz,tr,-4,6,home?4.4:3.1,44,26);
   for(const [a,b,r] of home?[[.3,-.22,.05],[-.5,-.05,.06]]:[[-.45,-.02,.05],[-.62,-.30,.06]]){
     // Loose twigs arch out with a last few leaves.
-    const p=V(tx+tr*.8*(home?1:-1),.55+a,tz+.35),q=V(tx+(home?.72:-.72),.75+a+b,tz+.55);
-    bough(g,[p,p.clone().lerp(q,.5).add(V(0,.12,.05)),q],[r,r*.6,r*.25],8,12);
+    const p=V(tx+tr*.35*(home?1:-1),.42+a,tz+.12),q=V(tx+(home?.80:-.80),.72+a+b,tz+.62);
+    bough(g,[p,p.clone().lerp(q,.62).add(V(0,.13,.06)),q],[r*1.9,r*.62,r*.2],9,16);
     spray(g,q,.20,4,rand,1,5,6);
   }
   // Leaves as large as sails lean in from the corners.
@@ -283,19 +289,36 @@ export function motes(g,rand){
 }
 
 // ---------------------------------------------------------------- the path
-// The ledge is one poured shelf of wax, exactly flat along the walking lane.
-// Room and recess halves share every point where they meet at the glass.
+// The ledge is a thin shelf of comb: capped cells under the feet, open ones
+// full of honey beside them, a rolled wax rim on both sides and empty cells
+// underneath. Flat along the walking lane. Room and recess halves share every
+// point where they meet at the glass.
 export function deck(g,x,start,end,sill){
-  const top=[[-1.04,-.016],[-1.0,-.004],[-.95,0],[-.6,0],[-.3,0],[0,0],[.3,0],[.6,0],[.95,0],[1.0,-.004],[1.04,-.016]];
-  const section=[...top,[1.03,-.036],[.92,-.052],[.5,-.060],[0,-.064],[-.5,-.060],[-.92,-.052],[-1.03,-.036]];
-  const steps=max(6,Math.round((end-start)/.03));
+  const belly=t=>-.030+.012*t*t;
+  const half=[[0,0],[.25,0],[.5,0],[.66,0],[.78,0],[.86,0],[.905,.001],[.930,.007],[.955,.0125],[.985,.0145],[1.015,.0115],[1.034,.003],[1.038,-.006]];
+  const under=[[1.028,-.014],[1.0,-.018],[.95,belly(.95)],[.8,belly(.8)],[.55,belly(.55)],[.28,belly(.28)],[0,belly(0)]];
+  const flip=list=>list.map(([t,h])=>[-t,h]).reverse();
+  const top=[...flip(half),...half.slice(1)],section=[...top,...under,...flip(under).slice(1)];
+  const steps=max(8,Math.round((end-start)/.016)),low=top.length+2,high=section.length-3;
   const point=(z,[t,h])=>{
     const front=ease((z-.2*sill)/(.8*sill));
-    const span=.250+(.013*sin(z*11+t)+.004*sin(z*31))*(1-front),round=corner(abs(t)*span,.150,.115);
-    return V(x-.114+t*span,h*(1-.35*front),z-front*(NOSE+sill*.55*round));
+    const span=.246+(.010*sin(z*11+t)+.003*sin(z*31))*(1-front),round=corner(abs(t)*span,.150,.112);
+    // The rim lies down at the lip, where the bridge begins.
+    const y=h>0?h*(1-.55*front)*(1+.16*sin(z*23+t*2)):h*(1-.25*front);
+    return V(x-.114+t*span,y,z-front*(NOSE+sill*.58*round));
   };
   g.tag=DECK;
-  ledge(g,{top,section,steps,point,start,end,sill});
+  // Red: 0 on top, 1 along the rim, 2 underneath. Green: how far across.
+  const side=(s,i)=>i<top.length?ease((abs(s[0])-.87)/.05):i<low||i>=high?1:2;
+  g.grid(section.length,steps,(u,v,i)=>{
+    const z=end+(start-end)*v,s=section[i],p=point(z,s);
+    g.raw(p.x,p.y,min(end,max(start,p.z)),side(s,i),abs(s[0]),0);
+  });
+  // A soft nose closes the front.
+  if(end===sill)g.grid(top.length-1,6,(u,v,i,j)=>{
+    const t=top[i][0],p=point(end,top[i]),y=point(end,[t,abs(t)>.97?-.014:belly(t)]).y,a=PI*j/6;
+    g.raw(p.x,p.y+(y-p.y)*(1-cos(a))/2,p.z+NOSE*sin(a),j?1:side(top[i],i),abs(t),0);
+  },false);
 }
 
 // ----------------------------------------------------------- the room's edge
