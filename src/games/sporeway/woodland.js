@@ -9,6 +9,8 @@ import { lanternGrove } from './grove.js';
 import { frostlightLake } from './frost.js';
 import { V,ease } from './layout.js';
 import { mapFor,nextLevel } from './landscape.js';
+import { lonely } from './lonely.js';
+import { oneWorld } from '../kit.js';
 
 // One for each entry of `maps`, in the same order.
 const worlds=[lilyOcean,honeycombHeights,bluebellHollow,dandelionMeadow,lanternGrove,frostlightLake];
@@ -29,21 +31,21 @@ function inSight(l,z,eye,gaze){
 // Front-facing, parallel apertures in opposite directions cannot overlap
 // on a view ray from between them. Each writes ONLY bit 7. Behind either
 // portal its whole recessed layer is culled.
-function portal(root,l,b,u){
+function portal(root,l,b,u,alone=false){
   const stage=group(root,0,0,b?l.depth:0);
   if(b) stage.rotation.y=Math.PI;
   const interior=group(stage);
   const mask=new MeshBasicMaterial({
     colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:128,
     stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
-  const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
+  const test=alone?{}:{stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
   const jobs=[],shown=[];
   // One small part of a world, or all that is left of it.
   function build(map,whole){
     const job=jobs[map]??=worlds[map](stage,interior,l,b,u,mask,test);
     do{
       const {done,value}=job.next();
-      if(done)shown[map]=value;
+      if(done){shown[map]=value;if(alone)lonely(interior.children.at(-1),stage.children.at(-1),l,mask)}
     }while(whole&&!shown[map]);
   }
   return {
@@ -59,14 +61,14 @@ function portal(root,l,b,u){
       const k=ease((time-(b?3.06:0))/.78);
       stage.visible=k>.004;
       stage.scale.setScalar(Math.max(.001,k));
-      interior.visible=(b?s.eye.z<l.depth:s.eye.z>0)&&inSight(l,b?l.depth:0,s.eye,s.gaze);
+      interior.visible=(alone||(b?s.eye.z<l.depth:s.eye.z>0))&&inSight(l,b?l.depth:0,s.eye,s.gaze);
     },
   };
 }
 export function woodland(root,layout,uniforms){
   // One small noise picture serves every world.
   const u={...uniforms,veil:{value:0},wind:{value:0},cloudy:{value:cloudMap()}};
-  const a=portal(root,layout,false,u),b=portal(root,layout,true,u);
+  const a=portal(root,layout,false,u),b=portal(root,layout,true,u,oneWorld());
   return {update(s,quality,scene){
     u.veil.value=scene.mist;u.wind.value=s.world.wind;
     a.update(s,quality);b.update(s,quality);
