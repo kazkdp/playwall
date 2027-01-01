@@ -1,6 +1,6 @@
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { paint,responsive } from './craft.js';
-import { hiveSky,hiveMaterial } from './hive-light.js';
+import { hiveSky,hiveMaterial,hiveCanopy } from './hive-light.js';
 import { hollowSky,hollowMaterial,hollowPlants } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
 import { groveSky,groveMaterial } from './grove-light.js';
@@ -20,7 +20,7 @@ import { feather } from './plume.js';
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
   paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
-  hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
+  hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),
