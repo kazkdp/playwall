@@ -22,6 +22,9 @@ here unless Kas names it. Never import from it.
 | `croc-loot/` | Croc Loot | 2026-12-28 | Kas took it off the Carnival board. Its tests are inside `game/`. Last live: main `a26b433`. |
 | `munch/` | Monster Munch | 2026-12-29 | Kas retired it. `tests/` holds its old test. Last live: main `000d131`. |
 | `ghost-gulp/` | Ghost Gulp (Ghost Soup) | 2026-12-31 | Kas retired it: "a failed attempt". `tests/` holds its old test. Earlier versions are in git: the clock and nights game (branch `claude/backup-before-ghost-soup`), the last boss version (commit `4ceb688`, branch `codex/ghost-gulp-bottles`). Last live: main `36bde42`. |
+| `beatflow/` | Beat Flow | 2027-01-01 | Kas retired it. `tests/` holds its old test. Last live: main `df12474`. |
+| `shard-swarm/` | Shard Swarm | 2027-01-01 | Kas retired it. `tests/` holds its old test. Last live: main `df12474`. |
+| `carpet-cast/` | Carpet Cast | 2027-01-01 | Kas retired it. Its tests are inside `game/`. Last live: main `df12474`. |
 
 Each folder holds `game/` (the old `src/games/<id>/` folder as it was) and, for
 Slingshot, `tests/` (its old tests and the Havok level simulator). Last live
