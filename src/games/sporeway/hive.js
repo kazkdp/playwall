@@ -1,4 +1,4 @@
-import { Clay,group,random } from './craft.js';
+import { Clay,group,nearFirst,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
@@ -26,6 +26,7 @@ export function* honeycombHeights(stage,interior,l,home,u,mask,test){
   yield* heights(g,home,rand);
   const essential=g.index.length;
   motes(g,rand);
+  g.index=nearFirst(g,essential);yield;
   const world=yield* g.pourInto(bank,inner);
   world.name=home?'Comb city':'Honey falls';
   shelves(view,deck,l,home,inner,outer,'Hive');yield;

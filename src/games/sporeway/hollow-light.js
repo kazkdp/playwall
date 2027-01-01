@@ -426,14 +426,16 @@ const living=`
   if(p.z<0.&&buried<.99){
     float reach=max(0.,length(vec3(p.x*.7,p.y*.5,p.z))-.9);
     float f=1.-exp(-reach*(.060+.050*weather.y+.10*wet));
-    vec3 far=airTone(normalize(vec3(d.x,max(d.y,-.10),d.z)));
-    float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
-    float level=${MIST}+.95*(roll-.42);
-    float lake=smoothstep(level+.34,level-.10,p.y)*smoothstep(1.9,3.4,away);
-    vec3 milk=airTone(normalize(vec3(d.x,.06,d.z)))*mix(.86,1.16,smoothstep(.35,.75,roll))+shine*.10*pow(max(0.,dot(normalize(vec3(d.x,moon.y,d.z)),moon)),9.);
-    c=mix(c,far,f*(1.-.5*self)*(1.-buried));
-    c=mix(c,milk,lake*(.80+.16*weather.y)*(1.-.4*self));
-    c+=shine*beams(d)*mix(.06,.07,dark)*smoothstep(.8,5.,away);
+    if(f>0.)c=mix(c,airTone(normalize(vec3(d.x,max(d.y,-.10),d.z))),f*(1.-.5*self)*(1.-buried));
+    // Each layer of air only costs something where it can be seen.
+    if(away>1.9&&p.y<${(MIST+.95*.62+.35).toFixed(2)}){
+      float roll=texture2D(cloudy,p.xz*vec2(.13,.20)+vec2(.0050,.0013)*clock).r*.66+texture2D(cloudy,p.xz*.52-vec2(.0080,.0020)*clock).g*.38;
+      float level=${MIST}+.95*(roll-.42);
+      float lake=smoothstep(level+.34,level-.10,p.y)*smoothstep(1.9,3.4,away);
+      vec3 milk=airTone(normalize(vec3(d.x,.06,d.z)))*mix(.86,1.16,smoothstep(.35,.75,roll))+shine*.10*pow(max(0.,dot(normalize(vec3(d.x,moon.y,d.z)),moon)),9.);
+      c=mix(c,milk,lake*(.80+.16*weather.y)*(1.-.4*self));
+    }
+    if(away>.8)c+=shine*beams(d)*mix(.06,.07,dark)*smoothstep(.8,5.,away);
   }
 `;
 export function hollowMaterial(uniforms,options={}){

@@ -413,10 +413,13 @@ const living=`
     float f=1.-exp(-reach*(.090+.060*weather.y+.11*weather.x));
     float sink=smoothstep(-.9,-4.4,p.y+.5*(grain-.5))*smoothstep(.9,3.2,away);
     f=max(f,sink);
-    vec3 far=airTone(normalize(vec3(d.x,max(d.y,-.55),d.z)));
-    if(sink>.01)far=mix(far,misted(d,far),sink);
-    c=mix(c,far,f*(1.-.42*self*(1.-sink)));
-    c+=shaftTone()*shafts(d)*.72*smoothstep(.9,5.,away);
+    // Close things are seen through no air at all.
+    if(f>0.){
+      vec3 far=airTone(normalize(vec3(d.x,max(d.y,-.55),d.z)));
+      if(sink>.01)far=mix(far,misted(d,far),sink);
+      c=mix(c,far,f*(1.-.42*self*(1.-sink)));
+    }
+    if(away>.9)c+=shaftTone()*shafts(d)*.72*smoothstep(.9,5.,away);
   }
 `;
 export function hiveMaterial(uniforms,options={}){

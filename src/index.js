@@ -3,7 +3,9 @@ import projectOptions from 'virtual:iwsdk-project';
 import { WallSystem } from './wall/wall-system.js';
 import { PlaySystem } from './play/play-system.js';
 import { guardFrames } from './frame-guard.js';
-import { checkForUpdate, reloadIfStale } from './version.js';
+import { checkForUpdate, reloadIfStale, thisBuild } from './version.js';
+import { readoutWanted, sharpness } from './testing.js';
+import { startReadout } from './readout.js';
 import { readSaved, forgetWall } from './wall/wall-anchor.js';
 
 const el = id => document.getElementById(id);
@@ -16,9 +18,12 @@ async function start() {
   world.registerSystem(PlaySystem, { priority: 1 });
   guardFrames(world, key => { (window.__frameErrors ??= []).push(key); });
 
+  // The frame rate and what slows it, above every game (testing.js turns it off).
+  if (readoutWanted()) startReadout(world, world.getSystem(PlaySystem), { build: thisBuild, sharp: sharpness(), errors: () => window.__frameErrors ?? [] });
+
   // Sharper picture on Quest: render above the default resolution and blur the
   // edges of the view less (three.js WebXR settings; set before the session starts).
-  world.renderer.xr.setFramebufferScaleFactor(1.4);
+  world.renderer.xr.setFramebufferScaleFactor(sharpness());
   world.renderer.xr.setFoveation(0.3);
 
   const supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar'));

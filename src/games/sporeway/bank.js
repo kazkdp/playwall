@@ -1,4 +1,4 @@
-import { Mesh,Shape,ShapeGeometry } from 'three';
+import { Mesh,ReplaceStencilOp,Shape,ShapeGeometry } from 'three';
 import { Clay,group,TAU } from './craft.js';
 import { V } from './layout.js';
 
@@ -49,4 +49,16 @@ export function behindGlass(edge,meshes){
   for(const {geometry} of meshes){
     geometry.boundingSphere.center.set(0,0,0);geometry.boundingSphere.radius=visible;
   }
+}
+
+// Still water and its reflections come after everything solid, so nothing is
+// painted that a flower then covers. The water marks where it can be seen with
+// one more stencil bit, and the reflection, which passes the depth test the
+// other way round, lands only there. It is the very last solid thing: a chip
+// that sorts by depth gives up on that once the test turns round.
+const WET=0x20;
+export function still(water,mirror){
+  water.renderOrder=2;mirror.renderOrder=7;
+  Object.assign(water.material,{stencilRef:128|WET,stencilFuncMask:128,stencilWriteMask:WET,stencilZPass:ReplaceStencilOp});
+  Object.assign(mirror.material,{stencilRef:128|WET,stencilFuncMask:128|WET});
 }

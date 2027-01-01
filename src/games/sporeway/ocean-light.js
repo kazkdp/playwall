@@ -618,9 +618,9 @@ const living=`
     if(p.z<0.)c=mix(c,deepTone(d),1.-exp(-(tag==${MANTA}.?.28:.72)*max(0.,length(vec3(p.x*.4,p.y*.2,p.z))-.10)));
   }else{
     float murk=1.-exp(-(.055+.05*weather.y+.10*weather.x)*max(0.,length(p)-1.));
-    c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${GLOW}.||tag==${LAMP}.?.55:1.));
+    if(murk>0.)c=mix(c,airTone(normalize(vec3(d.x,max(d.y,.01),d.z))),murk*(tag==${GLOW}.||tag==${LAMP}.?.55:1.));
     float mist=weather.y*smoothstep(.8,4.5,away)*(1.-smoothstep(.0,.42+.25*grain,p.y));
-    c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
+    if(mist>0.)c=mix(c,airTone(normalize(vec3(d.x,.02,d.z))),.62*mist);
     if(tag==${BOAT}.)c=mix(c,airTone(normalize(vec3(d.x,.03,d.z))),smoothstep(5.,13.,away)*(part>.72?.75:.96));
   }
 `;
@@ -638,7 +638,7 @@ export function livingMaterial(uniforms,options={}){
   return paint({...uniforms,flip:{value:0}},head+fields,sway+toRay,living.replace('//DEW',dew)+wash,options,head+fields+glimpse+deep);
 }
 
-// The same flowers upside down. They are drawn after the water and only
+// The same flowers upside down. They are drawn after the water (still() in bank.js) and only
 // where something nearer is already there, so they can only land on it.
 export function mirrorMaterial(uniforms,test){
   const m=paint({...uniforms,flip:{value:1}},head+fields+'varying float above;',sway+`

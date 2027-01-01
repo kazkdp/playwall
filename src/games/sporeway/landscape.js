@@ -5,7 +5,7 @@ import { ease } from './layout.js';
 // Both ends of a crossing are in the same valley, and every crossing is in the
 // next one, so the first four show them all (Kas, 2027-01-01). Coming back finds
 // the neighbours that settled there. After the last crossing it all starts over.
-const maps=[
+export const maps=[
   {name:'Lily Ocean'},
   {name:'Honeycomb Heights'},
   {name:'Bluebell Hollow'},
