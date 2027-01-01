@@ -2,16 +2,17 @@ import { daylight } from './daylight.js';
 import { levels } from './levels.js';
 import { ease } from './layout.js';
 
-// Both ends of a crossing are in the same valley. A return to the heights
-// after A Thousand Wishes brings back the neighbours that settled there.
+// Both ends of a crossing are in the same valley, and every crossing is in the
+// next one, so the first four show them all (Kas, 2027-01-01). Coming back finds
+// the neighbours that settled there. After the last crossing it all starts over.
 const maps=[
   {name:'Lily Ocean'},
   {name:'Honeycomb Heights'},
   {name:'Bluebell Hollow'},
   {name:'Dandelion Meadow'},
 ];
-export const mapFor=level=>Math.floor(level/5);
-export const nextLevel=level=>level===levels.length-1?7:level+1;
+export const mapFor=level=>level%maps.length;
+export const nextLevel=level=>(level+1)%levels.length;
 export const celebration=3.2;
 
 export function landscape(){

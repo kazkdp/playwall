@@ -9,7 +9,7 @@ Aim for a miniature place you can imagine exploring at a traveller’s height. G
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10), Bluebell Hollow (11–15) and Dandelion Meadow (16–20) are all made this way.
+The Lily Ocean, Honeycomb Heights, Bluebell Hollow and Dandelion Meadow are all made this way. The world changes after every crossing, in that order.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -96,9 +96,9 @@ The first three arrivals in each valley keep their cap, size and luggage through
 
 ## Time, weather and lamps
 
-Each valley has five connected periods of light. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. A new valley changes its sky behind the transition veil.
+Each valley has five connected periods of light, one for each visit. Three other valleys lie between two visits. The simulation advances the sky with time at the crossing and the proportion of travellers delivered. The last few seconds of celebration take the sky to the next period. A player who takes longer to build still gets to see the finish. The next valley changes the sky behind the transition veil.
 
-| Valley | Crossing sequence | What to watch and hear |
+| Valley | Visits in order | What to watch and hear |
 | --- | --- | --- |
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
 | Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the night insects. |
