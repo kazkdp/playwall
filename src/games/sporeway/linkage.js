@@ -1,7 +1,8 @@
 import { V,clamp,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { NODES,HEAD,CUP as DROP,shells,shellSpan } from './links.js';
-import { barkSkin,blend } from './joinery.js';
+import { barkSkin,blend,finish } from './joinery.js';
+import { eyelet,toggle } from './parts.js';
 
 // Procedural rope, twigs, shells and acorn cups, all bent along the live
 // chain in the vertex shader. A tag stores the surface kind plus the point
@@ -188,17 +189,18 @@ export function geometry(kind,L){
   ends(g,L);
   return g;
 }
-const header=`uniform vec3 nodes[${NODES}],sides[${NODES}];
+// Bends whatever it is given along `count` live points.
+const header=count=>`uniform vec3 nodes[${count}],sides[${count}];
 uniform float grow,len;uniform vec2 spin;`;
-const motion=`
-  float at=(fract(part)-.001)/.998,f=clamp(at,0.,1.)*${(NODES-1).toFixed(1)};
-  int k=int(min(floor(f),${(NODES-2).toFixed(1)}));f-=float(k);
+const motion=count=>`
+  float at=(fract(part)-.001)/.998,f=clamp(at,0.,1.)*${(count-1).toFixed(1)};
+  int k=int(min(floor(f),${(count-2).toFixed(1)}));f-=float(k);
   if(part>=4.&&part<5.){
     float r=at>.5?spin.y:spin.x,s=sin(r),c0=cos(r);
     p.y+=${DROP};p.xy=mat2(c0,s,-s,c0)*p.xy;p.y-=${DROP};n.xy=mat2(c0,s,-s,c0)*n.xy;
   }
   vec3 b=nodes[k],e=nodes[k+1];
-  vec3 a=k>0?nodes[k-1]:2.*b-e,d=k<${NODES-2}?nodes[k+2]:2.*e-b;
+  vec3 a=k>0?nodes[k-1]:2.*b-e,d=k<${count-2}?nodes[k+2]:2.*e-b;
   vec3 m0=(e-a)*.5,m1=(d-b)*.5;
   float f2=f*f,f3=f2*f;
   vec3 mid=(2.*f3-3.*f2+1.)*b+(f3-2.*f2+f)*m0+(3.*f2-2.*f3)*e+(f3-f2)*m1;
@@ -268,13 +270,13 @@ const surface=`
   c+=(vec3(1.,.72,.2)+pigment*.6)*1.5*exp(-front*front*620.)*exp(-wave*1.25)*step(wave,3.);
 `;
 
-export const ropework=(u,own,skin=surface,extra='')=>paint({...u,...own},header,motion,skin,{},uniforms+extra);
+export const ropework=(u,own,skin=surface,extra='',count=NODES)=>paint({...u,...own},header(count),motion(count),skin,{},uniforms+extra);
 // Draw any number of models, each bent along its own live nodes.
-export function bender(root,u,skin=surface,extra=''){
-  const rest=Array.from({length:NODES},()=>V());
+export function bender(root,u,skin=surface,extra='',count=NODES){
+  const rest=Array.from({length:count},()=>V());
   const own={nodes:{value:rest},sides:{value:rest},grow:{value:1},len:{value:1},
     spin:{value:[0,0]},open:{value:[0,0]},focus:{value:0},wave:{value:9},from:{value:0}};
-  const mat=ropework(u,own,skin,extra);
+  const mat=ropework(u,own,skin,extra,count);
   let grow=1;
   const view=(clay,p)=>{
     const m=clay.mesh(root,mat);m.frustumCulled=false;
@@ -288,6 +290,25 @@ export function bender(root,u,skin=surface,extra=''){
   };
   return {view,grow:k=>{grow=k}};
 }
+// The cord that draws a whole span tight. It runs out through its eyelet, and
+// the rest of it waits inside the bank.
+function pullcord(root,s,u,view){
+  const c=s.track.chain,{eyelet:e,out}=c.cord,L=.30,down=V(0,-1,0),dir=V();
+  const x=Array.from({length:NODES},()=>V()),cord={x,side:x.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0};
+  const g=new Clay();outward(g,()=>ropeLay(g,L,0,0,.0056,-L/2,L/2,Math.PI*Math.round(L*92)/L,6));view(g,cord);
+  const fixed=new Clay();eyelet(fixed,e,out);const still=finish(u),own=finish(u),eye=fixed.mesh(root,still.mat),grip=toggle().mesh(root,own.mat);
+  return k=>{
+    const {pos}=c.cord,hang=pos.distanceTo(e),calls=s.phase==='crossing'&&c.joined&&!c.closed;
+    for(let i=0;i<NODES;i++){
+      const d=(1-i/(NODES-1))*L;
+      if(d<hang)x[i].lerpVectors(pos,e,d/hang);
+      else x[i].set(e.x,e.y-.35*Math.max(0,d-hang-.03),e.z-out*Math.min(.05,d-hang));
+    }
+    dir.subVectors(pos,e).normalize();grip.quaternion.setFromUnitVectors(down,dir);grip.position.copy(pos);
+    grip.scale.setScalar(Math.max(.001,k));eye.position.y=-.03*(1-k);
+    own.focus.value=Math.max(c.cord.focus,calls?.9+.7*Math.sin(s.clock*5):0);cord.focus=own.focus.value*.4;
+  };
+}
 export function linkage(parent,s,u){
   const c=s.track.chain,L=c.pieces[0].length,root=group(parent),{view,grow}=bender(root,u);
   const shared={};
@@ -299,8 +320,9 @@ export function linkage(parent,s,u){
     const p={x,side:x.map(()=>V(1,0,0)),length:L,spin:[0,0],open:[0,0],focus:0,wave:9,from:0,peg};
     const g=new Clay();ends(g,L,[end]);view(g,p);p.end=end;return p;
   });
+  const pull=pullcord(root,s,u,view);
   return k=>{
-    grow(ease(k));root.visible=k>.001;
+    grow(ease(k));root.visible=k>.001;pull(ease(k));
     for(const p of pegs){
       const waiting=!p.peg.link&&s.phase==='crossing';
       const near=c.lean?.to===p.peg?c.hum:0;

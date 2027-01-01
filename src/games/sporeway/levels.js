@@ -1,15 +1,17 @@
 // Edges: material, first and last node. Both docks stay at the surveyed sill.
 // Only interior nodes vary. 'hand' is a deliberate gap, never a piece.
+// A `rope` is pulled off its reel (rope.js),
 // `wheels` turn on the spot (wheels.js), a `vine` swings (vine.js) and `links`
 // snap together in any order (links.js).
-// The first eight are eight different kinds of crossing, so a short visit sees
-// them all (Kas, 2027-01-01). The other twelve are new designs of those kinds.
+// Every kind of crossing comes once before any comes back, so a short visit
+// sees them all (Kas, 2027-01-01). The others are new designs of those kinds.
 export const levels=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope']}],
   ['Acorn Scales','ink red ink',[[0,0],[.14,.24],[1,0]],[['cup',0,1],['ladder',1,2]],{scales:true,count:6}],
   ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true}],
+  ['The Long Rope','red chanterelle puff',[[0,0],[1,0]],[['rope',0,1]],{rope:true}],
   ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
     [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
   ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],

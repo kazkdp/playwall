@@ -40,7 +40,8 @@ export function weather(world,dt){
 export function transition(s){
   const next=nextLevel(s.level);
   const left=celebration-s.cheer;
-  const outgoing=mapFor(next)!==s.world.map?ease(1-left/1.16):0;
+  // Starting over may land in the same valley, hours earlier.
+  const outgoing=mapFor(next)!==s.world.map||!next?ease(1-left/1.16):0;
   const incoming=s.world.entered?ease(1-(s.world.time-s.world.entered)/1.04):0;
   return {departure:s.layout.y,destination:s.layout.y,
     timber:ease((left-1.25)/.93),mist:Math.max(outgoing,incoming)};

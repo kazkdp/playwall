@@ -56,7 +56,7 @@ function discs(s){
     else list.push({kind:'flower',on:f,r:f.reach*.95,part:f.part});
   }
   if(t.scales)list.push({kind:'cup',on:t.scales,r:t.scales.radius*.8});
-  for(const p of [...t.chain?.pieces??[],...t.fern?[t.fern.acorn]:[],...t.scales?.nuts??[]])stump(p.base,p.base.y-.034);
+  for(const p of [...t.chain?.pieces??[],...t.scales?.nuts??[]])stump(p.base,p.base.y-.034);
   if(t.draw)stump(t.draw.peg,t.draw.peg.y-.034);
   for(const p of t.pieces)if(p.base.y>=s.layout.floor+.12)stump(p.base,p.base.y-.093);
   return list;
@@ -111,7 +111,7 @@ function platform(s,a,best){
   return best===before?best:Math.min(best,.06);
 }
 export function findLanding(s,a){
-  const {edges,chain,pieces,wheels}=s.track;
+  const {edges,chain,pieces,wheels,rope}=s.track;
   let best=Infinity;
   a.drop=null;
   best=platform(s,a,best);
@@ -130,7 +130,7 @@ export function findLanding(s,a){
   };
   for(const e of edges){
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
-    else if(e.live&&!wheels)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
+    else if(e.live&&!wheels&&!rope)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
   for(const p of chain&&!chain.closed?chain.pieces:[])walk({kind:'chain',on:p},.112,p.length,(u,t)=>perchPoint(t,tmp));
   for(const p of pieces)if(!p.slot)

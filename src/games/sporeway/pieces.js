@@ -1,3 +1,4 @@
+import { Mesh } from 'three';
 import { transition } from './landscape.js';
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
@@ -8,6 +9,9 @@ import { peapod } from './peapod.js';
 import { balance } from './balance.js';
 import { daisies } from './daisies.js';
 import { bascule } from './bascule.js';
+import { tightrope } from './tightrope.js';
+import { finish } from './joinery.js';
+import { stump } from './parts.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
 
 const bark=0x79422a,wood=0xefaf61,rope=0xdfac63;
@@ -119,7 +123,7 @@ const grain=`
   }
 `;
 const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle],['wheels',daisies],
-  ['scales',balance],['vine',peapod]];
+  ['scales',balance],['vine',peapod],['rope',tightrope]];
 export function construction(root,u){
   const mat=paint({...u,tap:{value:0},span:{value:1},flex:{value:0},focus:{value:0}},
     'uniform float span,flex,focus,tap;',motion,grain);
@@ -137,26 +141,18 @@ export function construction(root,u){
     models=track.pieces.map(p=>buildPiece(stage,p.design,mat));
     reed=null;
     links=puzzles.find(([key])=>track[key])?.[1](stage,s,u);
-    const l=s.layout,g=new Clay();
-    // Fresh-cut tops with growth rings, for pieces seen this close.
-    for(const p of track.chain?.pieces??(track.fern?[track.fern.acorn]:track.draw?[{base:track.draw.peg}]:track.scales?track.scales.nuts:[])){
-      const {x,y,z}=p.base,h=y-l.floor-.034,cut=[];
-      for(let i=0;i<=13;i++)cut.push([h+.0012*(i%2),.079*(1-i/13),undefined,i%2?0xc98a48:0xe9b46d]);
-      g.lathe(x,l.floor,z,[[0,.119],[.08,.082],[h*.5,.056],[h*.83,.053],[h-.05,.068],[h-.008,.084],[h,.083],...cut],bark,30,.03);
-      for(let i=0;i<11;i++){
-        const a=i*2.4,r=.071+.011*(i%3);
-        g.bean(x+r*Math.sin(a),l.floor+h-.022-.011*(i%4),z+r*Math.cos(a),.019,.008,.019,i%2?0x6f9a34:0x93b944,8,5,.2);
-        g.leaf(x+.072*Math.sin(a),l.floor+h-.03,z+.072*Math.cos(a),a,.07,.012,-.028,0x5d8f38);
-      }
-    }
-    for(const {base:{x,y,z}} of track.pieces){
-      // One short, broad stump holds the long log at grab height.
-      const h=y-l.floor-.093,cut=[];if(h<.05)continue;
-      for(let i=0;i<=13;i++)cut.push([h+.0012*(i%2),.10*(1-i/13),undefined,i%2?0xc98a48:0xe9b46d]);
-      g.lathe(x,l.floor,z,[[0,.15],[.06,.112],[h*.5,.088],[h-.04,.092],[h-.006,.105],[h,.104],...cut],bark,34,.045);
-      for(let i=0;i<14;i++){const a=i*2.4;g.leaf(x+.1*Math.sin(a),l.floor,z+.1*Math.cos(a),a,.09,.016,.05,i%2?0x538d3d:0x71982f)}
-    }
-    rack=g.mesh(stage,still);
+    const l=s.layout;
+    // Everything loose waits on a stump. Those of one height share a model.
+    const bark=finish(u).mat,cut=new Map(),stand=(p,r,rest)=>{
+      const h=p.y-l.floor-rest;if(h<.05)return;
+      const seed=cut.size%3,key=`${h.toFixed(3)},${r},${seed}`;
+      if(!cut.has(key))cut.set(key,stump(h,r,seed).geometry());
+      const m=new Mesh(cut.get(key),bark);m.position.set(p.x,l.floor,p.z);rack.add(m);
+    };
+    rack=group(stage);
+    const loose=track.chain?.pieces??(track.draw?[{base:track.draw.peg}]:track.scales?.nuts??[]);
+    for(const p of loose)stand(p.base,.082,.034);
+    for(const p of track.pieces)stand(p.base,.104,.093);
     for(const e of track.edges){
       if(e.kind==='hand'){
         const m=new Clay();m.leaf(0,0,-e.length/2,0,e.length,.082,0,0x7dc243);

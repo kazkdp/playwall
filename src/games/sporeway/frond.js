@@ -1,6 +1,8 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { RIBS,unrolled } from './fern.js';
+import { finish,GREEN,BRASS } from './joinery.js';
+import { moss } from './parts.js';
 
 // One mesh, bent along the live curl. The tag keeps the surface kind and the
 // point on the stem that carries a vertex, so leaflets open one after another.
@@ -120,28 +122,27 @@ export function frond(parent,s,u){
   leaf.frustumCulled=false;
   const focus={value:0},nut=acorn().mesh(root,varnish(u,focus));
   // A brass dish on the far lip shows where the acorn belongs.
-  const g=new Clay(),p=f.hold;
-  g.lathe(p.x,p.y-.02,p.z,[[0,.0],[0,.034],[.004,.039],[.009,.0385],[.008,.034],[.003,.02],[.003,0]],0xd79a45,28);
-  g.mesh(root,paint(u));
-  // Once it is weighed down, the tip throws a tendril round the acorn.
-  const loop=new Clay(),turn=[];
-  const side=Math.sign(p.x-f.end.x);
-  turn.push(f.end.clone().add(V(0,-.004,-.012)),f.end.clone().add(V(side*.018,.004,-.006)));
-  for(let i=0;i<=44;i++){
-    const q=-Math.PI/2-i/44*TAU*1.45,r=.0285-.0025*i/44;
-    turn.push(V(p.x+side*r*Math.sin(q),p.y-.006+.013*i/44,p.z+r*Math.cos(q)));
-  }
-  loop.cord(turn,turn.map((_,i)=>.0046*(1-.7*i/turn.length)),0x8fbb3e,8);
-  const tendril=loop.mesh(root,paint(u));
+  const g=new Clay(),p=f.hold,dish=finish(u),rand=random(88);
+  g.tag=BRASS;
+  g.lathe(p.x,p.y-.024,p.z,[[0,0],[0,.024],[.002,.031],[.007,.036],[.013,.0395],[.0150,.0400],[.0150,.0375],[.011,.034],[.006,.024],[.005,0]],0xe0a545,40);
+  const bead=[];for(let i=0;i<=44;i++)bead.push(V(p.x+.0390*Math.sin(i/44*TAU),p.y-.0092,p.z+.0390*Math.cos(i/44*TAU)));g.cord(bead,.0022,0xf0b64e,8);
+  moss(g,15,i=>V(p.x+.040*Math.sin(i*2.4),p.y-.022,p.z+.040*Math.cos(i*2.4)),rand,.7);
+  g.mesh(root,dish.mat);
+  // The leaf holds its acorn by a springy tendril.
+  const coil=new Clay(),turns=[];
+  for(let i=0;i<=96;i++){const t=i/96,q=t*TAU*5,r=.0085*Math.sin(Math.PI*t)**.5;turns.push(V(r*Math.sin(q),-t,r*Math.cos(q)))}
+  coil.tag=GREEN;coil.cord(turns.map(v=>V(v.x,v.y*.05,v.z)),turns.map((_,i)=>.0030-.0014*i/96),0x8fbb3e,7);
+  const tendril=coil.mesh(root,finish(u).mat),down=V(0,-1,0),d=V(),stem=V(),top=V(0,.040,0);
   return k=>{
-    own.grow.value=ease(k);root.visible=k>.001;
+    const grow=ease(k),c=f.acorn,tip=f.x[RIBS-1];
+    own.grow.value=grow;root.visible=k>.001;
     own.front.value=unrolled(f);own.wave.value=f.wave;own.shy.value=f.shy;
-    const c=f.acorn;
-    focus.value=Math.max(c.focus,c.home&&f.ready?.35+.35*Math.sin(s.clock*6):0);
-    nut.scale.setScalar(ease(k));nut.position.copy(c.pos);
-    if(f.pinned)nut.position.y+=.006;
-    const wrap=f.pinned?ease(f.wave*2.4):0;
-    tendril.visible=wrap>0;tendril.geometry.setDrawRange(0,Math.floor(tendril.geometry.index.count/3*wrap)*3);
-    nut.rotation.set(0,1.57*c.spin*c.spin*Math.cos((1-c.spin)*7),c.home?.16:0);
+    const waits=s.phase==='crossing'&&!f.pinned;
+    focus.value=Math.max(f.focus,waits&&f.rest>1?.4+.35*Math.sin(s.clock*4.4):0);
+    dish.focus.value=waits?f.near*(1+.6*Math.sin(s.clock*6)):0;
+    nut.scale.setScalar(Math.max(.001,grow));nut.position.copy(c.pos);nut.rotation.set(c.swing*.8,0,0);
+    stem.copy(top).applyEuler(nut.rotation).add(c.pos);
+    d.subVectors(stem,tip);const far=d.length();tendril.position.copy(tip);
+    tendril.quaternion.setFromUnitVectors(down,d.divideScalar(far||1));tendril.scale.set(grow,Math.max(.001,far/.05),grow);
   };
 }

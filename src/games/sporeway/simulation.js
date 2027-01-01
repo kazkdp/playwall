@@ -4,6 +4,7 @@ import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,supported } from './track.js';
 import { link } from './links.js';
 import { unroll } from './fern.js';
+import { unwind } from './rope.js';
 import { sail,hopIn } from './boat.js';
 import { swing } from './vine.js';
 import { weigh } from './scales.js';
@@ -19,7 +20,7 @@ const ahead=V(),tmp=V(),target=V();
 const foot=V(),rim=V();
 const empty=[];
 // How the hands play each kind of crossing. The others are built from timber.
-const plays=[['chain',link],['fern',unroll],['draw',draw],['boat',sail],['wheels',spin],
+const plays=[['chain',link],['fern',unroll],['rope',unwind],['draw',draw],['boat',sail],['wheels',spin],
   ['scales',weigh],['vine',swing]];
 function actor(id,type,entry){
   const u=.58-id*.086/entry.length;
@@ -32,7 +33,7 @@ function actor(id,type,entry){
     inset:0,released:false,px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
-  if(s.world.map!==mapFor(index)){
+  if(s.world.map!==mapFor(index)||!index&&s.level){
     s.world.map=mapFor(index);
     s.world.entered=s.world.time;
     const village=s.world.villages[s.world.map];
@@ -384,7 +385,7 @@ function walk(s,a,dt){
     if(!next){a.test=0;a.tapped=false}
   }
   if(!next && !last && left<.004) blocked=true;
-  if(e.kind==='hand' && e.assist) speed*=.82;
+  if(e.kind==='hand' && e.assist || e.kind==='rope') speed*=.82;
   if(blocked){
     a.wait+=dt;speed=0;
     const gap=s.track.gap;
