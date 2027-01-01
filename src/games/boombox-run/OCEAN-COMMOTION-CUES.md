@@ -1,96 +1,108 @@
-# Ocean Commotion | Music handover
+# Ocean Commotion | Music and movement cues
 
-The proposed grid is 120 BPM in 4/4. One quarter note lasts 0.5 seconds. One bar lasts 2 seconds.
-The master runs **3:52.000** across **116 bars**. Beat numbers start at 0. Printed bars start at 1.
-Time and beat ranges exclude their end. Bar ranges include both numbers. A tap or wave starts
-beat 0. Neither the initial invitation nor replay needs recorded lead-in or extra bars.
+The master is **3:52.000**, 120 BPM, 4/4, 464 quarter notes or 116 bars. Beat indices start
+at zero. Printed bar numbers start at one. A physical high-five sets beat zero. The invitation
+before it and the replay afterwards are untimed. The final high-five does not restart playback.
 
 ## Arrangement
 
-These are suggested vocal and instrumental spaces for the owner. No final take is bundled.
+L and R are the player's sides. Bop and the arrow indicate the safe side. Fish use the
+opposite shoulder. The music column suggests space for the owner's final recording.
 
-| Time | Beats | Bars | Music direction | Bop, player and world |
-| --- | --- | --- | --- | --- |
-| 0:00–0:12 | 0–24 | 1–6 | Short instrumental welcome. Leave room for the slap and call | Bop looks up, lifts a glove and copies either hand. The clownfish circles his helmet, slips the catch, and escapes. Turn and beckon into sunlight. |
-| 0:12–0:36 | 24–72 | 7–18 | First sung refrain, two six-bar phrases | Sway, paddle, bounce twice, spread fins. Near fish and pearls follow the sway. |
-| 0:36–0:56 | 72–112 | 19–28 | Travelling verse with room for the swim and both-hands cues | Follow the clownfish past coral, arch and wreck. Slow reach, alternate, then use both hands. Stronger strokes drive parallax and a centred splash. |
-| 0:56–1:20 | 112–160 | 29–40 | Instrumental playground with space for off-grid pops | Bop shows the giant, alternating taps, staircase, arc, butterfly and drum fill. The reef brightens on the last hit. |
-| 1:20–1:36 | 160–192 | 41–48 | Thin out for warnings, shoulder rushes and laughs | Fish scatter. The clownfish passes on the right. Lean left. Blue tang passes left. Lean and reach right. |
-| 1:36–2:00 | 192–240 | 49–60 | Return to the sung refrain | Same six bars twice. Clownfish dances, both speakers respond, and the two sweeps meet paired bubbles. |
-| 2:00–2:16 | 240–272 | 61–68 | Descending instrumental colours. Suspend the pulse at 2:10.5 | Trace a slow arc. Jellyfish, pearls and coral light up. Small fish flee. The clownfish races back. Bop stops and spots the fin. |
-| 2:16–2:36 | 272–312 | 69–78 | Reveal, chase figure, short break for the impact at 2:34 | Check behind, swim, signal the arch, escape. The shark wedges, wiggles and blows bubbles inside the portal. |
-| 2:36–2:52 | 312–344 | 79–86 | Drop to breathing and near silence. Leave 2:40–2:42 clear. Sneeze at 2:50 | Shadow, sleep, finger to visor, freeze, eye contact, nose at glass, slipping earcup, sneeze and laugh. |
-| 2:52–3:16 | 344–392 | 87–98 | Instrumental reprise into a rising pickup | Let the bubbles clear, follow the flowing taps, lean left then right with same-side targets. Open both arms and release the current. |
-| 3:16–3:40 | 392–440 | 99–110 | Full sung refrain twice | Repeat the original phrase. A headphone-wearing whale, clownfish, shoals and bright coral join the sweeps. |
-| 3:40–3:52 | 440–464 | 111–116 | Final cadence, then a clear window for the return slap | Finish the sweep. The clownfish bumps Bop. He turns, celebrates and offers his glove at 3:48. Contact never changes the end time. |
+| Seconds | Beats | Bars | Bubbles | Fish | Movement and music |
+| --- | --- | --- | ---: | ---: | --- |
+| 0–12 | 0–24 | 1–6 | 8 | 0 | Short instrumental opening. Bop turns and starts reaching. Leave room for the slap and short direction calls. |
+| 12–36 | 24–72 | 7–18 | 12 | 2 | Sung refrain twice. The first phrase teaches the pattern, then fish join the reaches. |
+| 36–56 | 72–112 | 19–28 | 10 | 0 | Travelling verse. Four strokes, left sweep, four strokes through the arch, right sweep, two wide pulls. |
+| 56–80 | 112–160 | 29–40 | 28 | 0 | Instrumental space for rising chains, alternating drums and free play. |
+| 80–96 | 160–192 | 41–48 | 0 | 6 | Keep the arrangement light for five lean calls and six shoulder rushes. |
+| 96–120 | 192–240 | 49–60 | 12 | 4 | Sung refrain twice with a passing fish in every reach group. |
+| 120–136 | 240–272 | 61–68 | 10 | 0 | Instrumental descent. Follow the glowing trails. Drop the pulse at 132 as wildlife scatters and the fin rises. |
+| 136–156 | 272–312 | 69–78 | 0 | 0 | Pursuit. Cross, turn, accelerate, chase, wedge, then release with bubbles. |
+| 156–172 | 312–344 | 79–86 | 0 | 0 | Suspense. Shadow, breathing, quiet signal, freeze, slipping earcup, sneeze. Reserve silence around 161. |
+| 172–196 | 344–392 | 87–98 | 20 | 4 | Playful instrumental return. Free popping, four groups, then open both arms. |
+| 196–220 | 392–440 | 99–110 | 12 | 4 | Full sung refrain twice. The whale dances in headphones. |
+| 220–232 | 440–464 | 111–116 | 8 | 0 | Final formation, eye contact, cadence and room for the return slap from 228. |
+| **Total** | **464** | **116** | **120** | **20** | The clock continues with any level of participation. |
 
-## Movement and effects
+## All playable bubbles
 
-- **Refrain** starts at 0:12, 0:24, 1:36, 1:48, 3:16 and 3:28. Local beats 0–8
-  sway left through centre to right. Beats 8–16 alternate strokes. Beats 16–20 bounce twice.
-  Beats 20–24 open into a wide sweep. Chorus 2 pairs arrive on beats 214 and 238.
-- **Playground** uses six two-bar windows. Nominal contact beats are 117 for the giant,
-  122 and 125 alternating, 130/132/134 ascending, 138/140/142 on the arc, both hands
-  at 148, and 153/154.55/156.1/157.65 for the drums. The visuals lead these beats.
-  Each contact sounds immediately. The stairs add a flourish and the arc sends a ribbon
-  of light through the reef. Either hand can play any target.
-- **Fish** have separate appearance, notice, warning, lean, crossing, shoulder and recovery cues.
-  The rush follows each fish beyond the player. Safe bubbles arrive 1.86 beats before and at
-  shoulder passage. The first pass only adds these on replay. Never swap the recorded directions.
+Times are absolute seconds of comfortable contact. Double a time to get the reference beat.
+Each range below describes distinct films. Decorative spray and demonstration effects are excluded.
 
-| Passing side | Appear | Notice | Voice | Full lean | Glass | Shoulder | Recover | Exit |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| Right | 160 | 161 | 164 left | 165.65 | 168 | 171 | 173.3 | 175.6 |
-| Left | 176 | 177 | 180 right | 181.65 | 184 | 187 | 189.3 | 191.6 |
-| Right | 356 | 356.4 | 358 left | 359.5 | 360 | 363 | 365.3 | 367.9 |
-| Left | 368 | 368.4 | 370 right | 371.5 | 372 | 375 | 377.3 | 379.9 |
+| Section | Left contacts | Right contacts |
+| --- | --- | --- |
+| Opening | 2, 6, 7, 8 | 4, 9, 10, 11 |
+| Chorus 1 | 13, 14, 15 and 25, 26, 27 | 17, 18, 19 and 29, 30, 31 |
+| Channel | 41, 41.5, 42, 42.5, 43 | 49, 49.5, 50, 50.5, 51 |
+| Playground chains | 57, 57.5, 58, 58.5, 59, 59.5 | 61, 61.5, 62, 62.5, 63, 63.5 |
+| Drums | 64.5, 66.5, 68.5, 70.5 | 65.5, 67.5, 69.5, 71.5 |
+| Free wall | 4 at 72–78 | 4 at 72–78 |
+| Chorus 2 | 97, 98, 99 and 109, 110, 111 | 101, 102, 103 and 113, 114, 115 |
+| Deep trails | 122, 122.5, 123, 123.5, 124 | 128, 128.5, 129, 129.5, 130 |
+| Whale sneeze | 4 at 172–177 | 4 at 172–177 |
+| Combination | 183, 184, 185 and 191, 192, 193 | 179, 180, 181 and 187, 188, 189 |
+| Last chorus | 197, 198, 199 and 209, 210, 211 | 201, 202, 203 and 213, 214, 215 |
+| Finale | 4 at 220–225 | 4 at 220–225 |
 
-- **Chase** circles for four seconds. At 2:20 strokes buy up to 1.15 m of additional space.
-  The arch closes from 2:30 to 2:34. Let the knock and bubbly wobble play through 2:36.
-- **Sanctuary** starts with the shadow. The whale breathes at 2:39. Hold still from 2:42
-  through 2:47. Movement can change the glance after 0.8 s of grace. The cup slips at 2:47.
-  The inhale leads to the 2:50 sneeze. The tail of the burst continues into the combination.
-- **Combination** taps at 349, 351.3 and 353.75 lead into the two reprise passes.
-  Swim from 3:10 and release into the last refrain. No action gates any transition.
-- **Finale** includes the bump near 3:43.5, cheer at 3:46 and optional slap from 3:48.
-  Keep the full four seconds for the last gesture. The untimed invitation begins at 3:52.
+- Start each refrain phrase at 12, 24, 96, 108, 196 and 208. Hold L for three taps,
+  transfer through centre to R for three, then stroke L/R/L/R at offsets 8.5, 9.5,
+  10.5 and 11.5. Bop strokes again at 36–40 and 44–48. Both arms sweep at 53 and 55.
+- A sweep can pop a whole stream. Each pop sounds immediately. A deep trail lights up
+  the corresponding coral, jellyfish and a travelling ribbon. Free formations hover
+  together in any order, then drift upward past the shoulders. Their nominal arrival
+  values in the chart are rehearsal hand positions. They never gate individual targets.
+- The sneeze launches its playable films at 170.44. They settle together at 172.
+  The final combined sweep at 194–196 brings the full reef and whale back.
 
-## Voice and music assets
+## Shoulder passes
 
-The original two-second slots in `assets/bop.ogg` remain intact. These are cue IDs, not a script.
-The timed calls below normally use 1.78 s. The opening copy cue uses 1 s.
+Each entry gives shoulder time in seconds, fish, then **the child's direction**. Each fish
+enters the glass 1.5 seconds before its shoulder time. The chart starts the reef approach
+2.9–3.05 seconds ahead. The safe-side cue precedes the shoulder by 2–2.5 seconds.
 
-| Status | Cue IDs and start beats |
+| Section | Shoulder time, fish and safe movement |
 | --- | --- |
-| Existing social and responsive cues | hello before the run, splash after repeated strokes, giggle on the giant, five on replay after a returned slap |
-| Existing scheduled cues | copy 2, mirror 5, swim 69, both 93, pop 112, pair 144, alert 160, left 164, phew 172, right 180, laugh 188 |
-| Existing later calls | swim 280, laugh 341, left 358, right 370, both 378, done 452, five 456 |
-| Available but unused | up |
-| **Missing shark warning** | Reserve beats 276–280, bar 70, 2:18–2:20 |
-| **Missing freeze instruction** | Reserve beats 320–324, bar 81, 2:40–2:42 |
+| Chorus 1 | 26.5 tang L · 30.5 butterfly R |
+| Rush | 82 tang L · 85 puffer R · 88 butterfly L · 88.75 small butterfly hold L · 91 snapper R · 94 angel L |
+| Chorus 2 | 98.5 puffer L · 102.5 tang R · 110.5 snapper L · 114.5 butterfly R |
+| Combination | 180.5 angel R · 184.5 puffer L · 188.5 snapper R · 192.5 tang L |
+| Last chorus | 198.5 butterfly L · 202.5 angel R · 210.5 tang L · 214.5 puffer R |
 
-The development edit uses the first 56 seconds of `dive.ogg` once, then its 12–36 s
-excerpt under the two returning choruses. Elsewhere the bed is water ambience, character
-calls and gameplay effects. There is no stretched audio, generated backing or old 64 s ending.
-The bass cones and meters use the analyser and a quiet visual pulse between excerpts.
-The arch knock, breath and sneeze are temporary effects. Keep the slap, pops, splashes and
-positional rushes out of the supplied master so they can follow live input.
+The pair uses one instruction at 86. There are **19 dodge instructions**, fixed across replays.
+Leave shoulder rushes and successful-lean sounds out of the master.
 
-## Replacing the development edit
+## Voice and effects
 
-1. Supply a stereo master with its exact downbeat offset, final tail and any measured beat
-   markers. Put the file in this pod's assets. Import it with `?url` in `audio.js`, use it
-   for the track decode, import `END` and replace `edits` with `[[0,END,0]]` for a zero-offset
-   master. Remove the temporary clip fades where a continuous take needs a natural tail.
-2. **`chart.js` is the timing authority.** Keep beat 0 at file time zero for immediate start.
-   Trim any pre-roll or explicitly schedule it. Pass strictly increasing `[beat, seconds]` pairs
-   to `beatMap` for `tempo`, ending with the measured final duration. The constant BPM map is
-   only the default. A tempo change leaves the beat choreography intact. For structural edits
-   update section boundaries, global action windows and local scene beats together.
-3. Mark actual sung and ad-lib spans in `vocals`. Check the full dialogue durations against those
-   spans. Record missing lines in unused or appended voice slots and register them in `slots`
-   and `calls` at the beats in `missingVoices`. Adjust separate gains and audition ducking.
-4. `transport.js` owns playback position. `scenes.js` times local effects and actor paths.
-   `poses.js` and `encounters.js` sample the chart. Use the developer controls in
-   [PLAY-REVIEW.md](PLAY-REVIEW.md) to check the measured hits, pauses and tail. Then play
-   through twice without seeking and check the published build on Quest.
+- Use the initial 0.64 seconds of the high-five slot in bop.ogg before the start, at 228
+  and on a replay invitation following a returned slap. The unused greeting mentions waving.
+- The trimmed L/R calls use 0.54 seconds from the second half of each lean slot. The first
+  two big targets have single calls. The opening triples and chorus 1 have three calls one
+  second apart. Later groups use one word. The rush uses full lean calls at 80, 83, 86,
+  89 and 92. See chart.js directions and calls for exact offsets.
+- Swim at 36 and 139.5, both hands at 51.5 and 193.5, pop at 54 and 72, laughter at
+  154.5 and 171.5, completion at 226. A responsive splash call can follow early strokes.
+- Shark crosses at 136, turns at 139, swims away from 141–151 and wedges from 151–154.
+  Swimming closes the gap. The knock at 152 and bubble release at 154 are live effects.
+  Optional missing catch invitation has beats 272–277 reserved. No shark warning is needed.
+- Shadow at 156, sleep at 159, **Freeze! at 161.000** (beat 322, bar 81 beat 3).
+  The local temporary robot voice in assets/freeze.ogg was rendered offline with eSpeak NG.
+  It bypasses the brief reduction in the other sounds. The mouth follows its decoded waveform.
+  Keep 160.75–162.1 clear. The eye opens at 162, the cup slips at 167, the sneeze hits at 170.
+- The development mix uses dive.ogg from 0–56 once and its 12–36 excerpt at 96 and 196.
+  Other scenes use ambience, interaction sounds and calls. The speaker meters follow the
+  analyser with a quiet visual fallback. No final song is included.
+
+## Aligning the owner's recording
+
+1. Supply the stereo master, exact downbeat offset, measured anchors and vocal spans.
+   Trim pre-roll for an immediate start. Import the local asset via ?url in audio.js and
+   replace the temporary edits with a single [0, END, 0] span. Remove clip fades as needed.
+2. chart.js owns timing. Reference seconds compile to beats on the provisional grid.
+   Replace tempo with a beatMap of strictly increasing [beat, seconds] pairs including
+   the exact end. transport.js follows AudioContext time. Keep the beat choreography
+   for tempo edits. Update section turns, groups and local scenes together for structural edits.
+3. Set vocals to the sung beat ranges. Preserve space for all essential calls, particularly
+   freeze. Replace the temporary recording in place and adjust its length and gain together.
+   Audition ducking at the start, on every group and across the final tail.
+4. Follow PLAY-REVIEW.md to rehearse sections, then run through twice without seeking.

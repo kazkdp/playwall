@@ -62,13 +62,27 @@ export function whalePath(out,b,eye,w,h){
   out.z=early?-3.11:-4.85+sleep*2.39+(2.46+crest)*approach-5.56*away-.53*yaw*yaw;
   return out;
 }
-export function sharkPath(out,b,energy){
-  const rise=ramp(b,3.4,7.7),chase=hold(b,8,12,28,35.8);
-  const stuck=ramp(b,32,36),leave=ramp(b,39,40.5);
-  out.x=-2.65+3.3*ramp(b,-3,5.4)+1.11*hold(b,-2,2,4.32,7.21)-.65*rise+chase*.39*Math.sin(b*.72)+leave*2.9;
-  out.y=-.80+rise*.94+.088*Math.sin(b*1.33)-.15*stuck+.32*leave;
-  out.z=-2.68+1.28*rise+chase*(.52-1.15*clamp(energy))+.68*stuck-3.6*leave;
-  out.yaw=1.34*hold(b,-4,-2,6.55,10.6)+chase*.67*Math.cos(b*.72)+.93*leave;
+// Integrate the advantage once per frame. Both pursuit and drift have a
+// bounded target so one gentle stroke buys time without teleporting the tail.
+export function pursuit(progress,energy,dt){
+  const target=clamp(energy*1.65);
+  return progress+(target-progress)*(1-Math.exp(-dt*(target>progress?2.4:1.12)));
+}
+export function sharkPath(out,b,progress){
+  const turn=ramp(b,6,10),chase=hold(b,10,13,28,32);
+  const stuck=ramp(b,29,32),leave=ramp(b,36,39.9);
+  const glance=hold(b,15,16.6,17,18.7)-hold(b,23,24.6,25,26.7);
+  // Nose points down +Z in model space. Turn about the shoulders, then
+  // angle around each bend. Always retain a component into the reef.
+  const yaw=1.56-.47*hold(b,3.2,4.7,5.4,6.6)+1.58*turn+
+    chase*(.61*Math.cos((b-10)*.68)-.71*glance)+.26*stuck-1.95*leave;
+  out.yaw=yaw;
+  const crossing=-2.21+2.13*ramp(b,-4,-.21)+.92*ramp(b,-.5,6);
+  out.x=crossing*(1-turn)+.88*Math.sin(yaw)*(1-turn)+
+    chase*.58*Math.sin((b-10)*.68)-.28*stuck+6.5*leave;
+  out.y=-1.43+.68*ramp(b,-4,-1)+.81*ramp(b,-.4,3.6)+.083*Math.sin(b*1.3)-.13*stuck+.62*leave;
+  out.z=-2.48+.94*(1-ramp(b,-.64,3.8))+.88*Math.cos(yaw)-1.11*turn+
+    chase*(-1.25+2.31*clamp(progress))+.98*stuck-2.3*leave;
   return out;
 }
 
@@ -76,18 +90,18 @@ export function sharkPath(out,b,energy){
 export function direction(name,b,moved=false,out={}){
   const whale=name==='whale';
   out.look=whale?hold(b,7.3,9.2,27.96,29.6):hold(b,3.8,5,6.8,8.1);
-  out.swim=whale?0:hold(b,7,8.6,33,35.8);
-  out.stop=whale?hold(b,11.6,12.18,27.99,28.8):hold(b,35.4,36,37.2,38);
+  out.swim=whale?0:hold(b,6,8,30,32);
+  out.stop=whale?hold(b,9.95,10.65,27.99,28.8):hold(b,31,32,35,36);
   out.reaction=whale?hold(b,28,28.44,29.12,30.8):hold(b,36,36.5,37,38);
   out.slip=whale?hold(b,22,25.68,27.76,28.47):0;
   out.catchEar=whale?hold(b,24,26.16,28.6,29.57):0;
-  out.signal=whale?hold(b,8.5,9.81,11.15,12):Math.max(out.look,hold(b,28,29,31,32));
+  out.signal=whale?hold(b,7.3,8.47,9.88,10.52):Math.max(out.look,hold(b,28,29,31,32));
   out.hurry=!whale;
   out.listen=whale?hold(b,6,8,11,12):0;
   out.jolt=whale?hold(b,25.55,25.82,26.1,26.77):0;
   out.joy=whale?hold(b,29,30.3,32,34):hold(b,37.4,38.3,39.4,40);
   out.turn=whale?hold(b,29,30,32,34):0;
   out.peek=moved?hold(b,18,19,20,21):0;
-  out.stroke=Math.PI*(b-8)*1.42;
+  out.stroke=Math.PI*(b-8)*.68;
   return out;
 }

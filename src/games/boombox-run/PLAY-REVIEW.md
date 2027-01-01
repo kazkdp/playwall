@@ -9,23 +9,23 @@ home ring to leave. Stop if a pass or reach feels too close.
 
 | Time | Try | Check |
 | --- | --- | --- |
-| Before the clock | Let Bop extend into a resting hand. Then withdraw and tap the visible pad. On other runs use a curved reach, a quick tap during extension, the opposite palm or a distant wave. | No start from rest. Look for face contact, hand outline, small gold ripple, sound, wrist compression and release. A wave has no slap. |
-| 0:00–0:12 | Raise just one hand. Curl the fingers. | Bop responds, then notices the clownfish, misses and beckons. Boots stay on the floor. |
-| 0:12–0:36 | Follow two rounds of sway left, right, swim, bounce twice and open wide. | Speaker cones, shoals and light follow the phrase. No stepping. |
-| 0:36–0:56 | Alternate small strokes and then pull both palms together. | Each shoal answers its own side. Listen for the centred splash and watch the arch move past. |
-| 0:56–1:20 | Tap one large bubble, alternate sides, climb, trace the arc, spread both hands and drum. Try delayed touches and a single fingertip. | The film ruptures at contact. Missed bubbles drift up and out. No ending at 1:04. |
-| 1:20–1:36 | Lean left, then right. Try staying still next run. | Both fish clear the guide and headset. Listen behind each shoulder. The second pass offers two bubbles to the right. On replay the first adds two to the left. |
-| 1:36–2:00 | Repeat the first chorus. | The returning phrase continues through 1:42. The sweeps have bubble pairs. |
-| 2:00–2:16 | Sweep a hand slowly as Bop does. | Coral and jellyfish light up. The fish scatter before the fin. |
-| 2:16–2:36 | Compare steady strokes with rest. | Swimming opens a gap. The shark stays behind the glass, wedges itself in the arch at 2:34 and wobbles free of view. |
-| 2:36–2:52 | Watch the shadow and closed eye. Freeze at 2:42. Move a hand during inspection on another run. | Check eye contact, the nose from both eyes, Bop's slipping earcup and the sneeze at 2:50. Both paths finish together. |
-| 2:52–3:16 | Tap the trail. Lean left and reach left, then right and right. Make a broad stroke. | One direction at a time. The reef brightens into the last refrain. |
-| 3:16–3:40 | Repeat the two familiar phrases. | Find the clownfish and the whale wearing matching headphones. |
-| 3:40–3:52 | Watch for the bump. Tap the last glove after 3:48 and hold it through the ending. | The slap celebrates once. No auto-replay. Also try missing it. |
-| After 3:52 | Withdraw the hand and reach again or wave from a distance. | A fresh 3:52 run begins. Wait without acting and check that the ending still arrives. |
+| Before the clock | Wave well away from Bop. Leave a palm still, withdraw and tap the visible pad. Try a curved approach and either hand. | Only deliberate contact starts the run. Listen for the short high-five request, slap and sparkle. |
+| 0:00–0:12 | Reach left at 2, right at 4, left three times then right three times. | Bop turns straight to play. The golden arrow and spoken side match his glove. |
+| 0:12–0:36 | Three left, three right, four strokes. Repeat. | No fish in phrase one. Blue tang passes right at 26.5 and yellow butterfly passes left at 30.5 while the bubbles stay on the safe side. |
+| 0:36–0:56 | Alternate small strokes, sweep left, swim under the arch, sweep right and pull both arms twice. | The two five-bubble curves respond to a continuous sweep. |
+| 0:56–1:20 | Sweep through six left and six right. Drum alternately. Take the wall of eight in reverse order. | Test palm, fingertip, two hands together, half-size movement and late touches. Resting hands should leave most of a chain intact. |
+| 1:20–1:36 | Lean L, R, L, R, L. Stay left for both yellow fish at 88 and 88.75. Try staying still next time. | Six fish, five arrows. Check both yellow fish stay visible together. Check shoulder audio, separation from Bop and headset clearance. |
+| 1:36–2:00 | Repeat the chorus. | All four triples have a fish on the opposite side. |
+| 2:00–2:16 | Sweep through each glowing trail. | Watch the response travel along the reef. Find the fin. |
+| 2:16–2:36 | Follow the shark. Swim for five seconds with one hand, then rest. | The shark turns away, grows closer with effort and pulls ahead at rest. Check the arch squeeze and sideways release. |
+| 2:36–2:52 | Listen at 2:41 and hold still. Move a hand after 2:43 on the next run. | Bop says “Freeze!” over hushed water. Watch his mouth, the waking eye, nose, slipping earcup and sneeze. |
+| 2:52–3:16 | Pop eight sneeze bubbles in any order, then reach R, L, R, L and open both arms. | Each group has three bubbles and one fish. Try ignoring everything on replay. |
+| 3:16–3:40 | Repeat both phrases. | Check the headphone whale, four passes and twelve targets stay readable together. |
+| 3:40–3:52 | Clear the last eight. Tap after 3:48 and hold through the ending. | Contact celebrates once. Missing the glove also completes the adventure. |
+| After 3:52 | Wave, withdraw and high-five again. | Wait indefinitely until a fresh tap. Check the replay has the same timing and counts. |
 
-The current edit uses excerpts and water effects. The owner's final recording and two spoken
-cues are pending. See [OCEAN-COMMOTION-CUES.md](OCEAN-COMMOTION-CUES.md).
+The current mix uses excerpts, effects and a locally bundled temporary freeze voice.
+See [OCEAN-COMMOTION-CUES.md](OCEAN-COMMOTION-CUES.md) for every opportunity.
 
 ## Development access
 
@@ -49,7 +49,7 @@ Each replay uses the same starting point. The following names are valid.
 The former dive and tour queries play the full run. Dive-shark and dive-whale start at the
 named encounter. On Vite dev, use `window.__play().state.seek(167)` during playback to seek
 to an absolute second. This clears prior contacts and movement history. Seek a few seconds
-early to exercise the lead-in. The optional `bopCue` comparison is dev-only.
+early to exercise the lead-in.
 The shared readout is on by default. Use `?debug=0` to hide it.
 
 ## Hardware checks still needed

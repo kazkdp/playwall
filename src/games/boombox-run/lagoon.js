@@ -91,17 +91,17 @@ export function lagoon(root,time,w,h){
     // A little bow wave rolls through the near shoals after the palm splash.
     // Only the scenery responds. The big fish keep their committed lanes.
     const phrase=chorusBeat(b),dance=phrase>=0;
-    const sway=hold(phrase,0,.9,7,8)*Math.sin(phrase*Math.PI/4);
+    const sway=hold(phrase,0,1,7,8)-hold(phrase,8,9,15,16);
     const fins=hold(phrase,19,21.8,22.8,24);
     const rush=hold(b,276,281,305,309);
     const release=hold(b,384,388,392,396)+hold(b,440,443,446,451);
     const glow=hold(b,240,246,261,268);
     const energy=Math.max(current.energy,.58*rush,.35*hold(b,72,76,109,112),fins,release);
-    const alarm=hold(b,261,268,275,282)+hold(b,306,311,337,347);
+    const alarm=hold(b,262,268,275,282)+hold(b,306,311,337,347);
     const party=hold(b,386,393,445,452);
     const hush=hold(b,308,314,340,347);
     let steer=0;
-    for(const pass of passes)steer-=pass.side*hold(b,pass.warn-.5,pass.lean,pass.cross,pass.arrival);
+    for(const pass of passes)if(!pass.follower)steer-=pass.side*hold(b,pass.warn-.5,pass.lean,pass.cross,pass.arrival);
 
     const bloom=hold(b-current.butterfly,0,.43,1.08,2.98);
     const ribbon=b-current.ribbon;
@@ -110,7 +110,7 @@ export function lagoon(root,time,w,h){
     const scatter=hold(b,second.start-.8,second.start+1,second.arrival,second.end);
     // Skip the extra wing formation completely between strokes.
     fish.count=energy>0.015||bloom>0||party>0?34:24;
-    const lean=Math.tanh(current.lean*6)*hold(phrase,0,.4,7.5,8);
+    const lean=Math.tanh(current.lean*6)*hold(phrase,0,.4,15.5,16);
     for(let i=0;i<fish.count;i++){
       const far=i>=14;
       const s=i<8?1:-1,a=i*2.41,j=i%8;
@@ -141,6 +141,11 @@ export function lagoon(root,time,w,h){
           -.09+.083*k+.07*Math.sin(4*t+k)+.12*bloom,-.49-.21*k-.25*Math.sin(t*2+k));
         m.rotation.set(0,wing*(1.24+.33*Math.sin(t*9+k)),.25*Math.sin(t*3+k));
         m.scale.multiplyScalar(Math.max(energy,bloom,.72*party));
+      }
+      if(rush){
+        const flank=i>=24?(i%2?1:-1):s;
+        const edge=(i>=24?1.04:1.85)+.19*Math.sin(a+t)+.19*current.energy;
+        m.position.x+=(flank*edge-m.position.x)*rush;
       }
       m.updateMatrix();fish.setMatrixAt(i,m.matrix);
     }

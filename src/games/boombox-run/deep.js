@@ -4,7 +4,7 @@ import {stencil,finish} from './toys.js';
 import {swimmer} from './swimmers.js';
 import {crossingVertex,crossingFragment} from './bay.js';
 import {ramp,hold} from './chart.js';
-import {direction,sharkPath,whalePath,stillness} from './scenes.js';
+import {direction,sharkPath,whalePath,stillness,pursuit} from './scenes.js';
 import {surface} from './wake.js';
 
 function pearls(parent,pane){
@@ -39,6 +39,17 @@ function pearls(parent,pane){
     if(b<0){pool.visible=false;return;}
     let count=0;
     const spray=whale?28:36;
+    const wake=whale?0:hold(b,7,10,30,33);
+    if(wake){
+      for(let i=0;i<38;i++){
+        const u=(b*.62+i*.618)%1,side=i%2?1:-1;
+        const trail=1.45+u*1.75;
+        m.position.set(nose.x-trail*Math.sin(nose.yaw)+side*(.18+.43*u)+.084*Math.sin(i*3+b),
+          nose.y+.22*Math.sin(i*5+b*2)+.29*u*u,Math.min(-.19,nose.z-trail*Math.cos(nose.yaw)));
+        m.scale.set(.033,.033,.104).multiplyScalar(wake*Math.sin(Math.PI*u));
+        m.updateMatrix();pool.setMatrixAt(count++,m.matrix);
+      }
+    }
     for(let i=0;i<(whale?80:38);i++){
       const a=i*2.4;
       const sleepy=i<10&&whale&&b>6&&b<13;
@@ -94,9 +105,9 @@ function channel(parent){
   const m=new Object3D();
   return (b,current)=>{
     if(b<0){walls.visible=false;return;}
-    const close=ramp(b,28,36)*(1-ramp(b,39,40.8));
+    const close=ramp(b,26,32)*(1-ramp(b,36,40));
     const drive=.76*(b-6)+current.travel;
-    const join=hold(b,27,29,39,40.8);
+    const join=hold(b,26,29,36,40);
     const progress=hold(b,3,8,32,36);
     let count=0;
     for(let i=0;i<48;i++){
@@ -110,7 +121,7 @@ function channel(parent){
     }
     for(let i=0;i<16;i++){
       const a=(i/15)*Math.PI,lower=i<2||i>13;
-      m.position.set(.76*Math.cos(a),-.54+1.32*Math.sin(a),-1.06-6.82*(1-close));
+      m.position.set(.76*Math.cos(a),-.54+1.32*Math.sin(a),-2.78-6.82*(1-close));
       m.rotation.set(i*.29,i*.16,a);
       m.scale.set(lower?.53:.47,.395,.31).multiplyScalar(join);
       m.updateMatrix();walls.setMatrixAt(count++,m.matrix);
@@ -126,7 +137,9 @@ export function deepWater(level,pane,w,h,sound){
   const shark=swimmer(level,pane,true),whale=swimmer(level,pane);
   const bubbles=pearls(level,pane),rocks=channel(level),ring=surface(level,w,h);
   const freeze=stillness(),position=new Vector3(),weights={};
+  let progress=0;
   function exit(){
+    progress=0;
     shark.root.visible=whale.root.visible=false;
     ring(null);rocks(-10);bubbles(-10);
     freeze.reset();
@@ -136,7 +149,7 @@ export function deepWater(level,pane,w,h,sound){
     const name=scene?.name;
     const fin=name==='deep'&&local>=28;
     const chase=name==='shark',quiet=name==='whale';
-    const retreat=name==='combination'&&local<3.5;
+    const retreat=name==='combination'&&local<11.9;
     const party=name==='finalchorus'||name==='finale'||name==='combination'&&local>43;
     const b=fin?local-32:retreat?local+32:local;
     state.moved=quiet&&freeze.tick(b,eye,input.hands,dt);
@@ -147,13 +160,14 @@ export function deepWater(level,pane,w,h,sound){
     ring(null);
     if(shark.root.visible){
       const k=quiet?b+40:b;
-      sharkPath(position,k,input.current.energy);
+      progress=pursuit(progress,input.current.energy,dt);
+      sharkPath(position,k,progress);
       rocks(k,input.current);
-      const wedged=hold(k,35.6,36.1,39,40);
+      const wedged=hold(k,30.6,32,35.9,36.76);
       shark.phase.value=2.26*k+wedged*Math.sin(k*6);
       shark.grin.value=.76-.73*wedged;
       shark.gaze.value.set(.24*Math.sin(.64*k)+wedged*.21*Math.sin(5*k),-.14+.46*wedged);
-      shark.openEye.value=1-.89*hold(k,36,36.35,36.57,37);
+      shark.openEye.value=1-.89*hold(k,31,31.35,31.57,32);
       shark.root.rotation.set(0,position.yaw,.13*Math.sin(k*1.23)+wedged*.5*Math.sin(k*4.37+input.run));
       shark.root.position.copy(position);
       if(!quiet){state.nose=position;sound.wash(position);}
@@ -162,13 +176,21 @@ export function deepWater(level,pane,w,h,sound){
     if(quiet||retreat){
       whalePath(position,b,eye,w,h);
       whale.phones.visible=false;
+      if(retreat){
+        // Linger beyond the burst to watch the free pops.
+        const watch=hold(b,32,34.24,41,43.8);
+        position.x+=(.48-position.x)*watch;
+        position.z+=(-3.16-position.z)*watch;
+        position.y+=(.19+.095*input.reply-position.y)*watch;
+        position.yaw+=(.31-position.yaw)*watch;
+      }
       const wake=ramp(b,11.84,12.85);
       const blink=hold(b,26.15,26.41,26.52,26.81);
       whale.phase.value=.92*b+.66*Math.sin(.47*b);
       whale.breath.value=Math.sin(1.66*b);
       whale.shadow.value=Number(position.shadow);
       whale.openEye.value=wake*(1-blink)*(1-.75*hold(b,28,28.43,29.17,29.65));
-      whale.grin.value=hold(b,27.03,27.84,30,34);
+      whale.grin.value=hold(b,27.03,27.84,42,44);
       const check=ramp(b,state.moved?14:17.7,state.moved?16:20.6);
       whale.gaze.value.set(.13*Math.sin(b*.73)+.14*act.peek,-.32+.46*check+.095*act.jolt);
       whale.root.rotation.set(0,position.yaw,.05*Math.sin(b*.8)+.11*act.jolt);
@@ -177,14 +199,14 @@ export function deepWater(level,pane,w,h,sound){
       ring(position,.74);sound.wash(position);
       if(b>=.8)bubbles(b,eye,position,true);
     }else if(party){
-      const k=state.beat-392,enter=ramp(k,-5,3),leave=ramp(k,56,65);
+      const k=state.beat-392,enter=ramp(k,-5,3),leave=ramp(k,59,65);
       const sway=Math.sin(k*Math.PI/4);
       whale.phones.visible=true;
       whale.phase.value=k*1.28;whale.breath.value=Math.cos(k*Math.PI);
       whale.openEye.value=.94-.78*hold((k+24)%24,21.4,21.8,22.2,22.6);
       whale.shadow.value=0;whale.grin.value=1;
       whale.gaze.value.set(-.22*sway,-.13);
-      whale.root.position.set(-5.3*(1-enter)-.55*sway+5.8*leave,.13-.093*Math.cos(k*Math.PI)+leave,
+      whale.root.position.set(-5.3*(1-enter)-.55*sway+5.8*leave,.13+.11*input.reply-.093*Math.cos(k*Math.PI)+leave,
         -2.57-.35*Math.cos(k*.46)-2.2*(1-enter+leave));
       whale.root.rotation.set(.06*Math.cos(k*Math.PI),.43*Math.sin(k*.42)+leave,.18*sway);
     }

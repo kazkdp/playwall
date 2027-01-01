@@ -34,13 +34,12 @@ export function reachProfile(base,space){
 }
 
 export function tracker(){
-  return {intent:0,grace:0,travel:0,valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,lift:0,
-    spent:false,hitX:0,hitY:0,hitZ:0,latched:false,release:{x:0,y:0,z:0},across:0,forward:0,curl:0,confidence:0,speed:0,wave:0,direction:0,extreme:0,age:0,buzz:null};
+  return {intent:0,travel:0,valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,cursor:null,
+    spent:false,hitX:0,hitY:0,hitZ:0,latched:false,release:{x:0,y:0,z:0},speed:0,buzz:null};
 }
 export function sample(h,p,dt,glass,baseY,tip=false){
-  h.wave=0;
   if(!p||!Number.isFinite(p.x+p.y+(tip?p.d:p.z))){
-    h.valid=h.linked=false;h.speed=h.lift=h.direction=h.intent=h.grace=h.travel=0;return;
+    h.valid=h.linked=false;h.speed=h.intent=h.travel=0;return;
   }
   const z=(tip?p.d:p.z)-glass;
   const distance=Math.hypot(p.x-h.x,p.y-h.y,z-h.z);
@@ -51,36 +50,12 @@ export function sample(h,p,dt,glass,baseY,tip=false){
   // Displacement from last contact. A little more lateral travel than vertical
   // keeps a repeated 3cm horizontal wiggle from chaining an entire phrase.
   if(h.spent&&h.linked&&(.68*(h.x-h.hitX))**2+(1.3*(h.y-h.hitY))**2+(1.3*(h.z-h.hitZ))**2>.0415**2)h.spent=false;
-  const lift=clamp((p.y-baseY+.42)/.43);
-  h.lift+=(lift-h.lift)*(h.linked?1-Math.exp(-dt*10):1);
-  h.age+=dt;
-  if(!h.linked||h.age>1.25||lift<.26){
-    h.extreme=p.x;h.direction=0;h.age=0;
-  }else if(!h.direction&&Math.abs(p.x-h.extreme)>.065){
-    h.direction=Math.sign(p.x-h.extreme);h.extreme=p.x;
-  }else if(h.direction){
-    const dx=(p.x-h.extreme)*h.direction;
-    if(dx>0)h.extreme=p.x;
-    if(dx<-.062){h.wave=1;h.direction=0;h.extreme=p.x;h.age=0;}
-  }
 }
 
-// Mirror independently in player space. Only the pose is damped. Contact
-// and gesture recognition keep using the actual, unsmoothed palm samples.
-export function mirrorHand(h,base,curl,dt){
-  const blend=1-Math.exp(-dt*18);
-  h.confidence+=((h.valid?1:0)-h.confidence)*blend;
-  if(!h.valid)return;
-  const across=Math.max(-.59,Math.min(.59,h.x-base.x));
-  const forward=clamp((base.z-h.z-.04)/.45);
-  h.across+=(across-h.across)*blend;
-  h.forward+=(forward-h.forward)*blend;
-  h.curl+=(clamp(curl??0)-h.curl)*blend;
-}
-
+// Only the palm or tracked controller grip can accept the invitation.
 // Closest point of the tracked palm sweep to the offered palm plane.
 // A normal and wrist improve alignment but are never a pose requirement.
-// A wave is handled separately. A grip is a proxy only for controllers.
+
 export function highFive(h,target,point){
   if(!h.linked||h.missingPalm)return false;
   const normal=h.normal, wrist=h.wrist;
@@ -113,30 +88,25 @@ export function salute(h,target,point,enabled){
 // Moving the pad through a stationary hand cannot accumulate reach credit.
 export function approach(h,pad,dt){
   if(!h.linked){
-    h.intent=h.travel=h.grace=h.direction=0;
+    h.intent=h.travel=0;
     return;
   }
   const distance=separation(h,pad);
   const closing=Math.hypot(h.px-pad.x,h.py-pad.y,h.pz-pad.z)-distance;
-  h.grace=Math.max(0,h.grace-dt);
   h.intent=Math.max(0,h.intent-dt);
   h.travel=Math.max(0,h.travel*Math.exp(-dt*3)+closing);
-  if(distance<.225||distance<.38&&h.travel>.035)h.grace=.34;
   if(h.travel>.011&&distance<.26)h.intent=.23;
-  if(h.grace>0)h.wave=h.direction=0;
 }
-export function greet(hands,shown,target,point,dt,canTap,canWave){
-  let hit=null,wave=false,approaching=false;
+export function greet(hands,shown,target,point,dt,canTap){
+  let hit=null;
   for(const h of hands){
     approach(h,target,dt);
-    approaching||=h.grace>0&&h.travel>.008;
-    wave||=!!h.wave;
     // Catch a quick through-sweep even if both endpoints miss the pad.
     const travel=Math.hypot(h.px-h.x,h.py-h.y,h.pz-h.z);
     const tap=(h.intent>0&&travel>.0003)||travel>.02;
     if(!hit&&salute(h,shown,point,canTap&&tap))hit=h;
   }
-  return hit||(!approaching&&canWave&&wave?'wave':null);
+  return hit;
 }
 
 // Closest approach in relative space catches a fast palm AND a moving bubble.
@@ -158,34 +128,52 @@ export function leaned(state,offset,side,dt){
 // tracking, or from an old bubble position across a seek.
 export function tryPop(h,tip,p,prev,e){
   if(p.z<=.02)return false;
-  const palm=h.linked&&!h.spent&&contact(h,p,e.radius+.071,prev);
-  const finger=tip?.linked&&!tip.spent&&contact(tip,p,e.radius+.028,prev);
-  if(!palm&&!finger)return false;
+  if(!strikes(h,p,prev,e.radius+.071)&&!strikes(tip,p,prev,e.radius+.028))return false;
   remember(h);
   if(tip?.valid)remember(tip);
   return true;
 }
+function strikes(h,p,prev,r){
+  if(!h?.linked||!contact(h,p,r,prev))return false;
+  if(!h.spent&&h.speed<.16)return true;
+  // Two targets can fall within one rendered frame. Measure displacement
+  // along the sweep to the closest point, separately for palm and finger.
+  const dx=h.x-h.px,dy=h.y-h.py,dz=h.z-h.pz;
+  const len=dx*dx+dy*dy+dz*dz;
+  if(len<.0009||h.speed<.16)return !h.spent;
+  const u=clamp(((p.x-h.px)*dx+(p.y-h.py)*dy+(p.z-h.pz)*dz)/len);
+  const advance=(h.px-h.hitX)*dx+(h.py-h.hitY)*dy+(h.pz-h.hitZ)*dz+u*len;
+  if(h.spent&&advance<.039*Math.sqrt(len))return false;
+  h.cursor=u;
+  return true;
+}
 function remember(h){
-  h.hitX=h.x;h.hitY=h.y;h.hitZ=h.z;h.spent=true;
+  const u=h.cursor??1;
+  h.hitX=h.px+(h.x-h.px)*u;h.hitY=h.py+(h.y-h.py)*u;h.hitZ=h.pz+(h.z-h.pz)*u;
+  h.cursor=null;h.spent=true;
 }
 
 export function bubbleAt(p,e,b,base,eye,fit){
-  const travel=e.arrival-e.start,u=clamp((b-e.start)/travel),late=Math.max(0,b-e.arrival);
+  const travel=(e.settle??e.arrival)-e.start,u=clamp((b-e.start)/travel);
+  const late=Math.max(0,b-(e.until??e.arrival));
   // Glide through a broad time window, then accelerate past the shoulder.
   const drift=.21*late+.93*Math.max(0,late-1.2)**1.27;
   const side=e.side||-1;
   const reach=e.reach*(fit?.depth??1);
   const lane=e.lane*((side<0?fit?.left:fit?.right)??1);
   const handY=base.y-e.drop*(fit?.size??1);
-  // Approach a single stroke along its arc. The butterfly grows apart while
-  // the drumming pair arrive from below the player's palms.
-  const spread=e.pattern==='butterfly'?.26+.74*ramp(u,.16,.92):1;
-  const startY=Math.min(-.09,handY-.13);
+  const spread=e.free?.14+.86*ramp(u,0,.96):1;
+  const startY=e.pattern==='sneeze'?.03:Math.min(-.09,handY-.13);
   p.x=base.x*smooth(u)+lane*spread+.036*Math.sin(6.283*u)*(1-u)
       +side*(.18*drift+.06*Math.sin(drift*1.4));
   p.y=startY+(handY-startY)*(1-(1-u)**1.45)+drift*(.075+.032*drift);
   const distance=base.z-reach+1.18;
   p.z=-1.18+distance*u+(distance-.057*travel)*u*u*(1-u)+drift*.27;
+  if(e.free&&b>e.settle){
+    const age=Math.min(b,e.until)-e.settle;
+    p.y+=.009*Math.sin(age*1.23+e.lane*13)*ramp(age,0,.7);
+    p.z+=.009*Math.sin(age*.91+e.drop*12)*ramp(age,0,.7);
+  }
   // A miss passes to the outside of the temple, even for a high bubble.
   const room=.21+e.radius;
   const dz=p.z-eye.z;
@@ -197,7 +185,7 @@ export function bubbleAt(p,e,b,base,eye,fit){
   return p;
 }
 
-// Max hypot(x, |y|+.007, |z|+.023) over every clown and tang vertex
+// Max hypot(x, |y|+.007, |z|+.023) over the normalised school
 // is .11504 m. Include all shader motion in every bank and orientation.
 export const HEAD_GAP=.40;
 export const fishRadius=length=>.116*length/.206;
@@ -213,8 +201,9 @@ export function fishAt(p,e,b,base,eye,length,width,height,avoiding=0){
   const approach=.56+(rate-.56)*ramp(b,e.cross-2.5,e.cross);
   const departure=rate+Math.max(0,.39-rate)*ramp(t,0,2.2);
   // Through glass at the crossing beat, through the neutral plane on the arrival beat.
-  const depth=b<e.cross?(b-e.cross)*approach:t<0?base.z*(1+t/span):t*departure+base.z;
-  const entry=width*.117;
+  const tailGap=e.follower?.29*(1-ramp(b,e.cross-2.1,e.cross)):0;
+  const depth=b<e.cross?(b-e.cross)*approach-tailGap:t<0?base.z*(1+t/span):t*departure+base.z;
+  const entry=width*(e.follower?.076:.117);
   const out=ramp(depth,-.32,base.z);
   // Present a broad flank in the reef before angling through the opening.
   const arc=.38*(1-ramp(b,e.warn-.7,e.cross))+.07*Math.sin(u*Math.PI*2)*smooth(u);
@@ -230,6 +219,8 @@ export function fishAt(p,e,b,base,eye,length,width,height,avoiding=0){
   const crest=Math.min(height*.22,Math.max(.055,base.y+.185));
   p.y+=crest*ramp(b,e.cross-2.6,e.cross)*(1-ramp(b,e.cross+.42,e.arrival-.18));
   p.z=depth;
+  // The little follower breaks upward after the pane in shallow rooms.
+  if(e.follower)p.y+=.36*ramp(b,e.cross-.37,e.cross+1.66);
 
   // The deformed mesh fits inside a capsule running along local X. Bound
   // the rotated centre line on each axis before inflating by the head gap.

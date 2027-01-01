@@ -4,13 +4,13 @@ import { group as branch, mesh } from './toys.js';
 import { aperture,reef } from './bay.js';
 import { bop } from './hero.js';
 import { pose } from './poses.js';
-import { tracker,sample,mirrorHand,offerPalm,placement } from './score.js';
+import { tracker,sample,offerPalm,placement } from './score.js';
 import { itinerary } from './scenes.js';
 import { deepWater } from './deep.js';
 import { currents } from './swimming.js';
 import { invitation,passthrough } from './palms.js';
 import { watchVisibility } from './transport.js';
-import { END,phraseAt,fish,finalOffer,tempo } from './chart.js';
+import { END,phraseAt,cueAt,finalOffer,tempo } from './chart.js';
 import { music } from './audio.js';
 import { encounters } from './encounters.js';
 
@@ -25,20 +25,35 @@ function ground(parent){
     new MeshBasicMaterial({map,transparent:true,depthWrite:false}),0,.002,0);
 }
 
-// Optional dev-only readability comparison. The normal run has no arrows.
+// A gold arrow on a dark enamel edge with three trailing pearls. Anchor
+// below the glazing, outside the reach of Bop's silhouette.
 function directionalCue(level){
-  const arrow=branch(level,0,0,.03);
-  const mat=new MeshBasicMaterial({color:0xffdf53});
-  for(const s of [-1,1]){
-    const bar=mesh(arrow,new PlaneGeometry(.095,.026),mat,0,s*.026,0);
-    bar.rotation.z=s*.66;
-  }
+  const map=canvasTex(384,192,g=>{
+    g.lineJoin='round';g.lineWidth=16;g.strokeStyle='#09213a';
+    g.beginPath();g.moveTo(122,68);g.lineTo(244,68);g.lineTo(244,16);
+    g.lineTo(365,96);g.lineTo(244,176);g.lineTo(244,124);g.lineTo(122,124);g.closePath();
+    const sun=g.createLinearGradient(0,23,0,163);
+    sun.addColorStop(0,'#ffffce');sun.addColorStop(.48,'#ffea48');sun.addColorStop(1,'#f68d00');
+    g.fillStyle=sun;g.stroke();g.fill();
+    g.fillStyle='#8efaff';g.lineWidth=6;
+    for(let i=0;i<3;i++){
+      g.beginPath();g.arc(21+33*i,96,7+i*3,0,Math.PI*2);g.fill();g.stroke();
+    }
+  });
+  const arrow=mesh(level,new PlaneGeometry(.31,.155),new MeshBasicMaterial({
+    map,transparent:true,depthWrite:false,side:2,
+  }));
   arrow.visible=false;
-  return b=>{
-    let pass;
-    for(const f of fish)if(b>=f.warn&&b<f.arrival)pass=f;
-    arrow.visible=!!pass;
-    if(pass){arrow.rotation.z=pass.side>0?0:Math.PI;arrow.position.x=-.19*pass.side;}
+  return (b,a)=>{
+    const cue=cueAt(b);
+    arrow.visible=!!cue&&b<cue.fade;
+    if(!arrow.visible)return 0;
+    const t=b-cue.start,pulse=Math.sin(Math.PI*Math.min(1,(t%2)/1.25));
+    const size=(1+.15*pulse)*Math.min(1,a.scale*.77);
+    arrow.material.opacity=Math.min(1,t*4,(cue.fade-b)*3);
+    arrow.position.set(a.x+cue.side*(.386+.092*pulse),a.y+.508*a.scale,a.z+.016);
+    arrow.scale.set(cue.side*size,size,1);
+    return cue.side;
   };
 }
 
@@ -48,8 +63,7 @@ export default {
     level.visible=false;
     const pane=aperture(level,PW,PH),time={value:0};
     const shoal=reef(level,PW,PH,time),hero=bop(level);
-    const chevron=import.meta.env.DEV&&new URLSearchParams(location.search).has('bopCue')
-      ? directionalCue(level):null;
+    const chevron=directionalCue(level);
     const shadow=ground(level);
     const preview=import.meta.env.DEV||import.meta.env.MODE==='ocean-preview';
     const plan=itinerary(preview?new URLSearchParams(location.search).get('ocean'):null);
@@ -65,8 +79,7 @@ export default {
     const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
     const swimming=currents(),current=swimming.flow;
     const input={run:0,hands,tips,current,swimming,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
-    const mirror=[new Vector3(),new Vector3()];
-    const state={run:0,mirror:null,ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
+    const state={run:0,arrow:0,ready:false,phase:'waiting',beat:-1,time:0,pose:'high-five',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
     const xr=world?.renderer?.xr,session=xr?.getSession();
     const extents=()=>space?.()??{floorY:-level.matrixWorld.elements[13],z1:3.5,x0:-2,x1:2};
@@ -81,7 +94,7 @@ export default {
       action.interrupt();swimming.clear();deep.interrupt();
       mask.tick(false);
       for(const tip of tips)sample(tip,null,0);
-      for(const h of hands){sample(h,null,0);h.confidence=0;}
+      for(const h of hands){sample(h,null,0);}
     }
     const visibility=watchVisibility(document,session,interrupt);
     function readHead(){
@@ -105,13 +118,13 @@ export default {
     }
     function resetRun(){
       action.reset(base,extents());deep.exit();swimming.clear();
-      state.lastPop=state.lean=state.fish=state.bubble=null;
+      state.popCount=0;state.lastPop=state.lean=state.fish=state.bubble=null;
       input.popAt=input.duetAt=-10;input.reply=input.miss=0;
       input.scene=null;invitationKind='';finalHit=false;
       for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
     }
-    function start(h){
-      state.startGesture=h?'palm':'wave';
+    function start(){
+      state.startGesture='palm';
       base.copy(eye);
       resetRun();
       state.run=++input.run;
@@ -133,18 +146,16 @@ export default {
       mask.tick(true);age+=dt;
       const waiting=state.phase==='waiting';
       if(waiting&&state.ready&&!greeted){
-        sound.say('hello');greeted=true;
+        sound.say('five');greeted=true;
       }
       for(let i=0;i<2;i++){
         const hand=hands[i],side=i?'right':'left';
         let raw=null,tip=null;
         for(let j=0;j<sources.length;j++)if(sources[j].id===side){raw=sources[j];break;}
         if(raw?.hand)for(let j=0;j<_touches.length;j++)if(_touches[j].id===side){tip=_touches[j];break;}
-        // A grip fallback may be used to wave during partial tracking,
-        // but never sweep a palm from that proxy on reacquisition.
+        // Never sweep from a grip proxy on palm reacquisition.
         if(hand.missingPalm&&raw?.shape?.palm)hand.valid=false;
-        sample(hand,raw?.shape?.palm??raw,dt,glass,base.y);
-        mirrorHand(hand,base,raw?.shape?.curl,dt);
+        sample(hand,raw?.shape?.palm??(raw?.hand?null:raw),dt,glass,base.y);
         sample(tips[i],tip,dt,glass,base.y,true);
         hand.normal=raw?.shape?.normal;
         hand.wrist=raw?.shape?.wrist;
@@ -169,7 +180,7 @@ export default {
           offerAt=age;calibrated=false;
           if(finale)offerAt-=clock.seconds-tempo.seconds(finalOffer);
         }
-        for(const h of hands)h.wave=h.direction=h.travel=h.grace=h.intent=0;
+        for(const h of hands)h.travel=h.intent=0;
         invitationKind=kind;
       }
       const offered=waiting||replay||finale&&!finalHit,elapsed=age-offerAt;
@@ -180,13 +191,12 @@ export default {
         calibrated=true;
       }
       if(replayLock&&hands.every(h=>!h.valid||!h.latched))replayLock=false;
-      const gesture=greeting.check(hands,dt,offered&&!replayLock&&state.ready&&elapsed>.36,!finale);
+      const gesture=greeting.check(hands,dt,offered&&!replayLock&&state.ready&&elapsed>.36);
       if(gesture){
-        const hit=gesture==='wave'?null:gesture;
-        greeting.begin(age,hit);
+        greeting.begin(age,gesture);
         if(finale){finalHit=true;input.reply=1;}
-        else start(hit);
-        if(hit){sound.slap(greeting.point);action.contact(greeting.point);}
+        else start();
+        sound.slap(greeting.point);action.contact(greeting.point);
       }
       const running=clock.playing;
       const seconds=clock.seconds;
@@ -213,7 +223,7 @@ export default {
       input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
       input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
       input.bass=sound.pulse(dt);input.talk=sound.talking;
-      action.visitor(b,input);
+
       pose(hero,b,time.value,input);
       greeting.present(hero,input.offer,pane.inverseGlass.value);
       state.pad=greeting.shown;
@@ -221,10 +231,10 @@ export default {
       current.lean=eye.x-base.x;
       shoal(time.value,b,input.run,current);
       state.flow=current;
-      state.mirror=state.pose==='copy'?mirror:null;
-      if(state.mirror)for(let i=0;i<2;i++)mirror[i].copy(hero.sides[i].hand.position);
+      state.arrow=chevron(b,input.anchor);
+      state.flow=current;
       action.paddle(hero,input);
-      chevron?.(b);
+
     }
     return {
       state,update,get ready(){return state.ready;},

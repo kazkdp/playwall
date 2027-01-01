@@ -53,8 +53,8 @@ export function invitation(level,target){
     const glove=hero.sides[side>0?1:0].hand;
     glove.localToWorld(shown.set(0,28,22)).applyMatrix4(inverse);
   }
-  function check(hands,dt,enabled,wave){
-    return greet(hands,shown,target,point,dt,enabled&&five.reach>=.84,enabled&&wave);
+  function check(hands,dt,enabled){
+    return greet(hands,shown,target,point,dt,enabled&&five.reach>=.84);
   }
   function begin(age,hand){
     release=age;who=hand;impact=hand?age:-10;
