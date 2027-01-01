@@ -117,6 +117,7 @@ test('a hand held flat above them is a roof, a wave sends it away, and left alon
 });
 test('everything that can go wrong has a look that follows it to the end',()=>{
   for(const kind of Object.keys(kinds)){
+    if(kind==='slip')continue; // the bridge itself is the look
     const s=scene(kind),root=new Group(),draw=scares(root,{});let seen=0;
     until(s,()=>{draw(s);root.traverse(o=>{if(o.visible&&o!==root)seen++});for(const o of root.children)assert.ok(Number.isFinite(o.position.x+o.rotation.y+o.scale.x));return s.phase==='celebrate'},120);
     draw(s);assert.ok(seen>100&&root.children.every(o=>!o.visible),kind);
@@ -190,4 +191,28 @@ test('raindrops carry some off, a poke bursts them, a flat hand is a roof',()=>{
   s=scene('rain');t=s.trouble;until(s,()=>t.drops?.some(d=>d.mode==='drop'),30);
   const e=t.drops.find(d=>d.mode==='drop'),b=e.a,roof=b.p.clone().add(V(0,.13,0));
   until(s,()=>e.mode==='gone',4,()=>[hand(roof.clone())]);assert.ok(!t.lost.includes(b));
+});
+test('a lock springs open, the riders go round with it, and the player closes it again',()=>{
+  const at=levels.findIndex(d=>d.trouble==='slip');
+  const s=simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},at),t=s.trouble;
+  while(s.clock<1)advance(s,1/45);
+  const close=()=>{for(const f of s.track.wheels.list){f.angle=f.goal;f.speed=0;f.fixed=true}};close();
+  for(let n=1;n<=2;n++){
+    until(s,()=>t.mode==='loose'&&t.time>6,40);
+    assert.ok(!t.f.fixed&&Math.abs(t.f.angle-t.f.goal)>.7,`${t.f.angle} ${t.f.goal}`);assert.ok(t.riders.length>0);
+    for(const a of t.riders)assert.ok(Math.hypot(a.p.x-t.f.c.x,a.p.z-t.f.c.z)<t.f.d+.06);
+    assert.ok(!s.folk.some(a=>a.mode==='walk'&&Math.abs(a.p.z-t.f.c.z)<t.f.d-.01));
+    const who=[...t.riders];close();until(s,()=>t.mode!=='loose',2);
+    assert.ok(who.every(a=>a.mode==='walk'||a.mode==='done'));
+  }
+  until(s,()=>s.phase==='celebrate',90);
+});
+test('hail pins them down, and a hand above leads one across',()=>{
+  let s=scene('hail'),t=s.trouble;
+  until(s,()=>t.mode==='fall'&&t.time>3,20);
+  const on=()=>s.folk.filter(a=>a.mode==='walk'&&a.p.z>s.layout.sill+.05&&a.p.z<s.layout.depth-s.layout.sill-.3).sort((a,b)=>b.p.z-a.p.z);
+  const a=on()[0],z=a.p.z,b=on().at(-1),far=b.p.z;
+  for(let i=0;i<90;i++)advance(s,1/45,[hand(a.p.clone().add(V(0,.16,0)))]);
+  assert.ok(a.p.z>z+.15,`${a.p.z} ${z}`);assert.ok(b.mode!=='walk'||b.p.z<far+.08);assert.ok(s.heard.includes('ting'));
+  s=scene('hail');t=s.trouble;until(s,()=>s.phase==='celebrate',120);assert.ok(t.lost.length>0&&t.lost.length<=3,t.lost.length);
 });
