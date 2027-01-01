@@ -112,7 +112,24 @@ const liftAll=s=>{
     for(let i=0;i<500&&riders();i++)run(s,1);
   }
 };
-const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+// Take the bud, carry the pod along its arc, wait, then open the hand.
+const pullPod=(s,angle,wait=0)=>{
+  const w=s.track.vine,first=w.angle,from=w.knob.clone();run(s,1,[hand(from)]);run(s,2,[hand(w.knob.clone(),true)]);assert.ok(w.held);
+  const at=q=>V(from.x,w.pivot.y-w.length*Math.cos(q)-.03,w.pivot.z+w.length*Math.sin(q));
+  for(let i=1;i<=50;i++)run(s,1,[hand(at(first+(angle-first)*i/50),true)]);
+  run(s,wait,[hand(at(angle),true)]);run(s,1,[hand(at(angle))]);
+};
+const swingAll=s=>{
+  const w=s.track.vine;while(s.clock<1.2)run(s,1);
+  const left=()=>s.folk.filter(m=>m.mode==='walk'&&m.edge===s.track.entry).length;let trips=0;
+  while(left()&&trips<8){
+    for(let i=0;i<900&&(w.caught||Math.abs(w.speed)>.1||Math.abs(w.angle)>.2);i++)run(s,1);
+    pullPod(s,-w.limit,170);trips++;
+    for(let i=0;i<500&&s.folk.some(m=>m.mode==='ride');i++)run(s,1);
+  }
+  return trips;
+};
+const build=s=>{if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -178,7 +195,7 @@ test('Porcini torque exceeds a Scout and the flower platform returns after use',
   const weight=create(18),e=weight.track.edges[1];
   const angle=a=>{a.edge=e;a.u=.43;e.velocity=e.amount=0;mechanisms(weight,.015);a.edge=weight.track.entry;return e.amount};
   assert.ok(angle(weight.folk.find(a=>a.type==='brown'))>angle(weight.folk[1]));
-  const s=create(10),lift=s.track.edges[1],a=s.folk[0];
+  const s=create(14),lift=s.track.edges[1],a=s.folk[0];
   a.edge=lift;a.u=.9;
   for(let i=0;i<90;i++)mechanisms(s,1/90);
   assert.ok(lift.lit && lift.amount>.94);
@@ -727,7 +744,7 @@ test('high releases use the whole width of either ledge in all four worlds',()=>
 });
 
 test('drops from above find installed decking, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[10,1,.47],[18,1,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[14,1,.47],[18,1,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -970,4 +987,23 @@ test('two acorns never lift a full cup, three do, and clearing them brings it ba
   assert.ok(w.nuts.every(n=>n.home));
   liftAll(s);for(let i=0;i<900&&s.phase!=='celebrate';i++)run(s,1);
   assert.equal(s.arrived,6);
+});
+
+test('the vine swing carries three over when let go, and a half-hearted pull does not',()=>{
+  const s=create(10),w=s.track.vine;run(s,200);
+  assert.ok(s.folk.every(m=>m.mode==='walk'));
+  pullPod(s,-w.limit,170);
+  assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  let frames=0;while(s.folk.some(m=>m.mode==='ride')&&frames<400){run(s,1);frames++}
+  assert.ok(frames<330,`over and off in ${frames/45} s`);
+  assert.equal(s.arrived+s.folk.filter(m=>m.mode!=='done'&&m.edge===s.track.exit).length,3);
+  for(let i=0;i<900&&(w.caught||Math.abs(w.speed)>.1||Math.abs(w.angle)>.2);i++)run(s,1);
+  pullPod(s,-w.limit,170);assert.equal(s.folk.filter(m=>m.mode==='ride').length,3);
+  const t=create(10),v=t.track.vine;run(t,60);pullPod(t,-v.limit*.5);
+  let top=-9;for(let i=0;i<300;i++){run(t,1);top=Math.max(top,v.angle)}
+  assert.ok(top<v.limit*.6&&!v.caught);
+  assert.ok([...v.rope].every(p=>Number.isFinite(p.x+p.y+p.z)));
+  const all=create(10);assert.equal(swingAll(all),3);
+  for(let i=0;i<900&&all.phase!=='celebrate';i++)run(all,1);
+  assert.equal(all.arrived,9);
 });
