@@ -257,7 +257,7 @@ export function travellers(root,uniforms){
     if(map===0)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
     if(map===2)recess.value.set(1.2,.62,.21,l.depth+.262);
-    if(map===3)recess.value.set(1.24,.55,.13,l.depth+.247);
+    if(map===3)recess.value.set(1.2,.66,.18,l.depth+.262);
     for(const a of s.folk){
       if(a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
       const size=.96+.065*Math.sin(a.seed);
@@ -273,7 +273,7 @@ export function travellers(root,uniforms){
     }
     const residents=world.villages[map].residents;
     if(residents.length===3 && s.eye.z<l.depth){
-      const walk=routes[map]??=outing(map,Math.abs(l.x));
+      const walk=routes[map]??=outing(map);
       for(let i=0;i<residents.length;i++){
         const person=residents[i];
         neighbour.spec=species[person.type];

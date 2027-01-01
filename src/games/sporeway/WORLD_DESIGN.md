@@ -9,7 +9,7 @@ Aim for a miniature place you can imagine exploring at a traveller’s height. G
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10) and Bluebell Hollow (11–15) are made this way. Dandelion Meadow still holds a workshop and cottages from before.
+The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10), Bluebell Hollow (11–15) and Dandelion Meadow (16–20) are all made this way.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -39,6 +39,16 @@ The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10) and Bluebell Hollow
 - Real small flowers with real stems, sorted near to far, look fuller than any texture. Beyond 5 m three cones on a stem are enough.
 - The cut through the turf gives the lower half of the window its own place: roots, lit bulbs, glowing caps.
 - Tried and removed: a furry dormouse and pale moths. Both looked like cut-outs beside the plants.
+
+### What Dandelion Meadow showed
+- A dandelion clock is a sphere the shader fills with fine hairs, front and back, on a Fibonacci spiral. It costs six triangles, so it can be as big as a house and there can be forty.
+- Lines thinner than a pixel must fade into their average, and sooner near the edge of the sphere where they crowd together. Otherwise they sparkle.
+- See-through globes only glow against a darker sky. The first pass had a pale sky and they vanished.
+- Roll off only the brightest light. Bending the whole range turned everything grey.
+- Put the sun low behind the plants. Stalks, leaves and petals all light up from the back, and the shade underneath stays deep green.
+- Stand the plants on the real floor and let the path run at the height of their heads. Looking down through the stalks makes them feel like trees.
+- A reward you can see growing: the home is a bud, and the flower on top opens a little for everyone who gets there.
+- Numbers passed to a pixel arrive slightly off. Keep whole numbers away from the edge before `floor()`, or the picture breaks up into dots.
 
 ## What the five Quest views taught us
 Seen in the Lantern Grove, which Honeycomb Heights has replaced. The lessons still hold.
@@ -73,16 +83,16 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 ## Give arrivals somewhere to go
 
-Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The comb hall, the bulb and the roost fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
+Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The comb hall, the bulb and the bud fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
 
-The first three arrivals in each valley keep their cap, size and luggage throughout the session. In the Meadow they emerge from a covered walk, pause to face the player, wave in turn and head back under cover. Elsewhere something carries them past. The first outing starts 1.4 seconds after the third rescue. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
+The first three arrivals in each valley keep their cap, size and luggage throughout the session. Something from their world carries them past, and they wave. Keep the riders behind the glass.
 
 | World | Where to look |
 | --- | --- |
 | Lily Ocean | They ride the dugout canoe round the lotus and wave from the open water. |
 | Honeycomb Heights | They ride a bumblebee round the combs and wave as it passes the glass. |
 | Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
-| Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
+| Dandelion Meadow | They sink out of the sky under three seeds, drift past the bud and are lifted away again. |
 
 ## Time, weather and village life
 
@@ -93,7 +103,7 @@ Each valley has five connected periods of light. The simulation advances the sky
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
 | Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the bumblebee, then night insects. |
 | Bluebell Hollow | Rose dusk, moonrise, rain, clearing skies, starlight | A huge moon climbing out of the flowers, mist sliding through the valley, wind crossing the carpet in waves, more bells lit each time somebody gets home. Every arrival rings them. Frogs and tiny far bells. |
-| Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |
+| Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Giant clocks lit from behind, gusts that cross the gold and carry seeds over the crossing, more lamps in the clocks and a wider flower for each arrival, then the sun going down behind them under the first stars |
 
 Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
 
@@ -102,27 +112,9 @@ The first rescue lights a home. Three start the village walk, five bring chimney
 ## Spend the Quest budget where a head turn reveals it
 
 - Use real depth for silhouettes, intersections and nearby details that move against each other as the player leans. Use simpler profiles, softer contrast and haze for distant repetitions.
-- Group static surfaces with `Clay` in `craft.js`. Reuse the mipmapped noise in `moss.js`, vertex shading and local colour gradients for surface variation, contact shade and warm spill. Avoid a light or draw call per window.
+- Group static surfaces with `Clay` in `craft.js`. Reuse the `cloudy` noise picture, vertex shading and local colour gradients for surface variation, contact shade and warm spill. Avoid a light or draw call per window.
 - Preserve the landmark, middle layer and route on low quality. Thin tiny filaments, secondary foliage and drifting effects first. Check fine lines for shimmer and overlapping translucent surfaces for fill cost.
 - The original isolated mono views cost 5 draws and 54,287 triangles on departure, 7 and 72,204 on arrival. Use these as comparison points only. Check sustained stereo frame time on Quest with the full party and hands present.
-
-## Applying the lessons
-
-**Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
-
-## Dandelion Meadow · crossings 16–20
-
-**Pollen post.** The queue passes the workshop under the giant golden bloom. Follow the wheel, pollen baskets and folded canopy up to the laundry, lookout and homes in the leaves. A hanging basket travels between the counter and the roots. Keep the flower tilted toward the room so a low eye sees the curled tips and bracts.
-
-**Seed roost.** Leave cool air behind the great white head so the missing wedge and raised amber sockets stand out. The door in the green stalk opens onto a wraparound gallery. Follow the bridges to four terraces of lofts, leaf roofs and flower boxes. The first arrival lights the loft windows. Halfway through each party the neighbours come outside. A bird rustles the plants and sends them back in. The final delivery sends a band of gold across the clearing.
-
-**Underfoot.** A lantern hangs below the lip. The fixed lip and shelf meet at Z=0 above a planted taproot. Keep the slope behind the room stones low enough to hide the cut from a sideways lean. Uneven ledges, forked roots, hanging moss and flowers in the cracks share a batch. Fit their depth to the sill on short surveys. Contact shade at the floor, backlit leaves and distant shafts use the existing surface shaders.
-
-**Follow the wind.** A gust every 18 s moves from distant grass through the flowers to the nearest leaves. The roost follows 1.1 s later. Each large head has twelve detachable seeds. Six ride the wind, two lift after a nearby fall and four join the celebration. Three from the post can drift over the crossing toward the roost. They fade near the eyes and tracked hands. Keep the rescue parachutes independent.
-
-**Filaments.** A golden-angle spiral places 213 potential seeds on each main head. Each cup has 19 forked spokes, with variable length, tint and curl across the head. Use screen derivatives to average fine strands at a distance. Keep shafts soft as they turn edge on. One transparent draw per bank holds the shafts, cups and nuts. The three room seeds reuse the post buffers and transforms in a short second draw during flight. Reduce secondary foliage first at low quality.
-
-**Inspection.** Checked the banks in mono WebGL at adult and child heights, across the room, from below and at about ±55°. The mirrored low setting kept both landmarks. During a gust, eight frames of 0.45 mm camera steps gave 54 sharp red-channel changes near the head and two at a distance, down from 587 and 28 before filtering. The threshold was 80 out of 255 at 0.62 and 1.94 m from the glass. Check shimmer, flight comfort and sustained stereo frame time on a physical Quest 3.
 
 ## Before calling a world finished
 

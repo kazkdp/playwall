@@ -596,7 +596,7 @@ for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Lily Ocean',0,'Ocean','Turban shell','Lotus home','Lotus door'],
   ['Honeycomb Heights',5,'Hive','Honey falls','Comb city','Hive door'],
   ['Bluebell Hollow',10,'Hollow','Fallen bell','Bulb home','Hollow door'],
-  ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
+  ['Dandelion Meadow',15,'Meadow','Hollow stalk','Golden bud','Meadow door'],
 ]){
 test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
@@ -1064,7 +1064,7 @@ test('the caterpillar stretches when tickled, dozes off with nobody hurt and per
 
 test('three settlers ride the bumblebee behind the glass and clear of the door',async()=>{
   const {outing,flight}=await import('./homeward.js');
-  const s=create(5),l=s.layout,ride=outing(1,Math.abs(l.x)),p=V(),bee=V(),actor={};
+  const s=create(5),l=s.layout,ride=outing(1),p=V(),bee=V(),actor={};
   s.world.villages[1].residents=[0,1,2].map(id=>({id,ready:3}));
   let seen=0,waves=0;
   for(let time=4;time<140;time+=.1){
@@ -1085,7 +1085,7 @@ test('three settlers ride the bumblebee behind the glass and clear of the door',
 
 test('the snail carries three settlers round the hollow, clear of the bulb',async()=>{
   const {outing,amble}=await import('./homeward.js');
-  const s=create(10),l=s.layout,x=Math.abs(l.x),ride=outing(2,x),p=V(),snail=V(),actor={};
+  const s=create(10),l=s.layout,x=Math.abs(l.x),ride=outing(2),p=V(),snail=V(),actor={};
   s.world.villages[2].residents=[0,1,2].map(id=>({id,ready:3}));
   let seen=0,waves=0;
   for(let time=4;time<180;time+=.1){
@@ -1100,4 +1100,27 @@ test('the snail carries three settlers round the hollow, clear of the bulb',asyn
     }
   }
   assert(seen>2000&&waves>50);
+});
+
+test('three settlers sink out of the sky on seeds and drift clear of the glass and the bud',async()=>{
+  const {outing}=await import('./homeward.js');
+  const s=create(15),l=s.layout,x=Math.abs(l.x),ride=outing(3),p=V(),actor={};
+  s.world.villages[3].residents=[0,1,2].map(id=>({id,ready:3}));
+  let low=0,waves=0;
+  for(let time=4;time<140;time+=.1){
+    s.world.time=time;
+    for(let i=0;i<3;i++){
+      if(!ride(s,i,actor,p))continue;
+      waves+=actor.wave;
+      assert(Number.isFinite(actor.yaw)&&p.z>l.depth+.5);
+      const up=p.y-l.y;
+      if(up>.9)continue;
+      low++;
+      // The bud is .38 m wide and half a metre behind the glass.
+      assert(Math.hypot(l.sign*p.x-x,p.z-l.depth-.462)>.46);
+    }
+    // Every lap starts high above the window, where nobody sees them board.
+    if(time%44<.1&&time>40)assert(p.y-l.y>1.9);
+  }
+  assert(low>1000&&waves>50);
 });
