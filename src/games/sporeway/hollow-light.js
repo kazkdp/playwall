@@ -106,8 +106,9 @@ export function hollowSky(uniforms,test){
 const motion=`
   float tag0=floor(part+.5),k0=part-tag0;
   if(tag0==${PETAL}.||tag0==${STAMEN}.||tag0==${STALK}.||tag0==${BLADE}.){
-    // Great plants lean from the ground up, the ones by the path hold still.
-    float k=max(0.,p.y+.1)*smoothstep(1.0,1.9,length(vec2(p.x-foot.x,p.z+.5)));
+    // Great plants lean from the ground up, the ones by the path and on
+    // the frame of the window hold still.
+    float k=max(0.,p.y+.1)*smoothstep(1.0,1.9,length(vec2(p.x-foot.x,p.z+.5)))*(1.-smoothstep(-.20,-.05,p.z));
     float t=clock*.55+p.z*.45+p.x*.30;
     p.x+=k*(.008+.030*wind)*sin(t);
     p.z+=k*.007*cos(t*.83);
