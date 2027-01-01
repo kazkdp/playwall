@@ -19,7 +19,7 @@ export const levels=[
   ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
     [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
   ['The Snail Winder','red puff brown',[[0,0],[1,0]],[['mat',0,1]],{winder:true}],
-  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
+  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true,trouble:'beetle'}],
   ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,count:9}],
   ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
   ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],

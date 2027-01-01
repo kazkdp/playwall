@@ -17,7 +17,7 @@ import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather,arrive,celebration } from './landscape.js';
 import { obstruction,react } from './reactions.js';
-import { trouble,trip } from './incidents.js';
+import { trouble,trip,claim } from './incidents.js';
 import { adrift } from './trouble.js';
 import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 
@@ -534,7 +534,7 @@ function tick(s,dt){
   if(old<call && s.clock>=call) s.emit('call',s.track.exit.start);
   if(s.clock>delay){
     s.phase='crossing';
-    for(const h of s.palms)pick(s,h);
+    for(const h of s.palms){claim(s,h);pick(s,h)}
     (plays.find(([key])=>s.track[key])?.[1]??construct)(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){
