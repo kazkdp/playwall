@@ -1,4 +1,5 @@
 import { advice } from './boat.js';
+import { vineHint,podPoint } from './vine.js';
 import { hintFor,slot } from './scales.js';
 import { turnLeft } from './wheels.js';
 import { InstancedMesh,MeshBasicMaterial,PlaneGeometry,OctahedronGeometry,Object3D,Color,
@@ -142,6 +143,16 @@ export function effects(root){
         const nut=weights.nuts.find(n=>n.home);
         if(need==='nut'&&nut){v.lerpVectors(nut.pos,slot(weights,0,V()),q);dot(v.x,v.y+.05+.12*Math.sin(Math.PI*q),v.z,size,0xffea75)}
         if(need==='cup')dot(weights.knob.x,weights.knob.y-.03-.2*q,weights.knob.z,size,0xffea75);
+      }
+      const pea=s.track.vine;
+      if(pea&&s.clock>4){
+        // Draw the arc that the pod should follow from where it hangs.
+        const way=vineHint(s),k=(t*.45)%1;
+        if(way){
+          const q=pea.angle+(way*pea.limit-pea.angle)*ease(k*1.3);
+          podPoint(pea,pea.inward*.09,0,0,v);
+          dot(v.x,pea.pivot.y-pea.length*Math.cos(q)+.02,pea.pivot.z+pea.length*Math.sin(q),.0075*ease((1-k)*5),0xffea75);
+        }
       }
       const bridge=s.track.draw;
       if(bridge&&!bridge.closed&&s.clock>4){

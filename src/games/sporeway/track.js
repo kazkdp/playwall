@@ -2,6 +2,7 @@ import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
 import { boat } from './boat.js';
+import { vine } from './vine.js';
 import { scales } from './scales.js';
 import { wheels,samplePetals } from './wheels.js';
 import { drawbridge,sampleDraw } from './drawbridge.js';
@@ -44,7 +45,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || level.scales || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || edge.kind==='swing' || level.scales || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -81,7 +82,7 @@ export function graph(layout,level) {
   }
   const turning=level.wheels&&wheels(layout,nodes[0],nodes.at(-1));
   if(turning)edges[0].live=(u,out)=>samplePetals(turning,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
+  return {nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vine(layout,nodes[0],nodes.at(-1)),scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 
