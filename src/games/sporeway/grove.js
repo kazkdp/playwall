@@ -1,9 +1,9 @@
-import { Clay,group,random } from './craft.js';
+import { Clay,group,nearFirst,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
 import { groveSky,groveMaterial } from './grove-light.js';
-import { homeStem,homeDoor,hillside,village,forest,undergrowth,lanterns,bridges,spores,plan,deck,foothold,rim } from './grove-garden.js';
+import { homeStem,homeDoor,hillside,village,forest,undergrowth,lanterns,bridges,spores,plan,deck,posts,foothold,rim } from './grove-garden.js';
 
 // Lantern Grove. A valley where everything is a mushroom: the trees, the
 // houses and the ledge underfoot. The travellers step out of a red toadstool
@@ -20,7 +20,7 @@ export function* lanternGrove(stage,interior,l,home,u,mask,test){
   const g=new Clay(),houses=plan(home),doors=houses.map(({X,z,k})=>[X,z+k*.45,k*.45]);
   const scene={low,home:+home,x,rand,houses,doors};
   // Near things first, so they hide the detail behind them.
-  homeStem(g,x,low,home);yield;
+  homeStem(g,x,low,home);posts(g,x,home);yield;
   yield* village(g,scene);
   bridges(g,scene);lanterns(g,scene);yield;
   yield* hillside(g,scene);yield;
@@ -28,6 +28,8 @@ export function* lanternGrove(stage,interior,l,home,u,mask,test){
   const essential=g.index.length;
   yield* undergrowth(g,scene);
   spores(g,scene);
+  yield;
+  g.index=nearFirst(g,essential);yield;
   const world=yield* g.pourInto(bank,inner);
   world.name=home?'Lantern village':'Red toadstool';
   shelves(view,deck,l,home,inner,outer,'Grove');yield;
@@ -39,7 +41,10 @@ export function* lanternGrove(stage,interior,l,home,u,mask,test){
   let hinge;
   if(home){
     const planks=new Clay();homeDoor(planks);
-    hinge=group(bank,x-.090,0,-.078);
+    // The frame leans back with the stem, so the door does too. Upright,
+    // its top would stand out through the frame when it opens.
+    const jamb=group(bank,x-.090,0,-.072);jamb.rotation.x=-.19;
+    hinge=group(jamb);
     planks.mesh(hinge,inner).name='Grove door';
   }
   behindGlass(edge,[dome,world]);

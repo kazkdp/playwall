@@ -6,7 +6,10 @@ import { toRay,wash } from './ocean-light.js';
 // village on the first visit and the lamps take over: windows, doors, warts
 // and gills are all worked out per pixel, so a house costs next to nothing.
 export const STEM=1,CAP=2,GILLS=3,PANE=4,HATCH=5,LAND=6,CUT=7,FERN=8,MOSS=9,SHELF=10,DECK=11,HALL=12,LIP=13,
-  LANTERN=14,ROPE=15,DRIFT=16,BUTTON=17,ROOT=18,PEBBLE=19,DOOR=20;
+  LANTERN=14,ROPE=15,DRIFT=16,BUTTON=17,ROOT=18,PEBBLE=19,DOOR=20,BEACON=21;
+// The lamps along both ledges: side, depth, height. The shader lights the
+// velvet under each of them.
+export const POSTS=[[[-1,-.60,1],[1,-.60,.92],[-1,-.20,.92],[1,-.20,1]],[[-1,-.055,.95],[1,-.055,1]]];
 // Where the mist lies in the valley, from the sill.
 export const MIST=-.72;
 // Lamps from here on wait for the dark instead of for arrivals.
@@ -137,6 +140,9 @@ const helpers=`
   // shade. u goes round once, t runs from the crown to the lip.
   vec2 warts(float u,float t,float seed){
     vec2 found=vec2(0.,1.);
+    // Too far away to tell one from the next: their average does not sparkle.
+    float far=smoothstep(.030,.070,fwidth(t));
+    if(far>.99)return vec2(.20,1.);
     float row=floor(t*5.2);
     for(int j=-1;j<=1;j++){
       float r=row+float(j);if(r<0.||r>4.)continue;
@@ -150,7 +156,7 @@ const helpers=`
         if(k>found.x)found=vec2(k,.74+.30*(1.-d*d)+.16*o.y/size);
       }
     }
-    return found;
+    return mix(found,vec2(.20,1.),far);
   }
   vec3 capTone(float k,float t){
     vec3 rim,crown;
@@ -187,6 +193,14 @@ const living=`
     float line=texture2D(cloudy,vec2(c0.r*fib*.125+seed,p.y*.22)).b,wide=texture2D(cloudy,vec2(c0.r*2.+seed,p.y*.55)).r;
     vec3 flesh=mix(vec3(.90,.70,.46),vec3(1.,.89,.69),wide*.7+.3*line);
     flesh*=.84+.20*line+.08*nap;
+    // Ragged scales in rings, where the young stem burst its skin.
+    if(fib>39.){
+      float v=h*15.+2.4*wide+.7*line,k=fract(v),zone=smoothstep(.02,.10,h)*(1.-smoothstep(.34,.60,h+.3*(wide-.5)));
+      float blur=min(.5,fwidth(v)*1.5+.03);
+      flesh*=1.-zone*(.34*smoothstep(.34,.0,k)*smoothstep(0.,blur,k)-.10*smoothstep(.70,1.-blur,k)*(1.-smoothstep(1.-blur,1.,k)))*(1.-smoothstep(.25,.6,blur));
+      // The ledge above keeps the light off.
+      flesh*=1.-.42*smoothstep(-.34,-.03,p.y)*(1.-smoothstep(-.02,-.005,p.y))*smoothstep(.1,.7,n.z);
+    }
     // Old bruises, and moss that climbs out of the ground.
     flesh=mix(flesh,vec3(.50,.27,.12),smoothstep(.62,.84,wide*.8+.3*line-.06)*.45);
     float climb=smoothstep(fib*.0075,-.01,h-fib*(.0062*wide+.0024*line));
@@ -194,7 +208,7 @@ const living=`
     c=flesh*lux*1.06+flesh*shine*through*.10+mix(flesh,shine,.5)*edge*.16;
     c*=(.55+.45*smoothstep(-.02,.16,h))*(1.-.40*smoothstep(.24,.40,part));
     // Thin walls glow a little round a lamplit home.
-    c+=flesh*vec3(1.,.40,.10)*(.07+.13*dark)*lamps*(.5+.5*wide);
+    c+=flesh*vec3(1.,.40,.10)*(.07+.08*dark)*lamps*(.35+.65*wide);
   }else if(tag==${CAP}.){
     // c0 = round the cap, crown to lip, which colour + seed.
     float seed=seedOf(c0.b),kind=floor(c0.b),t=c0.g;
@@ -260,7 +274,7 @@ const living=`
     c=mix(c,vec3(.95,.58,.16)*(lux+.25),1.-smoothstep(.07,.10,knob));
     c+=vec3(.55,.20,.045)*on*lamps*exp(-q.y*2.6)*.30;
   }else if(tag==${LAND}.||tag==${MOSS}.||tag==${CUT}.){
-    vec2 q=p.xz+p.y*vec2(.55,.95);
+    vec2 q=p.xz-p.y*vec2(.62,.95);
     float clump=texture2D(cloudy,q*.55).r,tuft=texture2D(cloudy,q*2.3).g,speck=texture2D(cloudy,q*6.7).b;
     vec3 green=mix(vec3(.012,.052,.018),vec3(.150,.285,.040),smoothstep(.22,.80,speck*.50+.55*tuft));
     green=mix(green,vec3(.29,.33,.050),smoothstep(.55,.80,clump)*.55*tuft*1.6);
@@ -277,7 +291,7 @@ const living=`
       // Trodden earth in front of every door.
       if(tag==${LAND}.){
         c=mix(c,vec3(.34,.200,.090)*(.7+.5*speck)*lux,(1.-steep)*smoothstep(.30,.75,c0.g+.5*(tuft-.5))*.6);
-        c+=vec3(.95,.36,.07)*c0.g*lamps*.06*(1.-steep);
+        c+=vec3(1.,.44,.12)*c0.g*c0.g*(.02+.12*dark)*(.2+1.1*speck*tuft)*(1.-.75*steep);
         c*=.36+.64*c0.r;
       }
     }else c*=.55+.45*c0.r;
@@ -288,35 +302,79 @@ const living=`
     // Small mushrooms carry their own colour. The blue ones light up.
     float blue=step(c0.r*1.4,c0.b);
     c=c0*(lux*1.35+.05)*(.62+.38*n.y)+c0*shine*through*.5+mix(c0,shine,.4)*edge*.3;
-    c+=c0*blue*(.15+.55*dark)*(.8+.2*sin(clock*1.1+p.x*7.+p.z*5.));self=.5*blue*dark;
+    c+=c0*blue*(.15+.60*dark)*(.25+.75*smoothstep(-.3,.9,n.y))*(.8+.2*sin(clock*1.1+p.x*7.+p.z*5.));self=.5*blue*dark;
   }else if(tag==${SHELF}.||tag==${DECK}.){
-    // Bracket fungus: bands of colour that follow its edge, like tree rings.
-    // c0 = from the root (0) to the rim (1), then seed, then underside.
-    float ring=c0.r,seed=c0.g,x=p.x-foot.x+.114;
-    float wob=texture2D(cloudy,p.xz*1.1+seed).r-.5,fine=texture2D(cloudy,p.xz*5.+seed).b;
-    float band=ring*6.5+1.4*wob+seed*3.,k=floor(band),f=fract(band);
-    vec3 a=mix(vec3(.50,.130,.030),vec3(1.05,.600,.210),fract(k*.618+seed)),b=mix(vec3(.50,.130,.030),vec3(1.05,.600,.210),fract((k+1.)*.618+seed));
-    vec3 felt=mix(a,b,smoothstep(.55,1.,f))*(.78+.34*fine);
-    felt=mix(felt,vec3(1.,.86,.58),smoothstep(.90,.985,ring));
-    float top=smoothstep(.2,.8,n.y);
-    c=mix(vec3(.90,.66,.40)*(.62+.3*fine),felt,top)*(lux*1.25+.05)*(.72+.28*top);
-    c+=mix(felt,shine,.4)*edge*.20;
-    if(tag==${DECK}.){
-      float door=length(vec2(p.x-foot.x,(p.z-mix(-.70,-.07,home))*.75));
-      c+=vec3(1.,.42,.11)*(.16+.55*welcome+.30*dark)*exp(-door*door*24.)*top;
+    // Bracket fungus: zones of velvet that follow its edge. q = metres from
+    // that edge, under = the gilled side.
+    bool deck=tag==${DECK}.;
+    float seed=deck?.37:c0.g,x=p.x-foot.x+.114;
+    float side=max(0.,c0.r),front=max(0.,c0.g),q=deck?max(0.,-log(exp(-30.*side)+exp(-30.*front))/30.):(1.-c0.r)*.13;
+    float under=deck?smoothstep(1.05,1.5,c0.b):1.-smoothstep(.0,.3,n.y);
+    float wob=texture2D(cloudy,p.xz*1.3+seed).r-.5,fine=texture2D(cloudy,p.xz*5.+seed).b,pile=texture2D(cloudy,p.xz*19.+seed).g;
+    float z=(q+.030*wob)*44.+seed*5.,k=floor(z),f=fract(z),soft=fwidth(z);
+    float h0=hash(vec2(k,3.)),h1=hash(vec2(k+1.,3.)),h=mix(h0,h1,smoothstep(.70,1.,f));
+    vec3 zone=mix(vec3(.30,.055,.020),vec3(.88,.330,.060),h);
+    zone=mix(zone,vec3(.05,.27,.22),step(.72,hash(vec2(k,9.)))*smoothstep(0.,.2,f)*(1.-smoothstep(.65,1.,f))*.8);
+    vec3 heart=mix(vec3(.62,.235,.060),vec3(.86,.43,.145),fine);
+    vec3 felt=mix(zone,heart,.06+.90*smoothstep(.035,.105,q+.05*wob));
+    felt*=.80+.20*fine+.16*pile;
+    // Where feet pass the velvet is worn smooth and pale.
+    float lane=deck?exp(-pow((p.x-foot.x+.02)/.075,2.)):0.;
+    felt=mix(felt,vec3(.96,.62,.30)*(.84+.22*fine),lane*.60);
+    felt=mix(felt,vec3(.96,.79,.52),1.-smoothstep(.007,.017,q+.010*wob));
+    // Every zone is a low ridge, and light runs over them as one leans.
+    vec3 out1=deck?normalize(vec3(sign(x)*exp(-30.*side),0.,exp(-30.*front))+1e-4):vec3(0.);
+    vec3 m=normalize(n+out1*.30*sin(f*6.2832)*(1.-lane)*(1.-smoothstep(.04,.11,q))*(1.-smoothstep(.3,.9,soft))+vec3(pile-.5,0.,fine-.5)*.30*(1.-under));
+    float key=max(0.,dot(m,normalize(vec3(-.58,.66,.48))));
+    vec3 lit0=lux*1.15+mix(vec3(.46,.32,.17),vec3(.05,.10,.16),dark)*(key-facing)*1.6+.05;
+    c=felt*lit0;
+    c+=mix(felt,shine,.5)*pow(1.-abs(dot(m,d)),3.)*.24;
+    // Gills below. They fan out towards the rim and shine at night.
+    float fan=deck?x*(62.-34.*smoothstep(.0,-.6,p.z)):(p.x+p.z*.4)*95.;
+    float rib=mix(.60,smoothstep(.0,.80,abs(fract(fan)-.5)*2.),(1.-smoothstep(.25,.7,fwidth(fan)))*smoothstep(.006,.05,q)*.75);
+    vec3 flesh=mix(vec3(.36,.140,.060),vec3(.86,.55,.29),rib)*(deck?.62+.38*smoothstep(.16,.0,q):1.);
+    vec3 below=flesh*(lux*.85+.07)+flesh*shine*.12+vec3(.035,.46,.37)*rib*rise*.20*(.4+.6*pile)+flesh*vec3(1.,.44,.12)*lamps*.10;
+    c=mix(c,below,under);
+    // The growing lip is thin and keeps a little light of its own.
+    float lip=(1.-smoothstep(.004,.020,q))*(1.-under*.6);
+    c+=lip*(mix(vec3(1.,.66,.30)*.07,vec3(.10,.50,.42)*.26,rise)+shine*through*.3);
+    if(deck){
+      float up=1.-under;
+      vec3 warm=felt*vec3(1.20,.66,.26);
+      c+=warm*dark*up*.16;
+      ${POSTS.map((list,home)=>list.map(([s,z])=>`{vec2 o=vec2(p.x-foot.x+.114-(${(s*.207).toFixed(3)}),p.z-(${(z+.008).toFixed(3)}));c+=warm*exp(-dot(o,o)*${home?'95.':'75.'})*(.14+.62*dark)*up*${home?'home':'(1.-home)'};}`).join('')).join('')}
+      float door=length(vec2(p.x-foot.x,(p.z-mix(-.70,-.07,home))*.62));
+      c+=warm*(.20+.5*welcome+.38*dark)*exp(-door*door*20.)*up;
       float guests=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
       float feet=length(vec2(p.x-foot.x+.093+guests*.076,1.3*(p.z-foot.z+.097)));
-      c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home);
+      c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home*up);
     }
   }else if(tag==${HALL}.){
+    // A warm round room, and at its back a second way in to the lamps.
     float deep=smoothstep(.01,.24,c0.r);
-    vec2 h=vec2(p.x-foot.x,p.y-.09);
-    c=mix(vec3(.62,.19,.045),vec3(1.16,.60,.19),deep)*(.66+.34*welcome+.20*dark);
-    c+=vec3(.30,.22,.10)*exp(-dot(h,h)*190.)*deep;
-    c*=.84+.16*smoothstep(-.01,.05,p.y);self=.8;
+    vec2 h=vec2(p.x-foot.x,p.y);
+    float rib=.5+.5*cos(atan(h.x,h.y+.02)*26.);
+    c=mix(vec3(.52,.145,.034),vec3(1.05,.48,.130),deep)*(.66+.34*welcome+.20*dark)*(.95+.05*rib);
+    float wall=smoothstep(.198,.205,c0.r),arch=length(vec2(h.x,max(0.,h.y-.060)*.95)),e=fwidth(arch)+1e-4;
+    float inner=(1.-smoothstep(.040-e,.040+e,arch))*wall,ring=(1.-smoothstep(.049-e,.049+e,arch))*wall-inner;
+    c=mix(c,vec3(.30,.100,.030),ring);
+    c=mix(c,mix(vec3(1.25,.62,.19),vec3(1.45,1.05,.52),exp(-dot(h-vec2(0.,.055),h-vec2(0.,.055))*900.)),inner);
+    c*=.62+.38*smoothstep(-.01,.035,p.y);self=.8;
   }else if(tag==${LIP}.){
-    float body=texture2D(cloudy,vec2(atan(p.y-.09,p.x-foot.x)*.9,nap*.1)).b;
-    c=mix(vec3(.24,.095,.036),vec3(.58,.285,.110),body)*(lux*1.2+.05)+vec3(.60,.22,.05)*(.25+.6*welcome+.3*dark)*smoothstep(.5,-.6,n.z)+vec3(.5,.3,.14)*edge*.3;
+    // c0 = along the arch, round it, 1 on the thin inner lip.
+    float body=texture2D(cloudy,vec2(c0.r*.9,c0.g*.22)).b;
+    float turn=abs(fract(c0.r*19.+c0.g)-.5)*2.,cut=smoothstep(.0,.35,turn);
+    vec3 oak=mix(vec3(.20,.066,.022),vec3(.66,.300,.100),body)*mix(.45+.55*cut,1.,c0.b);
+    oak=mix(oak,vec3(1.,.66,.30),c0.b*.7);
+    c=oak*(lux*1.2+.05)+oak*vec3(1.6,.70,.20)*(.25+.6*welcome+.4*dark)*smoothstep(.6,-.5,n.z)+vec3(.5,.3,.14)*edge*.25;
+  }else if(tag==${BEACON}.){
+    // c0 = foot to crown, round, lamp + seed. Light fills the cap from inside.
+    float seed=seedOf(c0.b),on=lit(floor(c0.b),seed),t=c0.r,cap=smoothstep(.40,.47,t);
+    vec3 skin=mix(vec3(1.,.82,.56),mix(vec3(.62,.060,.026),vec3(.95,.290,.060),t),cap);
+    c=skin*(lux*1.2+.05)+mix(skin,shine,.4)*edge*.35;
+    vec3 glow=mix(vec3(1.10,.30,.045),vec3(1.60,.95,.34),pow(abs(dot(n,d)),1.5));
+    c=mix(c,glow*(.90+.10*sin(clock*1.7+seed*40.)),on*mix(.35,.80,cap)*(.62+.38*dark));
+    self=.5*on;
   }else if(tag==${LANTERN}.){
     // Paper husks with a light inside. c0 = round, top to tip, lamp + seed.
     float seed=seedOf(c0.b),on=lit(floor(c0.b),seed),rib=abs(fract(c0.r*5.)-.5)*2.,v=c0.g;
