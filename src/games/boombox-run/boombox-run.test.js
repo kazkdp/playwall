@@ -553,8 +553,25 @@ test('deformed passes clear grounded helmet, hands, boots and the safe target la
 });
 
 import {itinerary,stageAt,stillness,direction,whalePath,sharkPath} from './scenes.js';
+test('the main wall plays the dive, shark and whale in one continuous run before replay',()=>{
+  const plan=itinerary(null),ctx={currentTime:30},clock=transport(ctx,plan);
+  assert.equal(plan.playSong,true);
+  assert.equal(plan.duration,102);
+  clock.start();
+  for(const [elapsed,name] of [[63.99,null],[64,'shark'],[81.99,'shark'],[82,'whale'],[101.99,'whale']]){
+    ctx.currentTime=30+elapsed;
+    const scene=plan.at(clock.seconds);
+    assert.equal(scene?.name??null,name);
+    if(elapsed===64||elapsed===82)near(scene.map.beat(clock.seconds-scene.start),0);
+    assert.ok(clock.playing&&clock.seconds<plan.duration);
+  }
+  ctx.currentTime=132;
+  assert.equal(plan.at(clock.seconds),undefined);
+  clock.finish();clock.start();
+  near(clock.seconds,0);assert.equal(plan.at(clock.seconds),undefined);
+});
 test('individual previews, both continuations and tour have their own editable clocks',()=>{
-  for(const [mode,duration] of [['whale',20],['shark',18],['tour',102],['dive-shark',82],['dive-whale',84],[null,64]]){
+  for(const [mode,duration] of [['whale',20],['shark',18],['tour',102],['dive-shark',82],['dive-whale',84],['dive',64]]){
     const p=itinerary(mode),ctx={currentTime:300},c=transport(ctx,p);
     assert.equal(p.duration,duration);
     c.start();assert.equal(p.at(0)==null,p.playSong);

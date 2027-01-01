@@ -2,7 +2,7 @@
 
 Branch `feat/ocean-companions` starts from `f3fc6e5`, including the last Quest-tested
 version `df12474`. Kas's headset feedback supersedes the hovering, offset placement
-and air high five. This iteration is for development testing. Main stays separate.
+and air high five. Kas authorised the complete adventure on the main PlayWall.
 
 ## Contracts
 
@@ -28,7 +28,8 @@ and air high five. This iteration is for development testing. Main stays separat
 - `scenes.js` holds retimable whale and shark timelines. `deep.js` mounts one actor at a time,
   clears it on transition or exit, and animates bubbles and the rock channel.
   `swimmers.js` uses procedural geometry and deforming shaders. No new external assets.
-- The default song is 64 s. Vite dev and `--mode ocean-preview` also accept `?ocean=whale`,
+- Main plays the 64 s dive, 18 s shark and 20 s whale continuously before replay at 102 s.
+  Vite dev and `--mode ocean-preview` also accept `?ocean=dive` (song only), `whale`,
   `shark`, `dive-whale`, `dive-shark` or `tour`. See PLAY-REVIEW.md for exact instructions.
   Direct scenes begin with the same invitation. Their foley is temporary. No freeze voice
   was available. The eventual song, arrangement and vocal reservations remain open.
@@ -40,10 +41,10 @@ and air high five. This iteration is for development testing. Main stays separat
   popped, passed both fish, replayed by touch and returned home with no frame errors.
 - A separate 72 Hz scripted WebGL run got 15 then 17 contacts and both leans per run.
   Watch-only replay completed and a mid-pass exit released the sole backing track.
-- 37/37 focused tests. Four 72 Hz simulated layouts gave 2/15 still, 2/17 with lateral
+- Four 72 Hz simulated layouts gave 2/15 still, 2/17 with lateral
   oscillation, 15/15 at 56% and full movement, 0/15 without tracking and 17/17 on replay.
 - Chromium WebGL exercised each preview twice, an early exit and both freeze outcomes.
   Captures use a neutral room and scripted inputs. No physical headset result for this branch.
 - Check high-five hand alignment, stereo fish and nose clearance, seated readability,
   72–90 Hz, and whether the whale and shark cues are understood on Quest 3.
-- Keep this a preview pending Kas's review and explicit production authorisation.
+- Check both automatic transitions on Quest, then replay after the whale retreats.

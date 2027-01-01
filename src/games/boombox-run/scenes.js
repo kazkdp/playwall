@@ -18,8 +18,10 @@ export const scripts={
 };
 export function itinerary(mode){
   const playSong=mode!=='whale'&&mode!=='shark';
-  const order=mode==='tour'?['shark','whale']:
-    ['whale','shark','dive-whale','dive-shark'].includes(mode)?[mode.split('-').at(-1)]:[];
+  // The main wall always plays the whole adventure. Only development builds
+  // pass an optional scene selector here.
+  const order=mode==='dive'?[]:
+    ['whale','shark','dive-whale','dive-shark'].includes(mode)?[mode.split('-').at(-1)]:['shark','whale'];
   let duration=playSong?tempo.duration:0;
   const scenes=order.map(name=>{
     const sheet=scripts[name],start=duration;
