@@ -1,7 +1,7 @@
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { paint,responsive } from './craft.js';
 import { hiveSky,hiveMaterial } from './hive-light.js';
-import { hollowSky,hollowMaterial } from './hollow-light.js';
+import { hollowSky,hollowMaterial,hollowPlants } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
 import { groveSky,groveMaterial } from './grove-light.js';
 import { frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
@@ -21,7 +21,7 @@ import { feather } from './plume.js';
 export const later=(u,bridge=u)=>[
   paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
   hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
-  hollowSky(u),hollowMaterial(u),
+  hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),
   frostSky(u),lakeMaterial(u),frostMaterial(u),frostMirror(u),
