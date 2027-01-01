@@ -6,6 +6,7 @@ import { graph,choose,readyTime,tapTime,testEnd,mechanisms,sample,supported } fr
 import { link } from './links.js';
 import { unroll } from './fern.js';
 import { sail } from './boat.js';
+import { tickle } from './snooze.js';
 import { swing } from './vine.js';
 import { weigh } from './scales.js';
 import { spin } from './wheels.js';
@@ -584,6 +585,7 @@ function tick(s,dt){
     else if(s.track.wheels)spin(s,dt);
     else if(s.track.scales)weigh(s,dt);
     else if(s.track.vine)swing(s,dt);
+    else if(s.track.sleeper)tickle(s,dt);
     else construct(s,dt);
     for(const h of s.palms)ferry(s,h,dt);
     if(s.clock>s.nextHint){

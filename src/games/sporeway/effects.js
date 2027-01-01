@@ -144,6 +144,12 @@ export function effects(root){
         if(need==='nut'&&nut){v.lerpVectors(nut.pos,slot(weights,0,V()),q);dot(v.x,v.y+.05+.12*Math.sin(Math.PI*q),v.z,size,0xffea75)}
         if(need==='cup')dot(weights.knob.x,weights.knob.y-.03-.2*q,weights.knob.z,size,0xffea75);
       }
+      const nap=s.track.sleeper;
+      if(nap&&s.clock>4&&nap.rest>1.2&&(!nap.attached||s.track.edges[0].drowsy)){
+        // Little sparks scribble back and forth over its side: tickle here.
+        const mid=nap.x[6];
+        for(let i=0;i<3;i++)dot(mid.x+nap.inward*.065,mid.y+.03+.02*Math.sin(t*9+i*.5),mid.z+.07*Math.sin(t*4.5+i*.22),.0065-.0015*i,0xffea75);
+      }
       const pea=s.track.vine;
       if(pea&&s.clock>4){
         // Draw the arc that the pod should follow from where it hangs.
