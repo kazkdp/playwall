@@ -175,3 +175,19 @@ test('an acorn chases them, a hand stops it, and it can be carried off',()=>{
   for(let i=1;i<20;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.012*i,.004*i,0)),true));
   advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');until(s,()=>t.mode==='rest',9);
 });
+test('raindrops carry some off, a poke bursts them, a flat hand is a roof',()=>{
+  let s=scene('rain'),t=s.trouble,most=0;
+  until(s,()=>{
+    const out=(t.drops??[]).filter(d=>d.mode==='carry');most=Math.max(most,out.length);
+    for(const d of out)assert.ok(d.p.distanceTo(s.eye)>.28,'not in the face');
+    return s.phase==='celebrate';
+  },150);
+  assert.ok(most>=2&&t.lost.length>=3,`${most} ${t.lost.length}`);assert.ok(!s.heard.includes('saved'));
+  s=scene('rain');t=s.trouble;until(s,()=>t.drops?.some(d=>d.mode==='carry'&&d.age>2),30);
+  const d=t.drops.find(d=>d.mode==='carry'&&d.age>2),a=d.a;
+  until(s,()=>a.mode!=='taken',1,()=>[hand(d.p.clone())]);assert.equal(d.mode,'gone');
+  until(s,()=>a.mode==='walk'||a.mode==='palm',40);assert.ok(a.helped);
+  s=scene('rain');t=s.trouble;until(s,()=>t.drops?.some(d=>d.mode==='drop'),30);
+  const e=t.drops.find(d=>d.mode==='drop'),b=e.a,roof=b.p.clone().add(V(0,.13,0));
+  until(s,()=>e.mode==='gone',4,()=>[hand(roof.clone())]);assert.ok(!t.lost.includes(b));
+});
