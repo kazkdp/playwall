@@ -45,6 +45,14 @@ From the second pass over the Lily Ocean. Kas: these must be high quality, never
 - Let limbs run on into haze and another tree. Seen from the side, anything that just ends at the window edge gives the set away.
 - Lit windows need neighbours: lamps in loose groups look lived in, evenly scattered ones look like noise.
 
+From the second pass (2027-01-01):
+- Cut the platform from the same stuff as the world. Plain wax looked like cardboard; the comb cells laid flat in it, pale where feet pass and full of honey at the sides, made it part of the hive.
+- Honey falls as a broad sheet looked like planed timber. A few round ropes, wide at the bough and thin below, read as honey at once.
+- Anything that fades into the distance must fade into the real backdrop, mist pattern included. Fading to one flat colour left ghost outlines of the trunks.
+- Where a limb meets a trunk, let it swell. A plain tube looks cut off.
+- Round a big bright shape with a shadow side. That also brings its brightness down without making it dull.
+- A frame round a door: a fat roll, a string of pearls, a thin lip, then a lined hall with a second door at the back. Keep pearls clear of both rolls, half sunk they look like insects.
+
 ### What Bluebell Hollow showed
 - One good flower is a whole world. The same six-petal bell is a flower in the turf, a lamp overhead and the door the party walks out of.
 - Thin things with a light inside beat painted houses. Petals and bulb skin glow amber in the middle and stay blue or rose at the rim. Dim the surface where the lamp burns, or it turns to pastel.
