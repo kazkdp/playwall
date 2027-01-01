@@ -699,6 +699,28 @@ test('a bank is left out only when its whole window is behind the player',async(
   banks.dispose();
 });
 
+test('a recentre of the room never hides the world in front of the player',async()=>{
+  const {viewer}=await import('./layout.js'),{woodland}=await import('./woodland.js');
+  const s=create(13),scene=new Group(),root=new Group(),head=new Group();
+  s.world.map=2;s.world.time=6;scene.add(root,head);root.position.set(.3,1.4,-.8);root.rotation.y=.4;
+  const banks=woodland(root,s.layout,{}),d=s.layout.depth;
+  // three.js looks down -Z, a plain Group's lookAt turns +Z: look the other way.
+  const look=(from,to)=>{
+    scene.updateMatrixWorld(true);
+    head.position.copy(root.localToWorld(from.clone()));head.lookAt(root.localToWorld(from.clone().multiplyScalar(2).sub(to)));
+    viewer(head,root,s.eye,s.gaze??=V());banks.update(s,1,transition(s));
+    assert(s.eye.distanceTo(from)<1e-6&&s.gaze.angleTo(to.clone().sub(from))<1e-5);
+    return root.children.map(stage=>stage.children[0].visible);
+  };
+  for(const turn of [0,.9,2.3,Math.PI,-1.7]){
+    // The wall keeps its spot in the room, so its coordinates change.
+    root.rotation.y=.4+turn;root.position.set(Math.sin(turn),1.4,turn);
+    assert.deepEqual(look(V(0,.2,d*.45),V(0,.1,d)),[false,true]);
+    assert.deepEqual(look(V(0,.2,d*.55),V(0,.1,0)),[true,false]);
+  }
+  banks.dispose();
+});
+
 test('room flights stay above the crossing, clear the eye and hands, and retire on replay',async()=>{
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){

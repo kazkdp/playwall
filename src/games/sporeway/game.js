@@ -2,7 +2,7 @@ import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
 import { audioOut,disposeGame } from '../kit.js';
 import { group } from './craft.js';
-import { V,survey,furnitureInGlass,clamp,ease } from './layout.js';
+import { V,survey,furnitureInGlass,viewer,clamp,ease } from './layout.js';
 import { simulation,advance,start } from './simulation.js';
 import { construction } from './pieces.js';
 import { transition } from './landscape.js';
@@ -62,10 +62,8 @@ export default {
       update(dt,time,touches,hands){
         if(!playing)return;
         if(head){
-          root.worldToLocal(head.getWorldPosition(state.eye));
-          // Which way the player faces, to leave out the bank behind them.
-          state.gaze??=V();
-          state.gaze.setFromMatrixColumn(head.matrixWorld,2).negate().transformDirection(inverse);
+          // Where the player is and faces, to leave out the bank behind them.
+          viewer(head,root,state.eye,state.gaze??=V());
         }
         mask.update();audioBus.update(state,root,head);
         advance(state,dt,hands,touches);draw(dt);
