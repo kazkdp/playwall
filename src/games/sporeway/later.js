@@ -7,9 +7,7 @@ import { material as clock } from './clocks.js';
 import { ropework } from './linkage.js';
 import { leafy,varnish } from './frond.js';
 import { surface as lacquer } from './coracle.js';
-import { surface as pod } from './peapod.js';
-import { petals } from './daisies.js';
-import { fur } from './sleeper.js';
+import { finish } from './joinery.js';
 
 // Every surface that first appears after crossing 1, in the order they come.
 // The wall readies them behind the loading hex (prewarm.js), since a Quest
@@ -18,8 +16,8 @@ import { fur } from './sleeper.js';
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=u=>[
   ropework(u),leafy(u),varnish(u),
-  hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,petals(u),
-  hollowSky(u),hollowMaterial(u),responsive(u,pod).mat,...fur(u),
+  hiveSky(u),hiveMaterial(u),responsive(u,lacquer).mat,finish(u).mat,
+  hollowSky(u),hollowMaterial(u),
   meadowSky(u),meadowMaterial(u),
 ];
 // The clocks have no normals, which makes theirs a different shader from the

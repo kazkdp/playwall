@@ -1,11 +1,12 @@
 import { V,clamp,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { NODES,HEAD,CUP as DROP,shells,shellSpan } from './links.js';
+import { barkSkin,blend } from './joinery.js';
 
 // Procedural rope, twigs, shells and acorn cups, all bent along the live
 // chain in the vertex shader. A tag stores the surface kind plus the point
 // on the chain that carries it, so twigs and shells stay rigid.
-const ROPE=1,TWIG=2,SHELL=3,CUP=4,CORD=5;
+const ROPE=1,TWIG=2,SHELL=3,CUP=4,CORD=5,BARK=8,PLANK=9,PETAL=10;
 export const tag=(kind,at)=>kind+.001+.998*clamp(at,0,1);
 const honey=0xf2bd72;
 const jewels=[0x0a8a55,0x6a2bb8,0xd02a1c,0x0b7fa3];
@@ -15,13 +16,13 @@ export function outward(g,draw){
   const from=g.index.length;draw();
   for(let i=from;i<g.index.length;i+=3)[g.index[i+1],g.index[i+2]]=[g.index[i+2],g.index[i+1]];
 }
-export function ropeLay(g,L,x,y,r,z0,z1,turn,kind=ROPE){
+export function ropeLay(g,L,x,y,r,z0,z1,turn,kind=ROPE,sag=()=>0){
   const rows=Math.ceil((z1-z0)/.0038);
   g.grid(18,rows,(u,v)=>{
     const z=z0+(z1-z0)*v,q=u*TAU,lobe=Math.abs(Math.cos(1.5*q-z*turn));
     const k=r*(.7+.34*Math.sqrt(lobe));
     g.tag=tag(kind,z/L+.5);
-    g.vertex(x+k*Math.sin(q),y+k*Math.cos(q),z,0xb98344,.3+.72*lobe**1.4);
+    g.vertex(x+k*Math.sin(q),y+sag(z)+k*Math.cos(q),z,0xb98344,.3+.72*lobe**1.4);
   });
 }
 export function twig(g,L,z,r,half,rand,cane=false){
@@ -85,6 +86,67 @@ function shell(g,L,i){
     g.vertex(rx*k*Math.sin(q),-.014-.006*Math.sin(v*Math.PI),z+rz*k*Math.cos(q),0x2b1a33,.8);
   }));
 }
+// Split logs, sawn flat on top, with posts and a slack rope to hold. Every
+// log is stiff. The ropes between them do the bending.
+function logs(g,L,rand){
+  const w=shellSpan(L)/shells,half=.054,deep=.040,n=52;
+  for(let i=0;i<shells;i++){
+    const c=(i+.5-shells/2)*w,h=w/2-.0018,own=c/L+.5,skin=barkSkin(0x4f3020,0x9a6a42,i*3.7+L*9,.16);
+    const edge=(a,j)=>{const k=skin(a,j*3);return [-half*Math.cos(a)*k[0],-.004-deep*Math.sin(a)*k[0],k]};
+    // A plank face with softened edges over an unsawn half round of bark.
+    g.tag=tag(BARK,own);
+    g.grid(n,12,(u,v,_,j)=>{const a=u*Math.PI,[x,y,k]=edge(a,j);g.vertex(x,y,c-h+2*h*v,k[1],k[2])},false);
+    g.tag=tag(PLANK,own);
+    outward(g,()=>g.grid(14,8,(u,v,_,j)=>{
+      const q=u*2-1,e=Math.abs(q),[x0]=edge(0,j),[x1]=edge(Math.PI,j);
+      g.vertex(x0+(x1-x0)*u,-.004+.004*Math.sqrt(Math.max(0,1-Math.max(0,(e-.86)/.14)**2)),c-h+2*h*v,e>.84?0xffdca0:0xe9ad62,.94+.06*rand());
+    },false));
+    for(const end of [-1,1]){
+      const draw=()=>g.grid(n,5,(u,v)=>{const a=u*Math.PI,[x,y]=edge(a,end<0?0:12);g.vertex(x*(1-v),(y+.004)*(1-v)-.004+.004*(v>0?1:0),c+end*h,v<.12?0x7d5233:0xf0bd76,v<.12?.8:1)},false);
+      end<0?draw():outward(g,draw);
+    }
+    // Moss where the bark has split.
+    g.tag=tag(CORD+2,own);
+    for(let k=0;k<9;k++){const a=(.12+.76*rand())*Math.PI,[x,y]=edge(a,4),s=.005+.006*rand();g.bean(x,y,c+(rand()*1.7-.85)*h,s,s*.7,s*1.6,[0x6d9633,0x8db443,0x54812e][k%3],8,5,.2)}
+    for(const d of [-1,1])for(const at of i?[1]:[-1,1]){
+      const x=d*.0585,z=c+at*(h-.007);g.tag=tag(BARK,own);
+      g.lathe(x,0,z,[[-.030,.004],[-.026,.0068],[0,.0066],[.046,.0060]],0x8f6240,12,.05);
+      g.tag=tag(PLANK,own);g.bean(x,.0465,z,.0062,.0022,.0062,0xffd99a,12,5,0);
+      g.tag=tag(CORD,own);
+      for(const y of [.033,.0375,-.012]){const p=[];for(let k=0;k<=14;k++){const q=k/14*TAU;p.push(V(x+.0078*Math.sin(q),y+.0008*Math.sin(q),z+.0078*Math.cos(q)))}g.cord(p,.0023,0xd9b071,6)}
+    }
+  }
+  // Each rope hangs a little between its posts.
+  const z0=(-shells/2)*w+.0088,z1=(shells/2)*w-.0088;
+  const sag=z=>{const k=((z+shellSpan(L)/2)/w)%1;return -.011*Math.sin(Math.PI*Math.min(1,Math.max(0,k)))};
+  for(const x of [-.0585,.0585])outward(g,()=>ropeLay(g,L,x,.0355,.0038,z0,z1,Math.PI*Math.round(L*110)/L,6,sag));
+}
+// A run of wide blue blossoms, tied to the ropes by their sepals.
+function blossoms(g,L,rand){
+  const w=shellSpan(L)/shells;
+  for(let i=0;i<shells;i++){
+    const c=(i+.5-shells/2)*w,own=c/L+.5,rx=.066,rz=w*.60;
+    for(const [layer,n,len,high] of [[0,11,1,-.0125],[1,11,.82,-.0065],[2,8,.58,-.0025]]){
+      g.tag=tag(PETAL,own);
+      for(let k=0;k<n;k++){
+        const a=(k+layer*.5)/n*TAU+.06*(rand()-.5),s=Math.sin(a),o=Math.cos(a),far=len*(.96+.07*rand()),wide=.0165*(1.1-.12*layer);
+        g.grid(8,12,(u,t)=>{
+          const v=1-(1-t)**1.5,q=u*2-1,x=q*wide*Math.sqrt(Math.max(0,1-Math.max(0,(v-.72)/.28)**2))*(.45+.55*ease(v*1.7)),d=.008+v;
+          const X=d*far*rx*s+x*o,Z=d*far*rz*o-x*s;
+          g.vertex(X,high+.0035*Math.sin(v*2.4)-.010*v**4*(layer?.5:1)+.0026*q*q*Math.sin(Math.PI*v),c+Z,blend(blend(0xd8f4ff,layer?0x6fc8f2:0x3f9fe0,v*2.4),layer?0xb7ecff:0x7fd0f5,(v-.7)/.3),(.62+.4*ease(v*2))*(1-.16*(1-Math.abs(q))**6));
+        },false);
+      }
+    }
+    g.tag=tag(CORD+2,own);
+    g.bean(0,-.0042,c,.0165,.0052,.0165,0xd98a1e,20,8,0);
+    for(let k=0;k<44;k++){const r=.0158*Math.sqrt((k+.5)/44),q=k*2.39996;g.bean(r*Math.sin(q),.0006-.0022*(r/.0158)**2,c+r*Math.cos(q),.0017,.0012,.0017,k<14?0xc76a1a:k%3?0xffc53a:0xffe08a,6,4,0)}
+    for(let k=0;k<9;k++){const a=k/9*TAU;g.leaf(.008*Math.sin(a),-.019,c+.008*Math.cos(a),a,.046,.011,.004,k%2?0x6c9a30:0x86b440)}
+    g.bean(0,-.021,c,.017,.008,.017,0x7fae37,14,7,0);
+    // A twig underneath carries each one from rope to rope.
+    g.cord([V(-.05,-.030,c),V(0,-.027,c),V(.05,-.030,c)],.0052,0x6c9a30,9);
+    for(const x of [-RAIL,RAIL]){const p=[];for(let k=0;k<=30;k++){const q=k/30*TAU*3;p.push(V(x+.0112*Math.sin(q),SINK-.003+.0112*Math.cos(q),c+(k/30-.5)*.011))}g.cord(p,.0022,0xa9cf57,6)}
+  }
+}
 // Both ropes are laid the same way, with whole turns per piece, so strands
 // carry on through a joint even after a piece has been turned end for end.
 const RAIL=.041,SINK=-.021,GIRTH=.0088;
@@ -111,7 +173,9 @@ export function geometry(kind,L){
   const g=new Clay(),rand=random(kind==='rope'?71:93);
   const turn=Math.PI*Math.round(L*50)/L;
   for(const x of [-RAIL,RAIL])outward(g,()=>ropeLay(g,L,x,SINK,GIRTH,-L/2,L/2,turn));
-  if(kind==='shell')for(let i=0;i<shells;i++)shell(g,L,i);
+  if(kind==='log')logs(g,L,rand);
+  else if(kind==='bloom')blossoms(g,L,rand);
+  else if(kind==='shell')for(let i=0;i<shells;i++)shell(g,L,i);
   else{
     // Half a gap at each end keeps the treads evenly spaced across a joint.
     const cane=kind==='cane',n=Math.max(4,Math.round(L/(cane?.0265:.0325)));
@@ -180,6 +244,19 @@ const surface=`
   }
   if(kind==7.)c*=.97+.05*sin(local.x*2100.);
   if(kind==7.)c+=sky*(.05+.4*pow(1.-facing,3.))+vec3(1.,.96,.8)*pow(spark,40.)*.35;
+  if(kind==8.)c*=.9+.16*hash(floor(local.xz*vec2(900.,300.)))+.1*sin(local.x*420.+4.*sin(local.z*37.));
+  if(kind==9.){
+    // Long grain on the sawn face, rings on the ends.
+    float end=step(local.y,-.0045),ring=length(local.xy+vec2(.003,.0));
+    c*=mix(.96+.09*sin(local.x*640.+2.6*sin(local.z*19.)+1.7*sin(local.z*47.+local.x*90.)),.9-.16*sin(ring*1050.+2.*sin(atan(local.y,local.x)*3.)),end);
+    c+=pigment*.1+sky*.05*pow(1.-facing,2.);
+  }
+  if(kind==11.){
+    // Stems and leaves, lit the same from either side.
+    float side=abs(dot(normalize(mat3(viewMatrix)*n),v));
+    c=c*.9+pigment*.16*(1.-.5*night)+vec3(.6,.75,.3)*pow(1.-side,3.)*.2;
+  }
+  if(kind==10.)c=c*.86+pigment*(.24+.12*pow(1.-facing,2.))*(1.-.4*night)+vec3(1.)*pow(spark,18.)*.08;
   if(kind==4.){
     c+=sky*vec3(1.,.8,.55)*(.03+.13*pow(1.-facing,3.))+vec3(1.,.85,.6)*pow(spark,24.)*.2;
     float lit=local.z>0.?open.y:open.x;

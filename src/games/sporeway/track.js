@@ -2,70 +2,48 @@ import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
 import { boat } from './boat.js';
-import { caterpillar,sampleBack } from './snooze.js';
-import { vine } from './vine.js';
+import { vines } from './vine.js';
 import { scales } from './scales.js';
 import { wheels,samplePetals } from './wheels.js';
 import { drawbridge,sampleDraw } from './drawbridge.js';
 
 const steps=72;
 // Spans with their own way to play, which are never timber on a rest.
-const own=new Set(['link','frond','draw','ferry','petals','swing','back']);
-const mix=(x,y,t)=>x+(y-x)*t;
+const own=new Set(['link','frond','draw','ferry','petals','swing','ledge']);
 
 // Precompute an arc-length table. Rendering,
 // walking, grasp tests and landing all query the same centre line.
 export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
-  const {x,y,sign,span,sill}=layout;
+  const {x,y,span,sill}=layout;
+  // A short crossing has no room for a ledge between two swings.
+  if(level.vine&&span<.95)level={...level,nodes:[[0,0],[1,0]],edges:[['swing',0,1]]};
   const nodes=level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
   // The cup needs the same room on a short crossing.
   if(level.scales)nodes[1].z=sill+Math.min(.224,span*.5);
-  const edges=level.edges.map(([kind,a,b,bow=0],id)=>{
+  const edges=level.edges.map(([kind,a,b],id)=>{
     const start=nodes[a],end=nodes[b], center=start.clone().lerp(end,.5);
     const points=[],dist=[0];
     for(let i=0;i<=steps;i++){
-      const u=i/steps,k=Math.sin(Math.PI*u),v=start.clone().lerp(end,u);
-      v.x+=sign*bow*k;
-      if(kind==='arch') v.y+=.043*k;
-      points.push(v);
-      if(i) dist.push(dist[i-1]+v.distanceTo(points[i-1]));
+      points.push(start.clone().lerp(end,i/steps));
+      if(i) dist.push(dist[i-1]+points[i].distanceTo(points[i-1]));
     }
     const length=dist[steps];
     return {id,kind,a,b,start,end,center,points,dist,length,arc:length,width:kind==='log'?.128:.112,
       entry:points[1].clone().sub(start).normalize(),exit:end.clone().sub(points[steps-1]).normalize(),
-      piece:null,amount:0,velocity:0,load:0,pulse:0,lit:false,
-      gap:kind==='air'||kind==='hand',roof:kind==='canopy'};
+      piece:null,load:0,pulse:0,gap:kind==='hand',linked:kind==='ledge'};
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || own.has(edge.kind) || level.scales || level.relay && edge.id===2) continue;
+    if(edge.gap || own.has(edge.kind) || level.scales) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
     pieces.push({kind:edge.kind,design:edge,base,pos:base.clone(),aim:base.clone(),rotation:0,tilt:0,slot:null,
       near:null,held:0,settle:0,returning:false,home:true,cool:0});
   }
-  for(let i=0;i<pieces.length;i++){
-    const p=pieces[i];
-    p.scale=p.restScale=1;
-    p.focus=0;
-    if(pieces.length>1){
-      // Fit transverse timber to a cradle by its extents, never arc length.
-      const pitch=Math.min(.31,layout.depth*.26);
-      const row=Math.floor(i/3),count=Math.min(3,pieces.length-row*3);
-      const rim=p.kind==='flower'?.119:p.design.roof?.139:.07;
-      const width=Math.max(...p.design.points.map(v=>Math.abs(v.x-x)))+rim;
-      p.restScale=p.scale=Math.min(1,.66/(p.design.end.z-p.design.start.z),pitch*.48/width);
-      p.base.z+=((i%3)-(count-1)*.5)*pitch;
-      p.base.y=Math.max(layout.floor+.15,y-.225-row*.275);
-      p.base.x-=row*sign*.21;
-      p.rotation=Math.PI*.5;
-    }
-    p.rest=p.rotation;
-    p.pos.copy(p.base);
-  }
+  for(const p of pieces){p.scale=p.restScale=1;p.focus=0;p.rest=p.rotation}
   const frond=level.fern&&fern(layout,nodes[0],nodes.at(-1));
   if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
   const draw=level.draw&&drawbridge(layout,nodes[0],nodes.at(-1));
@@ -75,16 +53,15 @@ export function graph(layout,level) {
     const e=edges[1];e.linked=true;
     e.live=(u,out)=>{out.lerpVectors(e.start,e.end,u);out.y-=(.05+.004*e.load)*Math.sin(Math.PI*u);return out};
   }
-  const sleeper=level.sleeper&&caterpillar(layout,nodes[0],nodes.at(-1));
-  if(sleeper)edges[0].live=(u,out)=>sampleBack(sleeper,u,out);
-  const turning=level.wheels&&wheels(layout,nodes[0],nodes.at(-1));
-  if(turning)edges[0].live=(u,out)=>samplePetals(turning,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,sleeper,vine:level.vine&&vine(layout,nodes[0],nodes.at(-1)),scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
+  const parts=kind=>edges.filter(e=>e.kind===kind).map(edge=>({edge,start:edge.start,end:edge.end}));
+  const turning=level.wheels&&wheels(layout,parts('petals'),level.wheels);
+  for(const part of turning?.parts??[])part.edge.live=(u,out)=>samplePetals(part,u,out);
+  return {nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vines(layout,parts('swing'),level.vine),
+    scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 
-// The vertex shader flexes along local Z, which differs from distance
-// travelled on an arch or a swapped board.
+// The vertex shader flexes along local Z.
 function flex(edge,out){
   const along=clamp((out.z-edge.start.z)/(edge.end.z-edge.start.z),0,1);
   out.y+=(edge.piece?settle(edge.piece):0)-.008*Math.sin(Math.PI*along)*edge.load;
@@ -92,34 +69,18 @@ function flex(edge,out){
 export function sample(edge,u,out,dynamic=true){
   if(dynamic && edge.live)return edge.live(u,out);
   if(dynamic && edge.link)return sampleLink(edge,u,out);
-  const shape=edge.piece?.design??edge.temporary?.design;
-  if(dynamic && shape && shape!==edge){
-    sample(shape,u,out,false).sub(shape.center).add(edge.center);
-    flex(edge,out);
-    return out;
-  }
   const d=(edge.arc??edge.length)*clamp(u,0,1);
   let l=0,r=steps;
   while(r-l>1){const m=(r+l)>>1;if(edge.dist[m]<d) l=m;else r=m}
   out.lerpVectors(edge.points[l],edge.points[r],(d-edge.dist[l])/(edge.dist[r]-edge.dist[l]));
   if(dynamic) {
     if(edge.kind==='log')out.y-=tapDepth*edge.pulse*(1-ease(((out.z-edge.start.z)-.021)/.055));
-    if(edge.kind==='flower') out.y=mix(edge.start.y,edge.end.y,edge.amount);
-    if(edge.kind==='seesaw') out.y=mix(edge.start.y,edge.end.y,u*edge.amount);
-    if(edge.kind==='spring') out.y-=.014*edge.pulse*ease((u-.65)/.28);
     if(edge.piece||edge.temporary)flex(edge,out);
   }
   return out;
 }
 export function settle(p){return .018*Math.sin(p.settle*22)*p.settle}
-const wood=new Set(['split','curve','arch','ramp']);
-export function compatible(p,e){
-  if(!e||e.gap||e.piece)return false;
-  if(p.design===e)return true;
-  return wood.has(p.kind)&&wood.has(e.kind)&&
-    Math.abs((p.design.end.z-p.design.start.z)-(e.end.z-e.start.z))<.005 &&
-    Math.abs((p.design.end.y-p.design.start.y)-(e.end.y-e.start.y))<.005;
-}
+export const compatible=(p,e)=>!!e&&!e.piece&&p.design===e;
 export function connect(p,e) {
   if(!compatible(p,e)||p.slot) return false;
   e.piece=p;e.length=p.design.arc;p.slot=e;p.near=null;p.returning=p.home=false;
@@ -132,32 +93,16 @@ export function disconnect(p){
 }
 
 export function supported(e) {
-  return e.linked || e.piece || e.temporary || e.kind==='air' || e.assist;
+  return e.linked || e.piece || e.temporary || e.assist;
 }
-export function choose(sim,node,actor){
-  let first,other;
-  for(const e of sim.track.edges){
-    if(e.a!==node || e.roof || e.drowsy || e.full || !supported(e)) continue;
-    if(!first) first=e;else other=e;
-  }
-  if(!other) return first;
-  if(sim.gate===null) return actor.type==='ink'||actor.type==='red'?other:first;
-  return sim.gate?other:first;
+export function choose(sim,node){
+  return sim.track.edges.find(e=>e.a===node&&supported(e));
 }
 export function mechanisms(sim,dt){
   for(const e of sim.track.edges){
-    let weight=0,goal=0;
-    for(const a of sim.folk) if(a.edge===e && a.mode==='walk'){
-      weight+=a.spec.mass;
-      if(a.type==='glow') e.lit=true;
-      if(e.kind==='seesaw') goal=Math.max(goal,clamp((a.u-.23)*a.spec.mass*1.5,0,1));
-      if(e.kind==='flower' && (e.lit||a.wait>2)) goal=Math.max(goal,ease((a.u-.2)*2.1));
-    }
-    e.load=(e.load||0)+(Math.min(1.5,weight*.38)-(e.load||0))*dt*9;
+    let weight=0;
+    for(const a of sim.folk)if(a.edge===e&&a.mode==='walk')weight+=a.spec.mass;
+    e.load+=(Math.min(1.5,weight*.38)-e.load)*dt*9;
     e.pulse*=Math.exp(-dt*7);
-    if(e.kind!=='seesaw' && e.kind!=='flower') continue;
-    if(goal>.1 && e.amount<.05 && e.velocity<.15) sim.emit(e.kind,e.center);
-    e.velocity+=((goal-e.amount)*56-e.velocity*12)*dt;
-    e.amount=clamp(e.amount+dt*e.velocity,0,1);
   }
 }

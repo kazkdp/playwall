@@ -1,7 +1,7 @@
 import { V,clamp } from './layout.js';
-import { compatible,connect,disconnect,sample } from './track.js';
+import { compatible,connect,disconnect } from './track.js';
 
-const scratch=V(),delta=V(),up=V(0,1,0),across=V(1,0,0),local=V(),point=V();
+const scratch=V(),delta=V(),up=V(0,1,0),across=V(1,0,0),local=V();
 export function palms(){
   return ['left','right'].map((id,i)=>({id,bit:1<<i,p:V(),prev:V(),n:V(0,1,0),prevN:V(0,1,0),
     tip:V(),pinch:V(),passenger:null,forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
@@ -75,50 +75,13 @@ export function catches(h,from,to){
   return Math.abs(delta.dot(h.side))<.076 && Math.abs(delta.dot(h.forward))<.102;
 }
 
-// Measure contact in the rendered piece's own frame. The top of a deck
-// is its centreline, with all the bark below it. Test short segments so a
-// fingertip can hold either end of a long log without grabbing through air.
+// Measure contact in the rendered log's own frame. Its top is the centre
+// line, with all the bark below it.
 function contactDistance(p,h){
-  const e=p.slot??p.design,kind=p.kind;
-  local.subVectors(h.contact,p.pos).applyAxisAngle(up,-p.rotation)
-    .applyAxisAngle(across,-p.tilt).divideScalar(p.scale);
-  const skin=(h.contact===h.pinch?.014:.022)/p.scale;
-  if(kind==='flower'){
-    if(p.slot)local.y-=(e.end.y-e.start.y)*(e.amount-.5);
-    const radius=Math.hypot(local.x,local.z);
-    return (Math.max(0,Math.min(Math.hypot(Math.max(0,radius-.09),local.y+.018)-.023,
-      Math.hypot(local.x,local.y+.026,Math.max(0,Math.abs(local.z)-e.length/2))-.026))-skin)*p.scale;
-  }
-  let best=Infinity;
-  const steps=Math.max(8,Math.ceil(e.length/.039));
-  for(let j=0;j<=steps;j++){
-    sample(e,j/steps,point,!!p.slot).sub(e.center);
-    if(!p.slot && kind==='seesaw')point.y=0;
-    if(kind==='canopy'){
-      // Leaf blades sit above the walk. Only two stems reach the deck.
-      point.y+=.199;
-      if(j===Math.round(.21*steps)||j===Math.round(.8*steps)){
-        best=Math.min(best,Math.hypot(local.x-point.x-.092,local.z-point.z,
-          Math.max(0,Math.abs(local.y-point.y+.11)-.09))-.014);
-      }
-    }
-    if(j){
-      delta.subVectors(point,scratch);
-      const t=clamp(((local.x-scratch.x)*delta.x+(local.z-scratch.z)*delta.z)/
-        (delta.x*delta.x+delta.z*delta.z||1),0,1);
-      scratch.addScaledVector(delta,t);
-      const dx=local.x-scratch.x,dz=local.z-scratch.z,dy=local.y-scratch.y;
-      const span=Math.hypot(delta.x,delta.z)||1;
-      const along=Math.abs(dx*delta.x+dz*delta.z)/span;
-      const width=kind==='canopy'?.121:e.width*.5;
-      const side=Math.abs((dx*delta.z-dz*delta.x)/span);
-      const bottom=kind==='log'?.093:kind==='canopy'?.031:.053;
-      const top=kind==='canopy'?.024:0;
-      best=Math.min(best,Math.hypot(along,Math.max(0,side-width),Math.max(0,dy-top,-bottom-dy)));
-    }
-    scratch.copy(point);
-  }
-  return (best-skin)*p.scale;
+  const e=p.design;
+  local.subVectors(h.contact,p.pos).applyAxisAngle(up,-p.rotation).applyAxisAngle(across,-p.tilt);
+  return Math.hypot(Math.max(0,Math.abs(local.z)-e.length/2),Math.max(0,Math.abs(local.x)-e.width/2),
+    Math.max(0,local.y,-.093-local.y))-(h.contact===h.pinch?.014:.022);
 }
 function release(h){
   if(h.held) h.held.held&=~h.bit;
@@ -233,8 +196,8 @@ export function construct(sim,dt){
       p.pos.lerp(target,blend);p.pos.y=Math.max(layout.floor+.106,p.pos.y);
       p.rotation+=(yaw-p.rotation)*blend;p.tilt+=(pitch-p.tilt)*blend;
       // The long log can be centred while either end is still off the sill.
-      const seated=p.kind==='log'? .009 : .072;
-      const angle=p.kind==='log'? .012 : .15;
+      const seated=.009;
+      const angle=.012;
       if(near && p.scale>.98 && p.pos.distanceTo(near.center)<seated && Math.abs(p.rotation)<angle && Math.abs(p.tilt)<angle){
         near.temporary=p;p.support=near;
       }

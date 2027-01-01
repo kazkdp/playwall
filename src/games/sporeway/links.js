@@ -68,6 +68,7 @@ function frame(p,k){
 }
 
 // Heights of the walking surface above the centre line. Beetle shells dome.
+const stiff=new Set(['shell','log','bloom']);
 export const shells=4,shellSpan=length=>length-.02;
 const dome=(z,length)=>{
   const w=shellSpan(length)/shells,d=clamp((z-.01)/w,0,shells-.001);
@@ -270,8 +271,8 @@ function solve(s,c,parts){
       if(j===last-1&&k<parts.length-1){const o=at(parts[k+1],0);w.lerp(o,.5);o.copy(w)}
       if(j===0&&k){const o=at(parts[k-1],last);v.lerp(o,.5);o.copy(v)}
     }
-    // Every shell is stiff. Only its lashings bend.
-    for(const p of parts)if(p.kind==='shell')for(let j=0;j<last;j+=3){
+    // Every shell, log and blossom is stiff. Only its lashings bend.
+    for(const p of parts)if(stiff.has(p.kind))for(let j=0;j<last;j+=3){
       const v=p.x[j],w=p.x[j+3];
       for(let i=1;i<3;i++){a.lerpVectors(v,w,i/3);p.x[j+i].lerp(a,.5)}
     }

@@ -188,14 +188,13 @@ export function travellers(root,uniforms){
     const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='bird';
-    const kind=a?.edge.kind,slide=mode==='walk'&&(kind==='bank'||kind==='chute');
-    const hop=mode==='flight',glide=hop&&type==='parasol';
+    const kind=a?.edge.kind;
     const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final||s.bird.mode==='call'||s.bird.mode==='carry';
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
     const focus=a?.focus;
     const puff=type==='puff',tall=type==='chanterelle';
-    const sitting=slide||waiting&&(type==='brown'||idx%5===4&&a.wait>2);
+    const sitting=waiting&&(type==='brown'||idx%5===4&&a.wait>2);
     const test=hero?a.test:0;
     const probe=ease((test-.23)/.23)*ease((testEnd-test)/.23);
     const lifting=Math.sin(Math.PI*ease((test-.22)/(tapTime-.22)));
@@ -204,7 +203,7 @@ export function travellers(root,uniforms){
     const contact=log?(log.piece?settle(log.piece):0)-log.pulse*tapDepth:0;
     const peek=hero?ease((a.wait-.12)*4)*ease((.86-a.wait)*4):0;
     const notice=a?.notice?Math.sin(Math.PI*clamp((t-a.notice)*2,0,1)):0;
-    const pace=a?a.pace*TAU:f*4,run=a?(!slide && (mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
+    const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
     const turn=a&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(final?(1.28-a.bye)*4:hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
@@ -212,7 +211,7 @@ export function travellers(root,uniforms){
     orientFeet(dummy,a,yaw);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run;
-    const lean=(a?.lean||0)+.21*peek+.13*probe-(slide?.18:0)+(a?.slope||0)*.68;
+    const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
     const danger=s.bird.mode==='carry'||s.bird.mode==='land'||s.bird.mode==='swoop';
     const eye=focus||danger&&!dangle&&s.bird.p;
@@ -225,10 +224,10 @@ export function travellers(root,uniforms){
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
     const waving=a?a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85):
       (s.world.time-3.58-(idx-25)*.42+31)%15.5<.88;
-    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):glide?1.1:hop||dangle?1.86+.25*Math.sin(f*14):slide?.83:0;
+    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):dangle?1.86+.25*Math.sin(f*14):0;
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
-    attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0)-(a?.charging>0?.12:0),lean-flinch);
+    attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
     attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w,nod);
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;

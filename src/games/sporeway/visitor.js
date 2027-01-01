@@ -1,19 +1,6 @@
 import { V,ease } from './layout.js';
 import { alarm,react } from './reactions.js';
-import { sample } from './track.js';
-const target=V(),leaf=V();
-export function sheltered(s,a){
-  if(a.mode!=='walk')return false;
-  for(const e of s.track.edges)if(e.roof && (e.piece||e.temporary)){
-    for(let i=0;i<9;i++){
-      sample(e,.09+.104*i,leaf,false);
-      if(!e.piece)leaf.add(e.temporary.pos).sub(e.center);
-      const y=leaf.y+.176-a.p.y;
-      if(y>.075 && y<.305 && Math.abs(a.p.x-leaf.x+.022)<.115 && Math.abs(a.p.z-leaf.z)<.077)return true;
-    }
-  }
-  return false;
-}
+const target=V();
 function change(b,name){b.mode=name;b.time=0;b.from.copy(b.p)}
 export function visit(s,dt,fall){
   const b=s.bird,l=s.layout;
@@ -44,7 +31,7 @@ export function visit(s,dt,fall){
       b.victim=null;
       let nearest=Infinity;
       for(const a of s.folk)if(a.mode==='walk' && a.p.z>l.sill+.06 && a.p.z<l.depth-l.sill &&
-        !sheltered(s,a) && a.p.distanceToSquared(b.home)<nearest){
+        a.p.distanceToSquared(b.home)<nearest){
         b.victim=a;nearest=a.p.distanceToSquared(b.home);
       }
       if(t>1.25){
@@ -53,7 +40,7 @@ export function visit(s,dt,fall){
       }break;
     case 'swoop': {
       const a=b.victim;
-      if(a.mode!=='walk'||sheltered(s,a)){change(b,'retreat');s.emit('shoo',b.p);break}
+      if(a.mode!=='walk'){change(b,'retreat');s.emit('shoo',b.p);break}
       target.copy(a.p);target.y+=.11;
       b.p.lerpVectors(b.from,target,ease(t/.66));
       if(t>=.66){
