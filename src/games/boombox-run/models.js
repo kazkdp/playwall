@@ -1,28 +1,62 @@
-import { AssetManager } from '@iwsdk/core';
-import { ceramic } from './toys.js';
-import boat from './assets/boat.glb?url';
+import {AssetManager, DoubleSide, ShaderMaterial} from '@iwsdk/core';
 import clown from './assets/fish-1.glb?url';
 import tang from './assets/fish-2.glb?url';
-import puffer from './assets/fish-3.glb?url';
-import angel from './assets/fish-4.glb?url';
-import lyre from './assets/fish-5.glb?url';
-import sail from './assets/fish-6.glb?url';
+import { crossingVertex, crossingFragment } from './bay.js';
+import { finish } from './toys.js';
 
-// Models have baked transforms and vertex colours, plus optional WebP skin. Keep cached GLTF
-// material, geometry and textures out of PlayWall's disposeGame traversal.
-export function loadModels(boatRoot,fishRoots,inside,swim,crossing,alive) {
-  return Promise.all([boat,clown,tang,puffer,angel,lyre,sail].map(async (url,i)=>{
-    const gltf=await AssetManager.loadGLTF(url,'boombox-run-'+i);
-    if (!alive()) return;
+// Clown and tang have the most readable contrasting markings, oversized eyes
+// and compact fins. Each is one vertex-painted mesh with a baked skin.
+export function loadFish(roots,time,pane,alive){
+  return Promise.all([clown,tang].map(async(url,i)=>{
+    const gltf=await AssetManager.loadGLTF(url,'boombox-run-'+(i+1));
+    if(!alive())return;
     const model=gltf.scene.clone(true);
     model.traverse(o=>{
-      if (!o.isMesh) return;
-      o.geometry.userData.shared=true;
+      if(!o.isMesh)return;
       const map=o.material.map;
-      if (map) map.userData.shared=true;
-      o.material=i?ceramic(false,map,swim,crossing):inside;
-      if(i===5)o.material.defines.GOLDEN=1;
+      o.geometry.userData.shared=true;
+      if(map)map.userData.shared=true;
+      o.frustumCulled=false;
+      o.material=new ShaderMaterial({
+        side:DoubleSide,forceSinglePass:true,vertexColors:true,
+        uniforms:{...pane,time,skin:{value:map},speed:{value:i?10:7.8}},
+        vertexShader:`
+          ${crossingVertex}
+          uniform float time,speed;
+          varying vec3 N,V,C; varying vec2 coord;
+          void main(){
+            vec3 p=position;
+            float stroke=speed*time+37.*p.x;
+            float tail=1.-smoothstep(-.097,.045,p.x);
+            float fin=smoothstep(.027,.052,abs(p.z))*(1.-smoothstep(.025,.063,p.x));
+            p.z+=.023*tail*tail*sin(stroke);
+            p.y+=.007*fin*sin(time*speed*1.6);
+            vec3 n=normal;
+            n.x-=.56*tail*cos(stroke)*n.z;
+            windowPosition(p);
+            N=mat3(modelMatrix)*n; V=cameraPosition-(modelMatrix*vec4(p,1.)).xyz;
+            C=color;coord=uv;
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+          }`,
+        fragmentShader:`
+          ${crossingFragment}
+          uniform sampler2D skin;
+          varying vec3 N,V,C; varying vec2 coord;
+          void main(){
+            windowClip();
+            vec3 n=normalize(N),v=normalize(V);
+            if(dot(n,v)<0.)n=-n;
+            vec3 key=normalize(vec3(-.45,.8,.55));
+            float rim=pow(1.-max(0.,dot(n,v)),3.);
+            vec3 light=mix(vec3(.42,.48,.72),vec3(1.32,1.23,1.06),smoothstep(-.56,.92,dot(n,key)));
+            vec3 c=C*texture2D(skin,coord).rgb*light+rim*vec3(.12,.54,.69);
+            c+=.37*pow(max(0.,dot(n,normalize(key+v))),46.);
+            c=mix(c,vec3(.01,.38,.55),smoothstep(-.3,3.8,-atGlass.z));
+            gl_FragColor=vec4(c,1.);
+            ${finish}
+          }`,
+      });
     });
-    (i?fishRoots[i-1]:boatRoot).add(model);
+    roots[i].add(model);
   }));
 }

@@ -1,43 +1,41 @@
-# Boombox Run · Tentacle Trouble
+# Boombox Run · Ocean Commotion
 
-World 1 on `feat/boombox-run`. Main-wall portal 21, order 261. No tool or board.
-Only this folder is required. Removing Carpet Cast will leave all six fish intact.
+Local prototype on `codex/ocean-commotion`, based on `36532c2`. Main-wall portal 21,
+order 261, room game. The checkout predated the game. The only available upstream
+version was Tentacle Trouble. The simplified branch and the requested two-panel
+illustration were unavailable. Bop follows the written design pending visual comparison.
+The original `assets/tentacle-trouble.mp3` is unchanged and never loaded.
 
-## Active files and assets
-- `index.js` holds the animated preview. `game.js` owns entry, calibration, effects and teardown.
-- `score.js` owns the chart, swept contacts, clearance, dodges, four looks and scoring.
-- `gestures.js` handles mirroring, replay spacing and drum releases. `stage.js` directs the cast.
-- `bay.js` builds glass, water and deck. `toys.js` batches and shades parts. `hero.js` owns
-  Captain poses, `kraken.js` the eye and sweeps, `rail.js` the speakers and `catch.js` the fish.
-- `models.js` uses static GLB URLs on the main thread. Keep the cached geometry and texture
-  flags for PlaySystem disposal. All moving clones use game-local materials.
-- No bakery pack was present. The boat and last two fish are original vertex-painted models.
-  Fish 1–4 bake Carpet Cast's clownfish, tang, puffer and angelfish geometry and markings.
-  Models face +X, centred, ~20 cm long and vertex-coloured. Boat deck at y=0.
-- `tentacle-trouble.mp3` is the original Beat the Kraken upload. The measured beat period is
-  480 ms (125 BPM, 30 ms offset). `cues.json` uses seconds of media time throughout.
-- `audio.js` uses pitch-preserving HTML media. `voices.js` plays generated Captain and Kraken
-  takes from `crew.mp3` in two-second slots and lowers the song briefly for each line.
+## Running the adventure
 
-## Play contract
-- +Z out of glass. Stencil 0x80 for the bay. Moving objects clip at the glass per eye.
-- Entry eye height sets the fixed rail at y = eye − 35 cm, z = 20 cm. Only the boat bobs.
-- High-five the mitten. Tap fish with a forward-moving palm or grip. No force bonus.
-  Use swept PlayWall samples for the moving targets. Lift between speaker taps.
-- The intro and verse two leave room for imitation. Full charge makes either cone fire a wave.
-- Three warning beats. Lean 22 cm or duck 20 cm. A sustained 15 cm lean or 13.5 cm duck counts.
-- Eye at 108.03 s, spoken Freeze at 114.27 s. Each three-beat look needs 0.85 s of tracked
-  media time after a settling blink. Lights persist. Four successes award ten stars in total.
-- Last eight beats at 166.11 s for the final speaker tap. Captain assists on the last beat.
-  Splash at 169.95 s. Normal replay mitten at 173.79 s. Red double arrow for 1.18×, double stars.
-- Dev inspection uses `__play().state`. Targets, speakers and baseEyeY are in glass-local metres.
+- Wave or return Bop's high five to start. The same gestures replay after 64 seconds.
+- `game.js` anchors Bop to the SDK floor, samples PlayWall palms or grip points,
+  and records a neutral head position at each start. Glass-local +X is player right.
+- `chart.js` owns zero-based beats, phrases, voice calls, launches and arrivals.
+  At 120 BPM the four eight-bar sections begin at beats 0, 32, 64 and 96.
+- `transport.js` reads Web Audio time and handles visibility. `audio.js` schedules
+  the mastered buffer and voice clips, analyses bass, plays pops and positions water.
+  `groove.js` synthesises a temporary original mono 24 kHz track. For a final song,
+  replace the backing buffer and supply measured [beat, seconds] points to beatMap.
+  `assets/bop.ogg` is temporary generated speech edited into two-second slots.
+- `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` build Bop from geometry in
+  millimetres. The rig uses rigid bones, one shared skin and a curved shader display.
+  Both recessed drivers travel up to 4 mm. `poses.js` solves limbs from musical time.
+- `bay.js` masks the reef with stencil 0x80. Crossing meshes intersect the viewing
+  ray from each eye with the glass. `models.js` loads the clown and tang on the
+  main thread and preserves shared textures and geometry. All six GLBs remain.
+- `encounters.js` pools soap films and droplets. `score.js` contains palm sweeps,
+  tracking, placement, leans and fish clearance. There are no points or failure states.
+- Normal play has no arrows. Add `?bopCue` in development to compare a small chevron.
+- PlaySystem owns tree disposal. Game code releases the skeleton, sources, audio
+  connections, pending speech fetch and page or session listeners.
 
 ## Verification and next checks
-- 19/19 pod tests passed and production build passed with Zod annotation and chunk warnings.
-- Focused Quest 3 IWER session used media seeks. Verified high-five, both speakers, practice
-  fish, bonus bubble, seated lean, four Freeze lights, charged and final hits, assisted ending,
-  both replays, six-star gold fish at 1.18×, voice playback and audio release on home.
-- Final replay spacing, countdown and cue refinements followed that session. Unit checks cover
-  spacing and direction feedback. No physical Quest or child test yet.
-- Next, use `PLAY-REVIEW.md` to check discovery and reach. Check hand jitter, stereo edges,
-  voice clarity and frame pacing through a full song and replay on the headset.
+
+- 15 focused Node tests and Vite production build passed. Existing Zod and size warnings.
+- IWER Quest 3 ran from the hub through wave, song, bubble contact, both crossings,
+  replay by high five and pull-ring exit. No PlayWall frame errors on that run.
+- Browser checks exercised visibility pause and resume, moving speakers and teardown.
+  Final short-room slowdown and end-of-track recovery tweaks followed the emulator run.
+- Compare the final character against the missing illustration. Then use PLAY-REVIEW.md
+  for physical Quest 3 testing before publishing. No headset or child testing yet.

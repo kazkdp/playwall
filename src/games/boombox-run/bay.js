@@ -1,162 +1,184 @@
 import {
-  AlwaysStencilFunc, ReplaceStencilOp, MeshBasicMaterial, Shape, ShapeGeometry, ShaderMaterial,
-  CylinderGeometry, ConeGeometry, PlaneGeometry, SphereGeometry, BackSide, TubeGeometry,
-  CatmullRomCurve3, Vector3,
+  AlwaysStencilFunc, ReplaceStencilOp, MeshBasicMaterial, ShaderMaterial,
+  PlaneGeometry, Vector3, Matrix4, Vector2, InstancedMesh, Color, Object3D,
+  ConeGeometry, TubeGeometry, CatmullRomCurve3,
 } from '@iwsdk/core';
-import { paint, oval, mesh, group, gold, coral, cream, ink, stencil, finish, tau, lit } from './toys.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mesh, painted, oval, stencil, finish } from './toys.js';
+import { hold } from './chart.js';
 
-import { smooth, cues } from './score.js';
-
-// The aperture lives on the stationary glass. Scenery moves only behind it.
-export function aperture(root,w,h) {
-  const a=w*.5-.005,b=h*.5-.005,r=Math.min(a,b)*.13;
-  const path=new Shape();
-  path.moveTo(a-r,b);path.lineTo(-a+r,b);path.quadraticCurveTo(-a,b,-a,b-r);
-  path.lineTo(-a,-b+r);path.quadraticCurveTo(-a,-b,-a+r,-b);
-  path.lineTo(a-r,-b);path.quadraticCurveTo(a,-b,a,-b+r);
-  path.lineTo(a,b-r);path.quadraticCurveTo(a,b,a-r,b);
-  const m=mesh(root,new ShapeGeometry(path,6),new MeshBasicMaterial({
+// Same aperture for the stencil and the fragment test. A crossing object stays
+// in one mesh. Intersect the ray from EACH eye with the glass only for z < 0.
+export const crossingVertex=`
+  uniform mat4 inverseGlass;
+  varying vec3 atGlass,eye;
+  void windowPosition(vec3 p){
+    atGlass=(inverseGlass*modelMatrix*vec4(p,1.)).xyz;
+    eye=(inverseGlass*vec4(cameraPosition,1.)).xyz;
+  }
+`;
+export const crossingFragment=`
+  uniform vec2 halfPane;
+  varying vec3 atGlass,eye;
+  void windowClip(){
+    if(atGlass.z<0.){
+      vec2 hit=mix(eye.xy,atGlass.xy,eye.z/max(.0001,eye.z-atGlass.z));
+      if(eye.z<=0.||any(greaterThan(abs(hit),halfPane)))discard;
+    }
+  }
+`;
+export function aperture(root,w,h){
+  const m=mesh(root,new PlaneGeometry(w-.012,h-.012),new MeshBasicMaterial({
     colorWrite:false,depthWrite:false,depthTest:false,
-    stencilWrite:true,stencilRef:128,stencilFunc:AlwaysStencilFunc,
+    stencilWrite:true,stencilRef:0x80,stencilFunc:AlwaysStencilFunc,
     stencilFail:ReplaceStencilOp,stencilZFail:ReplaceStencilOp,stencilZPass:ReplaceStencilOp,
   }));
   m.renderOrder=-90;
-  // Narrow lacquer trim with a brass pinstripe and a string of signal flags.
-  const trim=paint();
-  const points=path.getPoints(6).map(p=>new Vector3(p.x,p.y,0));points.pop();
-  const edge=new CatmullRomCurve3(points,true,'centripetal');
-  trim.add(new TubeGeometry(edge,104,.012,7,true),ink);
-  trim.add(new TubeGeometry(edge,104,.0035,5,true),gold,0,0,.011);
-  for(const side of [-1,1]){
-    const cord=new CatmullRomCurve3([new Vector3(a*side,b*.67,.006),new Vector3(a*.74*side,b*.79,.008),new Vector3(a*.59*side,b,.008)]);
-    trim.add(new TubeGeometry(cord,12,.003,5),cream);
-    for(let i=0;i<5;i++){
-      const p=cord.getPointAt((i+.6)/5);
-      trim.add(new ConeGeometry(a*.047,a*.079,3).rotateX(Math.PI).scale(1,1,.19),
-        [coral,cream,0x00d8e2,gold,coral][i],p.x,p.y-a*.037,p.z,side*(.24+i*.06));
-    }
-  }
-  trim.at(root,new MeshBasicMaterial({vertexColors:true}));
+  return {inverseGlass:{value:new Matrix4()},halfPane:{value:new Vector2(w*.5-.006,h*.5-.006)}};
 }
 
-function sea(world,time,calm,ripple,sunset) {
-  const g=new PlaneGeometry(45,28,80,72).rotateX(-Math.PI/2).translate(0,0,-14);
-  mesh(world,g,new ShaderMaterial({
-    ...stencil,
-    uniforms:{t:time,calm,ripple,sunset},
+const waterLight=`
+  uniform float time;
+  float caustic(vec2 q){
+    vec2 p=q*4.;
+    p+=vec2(sin(p.y+time*.53),sin(p.x*.83+time*.62))*.56;
+    float k=sin(p.x*1.9+time*.75)+cos(p.y*2.3)+.7*sin(p.x+p.y+time*.25);
+    return .044/(.05+k*k);
+  }
+`;
+
+function water(root,time,h){
+  mesh(root,new PlaneGeometry(64,42),new ShaderMaterial({
+    ...stencil,uniforms:{time},
     vertexShader:`
-      uniform float t,calm;
-      varying vec3 P;
+      varying vec3 ray;
+      void main(){
+        vec4 p=modelMatrix*vec4(position,1.);
+        ray=position+vec3(0.,0.,-9.);
+        gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+    fragmentShader:`
+      varying vec3 ray;
+      ${waterLight}
+      void main(){
+        vec2 p=ray.xy;
+        float sun=exp(-.048*dot(p-vec2(-2.,4.),p-vec2(-2.,4.)));
+        vec3 c=mix(vec3(.004,.052,.237),vec3(.01,.61,.77),smoothstep(-4.,3.,p.y));
+        c+=vec3(.37,.48,.28)*sun;
+        float u=p.x/(14.-min(p.y,10.))+.012*sin(time*.24);
+        float shafts=.5+.24*sin(33.*u)+.15*sin(81.*u+.3)+.11*cos(130.*u);
+        c+=smoothstep(-3.,4.,p.y)*vec3(.22,.23,.18)*shafts*shafts;
+        c+=smoothstep(2.,6.,p.y)*caustic(vec2(p.x,8.*p.y))*.24;
+        gl_FragColor=vec4(c,1.);
+        ${finish}
+      }`,
+  }),0,0,-9);
+  const floor=new PlaneGeometry(32,10,54,32).rotateX(-Math.PI/2).translate(0,0,-5);
+  mesh(root,floor,new ShaderMaterial({
+    ...stencil,uniforms:{time},
+    vertexShader:`
+      varying vec3 q;
+      void main(){
+        q=position;
+        q.y+=.07*sin(q.x*2.+q.z)*cos(q.z*3.)+.04*q.z;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 q;
+      ${waterLight}
+      void main(){
+        vec3 c=mix(vec3(.074,.42,.51),vec3(.82,.85,.54),
+          .49+.23*sin(q.x*4.+q.z*3.)+.07*sin(46.*q.z+3.*q.x));
+        c+=.34*caustic(q.xz);
+        c=mix(c,vec3(.018,.22,.44),smoothstep(0.,6.,-q.z));
+        gl_FragColor=vec4(c,1.);
+        ${finish}
+      }`,
+  }),0,-h*.52-.04);
+}
+
+function garden(root,time,w,h){
+  const coral=[],t=new Color();
+  let seed=120;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const colors=[0xff5361,0xff7e2a,0xf7459c,0x8a68ff,0xffb73d];
+  function part(g,c,x,y,z,roll=0){
+    const p=painted(g,c,x,y,z,roll);
+    coral.push(p);
+    return p;
+  }
+  function branch(x,y,z,k,c,tilt){
+    const path=new CatmullRomCurve3([
+      new Vector3(),new Vector3(-.14*k,.35*k,0),
+      new Vector3(.04*k,.72*k,.07*k),new Vector3(0,k,0),
+    ]);
+    const r=k*.117;
+    part(new TubeGeometry(path,6,r,6),c,x,y,z,tilt);
+    part(oval(r*1.23,r*1.34,r*1.23,8),t.setHex(c).lerp(new Color(0xffeda4),.57),x-k*Math.sin(tilt),y+k*Math.cos(tilt),z+k*.07);
+  }
+  for(const s of [-1,1]){
+    for(let j=0;j<12;j++){
+      const z=-.24-j*.46, x=s*(w*(.44+rnd()*.13)-.29*z);
+      const k=(.19-.13*z)*Math.min(1.3,h/.65);
+      const y=-h*.52-.05-.025*j+k*(.24+rnd()*.56);
+      const color=colors[(j+(s+1))%colors.length];
+      part(oval(1.15*k,1.25*k,k*.83,12),j%2?0x23578a:0x163c70,x+s*k*.56,y-k*.95,z);
+      part(oval(k*.78,k*.39,k*.60,10),0x008888,x+s*k*.42,y-k*.16,z);
+      for(let i=-2;i<=2;i++){
+        const height=k*(.47+rnd()*.64);
+        if(j%3===0)branch(x,y,z,height,color,i*.46);
+        else if(j%3===1){
+          part(oval(.13*k,height*.65,k*.085,8),i%2?0x33d793:0x15bbad,
+            x+i*.25*k,y+height*.29,z+.36*k,-i*.31);
+        }else{
+          part(new ConeGeometry(.19*k,height,8,1,true),color,x+i*.215*k,y+height*.28,z,-i*.20+Math.PI);
+          part(oval(.155*k,.052*k,.155*k,8),0x80325c,x+i*.215*k+height*.5*Math.sin(i*.2),y+height*(.28+.50*Math.cos(i*.2)),z,-i*.2);
+        }
+        part(oval(.44*k,.061*k,.31*k,10),colors[(j+i+3)%5],
+          x-s*k*(.46-i*.085),y-k*(.47+i*.15),z+k*.52,-s*.15);
+      }
+    }
+  }
+  const geo=mergeGeometries(coral);
+  mesh(root,geo,new ShaderMaterial({
+    vertexColors:true,...stencil,uniforms:{time},
+    vertexShader:`
+      varying vec3 c;
+      ${waterLight}
       void main(){
         vec3 p=position;
-        p.y=.013*sin(10.*p.x+3.*p.z+t*2.)+.018*sin(9.*p.z+t*1.6);
-        p.y*=1.-calm;
-        P=p;
+        p.x+=sin(time*.8+p.x*8.+p.z*5.)*.015*smoothstep(-.26,.45,p.y);
+        vec3 n=normalize(normal);
+        float l=dot(n,normalize(vec3(-.2,.87,.38)));
+        c=color*(.46+.76*smoothstep(-.45,.92,l));
+        c+=vec3(.24,.48,.47)*max(0.,n.y)*caustic(p.xz+p.y*.48);
+        c=mix(c,vec3(.004,.27,.46),smoothstep(0.,6.,-p.z));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`
-      uniform float t,calm,sunset;
-      uniform vec3 ripple;
-      varying vec3 P;
-      void main(){
-        float d=-P.z;
-        vec2 q=P.xz*vec2(8.,26.);
-        float f=sin(q.x+sin(q.y*.45+t)+t*.8)*sin(q.y-t)+.54*sin(2.*q.x+q.y+t*2.);
-        vec3 c=mix(vec3(.016,.75,.69),vec3(.007,.22,.64),smoothstep(0.,5.,d));
-        c=mix(c,vec3(.176,.16,.64),.66*sunset);
-        f*=1.-.945*calm;
-        c+=.046*sin(8.*d+q.x*.32+t)*(1.-calm);
-        c+=.079*smoothstep(.1,.25,f);
-        c=mix(c,vec3(.57,1.,1.),smoothstep(1.06,1.14,f));
-        float nearBoat=length((P.xz-vec2(-.1,-.38))*vec2(1.8,4.));
-        c*=.64+.36*smoothstep(.6,.9,nearBoat);
-        c+=.36*(1.-smoothstep(.015,.082,abs(nearBoat-.99+.04*f)));
-        float r=length(P.xz-vec2(ripple.x,0.));
-        float edge=abs(r-ripple.y*2.3);
-        float wave=1.-smoothstep(.014,.058,edge);
-        wave+=.6*(1.-smoothstep(.008,.035,abs(edge-.117)));
-        c+=vec3(1.,1.,.45)*wave*ripple.z*(1.-smoothstep(.65,1.,ripple.y));
-        c=mix(c,vec3(.19,.76,.92),smoothstep(5.,20.,d));
-        gl_FragColor=vec4(c,1.);
-        ${finish}
-      }`
-  }),0,-.245,0);
+    fragmentShader:`varying vec3 c;void main(){gl_FragColor=vec4(c,1.);
+      ${finish}
+    }`,
+  }));
 }
 
-export function bay(world,inside,time) {
-  const ripple={value:new Vector3()},calm={value:0},sunset={value:0};
-  // Sun, layered blue sky and broad rays, at depth so both eyes share the vista.
-  mesh(world,new SphereGeometry(35,32,16),new ShaderMaterial({
-    ...stencil,side:BackSide,uniforms:{sunset},
-    vertexShader:`
-      varying vec3 P;
-      void main(){P=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);}
-    `,
-    fragmentShader:`
-      uniform float sunset;
-      varying vec3 P;
-      void main(){
-        vec3 dir=normalize(P);
-        float h=smoothstep(-.023,.25,dir.y);
-        vec3 c=mix(vec3(.83,.965,.93),vec3(.008,.49,.985),pow(h,.46));
-        c=mix(c,mix(vec3(1.,.36,.135),vec3(.19,.055,.49),h),sunset);
-        vec2 q=dir.xy-vec2(-.404,.055-.05*sunset);
-        float d=length(q);
-        c+=vec3(.23,.10,0.)*(1.-smoothstep(0.,.29,d));
-        c+=.037*smoothstep(-.04,.04,sin(16.*atan(q.y,q.x)))*(1.-smoothstep(.09,.48,d));
-        c=mix(c,vec3(1.,.86,.27),1.-smoothstep(.052,.053,d));
-        gl_FragColor=vec4(c,1.);
-        ${finish}
-      }`,
-  }));
-  sea(world,time,calm,ripple,sunset);
-  const scene=paint();
-  for(let j=0;j<12;j++){
-    const x=(j-5.5)*1.54,y=.56+.23*Math.sin(j*2.3);
-    for(let i=0;i<5;i++){
-      const r=.17+.22*Math.sin(i*Math.PI/4);
-      scene.add(oval(r*1.45,r*.6,r,10),0xffffff,x+.32*(i-2),y+r*.28,-9.6);
+export function reef(root,w,h,time){
+  water(root,time,h);garden(root,time,w,h);
+  const geo=mergeGeometries([
+    painted(oval(.095,.044,.025,8),0x156fa7,0,0,0),
+    painted(new ConeGeometry(.05,.075,4),0xf4c455,-.099,0,0,-Math.PI/2),
+  ]);
+  const shoal=new InstancedMesh(geo,new MeshBasicMaterial({vertexColors:true,...stencil}),19);
+  shoal.frustumCulled=false;root.add(shoal);
+  const m=new Object3D();
+  return (t,b)=>{
+    const dash=hold(b,95.5,98,117,127);
+    for(let i=0;i<shoal.count;i++){
+      const s=i<10?1:-1,a=i*2.41;
+      m.position.set(s*(Math.sin(.32*t+i*.12)*1.6-.6+i*.04+dash*4.5),
+        .22+.42*Math.sin(a)+.12*Math.sin(t+a)+dash*.70,-2.7-i*.094);
+      m.rotation.set(0,(s===1?0:Math.PI)+.27*Math.sin(t*6+a),.14*Math.sin(t*2+a)+s*.42*dash);
+      m.scale.setScalar(.67+.32*Math.cos(a));m.updateMatrix();shoal.setMatrixAt(i,m.matrix);
     }
-  }
-  for(let i=0;i<18;i++){
-    const h=.28+.64*(.5+.5*Math.sin(i*4));
-    scene.add(new ConeGeometry(1.3,h,7),i%2?0x46b4c7:0x2b9cad,(i-9)*1.34,h/2-.27,-10);
-  }
-  // Headlands, palms and a striped lighthouse.
-  for(const side of [-1,1]){
-    const x=side*2.13,z=-3.25;
-    scene.add(oval(1.03,.14,.67),0xffd995,x,-.22,z);
-    for(let i=0;i<7;i++)scene.add(oval(.265,.154,.24,10),i%2?0x1abc81:0x57d842,x-.71+i*.23,-.112+.079*Math.sin(i*7),z-.11);
-    const palm=x+side*.34;
-    scene.add(new CylinderGeometry(.031,.06,.65,7),0xad652a,palm,-.006,z+.25,.17*side);
-    for(let i=0;i<7;i++){
-      const a=i*tau/7;
-      scene.add(oval(.25,.041,.094,10).rotateZ(-.3).rotateY(a),i%2?0x88d725:0x14a961,
-        palm-.055*side+.16*Math.cos(a),.274+.03*Math.sin(a),z+.25-.159*Math.sin(a));
-    }
-    if(side<0){
-      const l=x+.33;
-      for(let i=0;i<5;i++)scene.add(new CylinderGeometry(.146-.012*(i+1),.146-.012*i,.103,12),i%2?coral:cream,l,-.08+i*.103,z+.21);
-      scene.add(new CylinderGeometry(.116,.114,.037,12),ink,l,.407,z+.21);
-      scene.add(new CylinderGeometry(.07,.07,.114,12),gold,l,.472,z+.21);
-      scene.add(new ConeGeometry(.143,.117,12),coral,l,.581,z+.21);
-    }
-  }
-  scene.at(world,inside);
-  const deck=group(world,-.067,-.088,-.37);
-  const boat=group(deck);
-  const bulbs=lit(0x67fff6,true);
-  for(let j=0;j<13;j++)scene.add(oval(.012,.012,.012,8),cream,(j-6)*.064,.018,.118);
-  scene.at(deck,bulbs);
-  return {deck,boat,update(t,state,act,b){
-    const time=state.time,kick=Math.max(act.kicks[0],act.kicks[1]);
-    calm.value=smooth((time-cues.calmStart)/1.2)*(1-smooth((time-cues.turnUp)/1.6));
-    sunset.value=smooth((time-94)/5)*(1-smooth((time-cues.turnUp)/4));
-    ripple.value.set(.11*act.drumSide,act.travel,act.wavePower);
-    bulbs.color.setHex(state.powered?gold:0x67fff6).multiplyScalar(.58+kick+state.charge*(.66+.49*Math.cos(b*tau)));
-    const bob=1-calm.value;
-    deck.position.y=-.088+.011*Math.sin(t*2)*bob+.018*kick;
-    deck.rotation.z=.023*Math.sin(t*1.5)*bob+.035*kick*act.drumSide;
-    deck.rotation.x=.017*Math.cos(t*1.8)*bob;
-  }};
+    shoal.instanceMatrix.needsUpdate=true;
+  };
 }
