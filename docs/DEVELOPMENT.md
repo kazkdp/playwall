@@ -86,4 +86,5 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - Animal attack: a dragonfly, not a bird. Feathers never looked good here; lacquer, facet eyes and glass wings do, and 30 cm is enough to scare a mushroom without filling the player's view.
 - The beetle is the rescue you solve by moving the trouble, not the mushrooms. It is never hurt: it is carried off or turned round.
 - The frog swallows somebody only to spit them out at once. It is a joke, not a loss, and the pull always wins, however gentle.
+- The acorn only works as a chase because somebody trips first: everyone can outrun it, and the one on the ground is who the player runs to.
 - The wind blows away from the player: nothing flies at the face, and the ones left hanging look at the player over the rim.
