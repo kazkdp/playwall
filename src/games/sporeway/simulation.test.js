@@ -257,6 +257,8 @@ test('a palm alone can carry a traveller into the arrival without any constructi
   const s=create(),a=s.folk[0],p=s.track.exit.start.clone();p.z-=.06;
   board(s,a,s.palms[0]);run(s,170,[hand(p)]);assert.equal(a.mode,'done');
 });
+// A lock that sprang open waits for the player.
+const mend=s=>{const t=s.trouble;if(t?.mode==='loose'&&t.time>2)turnAll(s)};
 test('all authored crossings, assisted gap and replay arrangements can finish',()=>{
   assert.ok(levels.length>=12);
   const pose=travellers(new Group(),{}),s=create(),world=s.world,skies=[],worlds=world.villages.length;
@@ -267,7 +269,7 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
     const original=village.residents.slice();
     build(s);
     for(let j=0;j<1400 && s.phase!=='celebrate';j++){
-      advance(s,.05);pose(s);
+      advance(s,.05);mend(s);pose(s);
     }
     assert.equal(s.arrived,s.def.count,s.def.name);
     assert.equal(village.count,before+s.arrived);
@@ -1112,7 +1114,7 @@ test('a short crossing still works for everything that turns or swings',()=>{
   assert.ok(layout.compact);
   for(const [level,def] of levels.entries())if(def.wheels||def.vine||def.stones||def.fan||def.winder||def.zip){
     const s=simulation(layout,()=>{},level);build(s);
-    for(let i=0;i<4000&&s.phase!=='celebrate';i++)run(s,1);
+    for(let i=0;i<4000&&s.phase!=='celebrate';i++){run(s,1);mend(s)}
     assert.equal(s.arrived,def.count,def.name);
   }
 });

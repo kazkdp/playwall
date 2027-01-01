@@ -4,10 +4,12 @@ import { beetle } from './beetle.js';
 import { frog } from './frog.js';
 import { acorn } from './acorn.js';
 import { rain } from './rain.js';
+import { slip } from './slip.js';
+import { hail } from './hail.js';
 
 // What can go wrong, by the name a row in levels.js gives as `trouble`. Each
 // has `step(s,t,dt)`. `t.mode` starts at 'wait' and ends at 'done'.
-export const kinds={wind,dragonfly,beetle,frog,acorn,rain};
+export const kinds={wind,dragonfly,beetle,frog,acorn,rain,slip,hail};
 
 export function trouble(def){
   const kind=def.trouble;
