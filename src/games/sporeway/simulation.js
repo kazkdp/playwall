@@ -163,12 +163,11 @@ function findLanding(s,a){
   // The playable lips extend farther towards the centre of the room
   // than towards the outer rail. Both banks mirror with the surveyed lane.
   const side=(a.p.x-l.x)*l.sign;
-  const narrow=s.world.map!==2;
-  const half=narrow?.225:.247;
+  const half=.225;
   if(Math.abs(side+.116)<=half+.012){
     const home=a.p.z>l.depth*.5,e=home?exit:entry;
     const z=home?l.depth-a.p.z:a.p.z;
-    const front=l.sill-(narrow?Math.min(.055,l.sill*.6)*ease((Math.abs(side)-.064)/.233):0);
+    const front=l.sill-Math.min(.055,l.sill*.6)*ease((Math.abs(side)-.064)/.233);
     if(z>=-.02 && z<=front+.017){
       const depth=clamp(z,.012,front-.008);
       tmp.set(l.x+l.sign*clamp(side,-.116-half+.037,half-.153),l.y,home?l.depth-depth:depth);

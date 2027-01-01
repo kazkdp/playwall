@@ -1,4 +1,4 @@
-// Small joinery and plants shared by the Hollow and the Meadow: windows,
+// Small joinery and plants of the Meadow: windows,
 // lanterns, railed walks, doors, chimneys and their smoke.
 import { ShaderMaterial } from 'three';
 import { Clay,TAU } from './craft.js';

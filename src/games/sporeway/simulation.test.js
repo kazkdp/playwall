@@ -595,14 +595,12 @@ test('a bird alarm splits the queue and a cap pinch rescues the victim mid-fligh
 for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Lily Ocean',0,'Ocean','Turban shell','Lotus home','Lotus door'],
   ['Honeycomb Heights',5,'Hive','Honey falls','Comb city','Hive door'],
-  ['Bluebell Hollow',10,'Hollow','Moonwater mill','Bluebell belfry','Hollow door'],
+  ['Bluebell Hollow',10,'Hollow','Fallen bell','Bulb home','Hollow door'],
   ['Dandelion Meadow',15,'Meadow','Pollen post','Seed roost','Seed door'],
 ]){
 test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
   const layouts=[[-1,1.22,2.8],[1,1.22,2.8]];
-  // A narrow, right-hand lane puts the mill stair closest to the queue.
-  if(bank==='Hollow')layouts.push([-1,.68,.55]);
   for(const [side,width,z1] of layouts){
     const l=survey(width,.75,V(.15*side,.22,.92),{scanned:true,z1,floorY:-1.25});
     const root=new Group(),banks=woodland(root,l,{});
@@ -630,7 +628,7 @@ test(`${name} keeps both shelves on the sockets and a clear arch to the final fo
         const lift=grove.material.uniforms.lift?.value??0;
         assert(Math.abs(grove.getWorldPosition(V()).y+lift-p.y)<1e-6);
         // Probe the fixed arch across the width and height of a traveller.
-        const offsets=bank==='Hollow'&&!arrival?[-.07,-.038,0,.038,.07]:[-.038,0,.038];
+        const offsets=[-.038,0,.038];
         for(const offset of offsets)for(const h of [.006,.055,.103]){
           const ray=new Raycaster(V(l.x+offset,l.y+h,arrival?l.depth:0),V(0,0,arrival?1:-1));
           const hit=ray.intersectObject(grove)[0];
@@ -1080,6 +1078,25 @@ test('three settlers ride the bumblebee behind the glass and clear of the door',
       assert(p.z>l.depth+.35);
       assert(Math.abs(p.x-l.x)>.1||p.z>l.depth+.33);
       assert(Math.hypot(p.x-l.sign*bee.x,p.z-(l.depth-bee.z))<.13);
+    }
+  }
+  assert(seen>2000&&waves>50);
+});
+
+test('the snail carries three settlers round the hollow, clear of the bulb',async()=>{
+  const {outing,amble}=await import('./homeward.js');
+  const s=create(10),l=s.layout,x=Math.abs(l.x),ride=outing(2,x),p=V(),snail=V(),actor={};
+  s.world.villages[2].residents=[0,1,2].map(id=>({id,ready:3}));
+  let seen=0,waves=0;
+  for(let time=4;time<180;time+=.1){
+    s.world.time=time;
+    const yaw=amble(time,snail);
+    // Nose, middle and tail all pass the bulb, which is .40 m wide at the turf.
+    for(const k of [.2,0,-.2])assert(Math.hypot(snail.x+k*Math.sin(yaw)-x,snail.z+k*Math.cos(yaw)+.462)>.43);
+    for(let i=0;i<3;i++){
+      if(!ride(s,i,actor,p))continue;
+      seen++;waves+=actor.wave;
+      assert(Number.isFinite(actor.yaw)&&p.z>l.depth+.35);
     }
   }
   assert(seen>2000&&waves>50);

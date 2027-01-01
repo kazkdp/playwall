@@ -9,7 +9,7 @@ Aim for a miniature place you can imagine exploring at a traveller’s height. G
 - Start from what three.js draws best, then invent the world around it.
 - Fuller. If it is dandelions, go massive. Put the effort into light, air, wind and subtlety.
 
-The Lily Ocean (crossings 1–5) and Honeycomb Heights (6–10) are made this way. The other two still hold a mill, a workshop and cottages from before.
+The Lily Ocean (crossings 1–5), Honeycomb Heights (6–10) and Bluebell Hollow (11–15) are made this way. Dandelion Meadow still holds a workshop and cottages from before.
 
 ### What the Lily Ocean showed
 - Skies computed per pixel along the view ray feel endless and stay sharp. A dome with a painting does not.
@@ -31,6 +31,14 @@ The Lily Ocean (crossings 1–5) and Honeycomb Heights (6–10) are made this wa
 - Keep honey gold all the way through. Red in the thick parts looked like meat.
 - Let limbs run on into haze and another tree. Seen from the side, anything that just ends at the window edge gives the set away.
 - Lit windows need neighbours: lamps in loose groups look lived in, evenly scattered ones look like noise.
+
+### What Bluebell Hollow showed
+- One good flower is a whole world. The same six-petal bell is a flower in the turf, a lamp overhead and the door the party walks out of.
+- Thin things with a light inside beat painted houses. Petals and bulb skin glow amber in the middle and stay blue or rose at the rim. Dim the surface where the lamp burns, or it turns to pastel.
+- Let the ground fall away behind the path and climb again. The far slope faces the player, so a carpet of flowers reads as endless. Mist in the dip hides where detail thins out.
+- Real small flowers with real stems, sorted near to far, look fuller than any texture. Beyond 5 m three cones on a stem are enough.
+- The cut through the turf gives the lower half of the window its own place: roots, lit bulbs, glowing caps.
+- Tried and removed: a furry dormouse and pale moths. Both looked like cut-outs beside the plants.
 
 ## What the five Quest views taught us
 Seen in the Lantern Grove, which Honeycomb Heights has replaced. The lessons still hold.
@@ -65,15 +73,15 @@ The playable ledge extends farther inwards than outwards from the walking lane. 
 
 ## Give arrivals somewhere to go
 
-Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The lantern tree and belfry fall into shade. The comb hall and the roost fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
+Credit the rescue 18 cm beyond the glass. Keep the traveller at full size and continue the same stride until their backpack has passed behind the inner wall. The comb hall, the bulb and the roost fill with amber light. Seal the underside as well as the sides so a low view cannot see the last step.
 
-The first three arrivals in each valley keep their cap, size and luggage throughout the session. They emerge from a covered walk, pause to face the player, wave in turn and head back under cover. The first outing starts 1.4 seconds after the third rescue. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
+The first three arrivals in each valley keep their cap, size and luggage throughout the session. In the Meadow they emerge from a covered walk, pause to face the player, wave in turn and head back under cover. Elsewhere something carries them past. The first outing starts 1.4 seconds after the third rescue. Measure each step along the same planks the scenery uses. Keep the rail below eye level and the walkers behind the glass.
 
 | World | Where to look |
 | --- | --- |
 | Lily Ocean | They ride the dugout canoe round the lotus and wave from the open water. |
 | Honeycomb Heights | They ride a bumblebee round the combs and wave as it passes the glass. |
-| Bluebell Hollow | Look through the gap beside the belfry, above the water. |
+| Bluebell Hollow | They ride a snail round the turf beside the bulb, one on top of its shell. |
 | Dandelion Meadow | The party descends the sagging bridge from the seed roost toward the lofts. |
 
 ## Time, weather and village life
@@ -84,7 +92,7 @@ Each valley has five connected periods of light. The simulation advances the sky
 | --- | --- | --- |
 | Lily Ocean | Dusk, nightfall, stars, a shower, dawn | The giant in the water, rain rings, glowing plankton where the wind passes, light in the leaf veins and falling stars after dark, a manta and her calf, slow swells, drips and a far whale |
 | Honeycomb Heights | Afternoon, rain, gold, dusk, lantern night | Sun fingers through the boughs, pools of light sliding over the honey, slow drips, more windows lit each time somebody gets home. Listen for the bumblebee, then night insects. |
-| Bluebell Hollow | Twilight, moonrise, rain, clearing skies, starlight | Ripples, reflected light, flexing petals, water beating against the paddles, frogs and a brass bell on arrival |
+| Bluebell Hollow | Rose dusk, moonrise, rain, clearing skies, starlight | A huge moon climbing out of the flowers, mist sliding through the valley, wind crossing the carpet in waves, more bells lit each time somebody gets home. Every arrival rings them. Frogs and tiny far bells. |
 | Dandelion Meadow | Morning, bright sun, breeze, golden hour, sunset | Staggered grass ridges, seed filaments glowing against the light, stronger wind in the grass and a final wash of gold |
 
 Use the six shared boundaries per valley in daylight.js for changes to the sky. The light and weather values also drive the travelling party, timber, shadows, rain, mist and spatial audio. Keep the golden socket markers legible in the darkest part of each world. The simulated mist lives on opaque surfaces. The moving shadows use the existing flat contact meshes.
@@ -101,16 +109,6 @@ The first rescue lights a home. Three start the village walk, five bring chimney
 ## Applying the lessons
 
 **Both banks · ground contact.** In `grove-floor.js` a dark continuous bank backs overlapping rock courses. Turf follows each rock’s actual contour. Ground roots, streaks of moss on the supports and shadow under the shelf soften the boundary with the real floor. Check the full reveal from a low eye position for gaps and coplanar faces.
-
-## Bluebell Hollow · crossings 11–15
-
-**Why the change.** The old hollow used a smaller fallback window. Its cabin and bridge were legible, but the ground stopped in midair and most bluebells were hidden at the sides. Extend both banks to the floor. Keep the water below the path and the strongest flower silhouettes against open sky.
-
-**Moonwater mill.** Follow the timber sluice down to the wheel and the pool of pink water lilies. The wheel turns with the shared wind. The drying loft above has a wraparound gallery and a stair to the departure pier. Keep the stair clear of the narrowest right-hand lane. The approach has to stay level through the full 710 mm queue.
-
-**Belfry.** A warm passage under the clock leads into the village. The clock hand turns, the brass bell swings on each delivery and the cottage windows brighten as the party arrives. Seven houses are linked by sagging rope walks. Use the shared homeward.js path for the settlers and the planks under their feet. Measure both from the fixed sill and mirror them together.
-
-**From below.** Real six-lobed bells flare out around gold stamens. Small sprays emerge among the rocks and roots beside a narrow overflow. Keep all the recessed geometry behind the glass and fit the foreground to the available sill depth. Water reflections and splashes use opaque surfaces. The low setting keeps the wheel, belfry, walks and main flowers, trimming distant foliage and fireflies.
 
 ## Dandelion Meadow · crossings 16–20
 

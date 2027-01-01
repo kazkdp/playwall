@@ -256,7 +256,7 @@ export function travellers(root,uniforms){
     mist.value=scene.mist;
     if(map===0)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
-    if(map===2)recess.value.set(.036,.011,.022,l.depth+.288);
+    if(map===2)recess.value.set(1.2,.62,.21,l.depth+.262);
     if(map===3)recess.value.set(1.24,.55,.13,l.depth+.247);
     for(const a of s.folk){
       if(a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
