@@ -1,6 +1,6 @@
 import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
-import { audioOut,disposeGame } from '../kit.js';
+import { audioOut,disposeGame,oneWorld } from '../kit.js';
 import { group } from './craft.js';
 import { V,survey,furnitureInGlass,viewer,clamp,ease } from './layout.js';
 import { simulation,advance,start } from './simulation.js';
@@ -67,7 +67,7 @@ export default {
     return {
       state,warmMaterials,
       // Words for the readout above the play area (src/readout.js).
-      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}`}),
+      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}${oneWorld()?', one world':''}`}),
       opened(){
         if(playing||state.phase==='disposed')return;
         playing=true;audioBus.open();calmScreen(true);
