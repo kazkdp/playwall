@@ -8,7 +8,7 @@ import { CORE } from './garden.js';
 // drawn as real ice: each facet bends the sky behind it and mirrors the sky in
 // front, so it changes with every move of the head.
 export const ICE=-.056,SLAB=.062;
-export const SNOW=1,SPIRE=2,GLASS=3,FERN=4,DECK=6,HALL=7,DOOR=8,PEAK=9,WHALE=10,MARIMO=11,FLAKE=12,BUBBLE=13,CUT=14,BLOCK=15;
+export const SNOW=1,SPIRE=2,GLASS=3,FERN=4,DECK=6,HALL=7,DOOR=8,PEAK=9,WHALE=10,MARIMO=11,FLAKE=12,BUBBLE=13,CUT=14,BLOCK=15,TUNNEL=16;
 
 // What is frozen into the lake, as one tileable picture: long cracks, a finer
 // net of them, and bubbles caught on their way up.
@@ -122,9 +122,9 @@ const lamps=`
   vec3 heartAt(){return vec3(foot.x,.09,mix(-1.25,-.26,home));}
   vec3 skyLight(vec3 n){
     float dark=sunPath.w;
-    vec3 soft=mix(vec3(.34,.40,.58),vec3(.022,.040,.098),pow(dark,.6))*(.66+.34*n.y);
+    vec3 soft=mix(vec3(.34,.40,.58),vec3(.022,.040,.098),pow(dark,.6))*(.50+.42*n.y);
     vec3 moon=vec3(.088,.130,.215)*max(0.,dot(n,normalize(vec3(-.50,.62,.60))))*mix(.9,1.,dark);
-    vec3 green=vec3(.010,.140,.105)*lights()*(1.+.4*flare)*max(0.,.25+dot(n,normalize(vec3(.12,.62,-.78))));
+    vec3 green=vec3(.008,.185,.135)*lights()*(1.+.4*flare)*max(0.,.25+dot(n,normalize(vec3(.12,.62,-.78))));
     vec3 low=mix(vec3(.60,.30,.34),vec3(1.,.44,.28),sunPath.z)*max(0.,.15+dot(n,normalize(vec3(sunPath.x,.28,-.55))))*(1.-.90*pow(dark,.6));
     return soft+moon+green+low;
   }
@@ -259,6 +259,75 @@ export function lakeMaterial(uniforms,test){
       }`});
 }
 
+// Frost grows over a pane in ferns, from the edge inwards. `q` is how far
+// along the edge and how far in, in metres, `soft` how much one pixel covers.
+const etching=`
+  float chance(float x){return fract(sin(x*12.9898+4.1)*43758.55);}
+  float etched(vec2 q,float cell,float soft){
+    float k=floor(q.x/cell),r=chance(k),len=cell*(1.1+2.2*r),t=q.y/len;
+    if(t<0.||t>1.)return 0.;
+    float u=abs(q.x/cell-k-.5+t*(chance(k+7.)-.5)*1.5),wide=.56*pow(1.-t,.8)*(.35+.65*smoothstep(0.,.3,t));
+    float aa=soft*9./cell,line=(q.y-u*cell*.9)/cell*9.;
+    float barb=mix(smoothstep(.30-aa,.30+aa,abs(fract(line)-.5)),.26,smoothstep(.2,.7,aa));
+    return max(smoothstep(.07+aa*.1,.02,u),barb*smoothstep(wide,wide*.72,u))*smoothstep(1.,.72,t);
+  }
+  // A pane of the lake itself, lifted out and laid down as a doorstep. Snow
+  // lies along its sides, frost grows in from there, and where everybody
+  // walks it is polished until the door shines in it.
+  vec3 pane(vec3 p,vec3 d,vec3 n,vec3 lux,vec2 kind,float grain,float nap){
+    float dark=sunPath.w,side=p.x-foot.x+.114,lane=p.x-foot.x,up=smoothstep(.35,.80,n.y);
+    float bend=clamp((abs(side)-.150)/.115,0.,1.);
+    float inSide=.235-abs(side),inFront=foot.z-p.z-foot.z*.55*(1.-sqrt(1.-bend*bend));
+    vec3 tint=mix(vec3(.72,.92,1.02),vec3(.32,.66,.68),dark)*(1.+.35*lights()*flare);
+    vec3 snow=vec3(.80,.89,1.)*skyLight(vec3(n.x*.8,max(.2,n.y),n.z*.8))*(.82+.28*nap);
+    vec3 into=refract(d,n,.763);
+    vec2 go=into.xz/max(.28,abs(into.y));
+    float shade=texture2D(cloudy,p.xz*1.3+go*.05).g;
+    vec3 c=mix(vec3(.003,.040,.070),vec3(.010,.185,.215),shade)*mix(1.35,.90,dark);
+    // Sharp cracks on top, each a pale sheet that hangs down into the ice.
+    vec2 q=p.xz*1.55+.7;
+    float fine=texture2D(frozen,q*1.7+.3).g;
+    c+=tint*(vec3(.55,.82,.90)*(.60*smoothstep(.42,.95,texture2D(frozen,q).r)+.16*smoothstep(.4,1.,fine))
+      +vec3(.05,.34,.38)*(texture2D(frozen,q+go*.030).r*.62+texture2D(frozen,q+go*.065).r*.36)
+      +vec3(.40,.72,.76)*(texture2D(frozen,q*2.3+go*.06+.37).b*.30+texture2D(frozen,q*3.1+go*.14+.71).b*.18)*smoothstep(.45,.66,grain));
+    // The sawn edge lets the light out.
+    float rimmed=smoothstep(.0,.10,kind.x)*(1.-up);
+    vec3 cut0=mix(vec3(.16,.62,.68),vec3(.015,.20,.29),clamp(kind.x*1.1,0.,1.))*mix(.95,.46,dark)*(.65+.6*grain);
+    cut0+=tint*(smoothstep(.35,1.,texture2D(frozen,vec2(p.x+p.z,p.y*1.2+.1)*4.1+d.xy*.06).r)*.20+.30*texture2D(frozen,vec2(p.x-p.z,p.y)*6.+d.xy*.16).b*smoothstep(.4,.7,grain));
+    c=mix(c,cut0,rimmed*smoothstep(-.75,-.30,n.y));
+    if(n.y<-.2)c=c*1.25+vec3(.010,.095,.100)*(.6+1.3*shade)*mix(1.2,.8,dark);
+    vec3 r=reflect(d,n);
+    float mirror=.055+.72*pow(1.-clamp(-dot(d,n),0.,1.),3.4);
+    c=mix(c,glimpse(normalize(vec3(r.x,abs(r.y)+.02,-abs(r.z)))),mirror*.85);
+    if(up>.01&&r.z<-.04){
+      float wall=mix(-1.35,-.11,home);
+      vec2 at=(p+r*(wall-p.z)/r.z).xy-vec2(foot.x,0.);
+      at.x+=.016*(grain-.5)+.010*(nap-.5);
+      float gate=smoothstep(.060,-.050,length(vec2(at.x,max(0.,at.y-mix(.06,.10,home))))-mix(.15,.085,home));
+      float hut=smoothstep(.06,-.12,length(at+vec2(0.,.05))-mix(.24,.42,home));
+      float shine=max(gate*mix(.85,.55,home),hut*.24)*min(1.,mirror*1.3+.22)*up;
+      c=mix(c,vec3(1.,.40,.085)*(.45+.35*welcome+.25*dark),shine);
+    }
+    c+=doorLight(p,n,26.)*.20;
+    // Two people came this way on skates.
+    float trail=p.z*9.,off=lane+.012*sin(trail*.7),soft=fwidth(p.x)+fwidth(p.z);
+    float mark=max(smoothstep(.0012+soft,.0004,abs(off-.021-.010*sin(trail))),smoothstep(.0012+soft,.0004,abs(off+.020-.008*sin(trail*1.3+2.))))*min(1.,.0016/soft);
+    c+=snow*mark*.40*up;
+    // Frost, thick at the edge and worn away in the middle.
+    float ferns=0.;
+    if(up>.01){
+      ferns=max(etched(vec2(p.z+.3*sign(side),inSide),.036,soft),.75*etched(vec2(p.z*1.1+.62,inSide*1.5),.023,soft));
+      ferns=max(ferns,max(etched(vec2(p.x+3.,inFront),.030,soft),.75*etched(vec2(p.x*1.1+5.,inFront*1.6),.019,soft)));
+    }
+    float rime=smoothstep(.060,.0,min(inSide,inFront*1.3)+.030*(grain-.5));
+    float worn=smoothstep(.055,.10,abs(lane)+.05*(grain-.5));
+    float film=(.10+.16*smoothstep(.45,.75,grain))*worn;
+    c=mix(c,snow,clamp(film+ferns*.62+rime*.35,0.,1.)*up);
+    c=mix(c,snow+doorLight(p,n,17.)*.8,smoothstep(.10,.55,kind.y+.3*(nap-.5))*smoothstep(-.1,.25,n.y));
+    return c;
+  }
+`;
+
 const motion=`
   float tag0=floor(part+.5),seed0=fract(part+.5);
   if(tag0==${FERN}.){
@@ -270,7 +339,7 @@ const motion=`
     p.y+=.55-1.5*u;
     p.x+=.10*sin(clock*.55+s)+.05*sin(clock*1.3+s*3.)+wind*.35*(u-.5);
     p.z+=.10*cos(clock*.43+s);
-    if(p.y<${ICE}+.01)p.y-=40.;
+    p.y=max(p.y,${ICE}+.01);
   }else if(tag0==${BUBBLE}.){
     float s=seed0*61.,u=fract(clock*(.05+.02*fract(s*3.))+s);
     p.y=mix(p.y,${ICE}-${SLAB}-.01,u);p.x+=.02*sin(clock*1.7+s+u*9.);
@@ -282,7 +351,13 @@ const motion=`
     p=vec3(whale.x+p.x*cos(a)+p.z*sin(a),p.y+whale.w,whale.y-p.x*sin(a)+p.z*cos(a));
     n=vec3(n.x*cos(a)+n.z*sin(a),n.y,-n.x*sin(a)+n.z*cos(a));
   }
-  if(tag0>=${WHALE}.&&tag0!=${CUT}.)local=p;
+  if(tag0>=${WHALE}.&&tag0<${CUT}.)local=p;
+`;
+const flaws=`
+  float flaws(vec2 q,vec2 slip,float grain){
+    vec4 near0=texture2D(frozen,q*1.2+slip*.03);
+    return near0.g*.55+texture2D(frozen,q*1.7+slip*.085+.4).r*.55+.75*near0.b*smoothstep(.45,.7,grain);
+  }
 `;
 const skin=`
   vec3 p=local,d=normalize(ray);
@@ -295,7 +370,7 @@ const skin=`
   if(dot(n,d)>0.)n=-n;
   float face=clamp(-dot(n,d),0.,1.),edge=pow(1.-face,3.);
   vec3 lux=skyLight(n);
-  if(tag==${SPIRE}.||tag==${GLASS}.||tag==${DOOR}.||tag==${BLOCK}.){
+  if(tag==${SPIRE}.||tag==${GLASS}.||tag==${BLOCK}.){
     // c0: which facet (or how thick), height from root to tip, lamp + shade.
     float lamp=floor(c0.b),shade=fract(c0.b),t=c0.g;
     bool flat0=tag==${SPIRE}.;
@@ -327,18 +402,28 @@ const skin=`
     // Flaws and feathers frozen inside, at two depths.
     vec2 q=flat0?vec2(c0.r*.16+shade*3.,p.y*.52):p.xy*.8+p.z*vec2(.5,.3);
     vec2 slip=into.xy/max(.35,abs(dot(into,n)));
-    vec4 near0=texture2D(frozen,q*1.2+slip*.03);
-    float flaw=near0.g*.55+texture2D(frozen,q*1.7+slip*.085+.4).r*.55+.75*near0.b*smoothstep(.45,.7,grain);
+    float flaw=flaws(q,slip,grain);
     float milk=smoothstep(.55,.95,grain*.7+.5*(1.-t)*(flat0?1.:.4));
     c+=(flaw*.38+milk*.14)*(lamp>.5&&!flat0?.5:1.)*(lux+.02)*vec3(.75,1.,1.05);
     // Somebody has a light on in there.
     if(lamp>.5){
       float on=lamp<1.5?1.:.10+.90*max(weather.w,smoothstep(lamp-2.85,lamp-2.,weather.z));
       float core=flat0?exp(-pow((t-.20)*3.3,2.))*(.35+.65*face):exp(-dot(p-heartAt(),p-heartAt())*mix(5.,15.,home))*(.30+.70*face);
-      if(tag==${BLOCK}.)core=exp(-dot(p-heartAt(),p-heartAt())*7.5)*(.35+.65*max(0.,-dot(d,wave)))*(.45+1.0*own)*(1.-.75*joint);
-      if(tag==${DOOR}.)core=.62+.25*face-.9*p.y;
-      c+=vec3(1.,.38,.075)*core*on*(.50+.55*dark+.45*welcome)*(1.+.5*flaw)*(.93+.07*sin(clock*1.7+lamp*3.));
-      c+=vec3(.90,.20,.16)*core*core*on*.18;
+      if(tag==${BLOCK}.)core=exp(-dot(p-heartAt(),p-heartAt())*7.5)*(.35+.65*max(0.,-dot(d,wave)))*(.95+.75*own)*(1.-.75*joint);
+      if(tag==${BLOCK}.){
+        // Whoever has come home goes about in there. One shadow each.
+        float wide=0.;
+        for(int i=0;i<3;i++){
+          float f=float(i),here=smoothstep(f+.3,f+1.,weather.z);
+          vec2 q=vec2(p.x-foot.x-(f<.5?-.215:f<1.5?.205:-.300)-.022*sin(clock*(.21+.05*f)+f*2.),p.y-.006-.003*abs(sin(clock*1.7+f)));
+          float cap0=length(vec2(q.x,(q.y-.062)*(q.y<.062?3.:1.25))),stem=max(abs(q.x)-.014,abs(q.y-.030)-.034);
+          wide=max(wide,here*max(smoothstep(.040,.026,cap0),smoothstep(.012,-.004,stem)));
+        }
+        core*=1.-.62*wide;
+      }
+      c*=1.-.85*min(1.,core*on*1.5);
+      c+=mix(vec3(1.,.22,.030),vec3(1.,.37,.065),min(1.,core*1.3))*core*on*(.50+.55*dark+.45*welcome)*(1.+.5*flaw)*(.93+.07*sin(clock*1.7+lamp*3.));
+      c+=vec3(.90,.30,.06)*core*core*on*.20;
     }
     if(joint>0.)c=mix(c,vec3(.80,.90,1.)*lux+vec3(1.,.46,.14)*.16*(.4+dark)*exp(-dot(p-heartAt(),p-heartAt())*9.),joint*.85);
     vec3 r=reflect(d,wave);
@@ -353,12 +438,12 @@ const skin=`
       float hoar=smoothstep(.30,.0,t+.20*(grain-.5))*.75;
       c=mix(c,vec3(.78,.90,1.)*lux*(.75+.4*nap),hoar);
     }
-    float cap=smoothstep(.62,.86,n.y+.28*(grain-.5)+(tag==${GLASS}.?.10:tag==${BLOCK}.?.02:0.))*step(.5,1.-step(.5,float(tag==${DOOR}.)));
+    float cap=smoothstep(.62,.86,n.y+.28*(grain-.5)+(tag==${GLASS}.?.10:tag==${BLOCK}.?.02:0.));
     c=mix(c,vec3(.84,.91,1.)*skyLight(vec3(0.,1.,0.))*(.86+.2*nap),cap*.94);
-  }else if(tag==${SNOW}.||tag==${DECK}.||tag==${PEAK}.){
+  }else if(tag==${SNOW}.||tag==${PEAK}.){
     // Fine ripples left by the wind, blue in the hollows.
     float ripple=sin(p.z*36.+p.x*9.+9.*grain)*(1.-smoothstep(.6,2.6,away));
-    vec3 tone=mix(vec3(.60,.74,.97),vec3(.90,.94,1.),.45+.45*grain+.06*ripple);
+    vec3 tone=mix(vec3(.52,.68,.97),vec3(.90,.94,1.),.45+.45*grain+.06*ripple);
     if(tag==${PEAK}.){
       float rock=smoothstep(.72,.40,n.y+.50*(texture2D(cloudy,p.xy*.34+p.z*.1).g-.5));
       tone=mix(vec3(.80,.88,1.),vec3(.13,.17,.27),rock*.80);
@@ -368,40 +453,102 @@ const skin=`
       c=tone*lux*(.90+.14*nap+.05*ripple);
       c+=vec3(.06,.13,.24)*edge*(.5+lux);
       c*=mix(1.,c0.r,.75);
-      c+=tone*doorLight(p,n,tag==${DECK}.?17.:8.);
+      c+=tone*doorLight(p,n,8.);
+      // Crystals on the lake bed light the ground they stand on.
+      if(tag==${SNOW}.)c+=vec3(1.,.36,.07)*c0.g*(.30+.25*dark)*(.7+.6*grain);
       // Crystals that flash one at a time as the head moves.
       float close=1.-smoothstep(.8,2.2,length(ray));
-      if(close>.01){
+      if(close>.01&&n.y>.1){
         vec2 g1=(p.xz+p.y*vec2(.7,.4))*170.;float h=hash(floor(g1));
         float flash=pow(max(0.,sin(h*640.+dot(d,vec3(41.,67.,23.)))),22.);
         c+=vec3(.75,.92,1.)*step(.90,h)*flash*(1.-smoothstep(.18,.48,length(fract(g1)-.5)))*close*(.5+lux)*.8;
       }
-      if(tag==${DECK}.){
-        // A trodden lane, and soft shade under whoever waits at home.
-        float lane=p.x-foot.x;
-        c*=.90+.10*smoothstep(.03,.10,abs(lane));
-        float guest=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
-        float feet=length(vec2(p.x-foot.x+.093+guest*.076,1.3*(p.z-foot.z+.097)));
-        c*=mix(1.,.55+.45*smoothstep(.006,.034,feet),home);
-      }
     }
+  }else if(tag==${DECK}.){
+    c=pane(p,d,n,lux,c0.rg,grain,nap);
+    // Soft shade under whoever waits at home.
+    float guest=clamp(floor((foot.x-p.x-.093)/.076+.5),0.,2.);
+    float feet=length(vec2(p.x-foot.x+.093+guest*.076,1.3*(p.z-foot.z+.097)));
+    if(n.y>.5)c*=mix(1.,.45+.55*smoothstep(.006,.036,feet),home);
   }else if(tag==${FERN}.){
     // Hoarfrost feathers: white at the edge, lit right through by the sky.
     vec3 body=mix(vec3(.46,.68,.90),vec3(1.05,1.10,1.15),c0.g*.55+.45*c0.r);
     c=body*lux*(.30+1.05*c0.g*c0.g+.45*c0.r*c0.g+.2*nap);
-    c+=mix(vec3(.62,.34,.36)*(.3+sunPath.z),vec3(.02,.20,.17)*(.2+lights()),smoothstep(.2,.7,dark))*(.16+.50*pow(max(0.,dot(d,normalize(vec3(sunPath.x*.5,.34,-1.)))),3.))*body;
-    c+=body*edge*.16*(.4+lux*2.);
+    c+=mix(vec3(.62,.34,.36)*(.3+sunPath.z),vec3(.02,.20,.17)*(.2+lights()),smoothstep(.2,.7,dark))*(.30+.75*pow(max(0.,dot(d,normalize(vec3(sunPath.x*.5,.34,-1.)))),3.))*body;
+    c+=body*edge*.16*(.4+lux*2.)+body*lux*.45*smoothstep(.55,1.,c0.r);
     c+=body*doorLight(p,n,7.)*1.2;
     float close=1.-smoothstep(.8,2.4,length(ray));
     vec2 g1=(p.xy+p.z*vec2(.6,.5))*120.;float h=hash(floor(g1));
     c+=vec3(.8,.95,1.)*step(.86,h)*pow(max(0.,sin(h*640.+dot(d,vec3(41.,67.,23.)))),18.)*(1.-smoothstep(.18,.48,length(fract(g1)-.5)))*close*.55;
     if(p.z<0.)c*=.50+.50*smoothstep(0.,.16,p.y-(${ICE})+c0.g*.2);
+  }else if(tag==${DOOR}.){
+    // Staves of deep blue ice, so it is found at once in the amber wall. The
+    // round window has a snowflake for bars.
+    float stave=p.x*22.+.02,mid=fract(stave)-.5,own=chance(floor(stave));
+    vec3 m=normalize(n+vec3(.55*pow(abs(mid)*2.,4.)*sign(mid),0.,0.)+.12*(vec3(grain,nap,.5)-.5));
+    vec3 into=refract(d,m,.76);
+    c=mix(vec3(.006,.060,.150),vec3(.020,.190,.300),own*.5+.5*grain)*mix(1.25,.80,dark);
+    c+=vec3(.35,.70,.80)*(texture2D(frozen,p.xy*1.9+own*3.+into.xy*.04).r*.16+texture2D(frozen,p.xy*3.+own+into.xy*.09).g*.10)*(.4+lux*2.);
+    c+=c*lux*1.6;
+    c*=1.-.65*smoothstep(.43,.49,abs(mid));
+    vec3 r=reflect(d,m);
+    c=mix(c,glimpse(normalize(vec3(r.x,abs(r.y)+.02,-abs(r.z)))),.05+.6*pow(1.-face,4.));
+    vec2 w=p.xy-vec2(.090,.122);float far=length(w),aa=fwidth(far);
+    float turn=abs(fract(atan(w.x,w.y)*.954930+.5)-.5)/.954930,along=far*cos(turn),off=far*sin(turn);
+    // Six arms, each with two pairs of twigs that point outwards.
+    float twig=min(max(abs(along-.0100-off*.6)*.86,off-.0052),max(abs(along-.0185-off*.6)*.86,off-.0068));
+    float bar=max(min(off,twig),along-.0285);
+    float lead=smoothstep(.0013+aa,.0013-aa*.3,bar);
+    vec3 pane0=mix(vec3(1.,.66,.26),vec3(1.,.36,.07),smoothstep(.0,.034,far))*(.72+.30*welcome+.30*dark)*(.85+.3*grain);
+    pane0=mix(pane0,vec3(.02,.09,.17),lead*.9);
+    c=mix(pane0,c,smoothstep(.0315-aa,.0315+aa,far));
+    c+=vec3(1.,.38,.08)*.30*exp(-max(0.,far-.0315)*70.)*step(.0315,far);
+    float frame=smoothstep(.0052+aa,.0052-aa,abs(far-.0345));
+    c=mix(c,vec3(.80,.90,1.)*(lux*(.9+.5*nap)+.03),frame);
+    // Frost has climbed up from the doorstep and settled round the rim.
+    float climb=etched(vec2(p.x+1.,p.y+.008),.022,fwidth(p.x)+fwidth(p.y));
+    c=mix(c,vec3(.80,.90,1.)*lux,max(climb*.6,.65*smoothstep(.030,.0,p.y+.02*(grain-.5))));
+  }else if(tag==${TUNNEL}.){
+    // The barrel goes on into the distance: a ray followed down a round
+    // passage with ribs of ice and a lantern at every rib.
+    vec2 o=vec2(p.x-foot.x+.02,p.y-(${ICE})-.118),g=d.xy/max(.05,-d.z);
+    const float R=.205;
+    float A=dot(g,g),B=dot(o,g),C=dot(o,o)-R*R,run=(-B+sqrt(max(0.,B*B-A*C)))/max(A,1e-5);
+    float fall=(-.115-o.y)/min(-1e-4,g.y);
+    bool ground=g.y<0.&&fall<run;
+    run=min(run,ground?fall:run);
+    vec2 wall=o+g*run;
+    float ang=atan(wall.x,wall.y),soft=texture2D(cloudy,vec2(ang*.5,run*.55)).r,thin=texture2D(cloudy,vec2(ang*1.6+run*.3,run*1.7)).g;
+    float pool=exp(-pow(fract(run/.80+.62)-.5,2.)*12.)*exp(-run*.25)+.30*(1.-exp(-run*.6)),high=.5+.5*cos(ang);
+    // Blue ice between the lanterns, amber round each of them.
+    c=vec3(.020,.150,.215)*(.5+1.1*soft)+vec3(1.,.40,.085)*pool*(.16+.62*high)*(.6+.8*thin);
+    c+=vec3(.25,.50,.52)*texture2D(frozen,vec2(ang*.16,run*.4)).r*.22;
+    if(ground){
+      float trod=texture2D(cloudy,vec2(wall.x*2.6,run*1.1)).g;
+      c=vec3(.70,.86,1.)*(.05+.16*trod)+vec3(1.,.44,.12)*(.05+.24*pool)*(.5+trod);
+    }
+    c*=.75+.55*welcome;
+    for(int i=0;i<3;i++){
+      float z0=(float(i)+.38)*.80;
+      vec2 l=o+g*z0-vec2(.012*sin(clock*.8+float(i)*2.),.120);
+      if(z0<run+.02)c+=vec3(1.,.66,.26)*(smoothstep(.017,.010,length(l*vec2(1.,.8)))*1.1+.30*exp(-length(l)*24.));
+    }
+    c=mix(c,vec3(1.,.50,.14)*(.85+.25*welcome),1.-exp(-run*.30));
+    c*=1.-.5*smoothstep(R-.045,R,length(o));
   }else if(tag==${HALL}.){
     // A snug round room with a lamp deep inside. c0.r is how far in.
     float in0=smoothstep(.0,.20,c0.r)*(1.-c0.g);
-    c=mix(vec3(.95,.50,.20),vec3(1.,.70,.34),in0)*(.34+.62*welcome+.30*dark)*(.80+.25*grain);
-    c*=1.-.55*smoothstep(.10,.0,p.y)*in0;
-    c+=vec3(1.,.72,.36)*.35*in0;
+    c=mix(vec3(.95,.40,.11),vec3(1.,.50,.16),in0)*(.34+.42*welcome+.24*dark)*(.80+.25*grain);
+    c*=mix(1.,.62+.38*smoothstep(.0,.09,p.y),in0);
+    // Rounds of ice blocks, a second way through at the back, and a lamp.
+    vec2 q=vec2(p.x-foot.x,p.y);
+    float row=p.y*26.,brick=abs(fract((q.x+p.z*.8)*15.+.5*mod(floor(row),2.))-.5);
+    c*=1.-.22*max(smoothstep(.42,.48,abs(fract(row)-.5)),smoothstep(.44,.49,brick))*in0;
+    float inner=max(abs(q.x)-.040*sqrt(max(0.,1.-pow(max(0.,q.y)/.118,3.))),q.y-.118);
+    float deepIn=smoothstep(.15,.19,c0.r);
+    c=mix(c,c*vec3(.55,.36,.28),smoothstep(.016,.004,inner)*deepIn);
+    c=mix(c,vec3(1.,.60,.20)*(1.05-3.*q.y),smoothstep(.002,-.003,inner)*deepIn);
+    c+=vec3(1.,.72,.36)*(.05*in0+.80*exp(-dot(q-vec2(0.,.150),q-vec2(0.,.150))*2600.)*deepIn);
   }else if(tag==${WHALE}.){
     // Mottled back, pale belly, a few lights along the flank.
     float up=smoothstep(-.35,.45,normalize(norm).y);
@@ -413,14 +560,16 @@ const skin=`
     if(c0.b>.5)c=c0.b>1.5?vec3(.01,.02,.03)+pow(max(0.,dot(reflect(d,n),normalize(vec3(-.3,.8,.5)))),14.)*.9:vec3(.95,.90,.76)*(.55+.45*sin(c0.g*90.+c0.r*12.566)*.3);
   }else if(tag==${MARIMO}.){
     float fur=texture2D(cloudy,c0.rg*vec2(5.,2.5)).b;
-    c=mix(vec3(.02,.15,.10),vec3(.16,.52,.24),fur*.8+.3*n.y)*(.45+.55*max(0.,n.y))+vec3(.10,.50,.30)*edge*.6;
+    c=mix(vec3(.010,.070,.055),vec3(.070,.300,.150),fur*.9+.2*n.y)*(.18+.95*max(0.,n.y*.7+.3))+vec3(.06,.42,.32)*pow(edge,1.5)*(.25+.5*fur);
+    c+=vec3(1.,.42,.08)*c0.b*(.12+.5*edge)*(.4+.8*fur);
   }else if(tag==${CUT}.){
     // The slab itself, sawn through at the glass.
     float y=(p.y-(${ICE}))/-${SLAB};
     vec2 slip=d.xy/max(.3,-d.z);
-    float b=texture2D(frozen,p.xy*1.9+slip*.02).b*.8+texture2D(frozen,p.xy*1.9+slip*.06+.3).b*.5;
+    float b=(texture2D(frozen,p.xy*3.7+slip*.02).b*.5+texture2D(frozen,p.xy*5.3+slip*.08+.3).b*.3)*smoothstep(.45,.62,texture2D(cloudy,p.xy*.9).r);
+    float band=texture2D(cloudy,vec2(p.x*.25,p.y*9.)).g;
     float s=texture2D(frozen,vec2(p.x*.62,.0)+slip*.03).r+.6*texture2D(frozen,vec2(p.x*1.4,p.y*.5)+slip*.05).g;
-    c=mix(vec3(.12,.56,.66),vec3(.01,.17,.26),y)*mix(1.,.36,dark)*(.7+.5*grain);
+    c=mix(vec3(.12,.56,.66),vec3(.01,.17,.26),y)*mix(1.,.36,dark)*(.45+.5*grain+.5*band);
     c+=vec3(.55,.85,.90)*(b+.45*s)*(.16+lux);
     c+=vec3(.6,.9,.95)*smoothstep(.12,.0,y)*.35;
     c+=doorLight(p,vec3(0.,0.,1.),14.)*.5;
@@ -445,7 +594,7 @@ const skin=`
   }
 `;
 export function frostMaterial(uniforms,options={}){
-  return paint(uniforms,head,motion+toRay,skin+wash,options,head+air+lamps+deep);
+  return paint(uniforms,head,motion+toRay,skin+wash,options,head+air+lamps+deep+within+etching+flaws);
 }
 // Everything that stands on the lake again, upside down. Drawn after the ice
 // and only where something nearer is already there, so it lands on the ice.
@@ -460,6 +609,6 @@ export function frostMirror(uniforms,test){
     vec2 hit=eyeAt.xz+seen.xz*(eyeAt.y-(${ICE}))/max(.0001,-seen.y);
     // Snow on the ice covers the reflection.
     if(texture2D(cloudy,hit*vec2(.16,.23)+.4).r*.74+.28*mix(texture2D(cloudy,hit*vec2(.9,1.7)).g,.5,smoothstep(1.,4.,length(hit-eyeAt.xz)))>.64)discard;
-  `+skin.replace(/bool under=[^;]*;/,'bool under=false;').replace('c=mix(c,glimpse(','c=mix(c,airTone(')+'c*=.86;'+wash,{...test,side:BackSide,depthFunc:GreaterDepth,depthWrite:false,
-    blending:CustomBlending,blendSrc:ConstantAlphaFactor,blendDst:OneMinusConstantAlphaFactor,blendAlpha:.56},head+'varying float above;'+air+lamps+deep);
+  `+skin.replace(/bool under=[^;]*;/,'bool under=false;').replace('i<3;i++','i<0;i++').replace('c=mix(c,glimpse(','c=mix(c,airTone(')+'c*=.86;'+wash,{...test,side:BackSide,depthFunc:GreaterDepth,depthWrite:false,
+    blending:CustomBlending,blendSrc:ConstantAlphaFactor,blendDst:OneMinusConstantAlphaFactor,blendAlpha:.56},head+'varying float above;'+air+lamps+deep+within+etching+flaws);
 }

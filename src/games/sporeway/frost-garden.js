@@ -1,7 +1,7 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { CORE,NOSE,along,arch,corner,curve,doorway,fract,girth,ledge,opening,reach,settle } from './garden.js';
-import { ICE,SLAB,SNOW,SPIRE,GLASS,FERN,DECK,HALL,DOOR,PEAK,WHALE,MARIMO,FLAKE,BUBBLE,CUT,BLOCK } from './frost-light.js';
+import { CORE,NOSE,TOP,arch,corner,curve,fract,ledge,opening,reach,settle } from './garden.js';
+import { ICE,SLAB,SNOW,SPIRE,GLASS,FERN,DECK,HALL,DOOR,PEAK,WHALE,MARIMO,FLAKE,BUBBLE,CUT,BLOCK,TUNNEL } from './frost-light.js';
 import { track } from './homeward.js';
 
 const {sin,cos,PI,abs,min,max,sqrt,exp}=Math;
@@ -80,7 +80,7 @@ function drift(g,x,z,rx,rz,h,seed,n=22,m=8){
   g.tag=SNOW;
   g.grid(n,m,(u,v)=>{
     const a=u*TAU,k=v,w=1+.10*sin(a*3+seed*9)+.05*sin(a*7+seed*5);
-    const y=h*(1-k*k)**1.35*(1+.16*sin(a*2+seed*3)*k);
+    const y=h*(1-k**2.3)**.95*(1+.16*sin(a*2+seed*3)*k);
     g.raw(x+rx*k*w*sin(a)-.22*rx*(1-k)*sin(seed*7),ICE-.004+y,z+rz*k*w*cos(a),1-.35*k**6,0,0);
   });
 }
@@ -109,7 +109,7 @@ function wave(g,x,z,size,length,{flip=1,aim=V(0,0,-1),n=44,m=14,lamp=0,seed=.3,t
   // The sawn front between both faces, rolled like the edge of a bowl.
   g.grid(30,4,(u,v,i,j)=>{
     const a=open[i],b=open[60-i],q=at(V().lerpVectors(a,b,j/4),0);
-    g.raw(q.x,q.y,q.z+size*.10*sin(PI*j/4),1-.85*i/30,i/30,lamp+.3);
+    g.raw(q.x,q.y,q.z+size*.10*sin(PI*j/4),1-.85*i/30,i/30,.3);
   },false);
   // Icicles along the lip.
   for(let i=0;i<9;i++){
@@ -125,8 +125,34 @@ function icicle(g,x,y,z,len,r,seed,lamp=0,sides=6){
 }
 
 // --------------------------------------------------------------- the two doors
-const gap=opening(2.4,.62);
-const dome=girth([[-.10,.415],[.02,.405],[.14,.372],[.27,.290],[.37,.170],[.425,0]]);
+const gap=opening(2.6,.5);
+const dome=y=>.415*sqrt(max(0,1-(max(0,y+.05)/.475)**2));
+// The outline of the door, `k` times its size.
+const hoop=(x,k,a,z=0)=>{
+  const t=max(0,cos(a))**.80,y=max(-.012,TOP*k*t);
+  return V(x+.094*k*Math.sign(a)*sqrt(max(0,1-t**2.6)),y,-.086-.045*ease((y-.05)/.16)+z);
+};
+const hooped=(x,k,z,n=44)=>Array.from({length:n+1},(_,i)=>hoop(x,k,PI*(i/n-.5),z));
+// An arch of thick clear ice blocks stands round it.
+function porch(g,x,rand){
+  const n=11,face=[[1.07,-.026],[1.07,.014],[1.13,.030],[1.34,.032],[1.44,.016],[1.45,-.060]];
+  g.tag=SNOW;
+  const from=g.colors.length,bed=hooped(x,1.24,-.004);
+  g.cord(bed,bed.map(()=>.016),0xffffff,6);g.numbers(from,()=>[.75,0,0]);
+  for(let b=0;b<n;b++){
+    const a0=PI*(b/n-.5),push=.005*(rand()-.5),seed=.1+.8*rand(),big=1+.05*(rand()-.5);
+    g.tag=GLASS;
+    g.grid(6,5,(u,v,i,j)=>{
+      const end=i===0||i===6,[k,z]=face[j],w=[.012,.06,.28,.5,.72,.94,.988][i];
+      const p=hoop(x,1.26+(k-1.26)*(end?.93:1)*(k>1.26?big:1),a0+w*PI/n,(j&&j<5?z+push:z)-(end&&j?.011:0));
+      g.raw(p.x,p.y,p.z,.28,.5,seed*.9);
+    },false);
+  }
+  // A thin dark lip inside the blocks keeps the door apart from them.
+  g.tag=GLASS;
+  const lip=hooped(x,1.045,.020),start=g.colors.length;
+  g.cord(lip,lip.map(()=>.0052),0xffffff,6);g.numbers(start,()=>[.9,.5,.3]);
+}
 // Home is a round hall of ice with a crown of crystals growing out of it.
 // Its lamp lights the crown from the roots up.
 export function iceHome(g,x,rand){
@@ -147,10 +173,19 @@ export function iceHome(g,x,rand){
     const a=a0+u*(TAU-2*a0),k=r*(1+.018*sin(a*5+y*9)*ease((y-.2)*6+.2));
     g.raw(x+(u===0||u===1?r:k)*sin(a),y,CORE+(u===0||u===1?r:k)*cos(a),.55+.3*sin(a*3),.5,1.4);
   },false);
-  doorway(g,x,gap,{lip:SNOW,thick:.021,paint:[1,0,0],hall:HALL});
+  porch(g,x,rand);
+  g.tag=HALL;
+  hallway(g,x);
   drift(g,x-.52,-.50,.34,.26,.10,.3);drift(g,x+.50,-.44,.32,.24,.12,.7);drift(g,x,-.98,.70,.28,.13,.5);
   for(const [dx,dz,h] of [[-.43,-.28,.20],[.40,-.24,.24],[-.62,-.44,.30],[.60,-.50,.34]])plume(g,x+dx,dz,h,4,rand,11,5,-.03);
   return mirrored;
+}
+function hallway(g,x){
+  const ring=hooped(x,1,0),k=[1.03,1.04,1.22,1.28,1.22,.52,0],d=[0,.03,.06,.13,.19,.205,.206];
+  g.grid(ring.length,6,(u,v,i,j)=>{
+    const p=ring[i],q=k[j],z=j<2?p.z-d[j]:-.086-d[j];
+    g.raw(x+(p.x-x)*q,max(-.012,.08+(p.y-.08)*q),z,d[j],0,0);
+  });
 }
 export function iceDoor(g){
   // A round-topped pane of frosted ice, hinged on its left edge.
@@ -168,12 +203,12 @@ export function frozenWave(g,x,rand){
   const S=.290;
   wave(g,x+.02,-.62,S,1.25,{lamp:1,n:60,m:24,seed:.3,taper:.25,close:true});
   const mirrored=g.index.length;
-  // The tunnel ends far inside, round a lamp.
-  g.tag=HALL;
-  g.grid(20,3,(u,v)=>{const a=u*TAU,r=S*.72*(1-v);g.raw(x-.02+r*1.1*sin(a),max(ICE,ICE+S*.42+r*cos(a)),-1.52-.05*v,.20,1-v,0)});
-  // Trodden snow all the way in.
+  // Past the bend the shader follows it a long way further, lantern by lantern.
+  g.tag=TUNNEL;
+  g.grid(20,1,(u,v)=>{const a=u*TAU,r=S*.76*(1-v);g.raw(x-.02+r*1.08*sin(a),max(ICE,ICE+S*.42+r*cos(a)),-1.36,0,0,0)});
+  // Trodden snow all the way in, banked against the ice on both sides.
   g.tag=SNOW;
-  g.grid(8,12,(u,v)=>{const a=(u*2-1);g.raw(x-.02+a*S*.86,-.012-.030*a*a,-.76-.80*v,1,0,0)},false);
+  g.grid(12,12,(u,v)=>{const a=u*2-1;g.raw(x-.02-.094*(1-v)**2+a*(.205+.045*v),.0015-.060*a**8-.004*(1-v)**4,-.72-.045*(1-v)*sin(a*5+1)-.66*v,.62,0,0)},false);
   drift(g,x+.74,-.96,.40,.40,.15,.2);drift(g,x-.58,-1.15,.34,.42,.11,.6);drift(g,x+.06,-2.05,.78,.46,.40,.8);
   for(const [dx,dz,h] of [[.72,-.60,.30],[-.50,-.92,.21],[.88,-.96,.42],[-.66,-1.24,.34]])plume(g,x+dx,dz,h,4,rand,11,5,-.02);
   return mirrored;
@@ -256,7 +291,11 @@ export function* below(g,l,w,home,rand){
   g.grid(60,2,(u,v)=>g.raw((u*2-1)*w*1.02,ICE-SLAB*v*(1+(v===1?.16*sin(u*40)+.08*sin(u*97):0)),-.004,0,v,0),false);
   const bed=(X,z)=>max(floor+.01,floor+.03+.16*ease((-z-.2)/1.8)+.05*sin(X*2.6+z*1.7)*ease(-z/.3)+.25*ease((abs(X)-.6)/.8)*ease(-z/.5));
   g.tag=SNOW;
-  g.grid(30,10,(u,v)=>{const z=-6*v*v,X=(2*u-1)*(1.4+5*v);g.raw(X,bed(X,z),z,.38,0,0)},false);
+  // Darker where the moss balls lie.
+  const nests=[[-.62,-.26],[.30,-.34],[.78,-.55],[-.18,-.78]];
+  g.grid(44,18,(u,v)=>{const z=-6*v*v,X=(2*u-1)*(1.4+5*v);const near=(r,dx,dz)=>max(...nests.map(([a,b])=>exp(-((X-a-dx)**2+(z-b-dz)**2)/r)));g.raw(X,bed(X,z),z,.60-.38*near(.02,0,0),near(.022,.10,-.08),0)},false);
+  // Each nest has a lit crystal beside it.
+  for(const [a,b] of nests)geode(g,a+.10,bed(a+.10,b-.08)-.02,b-.08,.17*span,.022,6,rand,{rows:3,fan:.8,lamp:1});
   // Crystals grow down as well as up.
   for(let i=0;i<20;i++){
     const X=(i/19*2-1)*(1.1+.8*rand()),z=-.22-rand()**1.3*2.3,len=(.08+(abs(X)>.75?.40:.17)*rand())*span;
@@ -268,11 +307,11 @@ export function* below(g,l,w,home,rand){
   }
   yield;
   // Round green moss balls, rolled together by the current.
-  for(let i=0;i<34;i++){
-    const nest=[[-.62,-.26],[.30,-.34],[.78,-.55],[-.18,-.78]][i%4],a=i*2.4,q=.05+.16*rand();
-    const X=nest[0]+q*1.5*sin(a),z=min(-.07,nest[1]+q*cos(a)),r=.018+.034*rand();
+  for(let i=0;i<30;i++){
+    const nest=nests[i%4],a=i*2.4,q=.02+.030*sqrt(i);
+    const X=nest[0]+q*1.5*sin(a),z=min(-.07,nest[1]+q*cos(a)),r=(.046-.0011*i)*(.75+.5*rand());
     g.tag=MARIMO;
-    g.grid(14,8,(u,v)=>{const b=u*TAU,k=sin(v*PI)*(1+.03*sin(b*9+v*20));g.raw(X+r*k*sin(b),bed(X,z)+r*(.86-cos(v*PI)),z+r*k*cos(b),u+i*.3,v+i*.2,0)});
+    g.grid(14,8,(u,v)=>{const b=u*TAU,k=sin(v*PI)*(1+.03*sin(b*9+v*20));g.raw(X+r*k*sin(b),bed(X,z)+r*(.86-cos(v*PI)),z+r*k*cos(b),u+i*.3,v+i*.2,max(0,.55+.45*(sin(b)*(nest[0]+.10-X)+cos(b)*(nest[1]-.08-z))/.15)*exp(-((X-nest[0]-.1)**2+(z-nest[1]+.08)**2)/.03))});
   }
   for(let i=0;i<46;i++){
     g.tag=BUBBLE+(i*.618%1)*.47;
@@ -315,18 +354,21 @@ export function flakes(g,rand){
 }
 
 // ---------------------------------------------------------------- the path
-// The ledge is packed snow, exactly flat along the walking lane.
+// The ledge is a pane of clear lake ice, exactly flat wherever anyone may
+// land (22.5 cm either side), with a low roll of snow along both sides.
 export function deck(g,x,start,end,sill){
-  const top=[[-1.05,-.022],[-1.0,-.007],[-.94,-.001],[-.85,0],[-.5,0],[0,0],[.5,0],[.85,0],[.94,-.001],[1.0,-.007],[1.05,-.022]];
-  const section=[...top,[1.04,-.040],[.92,-.054],[.5,-.062],[0,-.066],[-.5,-.062],[-.92,-.054],[-1.04,-.040]];
+  const top=[[-1.06,-.008],[-1.05,.003],[-1.01,.011],[-.965,.011],[-.92,.004],[-.90,0],[-.68,0],[-.45,0],[-.22,0],[0,0],[.22,0],[.45,0],[.68,0],[.90,0],[.92,.004],[.965,.011],[1.01,.011],[1.05,.003],[1.06,-.008]];
+  const section=[...top,[1.045,-.022],[.94,-.034],[.62,-.042],[.3,-.046],[0,-.048],[-.3,-.046],[-.62,-.042],[-.94,-.034],[-1.045,-.022]];
   const steps=max(6,Math.round((end-start)/.03));
   const point=(z,[t,h])=>{
     const front=ease((z-.2*sill)/(.8*sill));
     const span=.250+(.011*sin(z*13+t*2)+.005*sin(z*29+t))*(1-front),round=corner(abs(t)*span,.150,.115);
-    return V(x-.114+t*span,h*(1-.35*front),z-front*(NOSE+sill*.55*round));
+    // Behind the glass it rests on the lake. In front the snow thins out.
+    const y=h>0?h*(1-front)*(.8+.3*sin(z*41+t*3)):h<-.01?h+(min(h,-.060)-h)*ease(-z/.10):h;
+    return V(x-.114+t*span,y,z-front*(NOSE+sill*.55*round));
   };
   g.tag=DECK;
-  ledge(g,{top,section,steps,point,start,end,sill,paint:([,h])=>[1+h*9,0,0]});
+  ledge(g,{top,section,steps,point,start,end,sill,paint:([,h])=>[h<-.005?min(1,-h/.044):0,h>0?h/.011:0,0]});
   // Icicles hang under the front, out of the way of the hands.
   if(end===sill)for(let i=0;i<7;i++){
     const t=-.84+i*.28,p=point(sill*.45,[t,-.05]);
@@ -359,7 +401,14 @@ export function rim(g,edge,floor){
   g.numbers(from,(_,k)=>[.35+.2*sin(k*.3),.5,.2]);
   for(let i=0;i<path.length-1;i++){
     const p=path[i],q=path[i+1],high=ease((p.y-.75)/.6);
-    if(high<.05)continue;
+    if(high<.05){
+      // Crystals line the sides, pointing in and up.
+      if(p.y>floor+.10&&abs(p.x)>.5)for(let k=0;k<2;k++){
+        const r=fract(i*.618+k*.37),t=(k+.5)/2;
+        spire(g,p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,.004,.028+.085*r*r,.0065+.0070*r,fract(i*.31+k*.17),{tx:-Math.sign(p.x)*(.5+.9*fract(r*7)),tz:.3*(r-.5),lamp:(i*3+k)%7?0:2+i%8,rows:3});
+      }
+      continue;
+    }
     for(const t of [.1,.6]){
       const k=fract(i*.618+t*3.1);
       if(k>.80)continue;

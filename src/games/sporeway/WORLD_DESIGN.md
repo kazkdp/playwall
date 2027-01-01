@@ -122,6 +122,17 @@ From the second pass (2027-01-01):
 - Keep snow dim and blue. White snow pulls the eye off the bridge.
 - Cost is in the pixels. Draw near things first, and give reflections a cheaper sky.
 
+From the second pass (2027-01-01):
+- The platform was grey snow on grey snow. A pane of the lake's own clear ice, with cracks hanging down into it, belongs to the world, and the travellers stand out on it. Polish it where feet pass and let the lit door shine in it.
+- Frost ferns (`etched`) grow in from every edge for no triangles. Fade them early when a pixel gets wide, or they turn into a comb.
+- Snow goes only on the outer 2.5 cm of each side, beyond where anything can land.
+- An amber house needs a cold door. Blue staves in a frame of clear ice blocks, with a lit round window, are found at once. A snowflake's twigs must point outwards and stay open. Joined up they are a spider's web.
+- Amber over blue turns to peach and mud. Darken the ice first where the lamp burns, then add the light.
+- Everybody who gets home goes about inside as a shadow on the wall.
+- A tunnel can be one flat disc: follow the ray down a round passage in the shader. Keep its lanterns far apart, close ribs look like stairs.
+- Reflections: far ones first, and no ferns. Theirs looked like roots and made the snow float.
+- A falling flake that is moved away point by point gets drawn out into a thread. Let it lie flat instead.
+
 ## What the five Quest views taught us
 Seen in the first Lantern Grove. The lessons still hold.
 

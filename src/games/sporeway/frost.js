@@ -3,7 +3,7 @@ import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
-import { ICE,iceMap,frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
+import { ICE,FERN,iceMap,frostSky,lakeMaterial,frostMaterial,frostMirror } from './frost-light.js';
 import { iceHome,iceDoor,frozenWave,lake,below,flakes,deck,foothold,rim } from './frost-garden.js';
 
 // Frostlight Lake. A wide frozen lake under the northern lights, ringed by
@@ -37,7 +37,11 @@ export function* frostlightLake(stage,interior,l,home,u,mask,test){
   // The reflection borrows the same buffers and covers only the nearer things.
   const twin=new BufferGeometry();
   for(const key in world.geometry.attributes)twin.setAttribute(key,world.geometry.attributes[key]);
-  twin.setIndex(g.index.slice(haze,mirrored));twin.boundingSphere=world.geometry.boundingSphere;
+  // Far to near, so that what stands in front also hides what is behind it.
+  // Without the ferns: theirs looked like roots hanging under the snow.
+  const glassy={index:[],pos:g.pos};
+  for(let i=haze;i<mirrored;i+=3)if(g.parts[g.index[i]]!==FERN)glassy.index.push(g.index[i],g.index[i+1],g.index[i+2]);
+  twin.setIndex(nearFirst(glassy,glassy.index.length,-1));twin.boundingSphere=world.geometry.boundingSphere;
   const mirror=new Mesh(twin,frostMirror(uniforms,test));
   mirror.name='Frost reflection';mirror.renderOrder=-50;
   bank.add(mirror);yield;

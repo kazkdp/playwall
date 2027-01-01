@@ -119,15 +119,15 @@ export class Clay {
 }
 
 // The order to draw a world's triangles in: near ones first, so that they hide
-// the rest before it is painted. Reflections keep the order things were made
-// in, far to near. Everything from `end` on stays last.
-export function nearFirst({index,pos},end){
+// the rest before it is painted. `way` -1 puts the far ones first, for
+// reflections. Everything from `end` on stays last.
+export function nearFirst({index,pos},end,way=1){
   const size=96,blocks=[];
   for(let i=0;i<end;i+=size){
     const k=index[i]*3;
     blocks.push([Math.hypot(pos[k],pos[k+1]-.4,pos[k+2]-1),i]);
   }
-  blocks.sort((a,b)=>a[0]-b[0]);
+  blocks.sort((a,b)=>way*(a[0]-b[0]));
   const out=[];
   for(const [,i] of blocks)for(let j=i;j<Math.min(end,i+size);j++)out.push(index[j]);
   for(let i=end;i<index.length;i++)out.push(index[i]);
