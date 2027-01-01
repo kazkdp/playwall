@@ -61,6 +61,16 @@ From the second pass (2027-01-01):
 - The cut through the turf gives the lower half of the window its own place: roots, lit bulbs, glowing caps.
 - Tried and removed: a furry dormouse and pale moths. Both looked like cut-outs beside the plants.
 
+From the second pass (2027-01-01):
+- The platform was a green leaf on green turf and read as a plank. A petal of the same flower as the door stands out from the grass and belongs to the world.
+- Dark wavy lines turn any surface into wood. For petals and skin keep veins straight, soft and low in contrast, with one broad dark stripe down the middle.
+- Look where the sun or moon actually stands, at every visit, and clear the tall plants in front of it. The moon was always there, hidden behind three giants. A few small flowers across its face make it look huge.
+- Fill the gap under a thin platform: let the ground swell up to it and give the free end something to rest on.
+- A door in a contrasting colour (blue in amber) is found at once from across the room.
+- Inside a shader branch `fwidth` breaks at the edge of the branch and draws dashes. Take it before the `if`.
+- Little glowing things as beads show their corners. A flat disc turned to the eye, bright in the middle, is rounder and a third of the cost.
+- Drawing near things first made the view faster to draw even with a few more triangles in it.
+
 ### What Dandelion Meadow showed
 - A dandelion clock is a sphere the shader fills with fine hairs, front and back, on a Fibonacci spiral. It costs six triangles, so it can be as big as a house and there can be forty.
 - Lines thinner than a pixel must fade into their average, and sooner near the edge of the sphere where they crowd together. Otherwise they sparkle.

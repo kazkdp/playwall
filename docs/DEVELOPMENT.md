@@ -30,7 +30,8 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 - Kas: one world at a time, screenshots of both sides, fix, publish, next. Platforms, connections and doors matter most because they are always in view.
 - Lily Ocean done first. The ledge footprint stayed the same so bridges and dropped mushrooms are unaffected. Detail went into the shader, and near-to-far drawing plus a plainer reflection pay for most of it.
 - Honeycomb Heights done second, same rules: footprint unchanged, detail in the shader.
-- Next: the other four worlds. Open question: frame time on Quest.
+- Bluebell Hollow done third, same rules. Near-to-far drawing outweighs the new detail: the same view draws 4-15% faster in software rendering.
+- Next: the other three worlds. Open question: frame time on Quest.
 
 ## 2027-01-01 — Sporeway: Frostlight Lake
 

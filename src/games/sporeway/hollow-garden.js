@@ -1,7 +1,7 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { cushion } from './moss.js';
-import { CORE,NOSE,TOP,along,arch,corner,curve,doorway,fract,girth as profile,ledge,mossBank,opening,reach,settle,stalk,twine } from './garden.js';
+import { CORE,NOSE,TOP,along,arch,corner,curve,fract,girth as profile,ledge,mossBank,opening,reach,settle,stalk,twine } from './garden.js';
 import { PETAL,STALK,BLADE,EARTH,MEAD,SPRIG,MOSS,BULB,HALL,DOOR,DECK,SNAIL,SHELL,SHINE,DRIFT,ROOT,CAP,
   STAMEN,PEBBLE,DRIP,MIST } from './hollow-light.js';
 
@@ -16,7 +16,7 @@ const dim=a=>[min(1,a),a,a];
 // get more rows, far ones keep the same outline.
 function bell(g,p,axis,size,{code=.5,long=2.5,lod=0,turn=0,still=false,door=false,curl=1,flare=.40}={}){
   const a=axis.clone().normalize(),e=V(abs(a.y)>.9?1:0,abs(a.y)>.9?0:1,0).cross(a).normalize(),f=V().crossVectors(a,e);
-  const cols=[5,3,2][lod],rows=[13,7,6][lod],body=.66,L=long*size;
+  const cols=door?10:[5,3,2][lod],rows=door?30:[13,7,6][lod],body=.66,L=long*size;
   for(let i=0;i<6;i++){
     const at=turn+i*TAU/6,outer=i%2?1:.94;
     g.grid(cols,rows,(u,v)=>{
@@ -39,8 +39,9 @@ function bell(g,p,axis,size,{code=.5,long=2.5,lod=0,turn=0,still=false,door=fals
     if(door&&out(.35,.84).y<p.y+a.y*.84*L+.02)continue;
     g.tag=STAMEN+(still?0:min(.45,L*.7));
     const from=g.colors.length;
-    g.cord([out(.06,.05),out(.24,.5),out(.34,.80)],size*.022,0xffe6c8,4);
-    const q=out(.35,.84);g.bean(q.x,q.y,q.z,size*.060,size*.13,size*.060,0xfff0c0,5,3);
+    const line=[out(.06,.05),out(.24,.5),out(.34,.80)];
+    g.cord(door?curve(line,12):line,size*(door?.015:.022),0xffe6c8,door?6:4);
+    const q=out(.35,.84),fat=door?.040:.060;g.bean(q.x,q.y,q.z,size*fat,size*fat*2.1,size*fat,0xfff0c0,door?10:5,door?8:3);
     for(let c=from;c<g.colors.length;c+=3)g.colors[c+2]=code;
   }
 }
@@ -160,23 +161,29 @@ export function* carpet(g,home,x,rand){
       list.push([X,z,(h0+(h1-h0)*rand())*(1+.15*drift*.4),lod]);
     }
   };
-  scatter(120,.05,.85,1.0,.13,.28,0);
+  scatter(98,.05,.85,1.0,.13,.28,0);
   scatter(170,.60,1.9,1.0,.19,.34,1);
   scatter(105,1.6,3.0,1.0,.24,.42,1);
-  scatter(105,2.6,5.6,1.1,.36,.58,1);
-  scatter(620,5.0,13.9,1.25,.52,.95,2);
-  for(let i=0;i<420;i++){
-    if(i%140===139)yield;
-    const d=.05+2.3*(i/420)**1.1,X=(rand()*2-1)*(1.15+d*.9);
+  scatter(55,2.6,4.0,1.0,.36,.54,1);
+  scatter(50,3.9,5.6,1.0,.42,.60,2);
+  scatter(520,5.0,13.9,1.25,.52,.95,2);
+  for(let i=0;i<330;i++){
+    if(i%110===109)yield;
+    const d=.05+2.3*(i/330)**1.1,X=(rand()*2-1)*(1.15+d*.9);
     // Grass may grow right up to the leaf, but not through it.
     const close=Math.hypot(X-x,home?d-.462:d-1.0)<(home?.45:.30);
     if(abs(X-x+.11)<.33&&d<1.05||close||home&&d>.6&&blocked(X,-d))continue;
     tuft(g,X,land(X,-d)-.01,-d,.06+.12*rand()**1.5*(1+d*.4),rand());
   }
+  // Short grass closes round the gangway.
+  for(let i=0;i<46;i++){
+    const d=.05+(home?.20:.95)*rand(),s=i%2?1:-1;
+    tuft(g,x-.114+s*(.285+.11*rand()),TURF-.006,-d,.045+.045*rand(),rand());
+  }
   // The slopes to either side, for anyone leaning in from an angle.
   for(let i=0;i<150;i++){
     const d=.5+4.5*(i/150),X=(i%2?1:-1)*(1.35+d*.9+rand()*2.6);
-    list.push([X,-d,.42+.3*rand(),2]);
+    list.push([X,-d,.34+.3*rand(),d<1.9?1:2]);
   }
   list.sort((a,b)=>b[1]-a[1]);
   for(const [i,[X,z,h,lod]] of list.entries()){
@@ -206,15 +213,18 @@ export function* giants(g,home,rand){
     [[-.86,-.30,.52,.18,.042,0],[-1.02,-.70,.78,.26,.056,2],[-.46,-.78,.50,-.16,.040,0],[.98,-.42,.56,-.14,.044,0]];
   for(const [X,z,h,reach,size,lamp] of young)put(X,z,h,reach,size,6,1,lamp);
   yield;
-  const near=home?[[-1.52,-2.05,1.62,.78,.135,6,0,1],[1.55,-2.35,2.05,-.80,.155,6,1,7],[-2.9,-3.9,2.9,1.35,.24,7,1,4]]:
-    [[-1.48,-1.95,1.50,.62,.125,6,0,1],[1.95,-2.9,2.5,-1.05,.19,6,1,5],[-3.0,-4.1,3.1,1.25,.25,7,1,8]];
+  // The moon climbs on the left, at slopes of -.5 to -.06. Nothing tall may
+  // stand there, only a few small bells far off cross its face.
+  const near=home?[[-1.98,-1.95,1.62,.44,.135,6,0,1],[1.55,-2.35,2.05,-.80,.155,6,1,7],[-4.1,-3.9,2.9,1.0,.24,7,1,4]]:
+    [[-1.92,-1.85,1.50,.40,.125,6,0,1],[1.95,-2.9,2.5,-1.05,.19,6,1,5],[-4.1,-4.0,3.1,.95,.25,7,1,8]];
   for(const a of near){put(...a);yield}
-  const far=home?[[2.9,-5.0,3.6,-1.5,.31,7,1,3],[-.9,-6.0,2.3,.9,.20,6,2,6],[1.0,-7.0,3.0,-1.1,.26,6,2,9],[-5.2,-6.6,4.6,2.0,.40,7,2,2]]:
-    [[3.2,-5.2,3.8,-1.6,.32,7,1,2],[.9,-6.3,2.6,-.9,.22,6,2,6],[-5.0,-6.9,4.5,1.9,.40,7,2,4],[-1.2,-8.2,2.4,.8,.21,6,2,9]];
+  const far=home?[[2.9,-5.0,3.6,-1.5,.31,7,1,3],[-.9,-6.0,2.3,.9,.20,6,2,6],[1.0,-7.0,3.0,-1.1,.26,6,2,9],[-6.9,-6.6,4.6,1.5,.40,7,2,2]]:
+    [[3.2,-5.2,3.8,-1.6,.32,7,1,2],[.9,-6.3,2.6,-.9,.22,6,2,6],[-7.0,-6.9,4.5,1.5,.40,7,2,4],[-1.2,-8.2,2.4,.8,.21,6,2,9]];
   for(const a of far){put(...a);yield}
   for(let i=0;i<12;i++){
     const s=i%2?1:-1,z=-8.4-i*.42,X=s*(1.6+.42*i+rand()*1.3);
-    put(X,z,3.0+rand()*2.6,-s*(1.2+rand()),.27+.14*rand(),6,2,i%3?0:2+i%8);
+    const low=s<0&&X>-6?.52:1;
+    put(X,z,(3.0+rand()*2.6)*low,-s*(1.2+rand())*low,(.27+.14*rand())*(low<1?.68:1),6,2,i%3?0:2+i%8);
     if(i%4===3)yield;
   }
 }
@@ -245,23 +255,29 @@ const shape=[[-.52,.02],[-.505,.085],[-.46,.17],[-.38,.262],[-.27,.335],[-.14,.3
 const girth=profile(shape),gap=opening(2.3,.70);
 export function bulbHome(g,x){
   g.tag=BULB;
-  const rows=[-.52,-.505,-.46,-.38,-.27,-.14,-.05,-.013,...arch,.235,.28,.34,.40,.46,.52,.58,.64,.70,.76,.80];
+  const rows=[-.52,-.505,-.46,-.38,-.27,-.14,-.05,-.013,...arch,.235,.28,.34,.40,.46,.52,.58,.64,.70,.76,.80,.83];
   const skin=(a,y,out=0)=>{
     const R=girth(y)*(1+.012*cos(a*17)*(1-ease((y-.4)/.3))+.022*sin(a*3+1.3)*(y<.5?1:0))+out;
     return V(x+.015*ease((y-.45)/.4)+R*sin(a),y,CORE+R*cos(a));
   };
-  g.grid(64,rows.length-1,(u,v,i,j)=>{
+  g.grid(72,rows.length-1,(u,v,i,j)=>{
     const y=rows[j],cut=Math.asin(min(.9,gap(y)*1.10/girth(y))),a=cut+u*(TAU-2*cut),p=skin(a,y);
+    // At the neck the paper ends in ragged tips that stand off the leaves.
+    const neck=ease((y-.70)/.13);
+    p.x+=neck*.016*sin(a);p.z+=neck*.016*cos(a);p.y+=neck*(.050*abs(sin(a*4.5+.6))**1.5-.012);
     g.raw(p.x,p.y,p.z,u*.999,(y+.52)/1.32,1.35);
   },false);
-  // Two loose coats stand off the bulb and fold round the door like a shawl.
-  for(const side of [-1,1])g.grid(16,18,(u,t)=>{
-    const y=-.05+.66*t-.06*u*t,g0=y<TOP?max(.030,gap(y)*1.16):.030*max(0,1-(y-TOP)*16),a0=Math.asin(min(.9,g0/girth(y)));
-    const a=side*(a0+u*(1.25-.55*t)),lift=.006+.030*(1-u)**3*(1-t)+.012*sin(t*9+side)*u+.022*u*u*(1-t*.5);
-    const p=skin(a,y,lift*(1-t**6));
+  // Two loose coats stand off the bulb and part round the door like a shawl.
+  // Their edges keep one even distance from the frame and cross above it.
+  const part=y=>y<.262?.137*max(0,1-(max(0,y)/.262)**2.5)**.62:-.045*ease((y-.262)/.10);
+  for(const side of [-1,1])g.grid(24,30,(u,t)=>{
+    const y=-.045+.70*t-.06*u*t*t,a0=Math.asin(part(y)/girth(y));
+    const a=side*(a0+u*(1.30-.62*t)),roll=(1-u)**6;
+    const lift=(.011+(side>0?.005:0)*ease((y-.2)/.08)+.016*roll+.008*sin(t*7+side)*u+.022*u*u*(1-t*.5))*(1-t**6);
+    const p=skin(a,y,lift);
     g.raw(p.x,p.y,p.z,.5+side*a*.16,(y+.52)/1.32,1.72);
   },false);
-  doorway(g,x,gap,{lip:BULB,thick:.0125,paint:[.1,.34,1.72],hall:HALL});
+  frame(g,x);
   // Five great leaves and the flowering stem leave through the neck.
   const n=V(x+.01,.70,CORE);
   for(const [points,w,s] of [
@@ -278,15 +294,54 @@ export function bulbHome(g,x){
     stalk(g,[A,V(x+(r+out*.5)*sin(a),y-.06,(A.z+Z)/2),V(x+(r+out)*sin(a+.3),(y+low)/2-.02,Z),V(x+(r+out*.9)*sin(a+.5)+.04*sin(i*3),low,Z)],[.0085,.0065,.0045,.0018],4,9,ROOT,i%3?0xe6bfa0:0xb98a78);
   }
 }
+// Round the door: a fat roll of bulb skin, a thinner one inside it, and a
+// stem wound along the top whose little bells light up with each arrival.
+const hoop=(x,k,z=0)=>Array.from({length:45},(_,i)=>{
+  const a=PI*(i/44-.5)*1.0,y=max(-.012,TOP*k*cos(a)**.80),t=min(1,max(0,y)/(TOP*k));
+  return V(x+.094*k*Math.sign(a)*max(0,1-t**2.3)**.70,y,-.086-.045*ease((y-.05)/.16)+z);
+});
+function frame(g,x){
+  g.tag=BULB;
+  for(const [k,z,r,paint] of [[1.13,.008,.0135,[.1,.30,1.72]],[1.005,.006,.0060,[.3,.52,1.35]]]){
+    const from=g.colors.length,line=hoop(x,k,z);
+    g.cord(line,line.map((_,i)=>r*(1+.10*sin(i*.7)+.06*sin(i*1.9))),0xffffff,9);
+    g.numbers(from,()=>paint);
+  }
+  const wreath=hoop(x,1.30,.030).map((p,i)=>p.add(V(.004*sin(i*1.3),.004*cos(i*1.1),.005*sin(i*.9)))),side=V();
+  g.tag=STALK;
+  g.cord(wreath,wreath.map((_,i)=>.0026+.0010*sin(PI*i/44)),0x1c2c14,7);
+  for(let i=0;i<11;i++){
+    const k=4+Math.round(i*3.6),p=wreath[k],s=.0125*(1+.18*sin(i*2.3)),out=side.set((p.x-x)*.5,.02,.055).normalize().clone();
+    const q=p.clone().addScaledVector(out,s*1.1).add(V(0,-s*.1,0));
+    stalk(g,[p,p.clone().addScaledVector(out,s*.8).add(V(0,s*.5,0)),q],[.0012,.0011,.0016],4,5,STALK,0x1c2c14);
+    bell(g,q,V(out.x*.5,-1,.35),s,{code:1+(i*5)%11+.1+.08*i,lod:1,turn:i,still:true,long:2.3});
+    // A pair of tiny leaves behind each.
+    g.tag=MOSS;
+    const n=wreath[min(44,k+1)].clone().sub(p).normalize();
+    for(const w of [-1,1]){
+      const from=g.colors.length,tip=p.clone().addScaledVector(n,w*.020).add(V((p.x-x)*.10,.008,.004));
+      g.grid(2,3,(u,t)=>{const m=p.clone().lerp(tip,t),e=(2*u-1)*.0052*sin(PI*min(1,t*.85+.12));g.raw(m.x-n.y*e,m.y+n.x*e,m.z+.004*sin(PI*t)-.5*abs(e),.6+.4*t,0,0)},false);
+    }
+  }
+  // The hall behind it. Red is how far in, the rest places the picture.
+  g.tag=HALL;
+  const ring=hoop(x,1,0),k=[1.03,1.04,1.22,1.28,1.22,.52,0],d=[0,.03,.06,.13,.19,.205,.206];
+  g.grid(ring.length,6,(u,v,i,j)=>{
+    const p=ring[i],q=k[j],z=j<2?p.z-d[j]:-.086-d[j];
+    g.raw(x+(p.x-x)*q,max(-.012,.08+(p.y-.08)*q),z,d[j],0,0);
+  });
+}
 export function bulbDoor(g){
-  // One more coat, hung on its left edge at the local origin.
+  // One petal, hung on its left edge at the local origin. Red: across,
+  // green: how high, blue: 1 on the inside.
   const half=.090;
   g.tag=DOOR;
-  for(const back of [0,1])g.grid(14,16,(u,t)=>{
-    const y=-.004+(TOP-.006)*t,w=max(.0015,gap(y)*.955),s=2*u-1;
-    g.raw(half+w*s,y,back?-.004:.016*(1-s*s)*(1-t**3)-.0005+.0012*cos(s*22),.5+.10*s,.30+.20*t,1.35);
+  for(const back of [0,1])g.grid(18,24,(u,t)=>{
+    const y=-.004+(TOP+.0035)*(1-(1-t)**1.9),w=max(.0010,gap(max(0,y))*.965),s=2*u-1,e=abs(s)**6;
+    g.raw(half+w*s,y,back?-.004:.019*(1-s*s)*(1-t**3)+.0035*e-.0005,s*w/.094,y/TOP,back);
   },false);
-  g.tag=CAP;g.bean(half+.050,.072,.014,.0065,.0065,.0060,0xffc060,8,5);
+  // A curled stamen for a handle.
+  g.tag=STALK;g.cord([V(half+.046,.060,.011),V(half+.050,.066,.020),V(half+.050,.078,.023),V(half+.046,.086,.014)],.0024,0x2c3c1c,6);
 }
 
 // --------------------------------------------------------------- the burrow
@@ -304,7 +359,7 @@ export function burrow(g,l,home,x,rand){
     const X=(2*u-1)*wide,D=back(X),a=v*PI,up=roof(X),bump=.05*sin(X*7+v*9)+.035*sin(X*13-v*15);
     const z=-D*sin(a)**.62*(1+bump*.8)-.0015,low=ground(X,z),mid=(up+low)/2;
     const y=v<.5?up+(mid-up)*(1-cos(a))+bump*.5*sin(a):mid+(low-mid)*-cos(a)*1;
-    g.raw(X,v===1?ground(X,-.002):y,v===1?-.0015:z,X,-.2-2.4*v,0);
+    g.raw(X,v===1?floor:y,v===1?-.0015:z,X,-.2-2.4*v,0);
   },false);
   // Moss and grass spill over the edge of the cut.
   for(let i=0;i<34;i++){
@@ -325,9 +380,9 @@ export function burrow(g,l,home,x,rand){
     const y=roof(X)+.03;
     stalk(g,[V(X,y,z),V(X+.020*sin(s),y-len*.35,z),V(X+.040*sin(s+1),y-len*.7,z+.01),V(X+.050*sin(s+2),y-len,z)],[r*1.5,r,r*.6,r*.15],4,8,ROOT,i%3?0x8a5a48:0xb08a78);
   }
-  for(let i=0;i<30;i++){
-    const X=(rand()*2-1)*1.4,z=-.05-rand()**1.3*.95,r=.018+.055*rand()**2;
-    g.tag=PEBBLE;g.bean(X,ground(X,z)+r*.25,z-r*.3,r*1.25,r*.8,r,[0x5a5872,0x6d5f6c,0x48506a][i%3],9,5,.09);
+  for(let i=0;i<22;i++){
+    const X=(rand()*2-1)*1.4,z=-.05-rand()**1.3*.95,r=.016+.045*rand()**2;
+    g.tag=PEBBLE;g.bean(X,ground(X,z)+r*.12,z-r*.3,r*1.35,r*.72,r,[0x5a5872,0x6d5f6c,0x48506a][i%3],10,5,.13);
   }
   // Clumps of tiny glowing caps, the burrow's own lamps.
   for(const [X,z,n] of home?[[-.62,-.20,9],[-.20,-.60,8],[.84,-.24,8],[-1.02,-.42,7]]:[[.20,-.18,8],[.80,-.32,9],[-.84,-.22,8],[-.16,-.62,9],[-.42,-.30,6]]){
@@ -335,7 +390,12 @@ export function burrow(g,l,home,x,rand){
       const a=i*2.4,X2=X+.045*sqrt(i)*sin(a)*1.3,z2=min(-.04,z+.040*sqrt(i)*cos(a)),y=ground(X2,z2),k=(1-.085*i)*(.8+.4*rand()),h=.170*k,r=.036*k;
       const lean=.3*(X2-X);
       g.tag=ROOT;g.cord([V(X2,y-.01,z2),V(X2+lean*.4,y+h*.6,z2),V(X2+lean,y+h,z2)],[r*.28,r*.20,r*.18],0xbfe6dc,4);
-      g.tag=CAP;g.lathe(X2+lean,y+h,z2,[[-.25*r,r*.9],[-.35*r,r*1.1],[.30*r,r*.92],[.80*r,r*.5],[.95*r,0]],i%4?0x35d8c8:0x8fd8ff,9);
+      // For the shader: round the cap, how high on it, which colour. Below 0
+      // are the gills.
+      const from=g.colors.length,rows=[[.02,.18],[-.34,1.08],[.12,1.08],[.62,.68],[.92,0]];
+      g.tag=CAP;g.lathe(X2+lean,y+h,z2,rows.map(([k,w])=>[k*r,w*r]),0xffffff,10);
+      const n=(g.colors.length-from)/3,per=n/rows.length,base=from/3;
+      g.numbers(from,(_,c)=>{const j=Math.floor((c-base)/per);return [(c-base)%per/per,[-1,-.02,.30,.72,1][j],(i%4?0:1)+.5*fract(i*.37)]});
     }
   }
   for(let i=0;i<5;i++){
@@ -387,29 +447,68 @@ export function snailRide(g){
 export function fireflies(g,rand){
   for(let i=0;i<84;i++){
     const d=.35+3.6*rand()**1.4,X=(rand()*2-1)*(1.0+d*.55),z=-d,y=max(land(X,z),MIST)+.05+rand()**1.6*.95,r=(.0030+.0032*rand())*(1+.30*d);
-    g.tag=DRIFT+fract(i*.618)*.97-.485;g.bean(X,y,z,r,r,r,i%4?0xffd65a:0x9dfff0,5,3);
+    // A flat disc that the shader turns towards the eye: corner, corner, then
+    // the colour and (times 20) the radius.
+    const base=g.parts.length,kind=(i%4?0:1)+r*20;
+    g.tag=DRIFT+fract(i*.618)*.97-.485;g.raw(X,y,z,0,0,kind);
+    for(let k=0;k<9;k++){g.raw(X,y,z,sin(k*TAU/9),cos(k*TAU/9),kind);g.index.push(base,base+1+(k+1)%9,base+1+k)}
   }
 }
 
 // ---------------------------------------------------------------- the path
-// A broad leaf lies across the turf. Its walking line is exactly flat. Room
-// and recess halves share every point where they meet at the glass.
+// A single bluebell petal, as thin as they come, laid down as the gangway.
+// Its walking line is exactly flat. Room and recess halves share every point
+// where they meet at the glass.
 export function deck(g,x,start,end,sill){
-  const top=[[-1.03,.014],[-1.0,.020],[-.965,.013],[-.93,0],[-.62,0],[-.3,0],[0,0],[.3,0],[.62,0],[.93,0],[.965,.013],[1.0,.020],[1.03,.014]];
-  const section=[...top,[1.0,-.010],[.86,-.030],[.45,-.040],[0,-.052],[-.45,-.040],[-.86,-.030],[-1.0,-.010]];
-  const steps=max(6,Math.round((end-start)/.03));
+  // A keel under the middle, paper thin at the sides.
+  const belly=t=>-.0095-.0135*exp(-t*t*26)-.006*(1-t*t);
+  const half=[[0,0],[.36,0],[.66,0],[.80,0],[.87,0],[.915,.002],[.945,.0085],[.975,.0155],[1.002,.0190],[1.024,.0175],[1.034,.0120],[1.030,.0070]];
+  const under=[[1.006,.0060],[.975,.0015],[.93,-.0060],[.80,belly(.8)],[.50,belly(.5)],[.25,belly(.25)],[.10,belly(.10)],[0,belly(0)]];
+  const flip=list=>list.map(([t,h])=>[-t,h]).reverse();
+  const top=[...flip(half),...half.slice(1)],section=[...top,...under,...flip(under).slice(1)];
+  const steps=max(8,Math.round((end-start)/.022)),low=top.length+1,high=section.length-2;
   const point=(z,[t,h])=>{
     const front=ease((z-.2*sill)/(.8*sill)),tail=ease((-z-.45)/.3);
-    const span=(.249-.020*tail)*(1+.020*sin(z*9+t)*(1-front)),round=corner(abs(t)*span,.150,.112);
-    return V(x-.114+.02*tail+t*span,h>0?h*(1-front)*(1+.2*sin(z*23+t*4)):h*(1-.35*front),z-front*(NOSE+sill*.58*round));
+    const wave=(.007*sin(z*13+t*2)+.003*sin(z*37+t))*(1-front);
+    const span=.246-.020*tail+wave*ease((abs(t)-.5)/.4),round=corner(abs(t)*span,.150,.112);
+    // The rolled edge lies down at the lip, where the bridge begins.
+    const y=h>0?h*(1-.80*front)*(1+.22*sin(z*23+t*2)):h*(1-.25*front);
+    return V(x-.114+.02*tail+t*span,y,z-front*(NOSE+sill*.58*round));
   };
   g.tag=DECK;
-  ledge(g,{top,section,steps,point,start,end,sill});
+  // Red: 0 on top, 1 along the rolled edge, 2 underneath. Green: how far across.
+  const side=(s,i)=>i<top.length?ease((abs(s[0])-.88)/.07):i<low||i>=high?1:2;
+  g.grid(section.length,steps,(u,v,i)=>{
+    const z=end+(start-end)*v,s=section[i],p=point(z,s);
+    g.raw(p.x,p.y,min(end,max(start,p.z)),side(s,i),s[0],0);
+  });
+  // A soft nose closes the front.
+  if(end===sill)g.grid(top.length-1,6,(u,v,i,j)=>{
+    const t=top[i][0],p=point(end,top[i]),y=point(end,[t,abs(t)>.96?.001:belly(t)]).y,a=PI*j/6;
+    g.raw(p.x,p.y+(y-p.y)*(1-cos(a))/2,p.z+NOSE*sin(a),j?1:side(top[i],i),t,0);
+  },false);
+}
+// The turf swells up to carry the petal, so there is no gap to see under it.
+export function causeway(g,home,x,rand){
+  const X0=x-.114,far=home?.34:1.02;
+  g.tag=MOSS;
+  g.grid(30,home?12:26,(u,v)=>{
+    const s=2*u-1,d=.003+far*v,lump=.010*sin(d*19+s*3)+.007*sin(d*41-s*8);
+    const nose=sqrt(max(0,1-(1-min(1,d/.050))**2)),across=1-ease((abs(s)*.40-.205+lump)/.150);
+    const y=TURF-.014+(.084-.007*sin(d*31)*abs(s))*across*(.12+.88*nose);
+    g.raw(X0+s*.40,min(-.027,y),-d,.42+.52*across*nose,0,0);
+  },false);
+  // Cushions tuck themselves in along both edges.
+  for(let i=0;i<(home?10:30);i++){
+    const s=i%2?1:-1,d=.03+(far-.08)*(i/(home?10:30)),from=g.colors.length;
+    cushion(g,X0+s*(.262+.030*rand()),TURF+.016+.014*rand(),-d,.030+.018*rand(),.022+.014*rand(),.030,rand()*TAU,9);
+    g.numbers(from,dim);
+  }
 }
 
 // ----------------------------------------------------------- the room's edge
 // The wood has started to grow out over the real floor.
-export function foothold(g,l,w,home){
+export function foothold(g,l,w,home,x){
   const floor=l.floor-l.y,rand=random(home?911:347),depth=reach(l);
   const tall=X=>.060+.085*abs(X/w)**2+.028*sin(X*8+home*2)+.016*sin(X*19);
   mossBank(g,w,floor,depth,home,rand,{tall,count:24,moss:MOSS,pebble:PEBBLE,stone:0x6a6680,paint:dim});
@@ -419,6 +518,14 @@ export function foothold(g,l,w,home){
     sprig(g,X,floor+.02,min(depth*.55,.05+.04*rand()),.17+.15*rand()+.10*abs(X/w),(X<0?1:-1)*(1.1+.8*rand()),0,rand());
   }
   settle(g,floor,depth);
+  // Two roots reach out of the turf and carry the front of the gangway.
+  const from=g.pos.length;
+  for(const s of [-1,1]){
+    const X=x-.114+s*.105;
+    stalk(g,[V(X+s*.075,-.170,.004),V(X+s*.050,-.128,.040),V(X+s*.012,-.072,.066),V(X-s*.014,-.026,.100),V(X-s*.045,-.0170,.135)],[.0125,.0115,.0090,.0070,.0030],8,18,ROOT,0x8a5d4c);
+    stalk(g,[V(X+s*.046,-.123,.043),V(X+s*.072,-.080,.050),V(X+s*.084,-.034,.068),V(X+s*.074,-.0150,.098)],[.0070,.0055,.0042,.0018],6,12,ROOT,0x7a5044);
+  }
+  for(let i=from+2;i<g.pos.length;i+=3)g.pos[i]=max(.0005,g.pos[i]*min(1,l.sill/.21));
 }
 // Two old roots twist right round the opening. Ivy-small leaves follow them.
 export function rim(g,edge,floor,rand){

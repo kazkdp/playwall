@@ -1,11 +1,11 @@
 import { Vector4 } from 'three';
-import { Clay,group,random } from './craft.js';
+import { Clay,group,random,nearFirst } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
 import { amble } from './homeward.js';
 import { hollowSky,hollowMaterial } from './hollow-light.js';
-import { meadow,carpet,giants,fallenBell,bulbHome,bulbDoor,burrow,snailRide,fireflies,deck,foothold,rim } from './hollow-garden.js';
+import { meadow,carpet,giants,fallenBell,bulbHome,bulbDoor,burrow,snailRide,fireflies,causeway,deck,foothold,rim } from './hollow-garden.js';
 
 // Bluebell Hollow. A moonlit valley full of bluebells, from flowers the size
 // of a hand to bells as big as houses. The travellers walk out of a bell
@@ -23,6 +23,7 @@ export function* bluebellHollow(stage,interior,l,home,u,mask,test){
   const g=new Clay();
   // Near things first, so they hide the detail behind them.
   if(home)bulbHome(g,x);else fallenBell(g,x);
+  causeway(g,home,x,rand);
   yield;burrow(g,l,+home,x,rand);yield;
   if(home)snailRide(g);
   yield* giants(g,home,rand);
@@ -30,11 +31,12 @@ export function* bluebellHollow(stage,interior,l,home,u,mask,test){
   yield* carpet(g,home,x,rand);
   const essential=g.index.length;
   fireflies(g,rand);
+  g.index=nearFirst(g,essential);yield;
   const world=yield* g.pourInto(bank,inner);
   world.name=home?'Bulb home':'Fallen bell';
   shelves(view,deck,l,home,inner,outer,'Hollow');yield;
   const ground=new Clay(),frame=new Clay();
-  foothold(ground,l,w,+home);
+  foothold(ground,l,w,+home,x);
   ground.mesh(front,outer).name='Hollow foothold';
   rim(frame,edge,l.floor-l.y,rand);
   frame.mesh(front,outer).name='Hollow rim';
