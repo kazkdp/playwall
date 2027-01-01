@@ -119,11 +119,11 @@ export function reef(root,w,h,time){
   garden(root,time,w,h,journey);
   const life=lagoon(root,time,w,h);
   const {channel,deep:trench,sunrise}=scenery;
-  return (t,b,run)=>{
+  return (t,b,run,current)=>{
     const swim=ramp(b,channel[0],channel[1]),sink=ramp(b,trench[0],trench[1]);
     const returnToSun=ramp(b,sunrise[0],sunrise[1]);
     journey.value=(swim+.95*sink)*(1-returnToSun);
     deep.value=sink*(1-returnToSun);
-    life(t,b,run);
+    life(t,b,run,current);
   };
 }

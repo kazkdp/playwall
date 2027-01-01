@@ -84,7 +84,12 @@ export function lagoon(root,time,w,h){
   }),104);
   motes.frustumCulled=false;root.add(motes);
   const m=new Object3D();
-  return (t,b,run)=>{
+  return (t,b,run,current)=>{
+    // A little bow wave rolls through the near shoals after the palm splash.
+    // Only the scenery responds. The big fish keep their committed lanes.
+    const age=b-current.beat;
+    const surge=hold(age,0,.38,.54,1.45);
+    const side=current.side;
     const first=passes[0],second=passes[1];
     const dash=hold(b,first.start-.8,first.start+1,first.arrival-2,first.arrival+2);
     const scatter=hold(b,second.start-.8,second.start+1,second.arrival,second.end);
@@ -94,11 +99,18 @@ export function lagoon(root,time,w,h){
       const flee=i<8?dash:scatter;
       const phase=(far?.165:.31)*t+.084*j+(s>0?0:1.9)+.32*(run%3);
       const heading=Math.cos(phase);
+      const lag=j*.046;
+      const lift=far||!surge?0:hold(age-lag,0,.37,.48,1.16);
       m.position.set(s*(Math.sin(phase)*(far?4.3:2.22)+.25*Math.cos(a)+flee*3.1),
         (far?1.22:s>0?.42:-.10)+.23*Math.sin(a)+.10*Math.sin(1.22*t+a)+flee*.88,
         (far?-5.52:s>0?-3.05:-2.23)+.49*Math.cos(phase)+.19*Math.sin(a));
       m.rotation.set(0,Math.atan2(.22*Math.sin(phase),s*heading)+.19*Math.sin(t*6+a),
         .09*Math.sin(t*2+a)+s*.42*flee);
+      if(lift){
+        m.position.x+=side*.32*lift;
+        m.position.y+=.23*lift;
+        m.rotation.z+=s*.34*lift*Math.cos((age-lag)*3.6);
+      }
       m.scale.setScalar(.69+.24*Math.cos(a));
       m.updateMatrix();fish.setMatrixAt(i,m.matrix);
     }
@@ -114,7 +126,11 @@ export function lagoon(root,time,w,h){
       const a=i*2.4,u=(i*.618+t*(.061+.035*Math.sin(a)))%1;
       m.position.set((i%2?1:-1)*w*(.28+.12*Math.sin(7*a))+.055*Math.sin(8*u+a),
         (u-.37)*h*2.25,-.36-2.1*(i%11)/11);
-      m.scale.setScalar((.007+.004*Math.sin(a))*Math.sin(u*Math.PI));
+      const wake=(i%2?1:-1)===side?surge:0;
+      m.position.x+=side*.11*wake*Math.sin(8*u+a);
+      m.position.y+=.18*wake;
+      m.position.z-=.31*wake;
+      m.scale.setScalar((.007+.004*Math.sin(a))*Math.sin(u*Math.PI)*(1+.56*wake));
       m.updateMatrix();motes.setMatrixAt(i,m.matrix);
     }
     motes.instanceMatrix.needsUpdate=true;

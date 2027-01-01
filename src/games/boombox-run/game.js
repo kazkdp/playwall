@@ -53,7 +53,8 @@ export default {
     const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
     const eye=new Vector3(),base=new Vector3(),target=new Vector3();
     const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
-    const input={run:0,hands,tips,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
+    const current={beat:-10,side:0};
+    const input={run:0,hands,tips,current,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
     const mirror=[new Vector3(),new Vector3()];
     const state={run:0,mirror:null,ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
@@ -97,6 +98,7 @@ export default {
       h.buzz?.(.21,34);
       base.copy(eye);
       action.reset(base,extents());
+      current.beat=-10;current.side=0;
       state.run=++input.run;
       state.lastPop=null;state.lean=null;
       for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
@@ -155,7 +157,7 @@ export default {
       input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
       input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
       input.bass=sound.pulse(dt);input.talk=sound.talking;
-      shoal(time.value,b,input.run);
+      shoal(time.value,b,input.run,current);
       pose(hero,b,time.value,input);
       state.mirror=state.pose==='copy'?mirror:null;
       if(state.mirror)for(let i=0;i<2;i++)mirror[i].copy(hero.sides[i].hand.position);

@@ -121,7 +121,7 @@ export function music(head,parent){
       }
     },
     cleared(side){play(foley,ctx.currentTime,11.12,.41,.63,lanes[1-side]);},
-    splash(side){play(foley,ctx.currentTime,side?7.68:5.06,1.24,.42);},
+    splash(side){play(foley,ctx.currentTime,side?7.68:5.06,1.24,.42,lanes[side*2]);},
     wash(p){
       if(!head)return;
       head.getWorldPosition(listener);head.getWorldQuaternion(inverse);

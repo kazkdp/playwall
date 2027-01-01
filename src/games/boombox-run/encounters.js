@@ -160,14 +160,14 @@ export function encounters(root,pane,time,w,h,sound,alive){
   const pool=Array.from({length:capacity},()=>soap(root,pane,time,geometry));
   const sprayFx=spray(root),ripples=surface(root,w,h),tune=melody();
   const wrist=new Vector3(),front=new Vector3(0,0,1);
-  let lastSplash=-10,nextSpray=0,strokes=0,acknowledged=false,duetMask=0;
+  let nextSpray=0,strokes=0,acknowledged=false,duetMask=0;
   for(const q of pool)Object.assign(q,popLight(root));
   const passes=fish.map(()=>({held:0,participated:false,reacted:false,avoid:0,length:1}));
   const wake=new Vector3();
   let previous=-1,trail=0,bootAt=0,fit;
   function reset(base,space){
     fit=reachProfile(base,space);
-    previous=-1;bootAt=trail=nextSpray=strokes=duetMask=0;lastSplash=-10;acknowledged=false;
+    previous=-1;bootAt=trail=nextSpray=strokes=duetMask=0;acknowledged=false;
     sprayFx.clear();ripples(null);tune.reset();
     for(const q of pool){q.order=q.burst=-1;q.m.visible=q.flash.visible=false;}
     for(const [i,f] of fish.entries()){
@@ -183,8 +183,12 @@ export function encounters(root,pane,time,w,h,sound,alive){
         const hand=input.hands[i];
         if(!hand.linked||hand.speed<=.16)continue;
         sprayFx.toss(hand,3,.012,i?1:-1);input.reply=Math.max(.42,input.reply);
-        if(b-lastSplash>1.52){
-          lastSplash=b;sound.splash(i);strokes++;
+        if(b-input.current.beat>1.52){
+          // Follow the child's timing. The water answers each audible splash
+          // for a beat and a half, without changing the song or the camera.
+          input.current.beat=b;
+          input.current.side=i?1:-1;
+          sound.splash(i);strokes++;
         }
         if(strokes>=2&&!acknowledged&&b>reactions.splash[0]&&b<reactions.splash[1]){
           acknowledged=true;sound.say('splash');

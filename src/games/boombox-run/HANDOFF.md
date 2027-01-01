@@ -1,7 +1,8 @@
 # Boombox Run · Ocean Commotion
 
-64-second prototype on local `feat/boombox-run`. The initial checkout contained Tentacle Trouble.
-Only the pod commits through upstream `a9a11b2` were brought forward. No production deployment.
+64-second adventure developed on `feat/boombox-run` from the Ocean Commotion assets in `a9a11b2`.
+Swimming, reaching and dodging are the choreography. Bop invites participation, and
+watching or missing any movement always lets the story continue on the music clock.
 Main-wall portal 21, order 261, room game. Beat Flow and the shared wall are untouched.
 
 ## Running the adventure
@@ -21,6 +22,8 @@ Main-wall portal 21, order 261, room game. Beat Flow and the shared wall are unt
 - `hero.js`, `helmet.js`, `backpack.js` and `enamel.js` keep the same rig, face, analyser,
   physical speakers and meters. `poses.js` samples each gesture through its contact beat.
   When facing the reef, Bop's local +X points to the player's left.
+- Each audible hand splash stirs a short current through the little fish and bubbles.
+  The stroke sets its side and timing. The current never moves the camera, Bop or the wall.
 - `encounters.js` pools films, pops and boot trails. Catch a giant, alternate, climb,
   sweep, open into a chord and drum. The clownfish teaches leaning left. The tang adds
   two right-side targets. On replay the first pass offers two left-side targets too.
