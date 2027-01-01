@@ -54,3 +54,8 @@ Entries from before 15 December 2026: `docs/archive/DEVELOPMENT-before-2026-12-1
 ## 2026-12-31 — Sporeway: Lily Ocean
 - Decision (Kas): big shapes stay big in the background, only the crossing is up close, nature is the doors and houses, no water wheels or contraptions, and worlds start from what three.js draws best. The ocean is the first world built that way; the others follow one at a time.
 - Sky and reflections are computed per pixel instead of painted, so frame time on the Quest is the open question. In mono the world costs 22-32 draws and 210-300k triangles including bridge pieces, against 115-156k for the old glen.
+
+## 2027-01-01 — Sporeway: locks by hand, a parts kit, the long rope
+- Decision (Kas): no bridge locks itself, the player's action does, with one hand. Each lock is a single state (`fixed`, `closed`, `hooked`, `pinned`), so a later rescue moment could open one again.
+- Decision (Kas): shared base parts instead of new ones per crossing. `parts.js` holds them. Approved order: step 1 kit, locks, leaf and rope; step 2 older bridges remade from the kit; step 3 new ways to cross and new things to turn.
+- A joined but slack span takes a longer, harder pull to come apart (17 cm for .35 s), so reaching for the cord cannot undo it.

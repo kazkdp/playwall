@@ -10,7 +10,7 @@ import { balance } from './balance.js';
 import { daisies } from './daisies.js';
 import { bascule } from './bascule.js';
 import { tightrope } from './tightrope.js';
-import { finish } from './joinery.js';
+import { finish,GREEN } from './joinery.js';
 import { stump } from './parts.js';
 import { sample,settle,readyTime,tapDepth } from './track.js';
 
@@ -127,13 +127,12 @@ const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle
 export function construction(root,u){
   const mat=paint({...u,tap:{value:0},span:{value:1},flex:{value:0},focus:{value:0}},
     'uniform float span,flex,focus,tap;',motion,grain);
-  const still=paint(u);
   let track,stage,models,reed,rack,links;
   function rebuild(s){
     if(stage){
       stage.traverse(o=>{
         o.geometry?.dispose();
-        if(o.material!==mat&&o.material!==still)o.material?.dispose();
+        if(o.material!==mat)o.material?.dispose();
       });
       stage.removeFromParent();
     }
@@ -155,8 +154,8 @@ export function construction(root,u){
     for(const p of track.pieces)stand(p.base,.104,.093);
     for(const e of track.edges){
       if(e.kind==='hand'){
-        const m=new Clay();m.leaf(0,0,-e.length/2,0,e.length,.082,0,0x7dc243);
-        reed=m.mesh(stage,still);reed.position.copy(e.center);
+        const m=new Clay();m.tag=GREEN;m.leaf(0,0,-e.length/2,0,e.length,.082,0,0x7dc243);
+        reed=m.mesh(stage,bark);reed.position.copy(e.center);
       }
     }
   }
