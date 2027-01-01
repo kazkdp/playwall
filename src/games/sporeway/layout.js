@@ -8,6 +8,16 @@ export function furnitureInGlass(boxes, inverse) {
   return boxes.map(b=>new Box3(V().fromArray(b.min),V().fromArray(b.max)).applyMatrix4(inverse));
 }
 
+// The head in crossing space, from where the root stands now. A Quest recentre
+// turns the room's coordinates under a running game: an inverse kept from the
+// start then points the gaze away and hides the world in front of the player.
+export function viewer(head,root,eye,gaze){
+  head.getWorldPosition(eye);
+  gaze.setFromMatrixColumn(head.matrixWorld,2).negate().add(eye);
+  root.worldToLocal(eye);root.worldToLocal(gaze);
+  gaze.sub(eye).normalize();
+}
+
 // All dimensions in metres from the glass. Freeze the survey once, even when
 // a plane disappears or the player moves around to inspect the other side.
 export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
