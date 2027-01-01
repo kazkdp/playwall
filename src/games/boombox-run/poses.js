@@ -10,7 +10,7 @@ export function pose(bop,b,t,input){
   const waiting=b<0,finished=b>=128;
   const {bass=0,reply=0,miss=0,talk=0,yaw=0,pitch=.25}=input;
   const greeting=waiting||finished;
-  const beckon=hold(b,25,27,29,31.7);
+  const beckon=hold(b,27,28.5,29.8,31.7);
   // Leave a beat for the player to see the warning face BEFORE the lean.
   const watch=hold(b,96.15,97.32,98.92,100);
   const freeze=hold(b,95.0,95.65,96.38,97.22);
@@ -23,12 +23,12 @@ export function pose(bop,b,t,input){
   const glance=beckon+watch+peek+relief-laugh+delight;
   const giggle=relief+laugh+delight;
   const chuckle=giggle*sin(t*19);
-  const turn=ramp(b,21,25)-ramp(b,120.5,124);
+  const turn=ramp(b,23,27)-ramp(b,120.5,124);
   const social=1-turn;
   const wave=waiting?1-smooth((t-1.6)/1.1):hold(b,0,.7,2,4);
   const cheer=hold(b,122,124,126,128);
-  const up=hold(b,4.4,6.8,9.5,11.5);
-  const copy=hold(b,11,12,18,19.5),flop=hold(b,17.5,19.45,20,21.5);
+  const up=hold(b,4.4,6.8,8.6,10.4);
+  const copy=hold(b,10,10.8,22.2,23.4);
   const swim=hold(b,31,33,62,64),both=hold(b,47,48,55,56);
   const cycleTime=(Math.min(8,Math.max(0,b-32))/8+Math.max(0,b-40)/4)*2*pi;
   // Linger at extension and accelerate through the catch.
@@ -48,7 +48,7 @@ export function pose(bop,b,t,input){
   }
   aim*=1-Math.max(relief,laugh); // Finish the glance before tracking the next fish.
   const roll=sin(b*pi/2)*dance*.105;
-  const dip=up*.07+flop*.18+reply*.07+miss*.10+.11*bounce+.055*chuckle;
+  const dip=up*.07+reply*.07+miss*.10+.11*bounce+.055*chuckle;
   const shoulder=copy*((input.hands?.[1]?.lift??0)-(input.hands?.[0]?.lift??0));
   const stride=turn*pi;
   base.rotation.y=stride;
@@ -56,24 +56,24 @@ export function pose(bop,b,t,input){
     137-12*Math.abs(lean)-dip*80-7*swim+4*breathe+9*freeze-5*swim*cos(stroke*2),5*swim*sin(stroke));
   body.rotation.set(.12*turn+.18*swim+dip-.06*cheer+.085*both*cos(stroke)-.105*freeze,
     -1.09*glance+.33*rock+.12*aim+.05*chuckle,
-    -.51*lean+.13*tip+roll+.24*flop+.098*rock+.10*shoulder+.12*bounce*(input.popSide??0),'ZXY');
-  head.rotation.set(-social*pitch-.46*Math.abs(glance)-.17*turn-.09*swim+dip+.11*flop-.15*freeze+.057*breathe,
+    -.51*lean+.13*tip+roll+.098*rock+.10*shoulder+.12*bounce*(input.popSide??0),'ZXY');
+  head.rotation.set(-social*pitch-.46*Math.abs(glance)-.17*turn-.09*swim+dip-.15*freeze+.057*breathe,
     yaw*social-1.49*glance+.40*aim-.14*shoulder+.09*groove*sin(b*pi/2)-.25*relief+.25*laugh,
-    -.11*wave-.14*lean+.15*glance-.27*flop+.21*prompt+.095*chuckle+.18*miss*sin(12*t)-.5*roll,'YXZ');
+    -.11*wave-.14*lean+.15*glance+.21*prompt+.095*chuckle+.18*miss*sin(12*t)-.5*roll,'YXZ');
   const scan=prompt*.085*sin(4*t);
   face.gaze.value.set(.15*(yaw*social+aim-glance)-.18*shoulder+scan,.075*pitch*social+.045*freeze);
   const blink=.1+.9*clamp(Math.abs((t+1.1)%3.37-1.65)*13);
   face.lid.value=Math.max(watch,freeze,blink);
   face.wink.value=wink;
-  const surprise=Math.max(flop,watch,freeze,miss*(1-giggle));
+  const surprise=Math.max(watch,freeze,miss*(1-giggle));
   face.mood.value.set(Math.max(cheer,reply,up*.8,giggle,peek*.66)*(1-surprise),surprise);
   face.talk.value=talk;
 
-  let cue=lean;
+  let cue=lean-bounce*(input.popSide??0);
   for(const {s,foot,hand,arm,fingers,thumb} of sides){
     // Four short steps. One planted boot at a time during the turn, both
     // planted for the swimming lesson and the entire dodge.
-    const phase=b<64?clamp((b-21)/4):clamp((b-120.5)/3.5);
+    const phase=b<64?clamp((b-23)/4):clamp((b-120.5)/3.5);
     const first=s<0?0:1;
     const step=phase*4-first;
     const part=smooth(step)+smooth(step-2);
@@ -85,9 +85,11 @@ export function pose(bop,b,t,input){
     // Wrist paths in waist space. The flexible elbow divides each arc.
     const side=s===1?1:0,guide=clamp(s*lean),other=clamp(-s*lean);
     const mirror=input.hands?.[side];
-    const mimic=copy*(mirror?.lift??0);
-    const invite=side*(greeting?1:Math.max(1-ramp(b,2,4),ramp(b,126.35,128)));
-    const wag=side*wave;
+    const follow=copy*(mirror?.confidence??0);
+    const mimic=follow*(mirror?.lift??0);
+    const offered=s===(input.offer??1)?1:0;
+    const invite=offered*(greeting?1:Math.max(1-ramp(b,2,4),ramp(b,126.35,128)));
+    const wag=offered*wave;
     const high=Math.max(up,cheer,mimic,invite);
     const reach=beckon*(1-side);
     const cycle=stroke+(s<0?pi:0);
@@ -104,27 +106,38 @@ export function pose(bop,b,t,input){
     }
     if(guide>.05||reach>.05||high>.1)cue+=s*(guide*.36+reach+.48*high);
     cue+=s*(pop*.7+.4*paddle*Math.max(0,cos(cycle)));
-    const drop=flop*side;
     let x=124+high*66+guide*98+other*30+reach*42+pop*47+roll*50*s;
     let y=-9+high*(181+cheer*20)+guide*186+other*20+reach*121+pop*112+height*220;
     let z=46+invite*43+reach*99+pop*102+other*39;
     x+=paddle*(46+33*cos(cycle)) +both*(-69+161*spread)+flinch*30;
     y+=paddle*(83+91*cos(cycle))+both*(55+36*cos(stroke)) +74*flinch+22*giggle+11*chuckle;
     z+=paddle*105*sin(cycle)+both*(42+100*cos(stroke))+19*flinch;
-    x+=35*drop; y+=drop*28+10*dance*sin(b*pi+s)+10*wag*sin(6*t);
-    const swing=.46*wag*sin(7*t)+.24*reach*sin(9*t)+.17*drop*sin(14*t);
+    y+=10*dance*sin(b*pi+s)+10*wag*sin(6*t);
+    // Mirror side-to-side sweeps and reaches. Move the wrist forward when
+    // crossing the visor so a low or crossed hand never enters the shell.
+    if(follow>0){
+      const sideX=s*mirror.across;
+      const over=1-ramp(sideX,.11,.31);
+      x+=follow*(Math.max(-100,Math.min(255,sideX*450+53))-x);
+      y+=follow*(200*mirror.lift-18-y);
+      z+=follow*(81+135*mirror.forward+76*over-z);
+    }
+    y+=invite*118*(input.raise??0);
+    z+=invite*180*(input.extend??0);
+    const swing=.46*wag*sin(7*t)+.24*reach*sin(9*t);
     hand.position.set(s*x,y,z);
     const open=Math.max(high,guide,reach,pop,flinch,.72*shrug);
-    const angle=2.67-2.47*high-1.56*guide-.85*other-2.35*reach-2.1*pop;
-    hand.rotation.set(.18+.46*pop+.28*reach*sin(8*t)+.64*catchWater+.37*both*sin(stroke-.54)+.4*drop,
+    const angle=(2.67-2.47*high-1.56*guide-.85*other-2.35*reach-2.1*pop)*(1-follow)
+      +follow*(.28-.54*mimic);
+    hand.rotation.set(.18+.46*pop+.28*reach*sin(8*t)+.64*catchWater+.37*both*sin(stroke-.54),
       -s*(.95*(1-open)+.72*both+.31*guide+.44*shrug),
-      -s*(angle-paddle*(1.13+1.13*cos(cycle))-both*(1.27+.4*cos(stroke))+.6*drop)+swing+.9*s*flinch,'ZXY');
-    const fold=.59*(1-open)+.44*reach*(1+sin(8*t))+.24*drop;
+      -s*(angle-paddle*(1.13+1.13*cos(cycle))-both*(1.27+.4*cos(stroke)))+swing+.9*s*flinch,'ZXY');
+    const fold=(1-follow)*(.59*(1-open)+.44*reach*(1+sin(8*t)))+follow*(mirror?.curl??0)*1.18;
     for(let i=0;i<fingers.length;i++)fingers[i].rotation.x=fold*(.78+.18*i);
     thumb.rotation.x=.22+.45*fold;
     arm.a.position.set(s*76,70+11*shrug+8*flinch,13*catchWater+9*both*cos(stroke));
     arm.solve(hand.position,s*(19+13*high+15*paddle+18*both),-12-21*high-9*guide+17*catchWater,
-      -22+19*drop-20*shrug);
+      -22-20*shrug);
   }
   bop.settle(bass,Math.min(1,Math.max(-1,cue)),input.bands,Math.max(bounce,delight),delight?0:input.popSide);
 }

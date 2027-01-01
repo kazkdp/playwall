@@ -4,9 +4,9 @@ import { group as branch, mesh } from './toys.js';
 import { aperture,reef } from './bay.js';
 import { bop } from './hero.js';
 import { pose } from './poses.js';
-import { tracker,sample,contact,placement } from './score.js';
+import { tracker,sample,mirrorHand,highFive,placement } from './score.js';
 import { watchVisibility } from './transport.js';
-import { END,phraseAt,fish } from './chart.js';
+import { END,phraseAt,fish,clamp } from './chart.js';
 import { music } from './audio.js';
 import { encounters } from './encounters.js';
 
@@ -50,9 +50,10 @@ export default {
     let dead=false,opened=false,placed=false,greeted=false,age=0,offerAt=0,tracked=false;
     const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
     const eye=new Vector3(),base=new Vector3(),target=new Vector3();
-    const hands=[tracker(),tracker()];
-    const input={hands,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
-    const state={ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
+    const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
+    const input={hands,tips,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
+    const mirror=[new Vector3(),new Vector3()];
+    const state={mirror:null,ready:false,phase:'waiting',beat:-1,time:0,pose:'wave',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
     const xr=world?.renderer?.xr,session=xr?.getSession();
     const extents=()=>space?.()??{floorY:-level.matrixWorld.elements[13],z1:3.5,x0:-2,x1:2};
@@ -65,7 +66,8 @@ export default {
       tracked=false;
       sound.pause();state.paused=sound.clock.paused;
       action.interrupt();
-      for(const h of hands)sample(h,null,0);
+      for(const tip of tips)sample(tip,null,0);
+      for(const h of hands){sample(h,null,0);h.offered=h.confidence=0;}
     }
     const visibility=watchVisibility(document,session,interrupt);
     function readHead(){
@@ -81,6 +83,11 @@ export default {
       base.copy(eye);
       const space=extents(),p=placement(base,space);
       hero.root.position.set(p.x,p.y,p.z);hero.root.scale.setScalar(p.scale);
+      // Offer the inward glove in a short room. Reach toward the player,
+      // keeping the hand in front of the headset even at seated height.
+      input.offer=p.x>base.x?-1:1;
+      input.extend=clamp((base.z-p.z-.42)/.60);
+      input.raise=clamp((base.y-p.y-.84)/.48);
       action.reset(base,space);placed=true;
     }
     function start(h){
@@ -106,11 +113,14 @@ export default {
         const hand=hands[i],side=i?'right':'left';
         const raw=sources.find(h=>h.id===side);
         sample(hand,raw?.shape?.palm??raw,dt,glass,base.y);
+        mirrorHand(hand,base,raw?.shape?.curl,dt);
+        sample(tips[i],raw?.hand?_touches.find(t=>t.id===side):null,dt,glass,base.y,true);
         hand.buzz=raw?.buzz;
       }
       const clock=sound.clock;
       if(state.phase!=='replay'&&clock.beat>=END){
         sound.finish();state.phase='replay';offerAt=age;
+        for(const h of hands)h.offered=0;
         sound.say('five');
       }
       const replay=state.phase==='replay';
@@ -125,23 +135,21 @@ export default {
         action.update(dt,b,base,eye,input,state);
       }else state.pose='high-five';
       const p=hero.root.position;
-      input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34,Math.max(.2,eye.z-p.z))*.88);
+      input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
       input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
       input.bass=sound.pulse(dt);input.talk=sound.talking;
       shoal(time.value,b);
       pose(hero,b,time.value,input);
+      state.mirror=state.pose==='copy'?mirror:null;
+      if(state.mirror)for(let i=0;i<2;i++)mirror[i].copy(hero.sides[i].hand.position);
       action.paddle(hero,b);
       chevron?.(b);
       if((waiting||replay)&&state.ready){
         target.set(0,30,15);
-        hero.sides[1].hand.localToWorld(target).applyMatrix4(pane.inverseGlass.value);
+        hero.sides[input.offer>0?1:0].hand.localToWorld(target).applyMatrix4(pane.inverseGlass.value);
         if(age-offerAt<.56)return;
         for(const h of hands){
-          if(!h.linked)continue;
-          // A matching high five across the room works at seated height. No
-          // reaching down to the physical glove, crouching or stepping needed.
-          const air=h.lift>.78&&h.z<eye.z-.16&&h.pz-h.z>.035*dt&&h.y>base.y-.16;
-          if(h.wave||air||(h.speed>.04&&contact(h,target,.134))){start(h);break;}
+          if(highFive(h,target,eye,dt)){start(h);break;}
         }
       }
     }

@@ -19,15 +19,15 @@ export function beatMap(anchors=[[0,0],[END,END*60/BPM]]){
 }
 export const tempo=beatMap();
 export const phrases=[
-  [0,'meet','wave'],[4,'meet','raise'],[12,'meet','copy'],[19,'meet','flop'],
-  [21,'meet','turn'],[26,'meet','beckon'],[32,'swim','slow'],
+  [0,'meet','wave'],[4,'meet','raise'],[10,'meet','copy'],
+  [23,'meet','turn'],[27,'meet','beckon'],[32,'swim','slow'],
   [40,'swim','crawl'],[48,'swim','breaststroke'],[56,'swim','crawl'],
   [64,'groove','pop'],[96,'pass','watch'],[100,'pass','left'],[107,'pass','relief'],
   [111,'pass','right'],[118,'pass','relief'],[121,'finish','turn'],[124,'finish','cheer'],
 ].map(([start,section,pose])=>({type:'pose',start,section,pose}));
 
 export const calls=[
-  [2,'copy'],[5,'up'],[11,'mirror'],[19,'oops'],[29,'swim'],[46,'both'],
+  [2,'copy'],[5,'up'],[10,'mirror'],[29,'swim'],[46,'both'],
   [64,'pop'],[83,'pair'],[96,'alert'],[100,'left'],[107,'phew'],[111,'right'],[118,'laugh'],[124,'done'],
 ].map(([start,voice])=>({type:'voice',start,voice}));
 const pop=(arrival,side,height=0,radius=.092,travel=3)=>({

@@ -8,8 +8,8 @@ import { backing, pops } from './groove.js';
 import { transport } from './transport.js';
 
 // Two seconds per line. Measure a 50 Hz mouth envelope once so even the
-// little pauses in "Oops ... wobbly arm!" are visible on the face.
-const slots=['hello','copy','up','mirror','oops','swim','both','pop','alert',
+// little pauses in a line are visible on the face. Slot four is unused.
+const slots=['hello','copy','up','mirror',null,'swim','both','pop','alert',
   'left','right','done','five','phew','giggle','pair','splash','laugh'];
 function envelope(buffer){
   const samples=buffer.getChannelData(0),n=Math.round(buffer.sampleRate/50);
@@ -31,6 +31,10 @@ export function music(head,parent){
   const bins=new Uint8Array(analyser.frequencyBinCount);
   const edges=[35,98,206,510,1450,5800].map(f=>Math.max(1,Math.round(f*analyser.fftSize/ctx.sampleRate)));
   bus.connect(master);
+  const lanes=[-.6,0,.6].map(value=>{
+    const out=ctx.createStereoPanner();out.pan.value=value;out.connect(bus);return out;
+  });
+  const plops=[10.15,10.50,10.76,11.12];
   const active=new Set(),abort=new AbortController();
   let speech,track,foley,mouth,dead=false,spokenAt=-10,spokenSlot=0;
   async function decode(url){
@@ -97,15 +101,19 @@ export function music(head,parent){
     pause(){if(clock.pause())silence();},
     resume(){if(clock.resume())schedule();},
     finish(){silence();clock.finish();},
-    pop(note){
-      const now=ctx.currentTime;
-      play(notes[note],now,0,.6,.73);
+    pop(note,side=0){
+      const now=ctx.currentTime,out=lanes[side+1];
+      // Transient, water, then a bell tail. Play at touch time, even off beat.
+      play(foley,now,plops[note%4],.19,.82,out);
+      play(notes[note],now,0,.6,.91,out);
+      play(notes[(note+2)%6],now+.082,0,.47,.27,out);
       if(note===7){
         play(notes[2],now+.06,0,.6,.36);
         play(notes[4],now+.12,0,.6,.32);
         play(foley,now,10,.92,.36);
       }
     },
+    cleared(side){play(foley,ctx.currentTime,11.12,.41,.63,lanes[1-side]);},
     splash(side){play(foley,ctx.currentTime,side?7.68:5.06,1.24,.42);},
     wash(p){
       if(!head)return;
@@ -140,6 +148,7 @@ export function music(head,parent){
     dispose(){
       dead=true;abort.abort();silence();clock.finish();
       analyser.disconnect();bus.disconnect();speech=track=foley=mouth=null;
+      for(const lane of lanes)lane.disconnect();
       wash.disconnect();
     },
   };
