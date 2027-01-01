@@ -3,9 +3,9 @@ import { Clay,group,random } from './craft.js';
 import { V,ease } from './layout.js';
 import { gust } from './landscape.js';
 import { aperture,backdrop,behindGlass,shelves } from './bank.js';
-import { voyage } from './homeward.js';
+import { voyage,aboardSince } from './homeward.js';
 import { WATER,FILM,skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
-import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,canoe,motes,reef } from './ocean-garden.js';
+import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,petalBoat,motes,reef } from './ocean-garden.js';
 
 // The Lily Ocean. Both windows look out over the same still sea: the
 // travellers leave a turban shell under the ringed giant and go home into a
@@ -35,7 +35,7 @@ export function* lilyOcean(stage,interior,l,home,u,mask,test){
   // Everything tall enough to be mirrored goes first.
   const haze=yield* forest(g,home,rand);
   if(home)lotusHome(g,x);else turban(g,x,-.72);
-  canoe(g,!home);
+  petalBoat(g,!home);
   const mirrored=g.index.length;yield;
   raft(g,home,x,rand);yield;
   yield* abyss(g,l,home,x,rand);
@@ -75,14 +75,10 @@ export function* lilyOcean(stage,interior,l,home,u,mask,test){
     if(!show)return;
     const time=s.world.time;
     uniforms.wind.value=gust(time-(home?1.1:0));
-    if(home)uniforms.boat.value.z=voyage(time,at);
-    else{
-      // Far out, one long quiet run across the reflected rings.
-      const t=(time*.0105+.30)%1;
-      at.set(.62-2.1*t,0,-2.15-.5*Math.sin(t*3));
-      uniforms.boat.value.z=-Math.PI/2+.16*Math.sin(time*.2);
-    }
-    uniforms.boat.value.x=at.x;uniforms.boat.value.y=at.z;
+    // On the far side it takes the mushrooms home away with it. The one over
+    // here brings its own crew.
+    const yaw=voyage(home?aboardSince(s.world):time+6,at,home),{boat}=uniforms;
+    boat.value.x=at.x;boat.value.y=at.z;boat.value.z=yaw;boat.value.w=at.y;
     for(const [hinge,side] of doors)hinge.rotation.y=side*1.62*ease(s.door*2);
     mirror.visible=s.eye.y-l.y>WATER+.02;
     world.geometry.setDrawRange(0,quality>.51?world.geometry.index.count:essential);

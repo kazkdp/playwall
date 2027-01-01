@@ -1,6 +1,7 @@
 import { TAU,random } from './craft.js';
 import { V,ease } from './layout.js';
-import { NOSE,corner,fract,reach,stalk } from './garden.js';
+import { course } from './homeward.js';
+import { NOSE,corner,curve,fract,reach,stalk } from './garden.js';
 import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,DRIFT,LAMP,ROCK,MANTA } from './ocean-light.js';
 
 const {sin,cos,PI,abs,min,max,exp}=Math;
@@ -242,13 +243,13 @@ export function* forest(g,home,rand){
   if(home){
     flower(3.4,-7.4,2.2,1.05,.75,false);put(-5.2,-7.6,3.1,1.7,false);
     put(5.3,-6.4,2.5,1.45,false);put(-3.6,-5.3,1.62,.82,false);
-    lamp(-2.2,-6.5,.32,.56,3);put(2.45,-4.6,2.15,1.02,true);
+    lamp(-3.1,-6.9,.32,.56,3);put(2.45,-4.6,2.15,1.02,true);
     flower(-2.72,-3.9,1.26,.44,.45,false);put(1.62,-2.95,1.42,.62,true);
     put(-1.95,-2.75,1.02,.47,true);flower(1.36,-1.9,1.34,.27,.7,true);
     put(-1.36,-1.72,.72,.30,true);put(1.04,-.98,1.16,.44,true,0);
   }else{
     put(5.7,-7.5,3.3,1.8,false);flower(-5.4,-7.0,1.9,.95,.8,false);
-    put(3.4,-6.2,2.3,1.2,false);lamp(-1.7,-7.6,.34,.62,3);
+    put(3.4,-6.2,2.3,1.2,false);lamp(-2.7,-7.8,.34,.62,3);
     put(-3.7,-5.0,1.5,.80,false);flower(2.35,-4.4,1.75,.52,.62,true);
     put(1.72,-3.3,1.64,.74,true);put(-2.3,-3.1,1.12,.50,true);
     flower(-1.52,-2.1,.80,.24,.6,true);put(1.42,-2.0,1.12,.42,true);
@@ -265,7 +266,7 @@ export function* forest(g,home,rand){
 // Pads from the horizon to the glass. Leave dark water between groups so
 // the rings and the giant have somewhere to be reflected.
 export function raft(g,home,x,rand){
-  const list=[];
+  const list=[],lane=course(home);
   for(let i=0;i<84;i++){
     const z=-1.0-rand()**1.5*9,s=rand()<.5?-1:1;
     const X=s*(.28+.12*-z+rand()*(.7-z*.62)),r=(.05+.24*rand()**1.5)*(1+.16*-z);
@@ -279,6 +280,7 @@ export function raft(g,home,x,rand){
     if(kept.some(([a,b,q])=>Math.hypot(a-X,b-z)<(q+r)*1.02))continue;
     if(z>-1.45&&X+r>x-.44&&X-r<x+.42&&z<-.0&&X<1)continue;
     if(home&&z>-2.0&&z<-.95&&X>-1&&X<.5)continue;
+    if(lane.some(p=>Math.hypot(p.x-X,p.z-z)<r*1.05+.17))continue;
     kept.push([X,z,r]);
   }
   for(const [i,[X,z,r]] of kept.entries()){
@@ -414,39 +416,86 @@ function fish(g,x,y,z,a,s,i){
 
 // ------------------------------------------------------------ life above water
 // A dugout with two tall, curling ends. Its own axis is +Z.
-export function canoe(g,crew){
+// A little clinker boat with a lotus petal for a sail. Its bow points to +Z
+// around the origin. The tag's fraction picks wood, sail (.15) or lamp (.3).
+export function petalBoat(g,crew){
+  const L=.30,keel=s=>WATER-.016+.050*abs(s)**3,rail=s=>WATER+.046+.060*abs(s)**2.6;
+  const wide=s=>.090*max(0,1-abs(s)**2.5)**.72+.002;
+  const side=(s,t,out=0)=>{
+    const w=(wide(s)+out)*sin(PI/2*min(1,.10+.92*t))**.85;
+    return [w,keel(s)+(rail(s)-keel(s))*t**1.55];
+  };
   g.tag=BOAT;
-  const L=.30,wood=0x33251f,rim=0x8a5b34;
-  const ribs=[[-1,1],[-.93,.62],[-.70,.25],[-.36,.05],[0,0],[.36,.05],[.70,.25],[.93,.62],[1,1]];
-  for(const skin of [1,.86])g.grid(ribs.length-1,26,(u,v,i)=>{
-    const s=v*2-1,[a,h]=ribs[i],w=.083*(1-abs(s)**2.6)**.8*skin+.003;
-    const keel=WATER-.012+.055*abs(s)**3+(1-skin)*.06,top=WATER+.058+.10*abs(s)**4;
-    g.vertex(a*w,keel+(top-keel)*h,s*L,i===0||i===8?rim:skin<1?0x5a3c28:wood,.75+.4*h);
+  // Overlapping planks, each standing a little proud of the one below.
+  const planks=6,tone=[0x6d4128,0x7f4f30,0x74462b,0x8a5835,0x7b4b2e,0xa06a3f];
+  for(const d of [-1,1])for(let k=0;k<planks;k++)g.grid(30,3,(u,v,i,j)=>{
+    const s=u*2-1,t=(k+[0,.04,.96,1][j])/planks,[w,y]=side(s,t,[.0005,.0062,.0022,.0005][j]);
+    g.vertex(d*w,y,s*L,tone[k],[.45,1.05,.96,.60][j]);
   },false);
-  for(const s of [-1,1]){
-    const path=[],r=[],tall=s>0?.40:.27;
-    for(let j=0;j<=16;j++){
-      const t=j/16,a=t*t*3.5;
-      path.push(V(0,WATER+.035+tall*t-(t>.7?(t-.7)**2*tall*2.4:0),s*(L*.90+.085*sin(t*2.0)-.13*t*t*t-.03*sin(a)*t)));
-      r.push(.021*(1-t)**.7+.004);
-    }
-    g.cord(path,r,wood,7);
-    if(s>0){
-      const p=path.at(-1);
-      g.cord([p,p.clone().add(V(0,-.045,-.004))],.0018,rim,4);
-      g.tag=BOAT+.3;
-      g.bean(p.x,p.y-.063,p.z-.004,.015,.020,.015,0xffb043,8,5);
-      g.tag=BOAT;
-    }
+  // Pale inside, with ribs, a floor to stand on and three benches.
+  for(const d of [-1,1])g.grid(24,5,(u,v)=>{const s=(u*2-1)*.985,[w,y]=side(s,.16+.84*v,-.004);g.vertex(d*w,y,s*L,0xc08a55,.55+.45*v)},false);
+  for(let i=-4;i<=4;i++){
+    const s=i/5.2,rib=[];
+    for(let j=-6;j<=6;j++){const [w,y]=side(s,abs(j)/6,-.006);rib.push(V(Math.sign(j)*w,max(y,keel(s)+.006),s*L))}
+    g.cord(rib,.0034,0x93602f,5);
   }
+  g.grid(4,12,(u,v)=>{const s=(v*2-1)*.80;g.vertex((u*2-1)*wide(s)*.66,WATER+.008,s*L,0xa8743f,.72+.16*(Math.floor(u*4)%2))},false);
+  for(const z of [.118,.020,-.170]){
+    const s=z/L,w=wide(s)*.97;
+    g.grid(3,7,(u,v,i,j)=>{const a=j*TAU/7;g.vertex((u*2-1)*w,WATER+.030+.0035*cos(a),z+.013*sin(a),0xc9935a,.8+.2*cos(a))},false);
+  }
+  // A rounded rail with a twist of gold rope along it.
+  for(const d of [-1,1]){
+    const line=[],rope=[];
+    for(let i=0;i<=40;i++){
+      const s=i/20-1,x=d*(wide(s)+.002),y=rail(s)+.002;
+      line.push(V(x,y,s*L));rope.push(V(x+d*(.0058+.0016*sin(i*2.1)),y-.006+.0016*cos(i*2.1),s*L));
+    }
+    g.cord(line,.0062,0xd7a468,7);g.cord(rope,.0026,0xffd37a,5);
+  }
+  // Stem and stern grow on and curl up like young ferns.
+  for(const d of [-1,1]){
+    const size=d>0?1:.86,path=[V(0,keel(.8)-.004,d*L*.80),V(0,keel(.95)+.012,d*L*.965),V(0,rail(1)+.004,d*(L+.014)),V(0,rail(1)+.052*size,d*(L+.040*size))];
+    const c=V(0,rail(1)+.100*size,d*(L+.016*size));
+    for(let i=0;i<=15;i++){const a=-.35+i*.50,r=.040*size*(1-i/17.5);path.push(V(0,c.y+r*sin(a)*1.05,c.z+d*r*cos(a)))}
+    const bent=curve(path,64);
+    g.cord(bent,bent.map((_,i)=>{const t=i/64;return .0125*(1-.62*t)*(t<.05?.6+8*t:1)+.0006}),0xa86f40,9);
+    const tip=path.at(-1);g.bean(0,tip.y,tip.z,.0085*size,.0085*size,.0085*size,0xffc96b,10,7,0);
+  }
+  // Mast, with the yard the petal hangs from.
+  const mz=.158;
+  g.cord(curve([V(0,WATER+.006,mz),V(0,WATER+.22,mz+.004),V(0,WATER+.475,mz-.004)],10),[.0068,.0066,.0064,.0062,.006,.0057,.0053,.005,.0046,.0042,.0036],0xb07a48,8);
+  g.bean(0,WATER+.480,mz-.004,.0085,.0095,.0085,0xffc96b,10,7,0);
+  // One big petal, cupped by a following wind. Two stays hold its corners.
+  const sail=(u,t)=>{
+    const a=u*2-1,w=.152*sin(PI*min(1,.16+.84*t)**.80)**.72*(1-.10*t);
+    const belly=.090*sin(PI*min(1,.08+.86*t))*(1-.55*a*a);
+    return V(a*w,WATER+.135+.345*t-.030*a*a*(1-t)+.010*a*a,mz+.010+belly);
+  };
+  g.tag=BOAT+.15;
+  g.grid(16,18,(u,t)=>{const p=sail(u,t);g.raw(p.x,p.y,p.z,u,t,0)},false);
+  g.tag=BOAT;
+  for(const d of [0,1]){
+    const p=sail(d,.05),s=.02,q=V((d*2-1)*wide(s),rail(s)+.004,s*L);
+    g.cord(curve([p,p.clone().lerp(q,.5).add(V(0,-.012,0)),q],6),.0015,0xffe0a0,4);
+  }
+  // A paper lantern swings from the stern.
+  const lz=-L-.046,ly=rail(1)+.052;
+  g.cord([V(0,ly+.085,-L-.030),V(0,ly+.028,lz)],.0014,0xffe0a0,4);
+  for(const h of [-.024,.024])g.lathe(0,ly+h,lz,[[-.004,.006],[0,.013],[.004,.006]],0xd7a468,10);
+  g.tag=BOAT+.3;g.bean(0,ly,lz,.021,.025,.021,0xffb04a,14,10,0);
   if(!crew)return;
-  // Three hooded travellers, one with a pole. Small dark shapes on purpose.
-  for(const [z,k] of [[-.13,.92],[-.03,.86],[.12,1.12]]){
-    const y=WATER+.012;
-    g.lathe(0,y,z,[[0,.026*k],[.030*k,.030*k],[.060*k,.017*k],[.066*k,0]],0x4c3b3a,9);
-    g.lathe(0,y+.058*k,z,[[-.004,.012*k],[0,.040*k],[.012*k,.041*k,.041*k,0x9c3b2c],[.030*k,.027*k,.027*k,0xb84a33],[.039*k,0,0,0xc6573b]],0xd9b38f,11);
+  // Three of them under way, backs to us. One steers.
+  g.tag=BOAT;
+  for(const [z,k,cap,lean] of [[-.118,1.06,0xd9432f,-.010],[-.022,.90,0x4f9fd0,.014],[.074,1,0xe06a3a,-.004]]){
+    const y=WATER+.008,X=lean;
+    g.lathe(X,y,z,[[0,.017*k],[.016*k,.021*k],[.034*k,.017*k],[.046*k,.014*k]],0xf3dfc2,14);
+    g.lathe(X,y+.042*k,z,[[0,.012*k],[-.003*k,.033*k],[.004*k,.039*k],[.016*k,.034*k],[.027*k,.021*k],[.033*k,.007*k],[.034*k,0]],cap,20);
+    for(let i=0;i<7;i++){const a=i*2.4,r=(i?.026:.004)*k;g.bean(X+r*sin(a),y+(.042+(i?.021:.033))*k,z+r*cos(a),.0048*k,.0026*k,.0048*k,0xfff3dc,8,5,0)}
+    // A rolled blanket on the back.
+    g.cord([V(X-.016*k,y+.030*k,z-.021*k),V(X+.016*k,y+.030*k,z-.021*k)],.0075*k,0x8a6a9a,9);
   }
-  g.cord([V(-.02,WATER+.21,.125),V(-.055,WATER+.05,.15),V(-.10,WATER-.10,.18)],.0032,0x6e4a2c,5);
+  g.cord([V(.020,WATER+.085,-.128),V(.050,WATER+.045,-.215),V(.066,WATER-.030,-.315)],.0032,0xb07a48,6);
 }
 export function motes(g,rand){
   // Lit seeds and loose petals on the evening air.
