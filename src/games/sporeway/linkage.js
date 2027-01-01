@@ -18,8 +18,8 @@ export function outward(g,draw){
   for(let i=from;i<g.index.length;i+=3)[g.index[i+1],g.index[i+2]]=[g.index[i+2],g.index[i+1]];
 }
 export function ropeLay(g,L,x,y,r,z0,z1,turn,kind=ROPE,sag=()=>0){
-  const rows=Math.ceil((z1-z0)/.0038);
-  g.grid(18,rows,(u,v)=>{
+  const rows=Math.ceil((z1-z0)/.0048);
+  g.grid(15,rows,(u,v)=>{
     const z=z0+(z1-z0)*v,q=u*TAU,lobe=Math.abs(Math.cos(1.5*q-z*turn));
     const k=r*(.7+.34*Math.sqrt(lobe));
     g.tag=tag(kind,z/L+.5);
@@ -131,7 +131,7 @@ function blossoms(g,L,rand){
       g.tag=tag(PETAL,own);
       for(let k=0;k<n;k++){
         const a=(k+layer*.5)/n*TAU+.06*(rand()-.5),s=Math.sin(a),o=Math.cos(a),far=len*(.96+.07*rand()),wide=.0165*(1.1-.12*layer);
-        g.grid(8,12,(u,t)=>{
+        g.grid(6,9,(u,t)=>{
           const v=1-(1-t)**1.5,q=u*2-1,x=q*wide*Math.sqrt(Math.max(0,1-Math.max(0,(v-.72)/.28)**2))*(.45+.55*ease(v*1.7)),d=.008+v;
           const X=d*far*rx*s+x*o,Z=d*far*rz*o-x*s;
           g.vertex(X,high+.0035*Math.sin(v*2.4)-.010*v**4*(layer?.5:1)+.0026*q*q*Math.sin(Math.PI*v),c+Z,blend(blend(0xd8f4ff,layer?0x6fc8f2:0x3f9fe0,v*2.4),layer?0xb7ecff:0x7fd0f5,(v-.7)/.3),(.62+.4*ease(v*2))*(1-.16*(1-Math.abs(q))**6));

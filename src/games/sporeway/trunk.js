@@ -1,5 +1,5 @@
 import { V,ease } from './layout.js';
-import { Clay,TAU,group,random,spline } from './craft.js';
+import { Clay,group,random,spline } from './craft.js';
 import { barkSkin,limb } from './joinery.js';
 import { bender,outward,tag } from './linkage.js';
 import { NODES } from './links.js';

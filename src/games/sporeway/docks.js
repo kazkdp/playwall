@@ -1,5 +1,5 @@
 import { Group,Mesh } from 'three';
-import { V,ease } from './layout.js';
+import { ease } from './layout.js';
 import { group } from './craft.js';
 import { finish } from './joinery.js';
 import { SEAT,TREAD,crown,doorstep } from './parts.js';
