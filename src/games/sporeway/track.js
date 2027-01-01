@@ -2,6 +2,7 @@ import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
 import { boat } from './boat.js';
+import { caterpillar,sampleBack } from './snooze.js';
 import { vine } from './vine.js';
 import { scales } from './scales.js';
 import { wheels,samplePetals } from './wheels.js';
@@ -45,7 +46,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || edge.kind==='swing' || level.scales || level.relay && edge.id===2) continue;
+    if(edge.gap || edge.kind==='link' || edge.kind==='frond' || edge.kind==='draw' || edge.kind==='ferry' || edge.kind==='petals' || edge.kind==='swing' || edge.kind==='back' || level.scales || level.relay && edge.id===2) continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -80,9 +81,11 @@ export function graph(layout,level) {
     const e=edges[1];e.linked=true;
     e.live=(u,out)=>{out.lerpVectors(e.start,e.end,u);out.y-=(.05+.004*e.load)*Math.sin(Math.PI*u);return out};
   }
+  const sleeper=level.sleeper&&caterpillar(layout,nodes[0],nodes.at(-1));
+  if(sleeper)edges[0].live=(u,out)=>sampleBack(sleeper,u,out);
   const turning=level.wheels&&wheels(layout,nodes[0],nodes.at(-1));
   if(turning)edges[0].live=(u,out)=>samplePetals(turning,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vine(layout,nodes[0],nodes.at(-1)),scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
+  return {nodes,edges,pieces,last:nodes.length-1,sleeper,vine:level.vine&&vine(layout,nodes[0],nodes.at(-1)),scales:weights,wheels:turning,fern:frond,draw,boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
     chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
 }
 
@@ -140,7 +143,7 @@ export function supported(e) {
 export function choose(sim,node,actor){
   let first,other;
   for(const e of sim.track.edges){
-    if(e.a!==node || e.roof || !supported(e)) continue;
+    if(e.a!==node || e.roof || e.drowsy || e.full || !supported(e)) continue;
     if(e.kind==='climb' && actor.type!=='ink') continue;
     if(!first) first=e;else other=e;
   }
