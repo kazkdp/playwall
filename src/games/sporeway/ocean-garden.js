@@ -1,0 +1,462 @@
+import { CatmullRomCurve3 } from 'three';
+import { TAU,random } from './craft.js';
+import { V,ease } from './layout.js';
+import { WATER,PAD,PETAL,LEAF,STEM,GLOW,SHELL,PEARL,DECK,SAND,CORAL,JELLY,FISH,BOAT,DRIFT,LAMP,ROCK } from './ocean-light.js';
+
+const {sin,cos,PI,abs,min,max,exp}=Math;
+const green=0x2f7d5c,plum=0x7c2b3c,gold=0xffc04d;
+// A stalk through a few points, bent smoothly and tapered in between.
+function stalk(g,points,radii,col,sides,steps){
+  const last=radii.length-1;
+  g.cord(new CatmullRomCurve3(points).getPoints(steps),Array.from({length:steps+1},(_,i)=>{
+    const t=i/steps*last,k=min(last-1,Math.floor(t));
+    return radii[k]+(radii[k+1]-radii[k])*(t-k);
+  }),col,sides);
+}
+// Raw values for the shader, not a colour: position on the leaf or petal.
+function raw(g,x,y,z,a,b,c){g.pos.push(x,y,z);g.colors.push(a,b,c);g.parts.push(g.tag)}
+
+// A water lily pad with the tall upturned rim of the giant ones.
+export function pad(g,x,z,r,seed,near=true){
+  g.tag=PAD;
+  const n=near?32:16,rise=min(.075,.030+r*.055);
+  const rows=near?[[.02,0],[.9,.0],[.97,.12],[1.0,.62],[1.03,1],[1.04,.9],[1.015,.2],[.97,-.6],[.97,-.6],[.03,-.9]]:
+    [[.02,0],[.93,0],[1.01,.75],[1.03,1],[1.0,-.5]];
+  // Beyond 1 marks the outside of the rim, beyond 2 the ribbed belly.
+  const top=near?4:3,turn=seed*TAU;
+  g.grid(n,rows.length-1,(u,v,i,j)=>{
+    const [k,h]=rows[j],a=turn+.045+u*(TAU-.09);
+    const wave=1+.018*sin(5*a+seed*9)+.011*sin(9*a);
+    const lift=h*rise*(1+.22*sin(7*a+seed*20));
+    raw(g,x-r*k*wave*sin(a),WATER+.012+lift+.004*sin(3*a+seed*7)*k,z+r*k*wave*cos(a),
+      u,j>top?(j>top+3&&near?2+k:1.7):k,seed);
+  },false);
+}
+
+// Lotus leaves stand clear of the water like parasols on tall stalks.
+export function parasol(g,x,z,h,r,seed,near=true,tip=.32){
+  const lean=V((seed-.5)*.24*h,0,(fract(seed*7)-.5)*.2*h),y=WATER+h;
+  const top=V(x+lean.x,y,z+lean.z),low=max(-1.15,WATER-.8);
+  g.tag=STEM;
+  stalk(g,[V(x-lean.x*.7,low,z-.05),V(x-lean.x*.2,WATER,z),V(x+lean.x*.35,WATER+h*.55,z+lean.z*.4),top],
+    [.030*r+.006,.026*r+.006,.022*r+.005,.030*r+.005],green,near?7:4,near?12:6);
+  g.tag=LEAF;
+  const n=near?44:22,m=near?6:3,axis=V(sin(seed*40)*tip,1,cos(seed*31)*tip*.6+tip*.8).normalize();
+  const right=V(axis.y,-axis.x,0).normalize(),front=V().crossVectors(right,axis);
+  const first=g.parts.length;
+  g.grid(n,m,(u,v)=>{
+    const a=u*TAU,k=max(.015,v),wave=sin(5*a+seed*30)*.6+sin(8*a-seed*17)*.4;
+    const w=r*k*(1+.035*wave*k),up=r*(.17*k*k-.10*exp(-k*k*40)+.085*wave*k**4-.20*max(0,k-.82));
+    const p=top.clone().addScaledVector(right,w*sin(a)).addScaledVector(front,w*cos(a)).addScaledVector(axis,up);
+    raw(g,p.x,p.y,p.z,u,v,seed);
+  },false);
+  return {top,first};
+}
+const fract=x=>x-Math.floor(x);
+
+// One petal as a cupped blade. `spine` gives [radius, height] from root to
+// tip, so the same surface makes a closed bud, a bloom or a fallen petal.
+function petal(g,at,angle,spine,width,rosy,cols=6,rows=9,cup=1){
+  g.tag=PETAL;
+  g.grid(cols,rows,(u,t)=>{
+    const s=2*u-1,[r,h]=spine(t);
+    const w=width*sin(PI*min(1,.10+.90*t)**.78)**.82*(1-.10*t);
+    // The edges wrap round the flower and curl up a little.
+    const bend=s*w/max(.09,r)*cup,flat=s*w*(1-cup);
+    const R=r-abs(s)**2*w*.10*cup;
+    raw(g,at.x+R*sin(angle+bend)+flat*cos(angle),at.y+h+w*.16*s*s*(1-t*.4),
+      at.z+R*cos(angle+bend)-flat*sin(angle),u,t,rosy);
+  },false);
+}
+export function bloom(g,p,r,open,seed,near=true){
+  // Heart first, then rings of petals from the far side to the near.
+  g.tag=GLOW;
+  g.lathe(p.x,p.y,p.z,[[.02*r,.08*r],[.20*r,.17*r],[.25*r,.17*r],[.26*r,0]],0xffb63e,near?14:8);
+  for(let i=0;i<(near?18:7);i++){
+    const a=i*2.4,q=.20*r+.05*r*sin(i*7),h=.24*r+.05*r*cos(i*5);
+    g.bean(p.x+q*sin(a),p.y+h,p.z+q*cos(a),.016*r,.045*r,.016*r,0xffe08a,4,2);
+  }
+  const rings=near?[[6,.20],[8,.52],[9,.86]]:[[5,.30],[7,.80]];
+  for(const [k,[count,out]] of rings.entries()){
+    const order=Array.from({length:count},(_,i)=>(i+.5*k)/count*TAU+seed*6).sort((a,b)=>cos(a)-cos(b));
+    for(const a of order){
+      const o=min(1.15,out*(.35+open)),len=r*(1-.05*k+.05*sin(a*3+seed));
+      petal(g,p,a+.05*sin(a*5),t=>[r*.10+len*(sin(o*1.25)*t+.30*sin(PI*t)*(1-.6*o)),
+        len*(cos(o*1.25)*t+.10*sin(PI*t)+.10*o*t*t*t)],r*(near?.34:.42),fract(seed*3+k*.13),near?5:3,near?6:4);
+    }
+  }
+}
+export function lily(g,x,z,r,seed,near=true){
+  bloom(g,V(x,WATER+.02,z),r,.55+.4*fract(seed*5),seed,near);
+}
+export function tallBloom(g,x,z,h,r,open,seed,near=true){
+  const p=V(x+(seed-.5)*.15*h,WATER+h,z);
+  g.tag=STEM;
+  stalk(g,[V(x-(seed-.5)*.1*h,WATER-.8,z),V(x,WATER,z),V(x+(seed-.5)*.02*h,WATER+h*.6,z),V(p.x,p.y+.04*r,p.z)],
+    [.05*r+.004,.045*r+.004,.04*r+.003,.07*r],green,near?7:4,near?12:6);
+  bloom(g,p,r,open,seed,near);
+}
+
+// ---------------------------------------------------------------- the path
+// The travellers' ledge is itself a pad. Its walking line is exactly flat.
+// Room and recess halves share every point where they meet at the glass.
+export function deck(g,x,start,end,sill){
+  const tops=[[-1.05,.040],[-1.02,.050],[-.985,.040],[-.955,.006],[-.92,0],[-.80,0],[-.66,0],[-.4,0],[0,0],[.4,0],[.66,0],[.80,0],[.92,0],[.955,.006],
+    [.985,.040],[1.02,.050],[1.05,.040]];
+  const section=[...tops,[1.03,-.012],[.90,-.040],[.5,-.052],[0,-.058],[-.5,-.052],[-.90,-.040],[-1.03,-.012]];
+  const steps=max(6,Math.round((end-start)/.035)),nose=.004;
+  function point(z,[t,h]){
+    const front=ease((z-.2*sill)/(.8*sill)),back=ease(-z/.34);
+    const span=.258+.060*back*(1-.6*ease((-z-.45)/.3)),cx=x-.114-.02*back;
+    // The leaf ends in a round tip. Only the walking lane reaches the sill.
+    const round=1-Math.sqrt(max(0,1-min(1,max(0,(abs(t)*span-.150)/.121))**2));
+    // The rim lies down at the front lip, where the bridge begins.
+    return V(cx+t*span,h>0?h*(1-front)*(1+.18*sin(z*31+t*4)):h*(1-.62*front),z-front*(nose+sill*.62*round));
+  }
+  g.tag=DECK;
+  g.grid(section.length,steps,(u,v,i)=>{
+    const p=point(end+(start-end)*v,section[i]),t=abs(section[i][0]);
+    raw(g,p.x,p.y,p.z,0,i>=tops.length?1.7:t<.95?.2:t,.4);
+  });
+  // A soft nose closes the tip from the walking face to the belly.
+  if(end===sill)g.grid(tops.length-1,4,(u,v,i,j)=>{
+    const t=tops[i][0],p=point(end,[t,0]),under=point(end,[t,-.058+.044*t**4]).y,a=PI*j/4;
+    raw(g,p.x,under*(1-cos(a))/2,p.z+nose*sin(a),0,j<3?.99:1.7,.4);
+  },false);
+}
+
+// ------------------------------------------------------------ the two homes
+// A turban shell, standing on its base with the mouth turned to the room.
+// One tube winds round a tapering spire. The door is simply where it ends.
+export function turban(g,x,z){
+  const R=.215,H=.60,turns=6.4,mouth=.158;
+  const axis=x-R,base=.118;
+  const at=(s,a,k=1)=>{
+    // s runs back from the lip in radians. Smaller and higher each turn.
+    const f=exp(-.43*s/TAU),y=base+H*(1-f),r=mouth*f*k*(1+.16*ease(1-s/.8));
+    const ribs=1+ease(s*1.4)*(.034*sin(s*15)+.020*cos(a*9));
+    const rr=(R*f)+r*ribs*cos(a),yy=y+r*ribs*sin(a)*1.02;
+    return V(axis+rr*cos(s),yy,z-rr*sin(s));
+  };
+  g.tag=SHELL;
+  g.grid(20,120,(u,v)=>{
+    const s=v*turns*TAU,a=u*TAU,p=at(s,a);
+    raw(g,p.x,p.y,p.z,fract(s/TAU)*.999,u,1-exp(-.43*v*turns));
+  });
+  // A flared lip rolls out of the mouth like porcelain.
+  g.tag=PEARL;
+  g.grid(40,5,(u,v,i,j)=>{
+    const a=u*TAU,k=[1,1.10,1.17,1.15,1.06,.94][j],d=[-.01,.016,.030,.046,.048,.02][j];
+    const p=at(0,a,k);
+    raw(g,p.x,max(p.y,-.05),z+d,0,u*2+v*.4,0);
+  });
+  // The hollow turns away into the dark, following the outer whorl.
+  g.grid(28,12,(u,v)=>{
+    const p=at(v*1.5,u*TAU,.94-.05*v);
+    raw(g,p.x,max(p.y,-.004*(1-v)),p.z,v,u*2,0);
+  });
+  // Natural breathing pores along the shoulder, lit from the rooms inside.
+  for(let i=0;i<9;i++){
+    const s=PI*1.12+i*.66,a=.50,p=at(s,a,1.01),q=at(s,a,1.12);
+    const r=.026*exp(-.62*s/TAU);
+    g.tag=PEARL;
+    const n=q.clone().sub(p).normalize(),e=V(0,1,0).cross(n).normalize(),f=V().crossVectors(n,e);
+    g.cord(Array.from({length:13},(_,j)=>p.clone().addScaledVector(e,1.15*r*cos(j*TAU/12)).addScaledVector(f,1.15*r*sin(j*TAU/12))),r*.34,0x000000,5);
+    g.tag=LAMP;
+    g.bean(p.x,p.y,p.z,r*.95,r*.95,r*.95,0xffa840,9,5);
+  }
+}
+
+// The lotus the travellers live in. Petals stand round a golden hall and the
+// two in front part like curtains. Their hinges are drawn separately.
+export function lotusHome(g,x){
+  const at=V(x,-.075,-.62);
+  // The hall: a glowing throat with a solid back.
+  const arc=[V(x-.084,-.012,0)];
+  for(let j=0;j<=14;j++)arc.push(V(x-.084*cos(j*PI/14),.082+.080*sin(j*PI/14),0));
+  arc.push(V(x+.084,-.012,0));
+  g.tag=GLOW;
+  g.grid(arc.length,4,(u,v,i,j)=>{
+    const p=arc[i],z=[-.085,-.16,-.25,-.30,-.302][j],k=[1,1.02,.98,.8,0][j];
+    g.vertex(x+(p.x-x)*k,j===4?.07:.07+(p.y-.07)*k,z,[0xb85a22,0xe48a30,0xffb043,0xffc85a,0xffe08c][j],[.9,.62,.80,1,1.08][j]);
+  });
+  // Stamens crowd round the way in.
+  for(let i=0;i<34;i++){
+    const a=PI*(i/33)-PI/2,k=1.13+.10*(i%3),q=V(x+.095*k*sin(a),.080+.098*k*cos(a),-.082-.02*(i%3));
+    g.tag=PETAL;
+    const root=V(x+.085*sin(a),.074+.082*cos(a),-.17);
+    const from=g.colors.length;g.cord([root,q],[.005,.003],0xffffff,4);
+    for(let c=from;c<g.colors.length;c+=3){g.colors[c]=.5;g.colors[c+1]=.1;g.colors[c+2]=0}
+    g.tag=GLOW;g.bean(q.x,q.y,q.z+.004,.007,.012,.007,i%2?0xffc64f:0xffe7a0,5,3);
+  }
+  const rows=[
+    // count, turn, root radius, belly, tip radius, height, width, rosiness, gap at the front
+    [7,.0,.17,.30,.13,.86,.215,.15,.50],
+    [8,.4,.20,.41,.33,.74,.235,.40,.42],
+    [9,.1,.22,.44,.60,.50,.235,.62,.62],
+    [10,.5,.22,.42,.80,.23,.225,.85,.74]];
+  for(const [count,turn,root,belly,tip,height,width,rosy,gap] of rows){
+    const order=Array.from({length:count},(_,i)=>{
+      let a=(i+turn)/count*TAU;if(a>PI)a-=TAU;
+      // Slide petals aside until the path between them is clear.
+      if(abs(a)<gap)a=(a<0?-1:1)*(gap+.10*abs(a));
+      return a;
+    }).sort((a,b)=>cos(a)-cos(b));
+    for(const a of order){
+      const k=1+.06*sin(a*4+count),droop=height<.3?.05:0;
+      petal(g,at,a,t=>{
+        const m=(1-t)*(1-t)*root+2*t*(1-t)*belly*1.25+t*t*tip;
+        return [m*k,.02+height*k*(t*(1.28-.28*t))-droop*t*t+(tip>.5?.05*t**6:0)];
+      },width,rosy+.12*sin(a*3),8,11);
+    }
+  }
+}
+export function lotusDoor(g,side){
+  // A curved half bud, hinged on its outer edge at the local origin.
+  g.tag=PETAL;
+  for(const [k,dx] of [[1,0],[.86,.004]])g.grid(7,10,(u,t)=>{
+    const tip=max(0,(t-.42)/.58)**2,outer=.086*tip,reach=(.103-.010*tip)*k-outer;
+    const s=u,bulge=.046*sin(PI*min(1,s*.60+.08))*(1-.55*t*t);
+    raw(g,-side*(outer+s*reach),-.004+.225*k*t+.012*s*(1-s),bulge+dx+.006*s,.5+.5*s,.10+.90*t,.62);
+  },false);
+  g.tag=GLOW;
+  g.cord([V(-side*.052,.040,.036),V(-side*.052,.052,.039)],[.004,.004],gold,6);
+}
+
+// ------------------------------------------------------- the far lotus forest
+// Real distance, real size. The largest leaves are five metres across.
+export function forest(g,home,rand){
+  const parts=[];
+  const put=(x,z,h,r,near)=>parts.push(()=>parasol(g,x,z,h,r,rand(),near,.36));
+  const flower=(x,z,h,r,open,near)=>parts.push(()=>tallBloom(g,x,z,h,r,open,rand(),near));
+  const lamp=(x,z,h,r,k)=>parts.push(()=>{
+    tallBloom(g,x,z,h,r,.05,rand(),false);
+    g.tag=LAMP+k/16;g.bean(x,WATER+h+.42*r,z,.20*r,.30*r,.20*r,0xffa246,8,5);
+  });
+  // Sorted from the horizon forwards, which also layers the reflections.
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const d=12.6-i*.9,x=side*(7.6-i*.55+rand()*2.2);
+    put(x,-d,2.0+rand()*2.6,1.5+rand()*1.1,false);
+  }
+  for(const [x,z,h,r,k] of [[-3.7,-11.6,.55,1.0,2],[1.6,-10.8,.45,.92,5],[4.4,-10.2,.8,1.25,1],[-6.3,-9.8,.9,1.2,7]])lamp(x,z,h,r,k);
+  if(home){
+    flower(3.4,-7.4,2.2,1.05,.75,false);put(-5.2,-7.6,3.1,1.7,false);
+    put(5.3,-6.4,2.5,1.45,false);put(-3.6,-5.3,1.62,.82,false);
+    lamp(-2.2,-6.5,.32,.56,3);put(2.45,-4.6,2.15,1.02,true);
+    flower(-2.72,-3.9,1.26,.44,.45,false);put(1.62,-2.95,1.42,.62,true);
+    put(-1.95,-2.75,1.02,.47,true);flower(1.36,-1.9,1.34,.27,.7,true);
+    put(-1.36,-1.72,.72,.30,true);
+  }else{
+    put(5.7,-7.5,3.3,1.8,false);flower(-5.4,-7.0,1.9,.95,.8,false);
+    put(3.4,-6.2,2.3,1.2,false);lamp(-1.7,-7.6,.34,.62,3);
+    put(-3.7,-5.0,1.5,.80,false);flower(2.35,-4.4,1.75,.52,.62,true);
+    put(1.72,-3.3,1.64,.74,true);put(-2.3,-3.1,1.12,.50,true);
+    flower(-1.52,-2.1,.80,.24,.6,true);put(1.42,-2.0,1.12,.42,true);
+    put(-1.24,-1.30,.50,.23,true);
+  }
+  for(const build of parts)build();
+}
+// Pads from the horizon to the glass. Leave dark water between groups so
+// the rings and the giant have somewhere to be reflected.
+export function raft(g,home,x,rand){
+  const list=[];
+  for(let i=0;i<46;i++){
+    const z=-1.0-rand()**1.5*9,s=rand()<.5?-1:1;
+    const X=s*(.28+.12*-z+rand()*(.7-z*.62)),r=(.09+.19*rand())*(1+.16*-z);
+    list.push([X,z,r]);
+  }
+  list.push(...(home?[[-.98,-.36,.20],[-.62,-.30,.115],[-.84,-.74,.105],[-.36,-.13,.085],[1.10,-.30,.17]]:
+    [[-.74,-.42,.235],[-.28,-.30,.10],[-.42,-.86,.15],[-1.02,-.98,.17],[-.90,-.10,.08],[1.02,-.34,.17]]));
+  list.sort((a,b)=>a[1]-b[1]);
+  const kept=[];
+  for(const [X,z,r] of list){
+    if(kept.some(([a,b,q])=>Math.hypot(a-X,b-z)<(q+r)*1.02))continue;
+    if(z>-1.45&&X+r>x-.44&&X-r<x+.42&&z<-.0&&X<1)continue;
+    if(home&&z>-2.0&&z<-.95&&X>-1&&X<.5)continue;
+    kept.push([X,z,r]);
+  }
+  for(const [i,[X,z,r]] of kept.entries()){
+    pad(g,X,z,r,fract(i*.618+.2),z>-1.7);
+    if(i%3===0&&r>.12&&z>-5||z>-.5&&r>.18)lily(g,X+r*.12,z-r*.1,min(.30,r*.62),fract(i*.37),z>-1.15);
+  }
+}
+
+// ----------------------------------------------------------------- the deep
+export function abyss(g,l,home,x,rand){
+  const floor=l.floor-l.y;
+  const bed=(X,z)=>max(floor+.02,floor+.05+.10*ease((-z-.2)/1.6)+.055*sin(X*2.6+z*1.7)*ease(-z/.3)+.022*sin(X*7-z*5)*ease(-z/.2)
+    +.26*ease((abs(X)-.62)/.7)*ease(-z/.5));
+  g.tag=SAND;
+  g.grid(34,14,(u,v)=>{
+    const z=-7*v*v,X=(2*u-1)*(1.5+2.2*v*3);
+    g.vertex(X,bed(X,z),z,0xffffff);
+  },false);
+  // Thick stalks climb from the sand to everything that floats above.
+  g.tag=STEM;
+  for(let i=0;i<26;i++){
+    const z=-.16-rand()**1.4*3.4,X=(rand()*2-1)*(1.05-z*.55);
+    const X2=X+(rand()-.5)*.35,z2=min(-.1,z+(rand()-.5)*.3),r=.007+.017*rand();
+    const y=bed(X,z);
+    stalk(g,[V(X,y-.02,z),V(X+.10*sin(i*3),y+(WATER-y)*.36,z-.03),V(X2-.08*cos(i*2),y+(WATER-y)*.72,z2),V(X2,WATER,z2)],
+      [r*1.6,r,r*.9,r*1.2],i%3?0x397a5d:plum,near(z)?6:4,near(z)?12:7);
+  }
+  // The home's own root: a braid of stalks, wide enough to hold it up.
+  for(let i=0;i<9;i++){
+    const a=i*TAU/9,r=home?.17:.20,zc=home?-.55:-.86,xc=home?x:x-.19;
+    const p=(k,t,y)=>V(xc+k*r*sin(a+t),y,min(-.03,zc+k*r*cos(a+t)));
+    const y=bed(xc,zc);
+    stalk(g,[p(2.3,2.9,y-.03),p(1.05,1.9,y+(WATER-y)*.25),p(.55,.9,y+(WATER-y)*.6),p(1.15,0,-.055)],[.040,.030,.024,.044],[0x2f6f55,0x5d9a5a,0x6b3547][i%3],7,12);
+  }
+  // A coral garden along the foot of the glass, thinning into the blue.
+  for(let i=0;i<34;i++){
+    const z=-.06-rand()**1.5*2.2,X=(rand()*2-1)*(1.02-z*.45),y=bed(X,z)-.01,k=.55+.75*rand();
+    coral(g,V(X,y,z),k*(.8+.25*-z),i,rand,z>-.45);
+  }
+  for(let i=0;i<7;i++){
+    const z=-.45-rand()*2.1,X=(rand()*2-1)*(.85-z*.3),y=floor+.38+rand()*.42;
+    jelly(g,X,min(y,-.30),z,(.045+.045*rand())*(1-.12*z),i);
+  }
+  for(let i=0;i<34;i++){
+    const a=i*2.4,r=.30+.42*rand(),y=-.30-.42*rand()*min(1,-floor),s=.7+.7*rand();
+    fish(g,-.32+r*cos(a),y,-1.02+r*sin(a),a,s,i);
+  }
+}
+const near=z=>z>-1.1;
+function coral(g,p,k,i,rand,detail){
+  const hue=[0xff7d6b,0xf6a24d,0xd65a9a,0x8f7be8,0x46c0a8,0xffc7a0][i%6];
+  g.tag=CORAL;
+  const kind=i%4;
+  if(kind===0){
+    // A branching fan. Tips stay pale, like living coral.
+    const grow=(a,ang,len,r,depth)=>{
+      const b=a.clone().add(V(sin(ang)*len,cos(ang)*len,(rand()-.5)*len*.5));
+      const from=g.colors.length;
+      g.cord([a,b],[r,r*.72],hue,detail?6:4);
+      if(!depth){g.bean(b.x,b.y,b.z,r*.95,r*1.2,r*.95,0xfff0dc,5,3);return}
+      for(const s of [-1,1])grow(b,ang+s*(.34+.25*rand()),len*(.70+.12*rand()),r*.72,depth-1);
+    };
+    grow(p,(rand()-.5)*.3,.062*k,.0125*k,detail?2:1);
+  }else if(kind===1){
+    // Pipes with open, shaded tops.
+    for(let j=0;j<5;j++){
+      const a=j*2.4,q=.034*k*Math.sqrt(j),h=(.07+.09*rand())*k,r=(.013+.007*rand())*k;
+      g.lathe(p.x+q*sin(a),p.y,p.z+q*cos(a),[[0,r*.8],[h*.7,r],[h,r*1.35,r*1.35,0xfff0d8],[h*.97,r*.9,r*.9,0x5a2340],[h*.6,0,0,0x2a1028]],hue,detail?8:5);
+    }
+  }else if(kind===2){
+    // Grooved domes.
+    const r=.052*k;
+    g.grid(detail?20:11,detail?6:4,(u,v)=>{
+      const a=u*TAU,t=v*PI*.56,f=1+.055*sin(a*9+3*sin(t*5))*sin(t);
+      g.vertex(p.x+r*f*sin(t)*sin(a),p.y+r*.9*f*cos(t),p.z+r*f*sin(t)*cos(a),hue,.72+.32*sin(a*9+3*sin(t*5)));
+    });
+  }else{
+    // Sea grass and a stone.
+    g.tag=ROCK;g.bean(p.x,p.y+.006,p.z,.046*k,.036*k,.040*k,0x5a6675,8,5,.16);
+    g.tag=STEM;
+    for(let j=0;j<6;j++)g.leaf(p.x+.02*sin(j*5),p.y,p.z+.015*cos(j*3),j*2.4,.03*k,.009*k,(.13+.13*rand())*k,j%2?0x3fae6b:0x1f8f7c);
+  }
+}
+function jelly(g,x,y,z,r,i){
+  g.tag=JELLY+(i+.5)/16;
+  const hue=[[.95,.42,.62],[.55,.75,1],[1,.62,.40]][i%3];
+  const v=(X,Y,Z,k,f)=>raw(g,X,Y,Z,hue[0]*k,hue[1]*k,f);
+  g.grid(18,7,(u,t)=>{
+    const a=u*TAU,k=t*1.85,s=sin(k)*(1+.05*cos(8*a)*t);
+    v(x+r*s*sin(a),y+r*.86*cos(k),z+r*s*cos(a),.55+.5*t,0);
+  });
+  for(let j=0;j<8;j++){
+    const a=j*TAU/8,q=j%2?.72:.32,len=r*(j%2?3.4:2.3);
+    g.grid(1,7,(u,t)=>{
+      const w=r*(j%2?.035:.11)*(1-t*.8)*(u*2-1);
+      v(x+r*q*sin(a)*(1-.35*t)+w*cos(a),y-.12*r-len*t,z+r*q*cos(a)*(1-.35*t)-w*sin(a),.8-.35*t,t);
+    },false);
+  }
+}
+function fish(g,x,y,z,a,s,i){
+  g.tag=FISH;
+  const f=V(-sin(a),0,cos(a)),o=V(cos(a),0,sin(a)),len=.030*s;
+  const p=(d,h,w)=>V(x,y,z).addScaledVector(f,d*len).addScaledVector(o,w*len).add(V(0,h*len,0));
+  const put=(q,tone,tail)=>raw(g,q.x,q.y,q.z,1,tone,tail);
+  g.grid(5,4,(u,t,k,j)=>{
+    const r=[0,.30,.34,.16,.05][j],b=u*TAU;
+    put(p(1-1.7*t,r*cos(b),r*.5*sin(b)),i%3?.15+.6*(j%2):.9,t*t);
+  });
+  g.grid(1,1,(u,t)=>put(p(-.68-.55*t,(u*2-1)*(.06+.34*t),0),.8,1),false);
+}
+
+// ------------------------------------------------------------ life above water
+// A dugout with two tall, curling ends. Its own axis is +Z.
+export function canoe(g,crew){
+  g.tag=BOAT;
+  const L=.30,wood=0x33251f,rim=0x8a5b34;
+  const ribs=[[-1,1],[-.93,.62],[-.70,.25],[-.36,.05],[0,0],[.36,.05],[.70,.25],[.93,.62],[1,1]];
+  for(const skin of [1,.86])g.grid(ribs.length-1,26,(u,v,i)=>{
+    const s=v*2-1,[a,h]=ribs[i],w=.083*(1-abs(s)**2.6)**.8*skin+.003;
+    const keel=WATER-.012+.055*abs(s)**3+(1-skin)*.06,top=WATER+.058+.10*abs(s)**4;
+    g.vertex(a*w,keel+(top-keel)*h,s*L,i===0||i===8?rim:skin<1?0x5a3c28:wood,.75+.4*h);
+  },false);
+  for(const s of [-1,1]){
+    const path=[],r=[],tall=s>0?.40:.27;
+    for(let j=0;j<=16;j++){
+      const t=j/16,a=t*t*3.5;
+      path.push(V(0,WATER+.035+tall*t-(t>.7?(t-.7)**2*tall*2.4:0),s*(L*.90+.085*sin(t*2.0)-.13*t*t*t-.03*sin(a)*t)));
+      r.push(.021*(1-t)**.7+.004);
+    }
+    g.cord(path,r,wood,7);
+    if(s>0){
+      const p=path.at(-1);
+      g.cord([p,p.clone().add(V(0,-.045,-.004))],.0018,rim,4);
+      g.tag=BOAT+.3;
+      g.bean(p.x,p.y-.063,p.z-.004,.015,.020,.015,0xffb043,8,5);
+      g.tag=BOAT;
+    }
+  }
+  if(!crew)return;
+  // Three hooded travellers, one with a pole. Small dark shapes on purpose.
+  for(const [z,k] of [[-.13,.92],[-.03,.86],[.12,1.12]]){
+    const y=WATER+.012;
+    g.lathe(0,y,z,[[0,.026*k],[.030*k,.030*k],[.060*k,.017*k],[.066*k,0]],0x4c3b3a,9);
+    g.lathe(0,y+.058*k,z,[[-.004,.012*k],[0,.040*k],[.012*k,.041*k,.041*k,0x9c3b2c],[.030*k,.027*k,.027*k,0xb84a33],[.039*k,0,0,0xc6573b]],0xd9b38f,11);
+  }
+  g.cord([V(-.02,WATER+.21,.125),V(-.055,WATER+.05,.15),V(-.10,WATER-.10,.18)],.0032,0x6e4a2c,5);
+}
+export function motes(g,rand){
+  // Lit seeds and loose petals on the evening air.
+  for(let i=0;i<54;i++){
+    g.tag=DRIFT+(i*.618%1)*.47;
+    const x=rand()*3-.7,y=.02+rand()**1.4*1.25,z=-.22-rand()*2.6,r=(.0018+.003*rand())*(1-.2*z);
+    if(i%5)g.bean(x,y,z,r,r,r,i%2?0xffc978:0xffe9b8,4,2);
+    else g.leaf(x,y,z,i,r*8,r*2.6,r*2,0xff9fb0);
+  }
+}
+
+// ----------------------------------------------------------- the room's edge
+// A low reef at the foot of the glass, grown onto the real floor. It stays
+// under the ledge and leaves the pick-up side of the lane thin.
+export function reef(g,l,w,home){
+  const floor=l.floor-l.y,rand=random(home?611:287),depth=min(.185,l.sill*.86);
+  for(let i=0;i<30;i++){
+    const t=(i+.5)/30*2-1,X=t*w*.97,tall=.45+.55*abs(t)**1.5;
+    const r=(.042+.045*rand())*(.75+.5*abs(t));
+    g.tag=ROCK;
+    g.bean(X,floor+r*.25,.03+.05*rand(),r*1.3,r*(.7+.7*tall*rand()),r*.8,[0x4d5b6b,0x5d6472,0x46616a][i%3],9,5,.17);
+    if(i%3===2)continue;
+    coral(g,V(X+.02*sin(i*7),floor+r*.55,.045+.06*rand()),(.55+.75*tall)*(.8+.4*rand()),i,rand,true);
+  }
+  // Starfish and little cockles left by the tide.
+  for(const [t,z,k] of [[-.62,.80,1],[.18,.72,.8],[.80,.78,.9]]){
+    const X=t*w,Z=depth*z;
+    g.tag=CORAL;
+    for(let a=0;a<5;a++){
+      const b=a*TAU/5+t*9;
+      g.cord([V(X,floor+.008,Z),V(X+.030*k*sin(b),floor+.004,Z+.026*k*cos(b))],[.009*k,.003],0xff8a4a,6);
+    }
+  }
+  for(let i=0;i<g.pos.length;i+=3){
+    g.pos[i+1]=max(floor,min(-.13,g.pos[i+1]));
+    const z=g.pos[i+2];
+    g.pos[i+2]=.001+(depth-.001)*Math.tanh(max(0,z)/.15);
+    const shade=.42+.58*ease((g.pos[i+1]-floor)/.09);
+    for(let c=0;c<3;c++)g.colors[i+c]*=shade;
+  }
+}
