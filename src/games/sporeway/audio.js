@@ -19,6 +19,7 @@ const sounds={
   palm:[.21,730,1.43,.22,.13,2],hello:[.29,784,1.29,.13,.135,2],
   surprise:[.36,905,.56,.18,.18,2],puff:[.45,659,.53,.93,.16,2],
   flower:[.7,419,2.44,.15,.12,2],wing:[.46,226,.71,.97,.24,1],
+  ribbit:[.52,172,1.5,.10,.42,3],lick:[.16,300,3.6,.3,.34,3],gulp:[.34,240,.38,.1,.4,3],spit:[.3,180,3.2,.5,.42,3],
   huff:[.34,188,.55,.5,.3,2],tread:[.07,210,.5,.5,.12,0],
   boing:[.5,146,2.6,.05,.36,3],shoo:[.51,1320,.35,.14,.26,3],
   saved:[.52,1318,1.5,.03,.17,2],gust:[2.9,420,1.6,1,.5,3],
@@ -53,7 +54,7 @@ function sound(ctx,name,[duration,base,ratio,noise]){
         (.6*Math.sin(glide)+.2*Math.sin(glide*2.01)*(1-k)+.07*Math.sin(glide*3.02));
       continue;
     }
-    if(name==='lark'||name==='frog'){
+    if(name==='lark'||name==='frog'||name==='ribbit'){
       const bird=name==='lark',pulse=(k*(bird?4:2))%1;
       const arc=Math.sin(pulse*Math.PI);
       const chirp=angle+(bird?16:4)*Math.sin(pulse*6.28);
