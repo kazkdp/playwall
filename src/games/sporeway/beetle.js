@@ -20,10 +20,12 @@ export const beetle={
   step(s,t,dt){
     const l=s.layout,mid=l.depth/2;
     if(t.mode==='wait'){
-      if(!busy(s))return;
+      // Once called, finish climbing even if a short queue has moved on
+      // while we waited for a clear spot.
+      if(!t.late&&!busy(s))return;
       // Wait for a free stretch towards the far bank.
       const z=l.sill+l.span*.74;
-      if(s.folk.some(a=>a.mode==='walk'&&Math.abs(a.p.z-z)<.13)&&(t.late=(t.late??0)+dt)<4)return;
+      if(s.folk.some(a=>a.mode==='walk'&&Math.abs(a.p.z-z)<.13)&&(t.late=(t.late??0)+dt)<1.6)return;
       if(!ground(s,z,at))return;
       t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.way=-1;t.z=z;t.yaw=Math.PI;t.roll=0;t.pitch=0;t.gait=0;t.open=0;t.shove=0;t.kick=0;t.down=0;
       t.p=at.clone();t.vel=V();t.bug={held:0,recover:false};
@@ -104,7 +106,7 @@ export const beetle={
       t.open+=((t.time<2?1:0)-t.open)*Math.min(1,dt*11);t.buzz=ease(t.time*3)*(1-ease((t.time-1.9)/.8));
       pull.set(l.x+t.dir*1.5,l.y+1.3,mid+.4);
       t.vel.addScaledVector(at.subVectors(pull,t.p).multiplyScalar(t.time<.25?0:1.9).addScaledVector(t.vel,-1.5),dt);
-      const d=t.p.distanceTo(s.eye);if(d<.5)t.vel.addScaledVector(at.subVectors(t.p,s.eye),(.5-d)*30*dt/d);
+      const d=t.p.distanceTo(s.eye);if(d<.5&&d>1e-5)t.vel.addScaledVector(at.subVectors(t.p,s.eye),(.5-d)*30*dt/d);
       t.p.addScaledVector(t.vel,dt);t.p.x+=.10*dt*Math.sin(t.time*9);
       const q=Math.atan2(t.vel.x,t.vel.z)-t.yaw;t.yaw+=Math.atan2(Math.sin(q),Math.cos(q))*dt*5;
       t.pitch+=(-.5-t.pitch)*dt*6;t.roll=.15*Math.sin(t.time*17);

@@ -12,6 +12,7 @@ const TWICE=2,at=V();
 const turned=f=>Math.atan2(Math.sin(f.angle-f.goal),Math.cos(f.angle-f.goal));
 const on=(s,f)=>s.folk.filter(a=>a.mode==='walk'&&!a.inset&&a.edge===f.part.edge&&Math.abs(a.p.z-f.c.z)<f.d-.004);
 export const slip={
+  fits:d=>!!d.wheels&&!d.wheels.roll||d.row?.includes('wheels'),
   step(s,t,dt){
     const w=s.track.wheels;
     if(!w){turnTo(t,'done');return}
@@ -20,7 +21,7 @@ export const slip={
       const list=w.parts[0].list,f=list[Math.min(list.length-1,(list.length>>1)+(t.count??0))];
       if(t.mode==='again'&&(t.time<2.5||s.folk.filter(a=>a.mode==='walk'&&a.p.z<f.c.z).length<2)){if(t.time>14)turnTo(t,'done');return}
       if(!w.closed||on(s,f).length<2)return;
-      t.f=f;t.count=(t.count??0)+1;t.p=f.c.clone();t.riders=[];t.creak=0;turnTo(t,'rattle');
+      t.f=f;t.count=(t.count??0)+1;t.watch=t.p=f.c.clone();t.riders=[];t.creak=0;turnTo(t,'rattle');
       return;
     }
     const f=t.f;
@@ -38,6 +39,22 @@ export const slip={
       turnTo(t,'loose');
     }
     const gap=f.c.z-f.d;
+    // After a long wait they use their dandelions to skip just this
+    // tread. Keep the button out until a real hand sets it again.
+    if(t.time>13&&!f.fixed){
+      // The rounded lip samples a few mm inside the wheel even at u=1.
+      // Compare progress on its own edge or they jump again on landing.
+      const edge=f.part.edge,n=f.part.list.length,end=(f.at+1)/n;
+      for(const a of s.folk){
+        a.hold=false;
+        if(a.mode==='taken'||a.mode==='walk'&&a.edge===edge&&a.u>=f.at/n-.01&&a.u<end){
+          a.from.copy(a.p);a.age=a.roll=a.inset=0;a.mode='return';a.edge=edge;
+          a.u=Math.min(1,end+.01);
+        }
+      }
+      t.riders.length=0;t.watch=null;
+      return;
+    }
     for(const a of s.folk){
       a.hold=false;
       if(a.mode==='walk'&&a.p.z<gap&&a.p.z>gap-.05)a.hold=true;
@@ -57,7 +74,7 @@ export const slip={
     });
     if(shut&&supported(f.part.edge)){
       for(const a of s.folk)a.hold=false;
-      turnTo(t,t.count<TWICE?'again':'done');
+      t.watch=null;turnTo(t,t.count<TWICE?'again':'done');
     }
   },
 };

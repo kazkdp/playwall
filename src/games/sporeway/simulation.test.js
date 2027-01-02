@@ -1616,3 +1616,45 @@ test('a ferry can board at the joint without turning open water into a road',()=
   assert(!p.track.edges[0].linked);
   assert(s.folk.every(a=>a.mode!=='ride'));
 });
+
+// Exercise the real build gestures above, including every unique two-part
+// walk in the reserve. No hand ever rebuilds a lock in the unattended pass.
+test('every guest on every walking mechanism, with help, a misplaced hand or no hand',async()=>{
+  const {kinds,trouble}=await import('./incidents.js');
+  const {walking}=await import('./visits.js');
+  const covered=new Set(),failures=[];
+  for(let i=0;i<300;i++){
+    const d=crossing(i),key=d.row?.join()??d.edges.map(e=>e[0]).join()+(d.wheels?.roll?' roll':'');
+    if(!walking(d)||covered.has(key))continue;
+    covered.add(key);
+    for(const [kind,guest] of Object.entries(kinds)){
+      if(guest.fits&&!guest.fits(d))continue;
+      for(const how of ['alone','wrong','help']){
+        const s=create(i),l=s.layout;
+        s.trouble=null;build(s);
+        const t=s.trouble=trouble({trouble:kind});
+        let seen=false;
+        for(let frame=0;frame<2250&&s.phase==='crossing';frame++){
+          let input=[];
+          if(t.mode!=='wait'&&t.mode!=='done'){
+            seen=true;
+            if(how==='wrong'&&t.time<1)input=[hand(V(l.x-.32,l.y-.21,l.depth/2))];
+            if(how==='help'){
+              if(t.mode==='loose'&&t.time>2){turnAll(s);continue}
+              const a=t.victim??s.folk.find(a=>a.mode==='walk'&&a.edge.a>=0);
+              const p=t.items?.find(q=>q.scale>.1)?.p??t.p;
+              if(kind==='wind')input=[hand(V(l.x-.14*t.dir,l.y+.03,l.depth/2),false,'left',V(t.dir,0,0))];
+              else if(kind==='beetle'&&t.mode==='march')input=[hand(t.p.clone().add(V(0,.04,-.09)))];
+              else if(kind==='frog'&&a&&t.mouth)input=[hand(a.p.clone().lerp(t.mouth,.45))];
+              else if(['dragonfly','rain','hail'].includes(kind)&&a)input=[hand(a.p.clone().add(V(0,.15,0)))];
+              else if(p)input=[hand(p.clone().add(V(0,kind==='jellyfish'?-.04:.032,0)))];
+            }
+          }
+          advance(s,.05,input);
+        }
+        if(!seen||s.arrived!==d.count)failures.push([d.name,kind,how,seen?t.mode:'missed',s.arrived].join(' '));
+      }
+    }
+  }
+  assert.deepEqual(failures,[]);
+});

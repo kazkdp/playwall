@@ -9,7 +9,7 @@ import { landscape,mapFor,visitor,weather } from './landscape.js';
 import { squeeze,passes,mingle,vacate,center,shape,height } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
-import { trouble,trip,claim,saved } from './incidents.js';
+import { arrival,trip,claim,saved } from './incidents.js';
 import { adrift } from './trouble.js';
 import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 
@@ -53,10 +53,11 @@ export function start(s,index){
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],track.entry));
   const rare=visitor(trip,village);
   if(rare){folk[2].rare=rare;folk[2].pack=0}
-  track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
+  track.sway={x:0,y:0,z0:s.layout.sill,span:s.layout.span};
   for(const e of track.paths)e.sway=track.sway;
-  Object.assign(s,{def,level:index,track,folk,shuffled:false,trouble:trouble(def),clock:0,arrived:0,
+  Object.assign(s,{def,level:index,track,folk,shuffled:false,clock:0,arrived:0,
     cheer:0,nextHint:7,door:0});
+  s.trouble=arrival(s,index);
   if(track.row.length>1)for(const part of track.row){
     const t=part.track;
     t.entry=track.entry;t.exit=track.exit;
@@ -66,8 +67,8 @@ export function start(s,index){
   advanceLight(s,0);
   for(const h of s.palms) h.owner=h.held=h.passenger=null;
 }
-export function simulation(layout,emit=()=>{},trip=0,{world=landscape(),save}={}){
-  const s={trip,survey:layout,layout,emit,world,save,palms:palms(),eye:layout.eye.clone(),residue:0};
+export function simulation(layout,emit=()=>{},trip=0,{world=landscape(),save,requested}={}){
+  const s={trip,survey:layout,layout,emit,world,save,requested,palms:palms(),eye:layout.eye.clone(),residue:0};
   start(s);
   return s;
 }
@@ -360,7 +361,9 @@ function walk(s,a,dt){
   for(const b of s.folk) if(b!==a && !aside.has(b.mode)){
     const sep=e===s.track.entry?.089:a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
-    if(b.inset || b.hover || b.roam)continue;
+    // A returning seed has no feet in the queue until it lands. On a
+    // short leaf it can otherwise block the walker it needs to move.
+    if(b.inset || b.hover || b.roam || b.mode==='return')continue;
     let gap=Infinity;
     if(b.edge===e){
       if(b.u>a.u || b.u===a.u && b.id<a.id)gap=(b.u-a.u)*e.length-sep;

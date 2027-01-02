@@ -1,3 +1,4 @@
+import { InstancedMesh,Object3D } from 'three';
 import { Clay,TAU,group } from './craft.js';
 import { BARK,CAP,SEED,finish } from './joinery.js';
 import { blade } from './parts.js';
@@ -135,25 +136,29 @@ export function oaknut(root,u){
     const b=.05+k*.205,n=Math.max(5,Math.round(25*Math.cos(b)));
     for(let i=0;i<n;i++){
       const a=(i+.5*(k%2))/n*TAU,r=R*1.012*Math.cos(b)**.8,x=-.007-.0345*Math.sin(b),s=.0066*(1-.05*k);
-      const [X,Y,Z]=turn(x,r,a);g.bean(X,Y,Z,s*.95,s*.82,s*.82,(i*7+k*3)%5?0x9a7440:0xb58c52,8,6,.05);
+      const [X,Y,Z]=turn(x,r,a);g.bean(X,Y,Z,s*.95,s*.82,s*.82,(i*7+k*3)%5?0x9a7440:0xb58c52,7,4,.05);
     }
   }
   g.tag=BARK;g.cord([V(-.038,0,0),V(-.052,.002,0),V(-.063,.008,.002),V(-.069,.016,.003)],[.0062,.0042,.0040,.0052],0x6a4a22,10);
   g.mesh(nut,look.mat);
   // A few leaves first, as a warning.
   const leafs=new Clay();blade(leafs,V(0,0,0),0,.075,.034,0xc9791f,{rise:.15,fall:.3,rib:0xf0c060});
-  const leaves=[];for(let i=0;i<6;i++)leaves.push(leafs.mesh(root,look.mat));
-  const hide=()=>{roll.visible=false;for(const q of leaves)q.visible=false};hide();
+  const q=new Object3D(),leaves=new InstancedMesh(leafs.geometry(),look.mat,6);
+  leaves.frustumCulled=false;root.add(leaves);
+  const hide=()=>{roll.visible=false;leaves.visible=false};hide();
   return s=>{
     const t=s.trouble,on=t?.kind==='acorn'&&t.p&&t.mode!=='done'&&s.phase!=='celebrate';
     if(!on)return hide();
     const l=s.layout,since=t.mode==='warn'?t.time:t.mode==='drop'||t.mode==='roll'?t.time+1.5+(t.mode==='roll'?1:0):9;
-    leaves.forEach((q,i)=>{
+    leaves.count=0;
+    for(let i=0;i<6;i++){
       const age=since-.12*i,y=l.y+.95-.34*age+.05*Math.sin(age*4+i);
-      q.visible=age>0&&age<4.4;if(!q.visible)return;
+      if(age<=0||age>=4.4)continue;
       q.position.set(l.x+t.dir*(.10+.07*i)*(i%2?1:-.8)+.07*Math.sin(age*3.1+i*2),y,t.z+.05*Math.cos(i*2.1)+.06*Math.sin(age*2.3+i));
       q.rotation.set(.9*Math.sin(age*3.1+i),age*1.7+i,.8*Math.cos(age*2.7+i));q.scale.setScalar(ease(age*5)*(1-ease((age-3.7)/.6))||.001);
-    });
+      q.updateMatrix();leaves.setMatrixAt(leaves.count++,q.matrix);
+    }
+    leaves.visible=leaves.count>0;leaves.instanceMatrix.needsUpdate=true;
     roll.visible=t.mode!=='warn'&&!(t.mode==='rest'&&t.time>.25);if(!roll.visible)return;
     roll.position.copy(t.p);roll.rotation.set(0,0,t.tilt);nut.rotation.x=t.turn;
     roll.scale.setScalar(t.size*(t.mode==='rest'?1-ease(t.time*4):1)||.001);

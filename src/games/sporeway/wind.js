@@ -171,7 +171,9 @@ const a0=V(),a1=V(),push=V();
 export function bendBridge(s,root,u){
   const l=s.layout,e=root.matrixWorld;
   a0.set(l.x,l.y,l.sill).applyMatrix4(e);a1.set(l.x,l.y,l.depth-l.sill).applyMatrix4(e);
-  push.set(s.track.sway.x,0,0).transformDirection(e).multiplyScalar(Math.abs(s.track.sway.x));
+  push.set(s.track.sway.x,s.track.sway.y,0);
+  const length=push.length();
+  push.transformDirection(e).multiplyScalar(length);
   u.swayPush.value.copy(push);
   const d=a1.sub(a0),k=1/d.lengthSq();
   u.swayLine.value.set(d.x*k,d.y*k,d.z*k,-d.dot(a0)*k);

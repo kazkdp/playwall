@@ -1,3 +1,4 @@
+import { kinds } from './incidents.js';
 import { levels,species } from './levels.js';
 import { landscape } from './landscape.js';
 
@@ -40,19 +41,23 @@ function restore(raw,world){
 
 export function resume(win=globalThis.window){
   const world=landscape();
+  let requested;
   if(testing){
     const params=new URLSearchParams(win?.location?.search);
+    const guest=params.get('trouble')?.trim().toLowerCase();
+    if(Object.hasOwn(kinds,guest))requested=guest;
     const cross=params.get('cross')?.trim().toLowerCase();
     // A number can go past the written list, such as ?cross=100.
     const index=/^[1-9]\d{0,5}$/.test(cross)?cross-1:levels.findIndex(l=>l.name.toLowerCase()===cross);
     // Keep a whole headset test session separate, even after a win.
-    if(index>=0||params.get('fresh')==='1')return {world,trip:Math.max(0,index)};
+    if(index>=0||params.get('fresh')==='1')return {world,requested,trip:Math.max(0,index)};
   }
   let trip=0,last;
   try{
     last=win.localStorage.getItem(key);
     trip=restore(last,world)??0;
   }catch{}
+  if(requested)return {world,trip,requested};
   return {world,trip,save(finished){
     try{
       const storage=win.localStorage;
