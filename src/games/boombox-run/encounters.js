@@ -6,6 +6,7 @@ import { mesh, group, finish, tau } from './toys.js';
 import { crossingVertex, crossingFragment } from './bay.js';
 import { fish,bubbles,clamp,ramp,hold } from './chart.js';
 import { bubbleAt,tryPop,reachProfile,fishAt,fishLength,fishTurn,clearGuide,leaned } from './score.js';
+import { voyage } from './voyage.js';
 import { surface } from './wake.js';
 import { melody } from './groove.js';
 import {species} from './school.js';
@@ -180,6 +181,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
   const demo=soap(root,pane,time,geometry);
   const live=[];
   const sprayFx=spray(root),ripples=Array.from({length:3},()=>surface(root,w,h)),tune=melody();
+  const route=voyage(root,pane,sound,sprayFx);
   const wrist=new Vector3(),front=new Vector3(0,0,1);
   let nextSpray=0;
   const friend=swimmers[5],launch=new Vector3(),release=new Vector3();
@@ -190,6 +192,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
   const wake=new Vector3();
   let previous=-1,trail=0,fit;
   function reset(base,space){
+    route.reset();
     fit=reachProfile(base,space);
     previous=friendRelease=bopRelease=-1;
     copyX=copyY=trail=nextSpray=clears.wall=clears.sneeze=clears.stream=0;
@@ -203,6 +206,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
   }
   function swim(dt,b,now,input,eye){
     const mask=input.swimming.tick(input.hands,b,now,dt);
+    input.stroke=mask;
     const trace=input.scene.name==='deep';
     if(mask){
       if(trace)sound.glint(mask);
@@ -237,7 +241,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
     }
     let bubble=null;
     for(const q of live)if(bubbles[q.order].rescue&&q.burst<0)bubble=q.m;
-    const show=hold(b,54,58,144,150)+hold(b,191,195,230,238)+hold(b,354,358,453,456);
+    const show=hold(b,54,58,178,182)+hold(b,223,227,262,270)+hold(b,402,406,517,520);
     if(show>0){
       friend.visible=true;
       const [left,right]=input.hands;
@@ -246,8 +250,8 @@ export function encounters(root,pane,time,w,h,sound,alive){
       const dx=hand.linked?hand.x-hand.px:0,dy=hand.linked?hand.y-hand.py:0;
       copyX=Math.max(-.17,Math.min(.17,copyX*Math.exp(-dt*4)+dx));
       copyY=Math.max(-.14,Math.min(.14,copyY*Math.exp(-dt*4)+dy));
-      const returned=b>350;
-      const approach=returned?hold(b,372,375,376,378):0;
+      const returned=b>398;
+      const approach=returned?hold(b,420,422,423,424):0;
       const face=returned?1:-1;
       const pos=friend.position;
       pos.set(.29+.04*Math.sin(b*.5)+copy*(copyX+.25*(eye.x-base.x)),
@@ -273,7 +277,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
     // The floating miniature is the real rig. Restore its exact calibrated
     // anchor on release, preview seeks, and replay.
     const a=input.anchor;
-    const weight=ramp(b,340,346)*(bopRelease>=0?1-ramp(b,bopRelease,bopRelease+2.6):bubble?1:0);
+    const weight=ramp(b,388,394)*(bopRelease>=0?1-ramp(b,bopRelease,bopRelease+2.6):bubble?1:0);
     input.floating=weight>0;
     if(weight||input.wasFloating){
       hero.root.position.set(a.x,a.y,a.z);
@@ -293,8 +297,9 @@ export function encounters(root,pane,time,w,h,sound,alive){
   function update(dt,b,base,eye,input,state,hero){
     state.bubble=null;state.fish=null;for(const clear of ripples)clear(null);
     const now=time.value;
-    input.paddling=b>=8&&b<88||b>=192&&b<262||b>=272&&b<302||
-      b>=317&&b<320||b>=392&&b<455;
+    input.paddling=b>=8&&b<88||b>=136&&b<168||b>=224&&b<272||b>=288&&b<310||
+      b>=320&&b<350||b>=365&&b<370||b>=456&&b<519;
+    input.stroke=0;
     if(input.paddling)swim(dt,b,now,input,eye);
     else input.current.energy*=Math.exp(-dt*4);
     if(b-previous>.55)for(const q of pool)if(q.order>=0&&b>=bubbles[q.order].end){
@@ -340,7 +345,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
       for(const q of live){
         if(q.hand||q.burst>=0)continue;
         const e=bubbles[q.order];
-        if(b<e.end&&(!e.rescue||b>=e.settle-.45&&h.speed>.045)&&tryPop(palm,tip,q.m.position,q.prev,e))q.hand=palm;
+        if(b>=e.settle-.7&&b<e.end&&(!e.rescue||b>=e.settle-.45&&h.speed>.045)&&tryPop(palm,tip,q.m.position,q.prev,e))q.hand=palm;
       }
     }
     for(const q of live){
@@ -420,6 +425,7 @@ export function encounters(root,pane,time,w,h,sound,alive){
       }
     }
 
+    route.update(dt,b,base,eye,input,state,hero,fit);
     sprayFx.update(dt);previous=b;
   }
   // Emit from the posed gloves independently of the player's tracking.
@@ -431,6 +437,6 @@ export function encounters(root,pane,time,w,h,sound,alive){
       sprayFx.toss(wrist,2,.018,-s);
     }
   }
-  function interrupt(){for(const p of passes)p.held=0;previous=-1;}
+  function interrupt(){route.interrupt();for(const p of passes)p.held=0;previous=-1;}
   return {ready,reset,update,paddle,interrupt,contact:p=>sprayFx.toss(p,7,.045)};
 }

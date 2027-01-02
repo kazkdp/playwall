@@ -93,13 +93,13 @@ export function lagoon(root,time,w,h){
     const phrase=chorusBeat(b),dance=phrase>=0;
     const sway=hold(phrase,0,1,7,8)-hold(phrase,8,9,15,16);
     const fins=hold(phrase,3.5,4.6,9,15);
-    const rush=hold(b,276,281,305,309);
-    const release=hold(b,384,388,392,396)+hold(b,440,443,446,451);
-    const glow=hold(b,240,246,261,268);
+    const rush=hold(b,324,329,353,357);
+    const release=hold(b,448,452,456,460)+hold(b,504,507,510,515);
+    const glow=hold(b,288,294,309,316);
     const energy=Math.max(current.energy,.58*rush,.35*hold(b,72,76,109,112),fins,release);
-    const alarm=hold(b,262,268,275,282)+hold(b,306,311,337,347);
-    const party=hold(b,386,393,445,452);
-    const hush=hold(b,308,314,340,347);
+    const alarm=hold(b,310,316,323,330)+hold(b,354,359,385,395);
+    const party=hold(b,450,457,509,516);
+    const hush=hold(b,356,362,388,395);
     let steer=0;
     for(const pass of passes)if(!pass.follower)steer-=pass.side*hold(b,pass.warn-.5,pass.lean,pass.cross,pass.arrival);
 
@@ -152,12 +152,12 @@ export function lagoon(root,time,w,h){
     fish.instanceMatrix.needsUpdate=true;
     for(let i=0;i<bells.length;i++){
       const a=t*.31+i*.87+.67*(run%3);
-      const visible=1-hold(b,262,270,341,350);
+      const visible=1-hold(b,310,318,389,398);
       bells[i].visible=visible>.01;
       bells[i].position.set((.41+.19*i)*w+.24*Math.sin(a)+dash*.92,
         h*.38+.23*Math.sin(a*.88)+.038*Math.cos(t*2.8+i*2.1),-1.83-i*.27);
       const side=i%2?1:-1,life=hold(b-(side<0?current.left:current.right),0,.3,.7,2.1);
-      const demo=.5+.5*side*Math.sin((b-243)*Math.PI/8);
+      const demo=.5+.5*side*Math.sin((b-291)*Math.PI/8);
       const part=hold(phrase,0,3.6,12.5,16);
       bells[i].position.lerp(m.position.set(side*(.21+i*.26+1.22*fins),
         .08+.16*i+.12*Math.cos(t*3+i),-1.71-.28*i+1.18*fins),part);
@@ -198,7 +198,7 @@ export function lagoon(root,time,w,h){
       }else if(glow&&i<48){
         const j=i>>1,u=j/24;
         const trail=hold(b-(side<0?current.left:current.right)-u,0,.29,.49,1.35);
-        const sweep=.5+.5*side*Math.sin((b-243-u)*Math.PI/8);
+        const sweep=.5+.5*side*Math.sin((b-291-u)*Math.PI/8);
         m.position.set(side*(.15+.66*u+.15*trail),-.28+.54*sweep+.15*Math.sin(5*u)+.32*trail,-.34-.85*u);
         m.scale.setScalar(glow*(.005+.012*sweep+.018*trail));
       }else if((party||release)&&i<60){

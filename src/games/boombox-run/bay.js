@@ -126,16 +126,16 @@ export function reef(root,w,h,time){
     const swim=ramp(b,...channel),sink=ramp(b,...trench);
     const returnToSun=ramp(b,...sunrise);
     const ravine=sink*(1-returnToSun);
-    const chase=hold(b,268,278,307,314);
-    const calm=hold(b,309,315,338,347);
+    const chase=hold(b,316,326,355,362);
+    const calm=hold(b,357,363,386,395);
     const phrase=chorusBeat(b);
     const bloom=hold(phrase,3.6,4.8,8,13);
-    const release=hold(b,385,390,392,395)+hold(b,440,443,447,454);
-    const finale=hold(b,387,393,448,456);
-    const sparks=hold(b-current.butterfly,0,.4,1,3)+hold(b,157,158,159,161);
-    const demo=hold(b,242,245,259,262);
-    const lifeLight=hold(b,239,246,263,270);
-    const wave=.5+.5*Math.sin((b-243)*Math.PI/8);
+    const release=hold(b,449,454,456,459)+hold(b,504,507,511,518);
+    const finale=hold(b,451,457,512,520);
+    const sparks=hold(b-current.butterfly,0,.4,1,3)+hold(b,189,190,191,193);
+    const demo=hold(b,290,293,307,310);
+    const lifeLight=hold(b,287,294,311,318);
+    const wave=.5+.5*Math.sin((b-291)*Math.PI/8);
     for(let i=0;i<2;i++){
       const age=b-(i?current.right:current.left);
       const wake=hold(age,0,.27,.66,1.8);
@@ -145,7 +145,7 @@ export function reef(root,w,h,time){
     drive.value=bloom*(.74+.26*current.energy)+chase;
     journey.value=(swim+.93*ravine+.12*drive.value*Math.sin(.38*b+current.travel))*(1-returnToSun);
     deep.value=ravine*1.33-.38*chase+.15*calm;
-    passage.value=ravine+.24*hold(b,112,114,155,160);
+    passage.value=ravine+.24*hold(b,112,114,187,192);
     life(t,b,run,current);
   };
 }

@@ -35,7 +35,19 @@ function pearls(parent,pane){
   }),80);
   pool.frustumCulled=false;parent.add(pool);
   const m=new Object3D();
-  return (b,eye,nose,whale)=>{
+  return (b,eye,nose,whale,tunnel=false)=>{
+    if(tunnel){
+      for(let i=0;i<80;i++){
+        const u=(b*.29+(i%8)*.125)%1,a=i*2.4+.19*b;
+        const radius=.47+.33*u;
+        m.position.set(Math.cos(a)*radius+eye.x*u,Math.sin(a)*radius+(eye.y-.15)*u,
+          -2.45+(eye.z+2.02)*u);
+        m.scale.setScalar((.035+.038*(i%3))*Math.sin(u*Math.PI)*hold(b,0,1,6,8));
+        m.updateMatrix();pool.setMatrixAt(i,m.matrix);
+      }
+      pool.visible=true;pool.count=80;pool.instanceMatrix.needsUpdate=true;
+      return;
+    }
     if(b<0){pool.visible=false;return;}
     let count=0;
     const spray=whale?28:36;
@@ -150,7 +162,7 @@ export function deepWater(level,pane,w,h,sound){
     const fin=name==='deep'&&local>=28;
     const chase=name==='shark',quiet=name==='whale';
     const retreat=name==='combination'&&local<11.9;
-    const party=name==='finalchorus'||name==='finale'||name==='combination'&&local>43;
+    const party=name==='finalchorus'||name==='finale'||name==='crab'&&local>27;
     const b=fin?local-32:retreat?local+32:local;
     state.moved=quiet&&freeze.tick(b,eye,input.hands,dt);
     const act=chase||quiet||retreat?direction(chase?'shark':'whale',b,state.moved,weights):null;
@@ -175,7 +187,7 @@ export function deepWater(level,pane,w,h,sound){
     }else{
       rocks(-10,input.current);
       if(party){
-        const t=state.beat-392;
+        const t=state.beat-456;
         shark.root.visible=true;
         shark.root.position.set(5.5-4.45*ramp(t,0,10)+.48*Math.sin(t*.31)+6*ramp(t,52,60),
           -.64+.18*Math.sin(t*1.57),-3.65);
@@ -211,7 +223,7 @@ export function deepWater(level,pane,w,h,sound){
       ring(position,.74);sound.wash(position);
       if(b>=.8)bubbles(b,eye,position,true);
     }else if(party){
-      const k=state.beat-392,enter=ramp(k,-5,3),leave=ramp(k,59,65);
+      const k=state.beat-456,enter=ramp(k,-5,3),leave=ramp(k,59,65);
       const sway=Math.sin(k*Math.PI/4);
       whale.phones.visible=true;
       whale.phase.value=k*1.28;whale.breath.value=Math.cos(k*Math.PI);
@@ -222,7 +234,8 @@ export function deepWater(level,pane,w,h,sound){
         -2.57-.35*Math.cos(k*.46)-2.2*(1-enter+leave));
       whale.root.rotation.set(.06*Math.cos(k*Math.PI),.43*Math.sin(k*.42)+leave,.18*sway);
     }
-    if(!shark.root.visible&&!quiet&&!retreat)bubbles(-10);
+    if(state.beat>=512&&state.beat<520)bubbles(state.beat-512,eye,null,false,true);
+    else if(!shark.root.visible&&!quiet&&!retreat)bubbles(-10);
     return act;
   }
   return {update,exit,interrupt:freeze.reset};

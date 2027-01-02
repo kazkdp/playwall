@@ -11,13 +11,18 @@ Use the [recording and movement map](SWIM-SWIM-ZOOM.md). Test once with no inter
 after the initial high-five. Both rescues must resolve and the full recording must finish.
 On a second pass, try these checks.
 
-- Use small hand motions in the first chorus. Try a wiggle with each hand.
+- Use small hand motions in the first chorus. Extend either arm gently and check the rings
+  light up. Catch a golden star by sweeping a hand or fingertip across it.
 - Let Bop show the pop. Rescue the yellow fish with a fingertip and Bop with the opposite palm.
   Try the free bubbles in either order and sweep through the two arcs. Check the real
   glove is visible before and after the floating miniature returns to his original position.
 - Lean with Bop through four passes, holding one lean for the two yellow fish.
+- Wait for Bop to duck first. Dip a few centimetres under the beams and check for green.
+  Lean away from a swinging buoy. Try one pass sitting still. The trip should continue.
 - Swim for several seconds, then let the shark catch up. Freeze when Bop asks.
   Check the eye, slipping earcup and the jet of bubbles during the sneeze.
+- Hold one palm in the path of the ink. The blob should rebound and make the crab wobble.
+  Check the same response in the final chorus. Follow the last stars into the bubble tunnel.
 - Return the last high-five and hold still. Only a fresh tap after withdrawing should replay.
 
 ## Development access
@@ -32,12 +37,14 @@ Each replay uses the same starting point. The following names are valid.
 
 | Start | Query value | Start | Query value |
 | --- | --- | --- | --- |
-| 0:00 | intro or full | 2:00 | deep |
-| 0:12 | chorus1 | 2:16 | shark |
-| 0:28 | swim | 2:36 | whale |
-| 0:52 | bubbles | 2:52 | combination |
-| 1:16 | fish | 3:16 | finalchorus |
-| 1:36 | chorus2 | 3:48 | finale |
+| 0:00 | intro or full | 2:16 | wreck |
+| 0:12 | chorus1 | 2:24 | deep |
+| 0:28 | swim | 2:40 | shark |
+| 0:52 | bubbles | 3:00 | whale |
+| 1:08 | current | 3:16 | combination |
+| 1:24 | stream | 3:32 | crab |
+| 1:32 | fish | 3:48 | finalchorus |
+| 1:52 | chorus2 | 4:20 | finale |
 
 The former dive and tour queries play the full run. Dive-shark and dive-whale start at the
 named encounter. On Vite dev, use `window.__play().state.seek(167)` during playback to seek

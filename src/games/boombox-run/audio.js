@@ -37,7 +37,7 @@ function automate(param,points,now,offset){
 
 // Preserve the quiet in the recording. Mute the water between the
 // freeze and the first inhale. Bop has his own path to the game output.
-const sceneLevels=[[0,1],[159,1],[161,.25],[162,0],[167,0],[167.25,1]];
+const sceneLevels=[[0,1],[183,1],[185,.25],[186,0],[191,0],[191.25,1]];
 const full=.78,under=.36;
 const songLevels=[[0,full]];
 for(const e of calls){
@@ -148,11 +148,11 @@ export function music(head,parent,plan){
       for(const [beat,from,length,volume] of effects[scene.name]??[])
         cue(foley,scene.beat+beat,from,length,volume,scene.name==='whale'||scene.name==='shark'?wash:bus);
     }
-    cue(breath,318,0,2.35,.73,wash);
-    cue(breath,334,0,2.35,.51,wash,1.6);
-    cue(breath,337,.15,1.97,.74,wash,1.64);
-    cue(breath,340,.87,1.44,.89,wash,2.73);
-    cue(clap,304,0,.102,.58,wash,.48);
+    cue(breath,366,0,2.35,.73,wash);
+    cue(breath,382,0,2.35,.51,wash,1.6);
+    cue(breath,385,.15,1.97,.74,wash,1.64);
+    cue(breath,388,.87,1.44,.89,wash,2.73);
+    cue(clap,352,0,.102,.58,wash,.48);
     // Low continuous water bed. Resume at the same sample after an overlay.
     if(foley&&offset<plan.duration){
       const node=ctx.createBufferSource(),gain=ctx.createGain();
@@ -222,7 +222,7 @@ export function music(head,parent,plan){
     pulse(dt){
       if(!clock.playing||ctx.state!=='running')return 0;
       analyser.getByteFrequencyData(bins);
-      const beat=clock.beat,quiet=beat>312&&beat<340;
+      const beat=clock.beat,quiet=beat>360&&beat<388;
       for(let k=0;k<5;k++){
         let peak=0;
         for(let i=edges[k];i<edges[k+1];i++)peak=Math.max(peak,bins[i]);

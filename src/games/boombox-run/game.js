@@ -90,6 +90,8 @@ export default {
       const a=input.anchor;
       hero.root.position.set(a.x,a.y,a.z);hero.root.scale.setScalar(a.scale);
       hero.root.rotation.z=0;input.floating=input.wasFloating=false;
+      state.stars=state.ducks=state.dodges=state.zooms=state.blocks=0;
+      state.pickup=state.gate=state.ride=null;
       state.popCount=0;state.lastPop=state.lean=state.fish=state.bubble=null;
       input.popAt=input.duetAt=-10;input.reply=input.miss=0;
       input.scene=null;invitationKind='';finalHit=false;
@@ -138,7 +140,7 @@ export default {
       const clock=sound.clock;
       if((clock.playing||clock.paused)&&clock.seconds>=plan.duration){
         action.reset(base,extents());deep.exit();swimming.clear();sound.finish();
-        state.fish=state.bubble=null;state.phase='replay';
+        state.pickup=state.gate=state.ride=state.fish=state.bubble=null;state.phase='replay';
         replayLock=finalHit;base.copy(eye);
         if(finalHit)sound.invite();
       }
