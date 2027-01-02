@@ -147,7 +147,7 @@ test('harbour budget includes the two joints, with the entire ship present',()=>
     s.arrived=1;harbour(root,{})(s);docks(root,s,{})(1);
     let faces=0,calls=0;
     root.traverseVisible(m=>{if(m.isMesh){faces+=m.geometry.index.count/3;calls++}});
-    assert(faces<=60000&&calls<=7,s.def.name+' '+faces+' '+calls);
+    assert(faces<=50000&&calls<=7,s.def.name+' '+faces+' '+calls);
   }
 });
 

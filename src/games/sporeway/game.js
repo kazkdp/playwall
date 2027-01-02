@@ -68,7 +68,7 @@ export default {
     }
     draw(0);
     // Dev probe for emulator checks, e.g. __sporeway.go(1) for The Rope Walk.
-    const probe={state,z,go:i=>start(state,i)};
+    const probe={state,z,go:i=>{start(state,i);draw(0)}};
     if(import.meta.env?.DEV)window.__sporeway=probe;
     return {
       state,warmMaterials,
@@ -90,7 +90,7 @@ export default {
       dispose(){
         if(state.phase==='disposed')return;
         if(import.meta.env?.DEV && window.__sporeway===probe)delete window.__sporeway;
-        calmScreen(false);playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
+        calmScreen(false);playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();port.dispose();
         for(const m of warmMaterials)m.dispose();
         root.removeFromParent();disposeGame(root);
       },

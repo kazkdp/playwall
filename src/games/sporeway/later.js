@@ -1,3 +1,5 @@
+import { styles } from './harbour.js';
+import { finish as harbourFinish } from './shipyard.js';
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { paint,responsive } from './craft.js';
 import { hiveSky,hiveMaterial,hiveCanopy } from './hive-light.js';
@@ -20,6 +22,7 @@ import { feather } from './plume.js';
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
+  ...styles.map(style=>harbourFinish(u,style)),
   paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
   hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
