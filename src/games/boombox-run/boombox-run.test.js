@@ -15,7 +15,7 @@ const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 
 test('116 bars, twelve sections, warning and response time before each pass',()=>{
   assert.equal(tempo.seconds(END),232);
-  assert.deepEqual(sections.map(s=>s.beat),[0,24,72,112,160,192,240,272,312,344,392,440]);
+  assert.deepEqual(sections.map(s=>s.beat),[0,24,56,104,152,192,240,272,312,344,392,456]);
   assert.deepEqual(sections.map(s=>phraseAt(s.beat).section),
     ['intro','chorus1','swim','bubbles','fish','chorus2','deep','shark','whale','combination','finalchorus','finale']);
   for(let i=1;i<events.length;i++)assert.ok(events[i].start>=events[i-1].start);
@@ -23,9 +23,9 @@ test('116 bars, twelve sections, warning and response time before each pass',()=
     assert.ok(e.start<e.warn&&e.end<=END);
     if(e.follower)continue;
     assert.ok(tempo.seconds(e.arrival)-tempo.seconds(e.warn)>=2);
-    const warning=calls.filter(c=>c.start>=e.warn-1.5&&c.start<=e.warn);
-    assert.equal(warning.length,1);
-    assert.equal(warning[0].voice,e.side>0?'left':'right');
+    const warning=calls.find(c=>c.voice==='fish');
+    assert.ok(tempo.seconds(warning.start)+warning.duration<=tempo.seconds(e.start));
+    assert.equal(cueAt(e.warn).side,-e.side);
   }
 });
 test('measured anchors interpolate both directions and reject broken time order',()=>{
@@ -57,14 +57,14 @@ test('interactive pop buffers are finite, bounded and independent of any backing
   }
 });
 test('reachable targets launch inside before arrival, clear the eyes, and drift past misses',()=>{
-  assert.equal(bubbles[0].start,0);near(bubbles[0].arrival,4);
+  assert.equal(bubbles[0].start,88);near(bubbles[0].settle,112);
   for(const e of bubbles){
     assert.ok(e.start>=0&&e.start<e.arrival&&e.end<END);
-    assert.ok(bubbleAt({},e,e.start,base,base).z<0);
+    if(!e.rescue)assert.ok(bubbleAt({},e,e.start,base,base).z<0);
     const p=bubbleAt({},e,e.arrival,base,base);
     near(p.z,base.z-e.reach,e.free?.01:1e-6);near(p.x,e.lane);near(p.y,base.y-e.drop,e.free?.01:1e-6);
     const end=bubbleAt({},e,e.end,base,base);
-    assert.ok(end.z>base.z&&end.y>p.y);
+    if(e.rescue)near(end.z,p.z,.02);else assert.ok(end.z>base.z&&end.y>p.y);
     for(let b=e.arrival;b<e.end;b+=.025){
       bubbleAt(p,e,b,base,base);
       assert.ok(Math.hypot(p.x,p.y-base.y,p.z-base.z)>=e.radius+.21-1e-5);
@@ -215,19 +215,15 @@ test('released music covers all 116 bars and voice lines fit the cue windows',()
     assert.ok(header>0&&last>header);
     return Number(raw.readBigUInt64LE(last+6))/raw.readUInt32LE(header+11);
   }
-  near(duration('ocean-commotion'),tempo.duration);
-  near(duration('bop'),36);
-  assert.ok(duration('freeze')>=.88);
+  near(duration('swim-swim-zoom'),tempo.duration);
+  near(duration('bop-zoom'),27);
   assert.equal(calls.find(c=>c.start===322).voice,'freeze');
-  assert.equal(calls.find(c=>c.voice==='done').start,448);
-  assert.equal(calls.find(c=>c.voice==='five').start,456);
-  assert.ok(!canSpeak(76,2)); // No extra splash line over the verse.
-  for(const downbeat of [24,192,392]){
-    const prompt=calls.find(c=>c.start===downbeat-1.5);
-    assert.equal(prompt.voice,'left');
-    assert.ok(tempo.seconds(prompt.start)+prompt.duration<tempo.seconds(downbeat));
+  assert.equal(calls.at(-1).voice,'five');
+  assert.deepEqual(calls.map(c=>c.voice),['watch','friend','fish','phew','whisper','freeze','help','five']);
+  for(const c of calls){
+    assert.ok(canSpeak(c.start,c.duration));
+    assert.ok(c.from+c.duration<=27&&c.duration<3);
   }
-  assert.ok(!calls.some(c=>['mirror','copy'].includes(c.voice)));
   assert.ok(duration('water')>10.92);
   for(let k=1;k<calls.length;k++){
     const gap=tempo.seconds(calls[k].start)-tempo.seconds(calls[k-1].start);
@@ -235,36 +231,26 @@ test('released music covers all 116 bars and voice lines fit the cue windows',()
   }
 });
 test('a two-hand chord survives out-of-order pops, and replay resets the phrase',()=>{
-  const tune=melody(),pair=bubbles.filter(e=>e.pattern==='wall'&&e.arrival===144.5);
+  const tune=melody(),pair=bubbles.filter(e=>e.pattern==='wall'&&e.arrival===120.5);
   assert.equal(tune.hit(70,bubbles[0]),0);
-  assert.equal(tune.hit(74,bubbles[1]),1);
+  assert.equal(tune.hit(74,bubbles[3]),1);
   assert.equal(tune.hit(87,pair[1]),0);
   tune.hit(87.1,bubbles[6]);
   assert.equal(tune.hit(87.4,pair[0]),7);
   tune.reset();
   assert.equal(tune.hit(87,pair[0]),0);
 });
-test('120 contacts, five species, 20 passes and 19 safe-side instructions',()=>{
-  assert.deepEqual(sections.map(s=>bubbles.filter(e=>e.arrival>=s.beat&&e.arrival<s.until).length),
-    [8,12,10,28,0,12,10,0,0,20,12,8]);
-  assert.deepEqual(sections.map(s=>fish.filter(e=>e.arrival>=s.beat&&e.arrival<s.until).length),
-    [0,2,0,0,6,4,0,0,0,4,4,0]);
-  assert.equal(bubbles.length,120);assert.equal(fish.length,20);
-  assert.equal(new Set(species.map(s=>s.file)).size,5);
-  assert.equal(directions.filter(d=>d.pass).length,19);
-  assert.ok(!sections[0].turns.some(([,pose])=>['catch','copy'].includes(pose)));
+test('fish warning leads four leans without competing bubble targets',()=>{
+  assert.deepEqual(fish.map(f=>f.arrival/2),[82,86,90,91,94]);
+  assert.equal(directions.length,4);
+  assert.equal(cueAt(180),cueAt(182));
   for(const f of fish){
-    const cue=cueAt(f.arrival);
-    assert.equal(cue.side,-f.side);
-    assert.equal(cueAt(cue.start+.3),cue);
-    const lead=chorusBeat(cue.start)>=0&&!canSpeak(cue.start,.54)?1.5:0;
-    assert.equal(calls.find(c=>c.start===cue.start-lead).voice,f.side>0?'left':'right');
+    assert.equal(cueAt(f.arrival).side,-f.side);
     for(const g of fish)if(g!==f&&g.start<=f.start&&g.end>f.start){
       assert.notEqual(g.model,f.model);assert.notEqual(g.channel,f.channel);
     }
+    assert.ok(!bubbles.some(e=>e.end>f.warn&&e.start<f.end));
   }
-  for(const e of bubbles)if(!e.free&&e.pattern!=='drum')assert.equal(cueAt(e.arrival).side,e.side);
-  assert.equal(cueAt(176),cueAt(177.5));
 });
 test('either palm can meet a stable bent-elbow target at different heights and distances',()=>{
   for(const height of [.84,.96,1.18,1.66])for(const z of [.55,.92,1.54,2.6])for(const side of [-1,1]){
@@ -292,7 +278,7 @@ test('distant wave and raised hand are separate from real contact',()=>{
   assert.equal(greet([h],base,base,{},.04,true),null);
 });
 test('all untouched bubbles travel forward and rise continuously through the reach zone',()=>{
-  for(const e of bubbles)for(const z of [.65,1.6,2.7])for(const y of [-.22,.18,.45]){
+  for(const e of bubbles.filter(e=>!e.rescue))for(const z of [.65,1.6,2.7])for(const y of [-.22,.18,.45]){
     const b={...base,z,y};
     let prev=bubbleAt({},e,e.start,b,b);
     for(let beat=e.start+.01;beat<=e.end;beat+=.01){
@@ -319,34 +305,17 @@ test('size-adjusted fish use the 70 percent scale cap and a lean leaves a clear 
   }
 });
 
-test('every strike has a readable leading glove before, at and after contact',()=>{
-  const d=rig(),pos=new Vector3();
-  for(const e of bubbles){
-    for(const offset of [-.20,0,.2]){
-      const beat=e.arrival+offset;
-      pose(d,beat,tempo.seconds(beat),{run:2,popAt:e.arrival-.2,popSide:e.side});
-      const pair=e.free;
-      const lead=d.sides[e.hand===1?0:1],other=d.sides[e.hand===1?1:0];
-      for(const arm of d.sides){
-        if(!pair&&arm!==lead)continue;
-        const wrist=arm.hand.getWorldPosition(pos);
-        const label=e.pattern+' at '+beat;
-        assert.ok(arm.hand.position.z>=45&&arm.fingers[1].rotation.x<.12,label+' open palm');
-        assert.ok(wrist.y>108,label+' lifts');
-        // Open both hands for the free formations.
-        assert.ok(pair?wrist.x*arm.s<0:wrist.x*e.side>0,label+' screen direction');
-      }
-      if(!pair){
-        assert.ok(Math.abs(lead.hand.position.x)>Math.abs(other.hand.position.x)+32,e.pattern+' '+beat);
-        assert.ok(d.cue*e.hand<-.62,e.pattern+' light '+beat);
-      }
+test('a rescue waits for the instruction, floats in reach and expires in place',()=>{
+  const rescues=bubbles.filter(e=>e.rescue);
+  assert.deepEqual(rescues.map(e=>e.pattern),['friend','bop']);
+  for(const [i,e] of rescues.entries()){
+    const line=calls.find(c=>c.voice===(i?'help':'friend'));
+    assert.ok(tempo.seconds(line.start)+line.duration<tempo.seconds(e.settle-.45));
+    for(let b=e.settle;b<=e.end;b+=.03){
+      const p=bubbleAt({},e,b,base,base);
+      near(p.z,base.z-e.reach,.01);near(p.y,base.y-e.drop,.01);
+      near(p.x,e.lane);
     }
-  }
-  for(const e of bubbles.filter(e=>e.pattern==='drum')){
-    pose(d,e.prepare+.32,0,{});
-    const arm=d.sides[e.hand===1?0:1],up=arm.hand.position.y;
-    pose(d,e.arrival,0,{});
-    assert.ok(up>arm.hand.position.y+55);
   }
 });
 
@@ -374,23 +343,12 @@ test('the showing palm clears the helmet in projection at seated and child dista
   }
 });
 
-test('each combined dodge has three safe-side reaches, identical on replay',()=>{
-  const d=rig(),point=new Vector3();
-  for(const run of [1,2])for(const pass of fish){
-    const notes=bubbles.filter(e=>e.pass===pass);
-    assert.equal(notes.length,pass.arrival>=164&&pass.arrival<=188?0:3);
-    for(const e of notes){
-      assert.equal(e.side,-pass.side);
-      assert.ok(e.arrival>pass.warn&&e.arrival<=pass.arrival+1);
-      const eye={...base,x:-.07*pass.side};
-      for(let b=e.start;b<=e.arrival;b+=.02){
-        const bubble=bubbleAt({},e,b,base,eye);
-        const animal=fishAt({},pass,b,base,eye,.86,1.6,.96);
-        assert.ok(bubble.x*pass.side<0&&animal.x*pass.side>0);
-      }
-      pose(d,e.arrival,e.arrival/2,{run,popAt:e.arrival-.15,popSide:e.side});
-      assert.ok(d.head.getWorldPosition(point).x*e.side>95);
-      assert.ok(d.cue*e.side<-.65);
+test('no targets or corrective prompts in sung swim sections',()=>{
+  for(const t of [12,20,96,104,196,204,220]){
+    for(let b=t*2;b<t*2+16;b+=.1){
+      assert.ok(!cueAt(b));
+      assert.ok(!bubbles.some(e=>e.start<=b&&b<e.end));
+      assert.ok(!calls.some(e=>e.start===b));
     }
   }
 });
@@ -405,10 +363,10 @@ test('soles stay planted during the opening, swim, demonstration and dodge. Turn
       assert.ok(pos.y>=-1e-7&&pos.y*1.332<=26);
       near(foot.rotation.x,0);
       if(pos.y<1e-6)grounded++;
-      if(b>=turnOut[1]&&b<=turnHome[0]){near(pos.x,-s*46);near(pos.z,0);}
+      if(b>=turnOut[1]&&b<=turnHome[0]||b>=266&&b<=341){near(pos.x,-s*46);near(pos.z,0);}
     }
     assert.ok(grounded>0);
-    if(b<=turnOut[0]||b>=turnOut[1]&&b<=turnHome[0]||b>=turnHome[1])assert.equal(grounded,2);
+    if(b<=turnOut[0]||b>=turnOut[1]&&b<=turnHome[0]||b>=turnHome[1]&&b<=262||b>=266&&b<=341||b>=344)assert.equal(grounded,2);
   }
 });
 test('reach adapts to eye height and short or narrow rooms without overhead or floor targets',()=>{
@@ -547,13 +505,6 @@ test('deformed passes clear grounded helmet, hands, boots and the safe target la
             Math.max(0,Math.abs(p.y-q.y)-.18*fishSpine(len)),Math.max(0,Math.abs(p.z-q.z)-fishSpine(len)));
           assert.ok(gap>=q.radius+r);
         }
-        for(const e of bubbles)if(e.pass===f&&beat>=e.arrival-.3&&beat<e.arrival+.25){
-          const bubble=bubbleAt(new Vector3(),e,beat,b,b,reachProfile(b,room));
-          assert.ok((bubble.x-b.x)*f.side<0&&(p.x-b.x)*f.side>0);
-          const helmet=parts[0],project=(z-helmet.z)/(z-bubble.z);
-          const px=b.x+(bubble.x-b.x)*project,py=b.y+(bubble.y-b.y)*project;
-          assert.ok(Math.hypot(px-helmet.x,py-helmet.y)>helmet.radius,JSON.stringify({height,z,beat,px,py,helmet}));
-        }
       }
     }
   }
@@ -589,17 +540,18 @@ test('all twelve sections stay on a single clock across skips, pauses and replay
     clock.seek(-1);near(clock.seconds,0);clock.seek(500);near(clock.seconds,232);
   }
 });
-test('each refrain repeats the same two left-first phrases and plants the boots',()=>{
-  const d=rig(),v=new Vector3();
-  for(const b of [24,48,192,216,392,416]){
-    for(const k of [0,2,6,10,17,19,22])near(chorusBeat(b+k),k);
-    for(const k of [2,6,10,14]){
-      pose(d,b+k,0,{});
-      assert.ok(d.head.getWorldPosition(v).x*(k<8?-1:1)>90);
+test('two simultaneous pulls give way to a glide, including the half-time ending',()=>{
+  const d=rig();
+  for(const start of [24,40,192,208,392,408,440]){
+    const scale=start===440?2:1;
+    for(const k of [1,3,6]){
+      near(chorusBeat(start+k*scale),k);
+      pose(d,start+k*scale,0,{});
+      const [l,r]=d.sides.map(a=>a.hand.position);
+      near(l.z,r.z);near(l.x,-r.x);
+      if(k===6)assert.ok(l.z>220);
+      else assert.ok(r.x>215);
     }
-    assert.equal(phraseAt(b+8).pose,'right');
-    assert.equal(phraseAt(b+16).pose,'crawl');
-    assert.equal(phraseAt(b+20).pose,'crawl');
   }
 });
 test('freeze ignores grace movements, jitter, breathing and missing hands, then reacts once',()=>{
@@ -635,15 +587,15 @@ test('whale takes a slow look from the glass and the shake ends on both branches
     near(direction('whale',40,moved).slip,0);
   }
 });
-test('shark never exits the portal. Strokes close distance, both paths finish together',()=>{
+test('shark never exits the portal. Strokes open distance, both paths finish together',()=>{
   for(let b=0;b<=40;b+=.02){
     const p=sharkPath({},b,0),q=sharkPath({},b,1);
-    assert.ok(q.z>=p.z&&q.z<-.65);
+    assert.ok(q.z<=p.z&&p.z<-.65);
     if(b>=10&&b<36){
-      assert.ok(Math.cos(q.yaw)<0);
-      assert.ok(q.z+2.55<-.12);
+      assert.ok(Math.cos(q.yaw)>0);
+      assert.ok(q.z-2.55*Math.cos(q.yaw)<-.12); // Tail extends away from the player.
     }
-    if(b>14&&b<23)assert.ok(q.z-p.z>1);
+    if(b>14&&b<23)assert.ok(p.z-q.z>1);
   }
   let progress=0;
   for(let i=0;i<200;i++)progress=pursuit(progress,.52,1/72);
@@ -754,7 +706,7 @@ test('reversed and forward swept segments can burst several films in one frame',
 });
 
 test('eight free targets are simultaneously reachable and can be taken in arbitrary order',()=>{
-  for(const key of ['wall','sneeze','final']){
+  for(const key of ['wall','sneeze','stream']){
     const group=bubbles.filter(e=>e.pattern===key);
     assert.equal(group.length,8);
     for(const s of [-1,1])assert.equal(group.filter(e=>e.side===s).length,4);
@@ -770,7 +722,7 @@ test('eight free targets are simultaneously reachable and can be taken in arbitr
 });
 
 test('yellow follower clears the first fish from the reef through both shoulder passes',()=>{
-  const pair=fish.filter(f=>f.warn===172);
+  const pair=fish.filter(f=>f.warn===176);
   assert.equal(pair.length,2);
   for(const z of [.55,.68,1,1.6,2.5]){
     const eye={...base,z};
@@ -786,27 +738,12 @@ test('yellow follower clears the first fish from the reef through both shoulder 
   }
 });
 
-test('contact grid, shoulder grid and overlap capacity stay deterministic',()=>{
-  const a=bubbles.filter(e=>!e.free).map(e=>e.arrival/2);
-  const times=[2,4,6,7,8,9,10,11];
-  for(const start of [12,24,96,108,178,186,196,208])
-    for(const k of [1,2,3,5,6,7])times.push(start+k);
-  for(const start of [41,49,57,61,122,128])
-    for(let i=0;i<(start===57||start===61?6:5);i++)times.push(start+i*.5);
-  for(let i=0;i<8;i++)times.push(64.5+i);
-  assert.deepEqual(a,times.sort((a,b)=>a-b));
-  assert.deepEqual(fish.map(e=>e.arrival/2),[26.5,30.5,82,85,88,88.75,91,94,
-    98.5,102.5,110.5,114.5,180.5,184.5,188.5,192.5,198.5,202.5,210.5,214.5]);
-  for(const start of [72,172,220]){
+test('three free groups have broad play windows and eight distinct slots each',()=>{
+  assert.equal(bubbles.length,26);
+  for(const start of [60,68,188]){
     const active=bubbles.filter(e=>e.settle===start*2);
     assert.equal(active.length,8);
     assert.ok(active.every(e=>e.until-e.settle>=10));
-  }
-  for(const s of [12,24,96,108,196,208]){
-    const d=rig();
-    for(const [i,offset] of [8.5,9.5,10.5,11.5].entries()){
-      pose(d,2*(s+offset),s+offset,{});
-      assert.ok(d.sides[1-i%2].hand.position.y>d.sides[i%2].hand.position.y+120);
-    }
+    assert.equal(new Set(active.map(e=>e.lane+','+e.drop)).size,8);
   }
 });

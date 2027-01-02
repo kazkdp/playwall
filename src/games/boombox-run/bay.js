@@ -129,7 +129,7 @@ export function reef(root,w,h,time){
     const chase=hold(b,268,278,307,314);
     const calm=hold(b,309,315,338,347);
     const phrase=chorusBeat(b);
-    const bloom=hold(phrase,19,22,22.8,24);
+    const bloom=hold(phrase,3.6,4.8,8,13);
     const release=hold(b,385,390,392,395)+hold(b,440,443,447,454);
     const finale=hold(b,387,393,448,456);
     const sparks=hold(b-current.butterfly,0,.4,1,3)+hold(b,157,158,159,161);
@@ -142,7 +142,7 @@ export function reef(root,w,h,time){
       glow.value.setComponent(i,.16*finale+.46*bloom+.59*release+.38*sparks+
         demo*(i?1-wave:wave)*.42+wake*(.34+.95*lifeLight+.21*finale));
     }
-    drive.value=hold(b,70,76,108,114)*(.68+.32*current.energy)+chase;
+    drive.value=bloom*(.74+.26*current.energy)+chase;
     journey.value=(swim+.93*ravine+.12*drive.value*Math.sin(.38*b+current.travel))*(1-returnToSun);
     deep.value=ravine*1.33-.38*chase+.15*calm;
     passage.value=ravine+.24*hold(b,112,114,155,160);

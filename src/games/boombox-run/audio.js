@@ -1,18 +1,14 @@
 import { Quaternion, Vector3 } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
-import guide from './assets/bop.ogg?url';
-import freezeUrl from './assets/freeze.ogg?url';
-import song from './assets/ocean-commotion.ogg?url';
+import guide from './assets/bop-zoom.ogg?url';
+import song from './assets/swim-swim-zoom.ogg?url';
 import water from './assets/water.ogg?url';
-import { calls, fish, tempo, clamp, canSpeak } from './chart.js';
+import { calls, fish, tempo, clamp } from './chart.js';
 import { effects } from './scenes.js';
 import { pops } from './groove.js';
 import { transport } from './transport.js';
 
-// Two seconds per line. Measure a 50 Hz mouth envelope once so even the
-// little pauses in a line are visible on the face. Slot four is unused.
-const slots=[null,null,null,null,null,'swim','both','pop','alert',
-  'left','right','done','five','phew','giggle','pair','splash','laugh'];
+// Sample the actual speech at 50 Hz for the mouth animation.
 function envelope(buffer){
   const samples=buffer.getChannelData(0),n=Math.round(buffer.sampleRate/50);
   const out=new Float32Array(Math.ceil(samples.length/n));
@@ -39,21 +35,14 @@ function automate(param,points,now,offset){
   }
 }
 
-const quiet=tempo.seconds(322);
-const sceneLevels=[[0,1],[quiet-.24,1],[quiet-.08,.16],[quiet+.88,.16],[quiet+1.13,1]];
-// Freeze already lowers the whole scene. Keep the other calls clear of
-// the backing without lowering touch sounds, fish or Bop himself.
-const full=.75,under=.40;
+// Preserve the quiet in the recording. Mute the water between the
+// freeze and the first inhale. Bop has his own path to the game output.
+const sceneLevels=[[0,1],[159,1],[161,.25],[162,0],[167,0],[167.25,1]];
+const full=.78,under=.36;
 const songLevels=[[0,full]];
 for(const e of calls){
-  // Lower the music as the whale arrives. Let the breath and sneeze
-  // carry the pause, then bring the track back before the vocal answer.
-  if(e.voice==='freeze'){
-    songLevels.push([156,full],[159,.21],[160.75,.12],[167,.12],[170,.24],[171.25,full]);
-    continue;
-  }
   const line=tempo.seconds(e.start),end=line+e.duration;
-  songLevels.push([line-.10,full],[line,under],[end-.25,under],[end,full]);
+  songLevels.push([line-.10,full],[line,under],[end-.18,under],[end+.08,full]);
 }
 
 export function music(head,parent,plan){
@@ -70,18 +59,17 @@ export function music(head,parent,plan){
   });
   const plops=[10.15,10.50,10.76,11.12];
   const active=new Set(),abort=new AbortController();
-  let freeze,freezeMouth,burst=0,lastPop=-10,speech,track,foley,mouth,dead=false,spokenAt=-10,spokenSlot=0;
+  let burst=0,lastPop=-10,speech,track,foley,mouth,dead=false,spokenAt=-10;
   async function decode(url){
     try{
       const response=await fetch(url,{signal:abort.signal});
       if(!response.ok)throw Error(String(response.status));
       return await ctx.decodeAudioData(await response.arrayBuffer());
-    }catch(e){if(!dead)console.warn('Ocean audio unavailable',url,e);}
+    }catch(e){if(!dead)console.warn('Swim Swim Zoom audio unavailable',url,e);}
   }
-  const ready=Promise.all([decode(song),decode(guide),decode(water),decode(freezeUrl)]).then(data=>{
+  const ready=Promise.all([decode(song),decode(guide),decode(water)]).then(data=>{
     if(dead)return;
-    [track,speech,foley,freeze]=data;
-    if(freeze)freezeMouth=envelope(freeze);
+    [track,speech,foley]=data;
 
     if(speech)mouth=envelope(speech);
   });
@@ -142,18 +130,10 @@ export function music(head,parent,plan){
     bus.gain.cancelScheduledValues(ctx.currentTime);bus.gain.value=1;
     active.clear();lastPop=spokenAt=-10;bands.fill(0);
   }
-  function say(key){
-    if(!speech)return;
-    if(clock.playing){
-      if(!canSpeak(clock.beat,2))return;
-      for(const cue of calls){
-        const dt=tempo.seconds(cue.start)-clock.seconds;
-        if(dt<2&&dt>-cue.duration)return;
-      }
-    }
-    spokenAt=ctx.currentTime;spokenSlot=slots.indexOf(key);
-    const gain=play(speech,spokenAt,spokenSlot*2,key==='five'?.64:2,.85);
-    if(key==='five')gain.setValueAtTime(.85,spokenAt+.61).linearRampToValueAtTime(0,spokenAt+.639);
+  function invite(){
+    if(clock.playing||dead)return;
+    spokenAt=ctx.currentTime;
+    play(speech,spokenAt,0,.85,1.13,master);
   }
   function schedule(){
     const start=clock.origin,now=ctx.currentTime,offset=now-start;
@@ -169,7 +149,7 @@ export function music(head,parent,plan){
         cue(foley,scene.beat+beat,from,length,volume,scene.name==='whale'||scene.name==='shark'?wash:bus);
     }
     cue(breath,318,0,2.35,.73,wash);
-    cue(breath,325,0,2.35,.51,wash,.78);
+    cue(breath,334,0,2.35,.51,wash,1.6);
     cue(breath,337,.15,1.97,.74,wash,1.64);
     cue(breath,340,.87,1.44,.89,wash,2.73);
     cue(clap,304,0,.102,.58,wash,.48);
@@ -181,20 +161,17 @@ export function music(head,parent,plan){
       node.onended=()=>{active.delete(node);node.disconnect();gain.disconnect();};
       active.add(node);node.start(now,offset%4.7);node.stop(start+plan.duration);
     }
-    for(const e of calls){
-      if(e.voice==='freeze')cue(freeze,e.start,0,e.duration,.92,master);
-      else cue(speech,e.start,slots.indexOf(e.voice)*2+e.trim,e.duration,.85,bus);
-    }
+    for(const e of calls)cue(speech,e.start,e.from,e.duration,1.16,master);
     for(const f of fish){
       const at=start+tempo.seconds(f.arrival)-2.5,cut=Math.max(0,now-at);
       play(foley,Math.max(now,at),cut,4.65-cut,.46,lanes3D[f.channel]);
     }
     // Start the master once, on the same sample timeline as the voices.
-    const gain=play(track,now,offset,plan.duration-offset,full,bus,true);
+    const gain=play(track,now,offset,plan.duration-offset,full,master,true);
     if(gain)automate(gain,songLevels,now,offset);
   }
   return {
-    ready,clock,say,bands,
+    ready,clock,invite,bands,
     wake(){if(ctx.state==='suspended')ctx.resume().catch(()=>{});},
     start(){if(dead)return;silence();clock.start(plan.start);schedule();},
     seek(seconds){silence();clock.seek(seconds);if(clock.playing)schedule();},
@@ -231,18 +208,16 @@ export function music(head,parent,plan){
     },
     wash(p,channel){locate(lanes3D[channel]??wash,p);},
     get talking(){
-
-      let elapsed=ctx.currentTime-spokenAt,slot=spokenSlot;
-      if(clock.playing){
-        for(const e of calls){
-          const t=clock.seconds-tempo.seconds(e.start);
-          if(t>=0&&t<e.duration){
-            if(e.voice==='freeze')return freezeMouth?.[Math.floor(t*50)]??0;
-            elapsed=t+e.trim;slot=slots.indexOf(e.voice);break;
-          }
-        }
+      if(!mouth)return 0;
+      if(!clock.playing){
+        const t=ctx.currentTime-spokenAt;
+        return t>=0&&t<.85?mouth[Math.floor(t*50)]:0;
       }
-      return mouth&&elapsed>=0&&elapsed<(slot===12?.64:2)?mouth[slot*100+Math.floor(elapsed*50)]||0:0;
+      for(const e of calls){
+        const t=clock.seconds-tempo.seconds(e.start);
+        if(t>=0&&t<e.duration)return mouth[Math.floor((e.from+t)*50)]??0;
+      }
+      return 0;
     },
     pulse(dt){
       if(!clock.playing||ctx.state!=='running')return 0;
@@ -262,7 +237,7 @@ export function music(head,parent,plan){
       dead=true;abort.abort();silence();clock.finish();
       analyser.disconnect();bus.disconnect();speech=track=foley=mouth=null;
       for(const lane of lanes)lane.disconnect();
-      palm.disconnect();wash.disconnect();freeze=freezeMouth=null;
+      palm.disconnect();wash.disconnect();
       for(const node of lanes3D)node.disconnect();
     },
   };

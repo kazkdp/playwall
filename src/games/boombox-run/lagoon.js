@@ -92,7 +92,7 @@ export function lagoon(root,time,w,h){
     // Only the scenery responds. The big fish keep their committed lanes.
     const phrase=chorusBeat(b),dance=phrase>=0;
     const sway=hold(phrase,0,1,7,8)-hold(phrase,8,9,15,16);
-    const fins=hold(phrase,19,21.8,22.8,24);
+    const fins=hold(phrase,3.5,4.6,9,15);
     const rush=hold(b,276,281,305,309);
     const release=hold(b,384,388,392,396)+hold(b,440,443,446,451);
     const glow=hold(b,240,246,261,268);
@@ -158,6 +158,9 @@ export function lagoon(root,time,w,h){
         h*.38+.23*Math.sin(a*.88)+.038*Math.cos(t*2.8+i*2.1),-1.83-i*.27);
       const side=i%2?1:-1,life=hold(b-(side<0?current.left:current.right),0,.3,.7,2.1);
       const demo=.5+.5*side*Math.sin((b-243)*Math.PI/8);
+      const part=hold(phrase,0,3.6,12.5,16);
+      bells[i].position.lerp(m.position.set(side*(.21+i*.26+1.22*fins),
+        .08+.16*i+.12*Math.cos(t*3+i),-1.71-.28*i+1.18*fins),part);
       bells[i].position.lerp(m.position.set(side*(.23+i*.32)+.13*Math.cos(a*2),
         -.15+.22*i+.095*Math.sin(a*2)+.27*life,-.65-.44*i+.21*demo),glow);
       bells[i].scale.setScalar(visible*(.98-.25*i)*(1+glow*(.38+.36*demo+.44*life)));

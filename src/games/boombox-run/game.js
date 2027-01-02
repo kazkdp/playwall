@@ -10,7 +10,7 @@ import { deepWater } from './deep.js';
 import { currents } from './swimming.js';
 import { invitation,passthrough } from './palms.js';
 import { watchVisibility } from './transport.js';
-import { END,phraseAt,cueAt,finalOffer,tempo } from './chart.js';
+import { END,phraseAt,finalOffer,tempo } from './chart.js';
 import { music } from './audio.js';
 import { encounters } from './encounters.js';
 
@@ -25,45 +25,12 @@ function ground(parent){
     new MeshBasicMaterial({map,transparent:true,depthWrite:false}),0,.002,0);
 }
 
-// A gold arrow on a dark enamel edge with three trailing pearls. Anchor
-// below the glazing, outside the reach of Bop's silhouette.
-function directionalCue(level){
-  const map=canvasTex(384,192,g=>{
-    g.lineJoin='round';g.lineWidth=16;g.strokeStyle='#09213a';
-    g.beginPath();g.moveTo(122,68);g.lineTo(244,68);g.lineTo(244,16);
-    g.lineTo(365,96);g.lineTo(244,176);g.lineTo(244,124);g.lineTo(122,124);g.closePath();
-    const sun=g.createLinearGradient(0,23,0,163);
-    sun.addColorStop(0,'#ffffce');sun.addColorStop(.48,'#ffea48');sun.addColorStop(1,'#f68d00');
-    g.fillStyle=sun;g.stroke();g.fill();
-    g.fillStyle='#8efaff';g.lineWidth=6;
-    for(let i=0;i<3;i++){
-      g.beginPath();g.arc(21+33*i,96,7+i*3,0,Math.PI*2);g.fill();g.stroke();
-    }
-  });
-  const arrow=mesh(level,new PlaneGeometry(.31,.155),new MeshBasicMaterial({
-    map,transparent:true,depthWrite:false,side:2,
-  }));
-  arrow.visible=false;
-  return (b,a)=>{
-    const cue=cueAt(b);
-    arrow.visible=!!cue&&b<cue.fade;
-    if(!arrow.visible)return 0;
-    const t=b-cue.start,pulse=Math.sin(Math.PI*Math.min(1,(t%2)/1.25));
-    const size=(1+.15*pulse)*Math.min(1,a.scale*.77);
-    arrow.material.opacity=Math.min(1,t*4,(cue.fade-b)*3);
-    arrow.position.set(a.x+cue.side*(.386+.092*pulse),a.y+.508*a.scale,a.z+.016);
-    arrow.scale.set(cue.side*size,size,1);
-    return cue.side;
-  };
-}
-
 export default {
   create({PW,PH,group,room,head,world,space}){
     const glass=room?.glassZ??0,level=branch(group,0,0,glass);
     level.visible=false;
     const pane=aperture(level,PW,PH),time={value:0};
     const shoal=reef(level,PW,PH,time),hero=bop(level);
-    const chevron=directionalCue(level);
     const shadow=ground(level);
     const preview=import.meta.env.DEV||import.meta.env.MODE==='ocean-preview';
     const plan=itinerary(preview?new URLSearchParams(location.search).get('ocean'):null);
@@ -79,7 +46,7 @@ export default {
     const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
     const swimming=currents(),current=swimming.flow;
     const input={run:0,hands,tips,current,swimming,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
-    const state={run:0,arrow:0,ready:false,phase:'waiting',beat:-1,time:0,pose:'high-five',target,
+    const state={run:0,ready:false,phase:'waiting',beat:-1,time:0,pose:'high-five',target,
       bubble:null,fish:null,base,bop:hero.root.position,paused:false};
     const xr=world?.renderer?.xr,session=xr?.getSession();
     const extents=()=>space?.()??{floorY:-level.matrixWorld.elements[13],z1:3.5,x0:-2,x1:2};
@@ -118,6 +85,11 @@ export default {
     }
     function resetRun(){
       action.reset(base,extents());deep.exit();swimming.clear();
+      state.friendSaved=state.bopSaved=null;
+      input.freed=0;input.paddling=false;
+      const a=input.anchor;
+      hero.root.position.set(a.x,a.y,a.z);hero.root.scale.setScalar(a.scale);
+      hero.root.rotation.z=0;input.floating=input.wasFloating=false;
       state.popCount=0;state.lastPop=state.lean=state.fish=state.bubble=null;
       input.popAt=input.duetAt=-10;input.reply=input.miss=0;
       input.scene=null;invitationKind='';finalHit=false;
@@ -146,7 +118,7 @@ export default {
       mask.tick(true);age+=dt;
       const waiting=state.phase==='waiting';
       if(waiting&&state.ready&&!greeted){
-        sound.say('five');greeted=true;
+        sound.invite();greeted=true;
       }
       for(let i=0;i<2;i++){
         const hand=hands[i],side=i?'right':'left';
@@ -168,7 +140,7 @@ export default {
         action.reset(base,extents());deep.exit();swimming.clear();sound.finish();
         state.fish=state.bubble=null;state.phase='replay';
         replayLock=finalHit;base.copy(eye);
-        if(finalHit)sound.say('five');
+        if(finalHit)sound.invite();
       }
       const replay=state.phase==='replay';
       const finale=clock.playing&&clock.beat>=finalOffer;
@@ -231,8 +203,7 @@ export default {
       current.lean=eye.x-base.x;
       shoal(time.value,b,input.run,current);
       state.flow=current;
-      state.arrow=chevron(b,input.anchor);
-      state.flow=current;
+      shadow.visible=!input.floating;
       action.paddle(hero,input);
 
     }

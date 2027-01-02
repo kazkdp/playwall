@@ -21,30 +21,31 @@ export const tempo=beatMap();
 
 // One global beat axis. All clips, including previews, use this map.
 // Local action lists are offsets from the section downbeat.
-const refrain=[[0,'left'],[8,'right'],[16,'crawl'],[24,'left'],[32,'right'],[40,'crawl']];
+const refrain=[[0,'pull'],[4,'glide'],[16,'pull'],[20,'glide']];
 export const sections=[
-  [0,'intro',[[0,'turn'],[2,'left'],[6,'right'],[10,'left'],[16,'right']]],
+  [0,'intro',[[0,'watch'],[8,'pull'],[16,'glide']]],
   [24,'chorus1',refrain],
-  [72,'swim',[[0,'crawl'],[8,'left'],[16,'crawl'],[24,'right'],[32,'breaststroke']]],
-  [112,'bubbles',[[0,'left'],[8,'right'],[16,'drum'],[32,'free']]],
-  [160,'fish',[[0,'left'],[6,'right'],[12,'left'],[18,'right'],[24,'left']]],
-  [192,'chorus2',refrain],
-  [240,'deep',[[0,'left'],[12,'right'],[24,'scatter'],[28,'fin']]],
-  [272,'shark',[[0,'look'],[6,'turn'],[10,'sprint'],[30,'stuck'],[36,'escape']]],
-  [312,'whale',[[0,'shadow'],[6,'sleep'],[8,'quiet'],[10,'freeze'],[12,'inspect'],[22,'slip'],[28,'sneeze']]],
-  [344,'combination',[[0,'free'],[12,'right'],[20,'left'],[28,'right'],[36,'left'],[44,'release']]],
-  [392,'finalchorus',refrain],
-  [440,'finale',[[0,'free'],[12,'turn'],[16,'high-five']]],
+  [56,'swim',[[0,'flap'],[16,'wiggle'],[32,'grow']]],
+  [104,'bubbles',[[0,'show'],[8,'rescue'],[16,'pop'],[32,'sweep']]],
+  [152,'fish',[[0,'warn'],[8,'lean'],[16,'lean'],[24,'hold'],[32,'lean']]],
+  [192,'chorus2',[...refrain,[32,'circles'],[40,'tiny']]],
+  [240,'deep',[[0,'tiny'],[12,'look'],[28,'fin']]],
+  [272,'shark',[[0,'sprint'],[24,'glide'],[31,'stuck'],[36,'escape']]],
+  [312,'whale',[[0,'shadow'],[6,'tiny'],[10,'freeze'],[12,'inspect'],[22,'slip'],[28,'sneeze']]],
+  [344,'combination',[[0,'trapped'],[16,'help'],[24,'rescue'],[32,'pop']]],
+  [392,'finalchorus',[...refrain,[32,'wave'],[48,'lastPull'],[56,'glide']]],
+  [456,'finale',[[0,'high-five']]],
 ].map(([beat,name,turns],i,rows)=>{
   const until=rows[i+1]?.[0]??END;
-  return {beat,until,name,turns,start:tempo.seconds(beat),end:tempo.seconds(until),chorus:turns===refrain};
+  return {beat,until,name,turns,start:tempo.seconds(beat),end:tempo.seconds(until)};
 });
 export function sectionAt(b){
   for(const s of sections)if(b>=s.beat&&b<s.until)return s;
 }
 export function chorusBeat(b){
-  const s=sectionAt(b);
-  return s?.chorus?(b-s.beat)%24:-1;
+  for(const start of [24,192,392])if(b>=start&&b<start+32)return (b-start)%16;
+  // The last two strokes are spaced two seconds apart in the recording.
+  return b>=440&&b<456?(b-440)/2:-1;
 }
 export const finalOffer=456;
 export const phrases=sections.flatMap(s=>s.turns.map(([k,pose])=>({type:'pose',start:s.beat+k,section:s.name,pose})));
@@ -54,118 +55,58 @@ export function phraseAt(b){
   return phrases[i];
 }
 
-// All authoring times below are reference seconds. Store only beats at runtime.
-// Model numbers identify bundled skins. Slot 5 is a second butterflyfish.
-const beat=t=>t*2;
-const passes=[
-  [26.5,1,0],[30.5,-1,1],
-  [82,1,0],[85,-1,2],[88,1,1],[88.75,1,5],[91,-1,3],[94,1,4],
-  [98.5,1,2],[102.5,-1,0],[110.5,1,3],[114.5,-1,1],
-  [180.5,-1,4],[184.5,1,2],[188.5,-1,3],[192.5,1,0],
-  [198.5,1,1],[202.5,-1,4],[210.5,1,0],[214.5,-1,2],
-];
+// Four gestures. The second yellow fish shares the third warning.
+const passes=[[82,1,0],[86,-1,2],[90,1,1],[91,1,5],[94,-1,4]];
 export const fish=passes.map(([time,side,model],i)=>{
-  const arrival=beat(time),rush=time>=82&&time<=94,follower=model===5;
-  const warn=follower?beat(86):arrival-(rush?4:5);
-  return {type:'fish',side,model,follower,arrival,warn,start:arrival-(rush?5.8:6.1),
+  const arrival=time*2,follower=model===5;
+  const warn=follower?176:arrival-4;
+  return {type:'fish',side,model,follower,arrival,warn,start:arrival-(follower?6.15:5.8),
     lean:warn+1.46,cross:arrival-3,recover:arrival+1.9,end:arrival+4.6,
-    size:follower?.50:i<2?.81:model===4?.79:.9,channel:i%3};
+    size:follower?.50:model===4?.79:.9,channel:i%3};
 });
-
-export const bubbles=[],directions=[];
-function pop(pattern,time,side,x,drop,reach=.36,radius=.08,lead=1.7){
-  const arrival=beat(time);
-  const e={type:'bubble',pattern,arrival,lane:side*x,drop,reach,hand:side,radius,side,
-    start:arrival-beat(lead),end:arrival+3.6,prepare:arrival-1.42,
-    strike:arrival-.45,release:arrival+.31,recover:arrival+1.03};
-  bubbles.push(e);
-  return e;
-}
-// One gesture spans a whole group, even when two fish share its lane.
-function point(time,side,duration,pattern,pass){
-  const start=beat(time),end=beat(time+duration);
-  const cue={start,end,side,pattern,pass,fade:Math.min(end-.4,start+(pattern==='triple'?5.25:2.65))};
-  directions.push(cue);
-}
-function triple(t,side){
-  const pass=fish.find(f=>f.warn===beat(t));
-  point(t===8?8.36:t,side,4,'triple',pass);
-  for(let i=0;i<3;i++)pop('triple',t+1+i,side,[.292,.32,.27][i],.292-.10*i).pass=pass;
-}
-function chain(t,side,count,pattern){
-  point(t-.96,side,count*.5+1.22,pattern);
-  for(let i=0;i<count;i++){
-    const u=i/(count-1);
-    pop(pattern,t+.5*i,side,.153+.162*u+.067*Math.sin(Math.PI*u),.405-.319*u,
-      .35+.035*Math.sin(Math.PI*u),.071,1.66);
-  }
-}
-function cluster(t,key){
-  // All eight are available together. Give each a nominal demonstration beat
-  // so a test hand can traverse the wall, in either order.
-  const spot=[[.16,.36,.325],[.305,.277,.38],[.304,.096,.37],[.144,.148,.39]];
-  for(let i=0;i<4;i++)for(const side of [-1,1]){
-    const [x,y,z]=spot[i],e=pop(key,t+.25+1.24*i,side,x,y,z,.071+.004*i);
-    e.free=true;e.start=beat(t-1.56)+i*.09;e.settle=beat(t);e.until=beat(t+(key==='wall'?6:5));
-    e.end=e.until+3.6;e.prepare=e.start;e.recover=e.until;
-  }
-}
-for(const side of [-1,1]){
-  const t=side<0?2:4;
-  point(t-.96,side,1.96,'big');pop('big',t,side,.249,.209,.372,.112,t===2?2:1.65);
-}
-triple(5,-1);triple(8,1);
-for(const s of sections)if(s.chorus)for(const k of [0,12]){
-  triple(s.beat/2+k,-1);triple(s.beat/2+k+4,1);
-}
-chain(41,-1,5,'stream');chain(49,1,5,'stream');
-chain(57,-1,6,'chain');chain(61,1,6,'chain');
-for(let i=0;i<8;i++)pop('drum',64.5+i,i%2?1:-1,.258,i%4<2?.322:.145);
-cluster(72,'wall');
-for(const f of fish)if(f.warn>=160&&f.warn<192&&!f.follower)
-  point(f.warn/2,-f.side,f.arrival===176?3:2.95,'dodge',f);
-chain(122,-1,5,'light');chain(128,1,5,'light');
-cluster(172,'sneeze');
-for(let i=0;i<4;i++)triple(178+4*i,i%2?-1:1);
-cluster(220,'final');
-directions.sort((a,b)=>a.start-b.start);
-for(let i=1;i<directions.length;i++)directions[i-1].end=Math.min(directions[i-1].end,directions[i].start);
+export const directions=fish.filter(f=>!f.follower).map(pass=>({
+  start:pass.warn,end:pass.arrival+(pass.warn===176?3.5:1.85),side:-pass.side,pass,
+}));
 export function cueAt(b){
-  for(const d of directions)if(b>=d.start&&b<d.end)return d;
+  return directions.find(d=>b>=d.start&&b<d.end);
 }
-bubbles.sort((a,b)=>a.start-b.start);
-export const turnOut=[.95,2.71],turnHome=[452,454.9];
-export const accents=[4,8,12,18,24,48,72,88,104,112,128,144,160,192,216,240,262,344,356,372,388,392,416,440,446,452];
-export const scenery={channel:[68,111],deep:[238,258],sunrise:[340,354]};
 
-// Sung phrases in the game edit. Reserve them for the singer when
-// considering ad libs. Required movement directions still take priority.
-export const vocals=[
-  [12,28],[36,55.35],[56.4,59.5],[96,112],[128,144.5],
-  [172,176],[196,223.6],[225.8,228],
-].map(([a,z])=>[beat(a),beat(z)]);
-export const missingVoices=[['catch',272,277]];
-export function canSpeak(b,duration=1.78,ranges=vocals){
-  const end=tempo.beat(tempo.seconds(b)+duration);
-  for(const [a,z] of ranges)if(b<z&&end>a)return false;
-  return true;
+// Time is a broad opportunity. Arrival is only a rehearsal point for tests.
+export const bubbles=[];
+function rescue(start,settle,end,pattern,side){
+  bubbles.push({type:'bubble',rescue:true,free:true,pattern,side,hand:side,
+    start:start*2,settle:settle*2,arrival:(settle+1.5)*2,until:end*2,end:end*2,
+    lane:side*.128,drop:.218,reach:.39,radius:.135});
 }
-// Short direction fragments for the groups. Full "lean" lines in the rush.
+function cluster(t,pattern){
+  const spot=pattern==='stream'?
+    [[.125,.36,.33],[.185,.278,.36],[.247,.195,.385],[.311,.111,.37]]:
+    [[.16,.36,.325],[.305,.277,.38],[.304,.096,.37],[.144,.148,.39]];
+  for(let i=0;i<4;i++)for(const side of [-1,1]){
+    const [x,drop,reach]=spot[i],until=(t+5.75)*2;
+    bubbles.push({type:'bubble',pattern,arrival:2*t+.5+2.48*i,lane:side*x,drop,reach,
+      hand:side,radius:.071+.004*i,side,free:true,start:2*t-1.95+i*.09,settle:t*2,until,end:until+2.5});
+  }
+}
+rescue(44,56,60,'friend',1);
+cluster(60,'wall');
+cluster(68,'stream');
+rescue(170,184,188,'bop',-1);
+cluster(188,'sneeze');
+
+export const turnOut=[154,157],turnHome=[190,192];
+export const accents=[8,12,16,24,26,28,40,42,44,56,60,64,72,88,104,120,136,160,192,208,224,240,262,344,356,376,392,408,440,444,448];
+export const scenery={channel:[8,100],deep:[232,266],sunrise:[340,354]};
+export const vocals=[[3.8,51.9],[95.7,152.05],[171.85,180],[195.7,228.05]].map(([a,z])=>[a*2,z*2]);
+export function canSpeak(b,duration,ranges=vocals){
+  const end=tempo.beat(tempo.seconds(b)+duration);
+  return !ranges.some(([a,z])=>b<z&&end>a);
+}
+// Dry three-second slots. Slot zero invites the player off the clock.
+// The singer goes straight from "fin" to "paddle", so Bop just reacts.
 export const calls=[
-  [68.5,'swim',1.60],[105.85,'both',.78],[110.6,'pop',.58,.77],
-  [144,'pop'],[278.35,'swim',.76,.75],
-  [309,'laugh',.78],[322,'freeze',.88],[343,'laugh',.78],[387,'both',1.55],[448,'done',1.55],[456,'five',.64],
-  ...directions.flatMap(d=>{
-    const word=d.side<0?'left':'right';
-    if(d.pattern==='dodge')return [[d.start,word]];
-    if(d.pattern==='triple'&&d.start<24)return [0,2,4].map(k=>[d.start+k,word,.54,1]);
-    // A single prompt per group leaves the sung refrain audible.
-    // Anticipate the downbeat when the singer comes in on the arrow.
-    // Keep the original reach and shoulder timings on the beat.
-    const sung=chorusBeat(d.start)>=0&&!canSpeak(d.start,.54);
-    const lead=sung?1.5:d.pattern==='stream'?1.35:0;
-    return [[d.start-lead,word,.54,1]];
-  }),
-].map(([start,voice,duration=1.78,trim=0])=>({type:'voice',start,voice,duration,trim}))
-  .sort((a,b)=>a.start-b.start);
+  [.25,'watch',2.84],[52.25,'friend',1.94],[76.15,'fish',2.15],
+  [152.35,'phew',1.59],[156.15,'whisper',2.76],[161,'freeze',.98],
+  [180.3,'help',2.53],[228.3,'five',2.26],
+].map(([t,voice,duration],i)=>({type:'voice',start:t*2,voice,duration,from:3*(i+1)}));
 export const events=[...phrases,...calls,...bubbles,...fish].sort((a,b)=>a.start-b.start);

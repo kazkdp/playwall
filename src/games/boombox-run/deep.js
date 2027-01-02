@@ -172,7 +172,19 @@ export function deepWater(level,pane,w,h,sound){
       shark.root.position.copy(position);
       if(!quiet){state.nose=position;sound.wash(position);}
       bubbles(k,eye,position,false);
-    }else rocks(-10,input.current);
+    }else{
+      rocks(-10,input.current);
+      if(party){
+        const t=state.beat-392;
+        shark.root.visible=true;
+        shark.root.position.set(5.5-4.45*ramp(t,0,10)+.48*Math.sin(t*.31)+6*ramp(t,52,60),
+          -.64+.18*Math.sin(t*1.57),-3.65);
+        shark.root.rotation.set(0,-.44+.41*Math.sin(t*.36),.16*Math.sin(t*.78));
+        shark.phase.value=t*1.5;shark.grin.value=1;shark.openEye.value=1;
+        shark.gaze.value.set(-.14,.18);
+        bubbles(-10);
+      }
+    }
     if(quiet||retreat){
       whalePath(position,b,eye,w,h);
       whale.phones.visible=false;

@@ -1,5 +1,5 @@
 import { Euler, Vector3, Quaternion } from 'three';
-import {bubbles,cueAt,hold,ramp,clamp,smooth,END,chorusBeat,turnOut,turnHome,accents} from './chart.js';
+import {cueAt,hold,ramp,clamp,smooth,END,chorusBeat,turnOut,turnHome,accents} from './chart.js';
 
 const pi=Math.PI;
 const {sin,cos}=Math;
@@ -32,27 +32,36 @@ export function pose(bop,b,t,input){
   let nod=0;
   for(const k of accents)nod+=hold(b-k,-.2,.07,.12,.62);
   const phrase=chorusBeat(b);
-  const shoulders=(phrase<0?0:.49-.49*cos(phrase*pi))*.48;
-  const fins=Math.max(hold(b,143,144,155,156.9),hold(b,342,344,353,355),
-    hold(b,388,390,390.8,392),hold(b,439.6,440.3,451,452));
+  // Pull twice, then hold both hands forward as the reef goes by.
+  // The last "swim, swim, zoom" uses twice the space of a normal hook.
+  const shoulders=phrase<0?0:.22*(1-cos(phrase*pi));
+  const fins=hold(b,55,56,70,72);
+  const wiggle=hold(b,71,72,87,88);
+  const circles=hold(b,223,224,247,248);
+  const wave=hold(b,424,426,436,439);
+  const trapped=hold(b,340,345,367,369)*(1-(input.freed??0));
+  const show=hold(b,108,109,110,111);
+  const playing=Math.max(hold(b,120,122,146,149),hold(b,376,378,387,390));
+  const pulling=phrase>=0?hold(phrase,0,.32,3.8,4.2):hold(b,8,9,15,16);
+  const glide=phrase>=0?hold(phrase,3.7,4.35,11.8,15.8):hold(b,15,16,21,23);
   const glance=act?act.look+act.turn:hold(b,263,264,265,266.7);
   const giggle=delight+(act?.joy??0);
   const chuckle=giggle*sin(t*19);
-  const turn=ramp(b,...turnOut)-ramp(b,...turnHome);
+  const chase=b>=260;
+  const away=chase?[262,266]:turnOut,home=chase?[341,344]:turnHome;
+  const turn=ramp(b,...away)-ramp(b,...home);
   const social=1-turn;
-  const cheer=act?act.joy:hold(b,450,451,454.5,456);
-  const swim=act?act.swim:Math.max(hold(phrase,15.7,16.6,23.43,24),
-    hold(b,71.9,72.8,79.3,80),hold(b,87.9,88.8,95.3,96),hold(b,103.9,104.8,111.3,112),
-    hold(b,387.75,389,391.3,392));
-  const both=act?.hurry?Math.max(hold(b,287,288,290,291),hold(b,295,296,298,299)):
-    Math.max(hold(b,103.9,104.8,111.3,112),hold(b,387.75,389,391.3,392));
-  const stroke=act?act.stroke:(b-(both?0:1))*pi/2;
+  const cheer=act?act.joy:hold(b,453,455,456,457);
+  const both=Math.max(pulling,circles);
+  const tiny=hold(b,316,317,319,320);
+  const swim=act?act.swim:both;
+  const stroke=act?act.stroke:phrase>=0?phrase*pi:b<24?(b-8)*pi/2:(b-224)*pi/3;
   const rock=swim*(1-both)*sin(stroke-.37);
   const breathe=sin(t*3.35)*Number(greeting);
   const prompt=greeting?hold((t+1)%5,2,2.6,3.2,4)*(1-focus):0;
   const wink=greeting?hold(t%5,1.3,1.42,1.63,1.76)*(1-focus):hold(b,2,2.18,2.52,2.8)+hold(b,453,453.2,453.6,454);
-  const dance=phrase>=0?1:Math.max(hold(b,110,112,157,159),cheer);
-  const roll=sin(b*pi/2)*dance*.052;
+  const dance=phrase>=0?1:Math.max(playing,cheer,wiggle);
+  const roll=sin(b*pi/2)*dance*.052+.23*wiggle*sin(3.5*b)+.16*trapped*sin(2*b);
   const shift=sin(b*pi/2-.42)*dance;
   const dip=(priority?0:reply*.07+miss*.10)+.11*bounce+.055*chuckle;
   const stride=turn*pi;
@@ -65,6 +74,7 @@ export function pose(bop,b,t,input){
   head.rotation.set(-social*pitch-.46*Math.abs(glance)-.17*turn-.27*swim+dip+.082*nod-.15*freeze+.057*breathe,
     yaw*social-1.56*glance+.64*aim+.09*dance*sin(b*pi/2),
     -.14*lean+.15*glance+.21*prompt+.095*chuckle+.18*miss*sin(12*t)-.5*roll,'YXZ');
+  head.rotation.z+=wiggle*.21*sin(3.5*b-.4);
   const slip=act?.slip??0;
   if(bop.ears){
     const ear=bop.ears[0];
@@ -97,25 +107,25 @@ export function pose(bop,b,t,input){
   const blink=.1+.9*clamp(Math.abs((t+1.1)%3.37-1.65)*13);
   face.lid.value=Math.max(freeze,blink*(1-.93*hold(priority?-1:popped,0,.09,.16,.39)));
   face.wink.value=wink;
-  const surprise=Math.max(act?.reaction??0,freeze,miss*(1-giggle));
+  const surprise=Math.max(act?.reaction??0,freeze,trapped,miss*(1-giggle));
   face.mood.value.set(Math.max(cheer,joy,reply,delight,giggle)*(1-surprise),surprise);
   face.talk.value=talk;
 
   let cue=lean;
   for(const {s,foot,hand,arm,fingers,thumb} of sides){
     // Counter-rotate the loaded boot. Only the pivoting boot steps.
-    const phase=b<turnHome[0]?clamp((b-turnOut[0])/(turnOut[1]-turnOut[0])):clamp((b-turnHome[0])/(turnHome[1]-turnHome[0]));
+    const phase=b<home[0]?clamp((b-away[0])/(away[1]-away[0])):clamp((b-home[0])/(home[1]-home[0]));
     const first=s<0?0:1;
     const step=phase*4-first;
     const part=smooth(step)+smooth(step-2);
     const lift=sin(pi*smooth(step))+sin(pi*smooth(step-2));
-    const footAngle=(b<turnHome[0]?part:2-part)*pi/2-stride;
+    const footAngle=(b<home[0]?part:2-part)*pi/2-stride;
     foot.position.set(s*46*cos(footAngle),lift*19,-s*46*sin(footAngle));
     foot.rotation.x=0;
     foot.rotation.y=footAngle+s*.13;
 
     // Wrist paths in waist space. The flexible elbow divides each arc.
-    const side=s===1?1:0,guide=clamp(s*lean),other=clamp(-s*lean);
+    const guide=clamp(s*lean),other=clamp(-s*lean);
     const offered=s===(input.offer??1)?1:0;
     const invite=offered*(greeting?1:direct);
     const high=Math.max(cheer,invite);
@@ -125,43 +135,26 @@ export function pose(bop,b,t,input){
     const catchWater=sin(cycle-.52)*paddle;
     const shrug=swim*(1+cos(cycle))*.5*(1-both)+.5*both*(1+cos(stroke));
     const flinch=freeze+brace*.72;
-    const spread=.5-.5*cos(stroke);
-    // Back toward the player. Local +X is their left. Blend consecutive
-    // positions of the same wrist into a sweep, without dropping in between.
-    let weight=0,px=0,py=0,pz=0,drum=0,windup=0;
-    for(const e of bubbles){
-      if(e.start>b)break;
-      if(b<e.prepare||b>e.recover||e.free||e.hand!==-s)continue;
-      const k=hold(b,e.prepare,e.strike,e.release,e.recover);
-      const reach=hold(b,e.prepare,e.arrival-.1,e.arrival+.13,e.recover);
-      px+=k*(221+174*Math.abs(e.lane)+34*reach);
-      py+=k*(e.pattern==='drum'?225-231*e.drop:364-430*e.drop+26*reach);
-      pz+=k*(53+66*reach);
-      if(e.pattern==='drum'){
-        drum+=k;
-        windup+=hold(b,e.prepare-.01,e.prepare+.32,e.prepare+.36,e.strike)*271;
-      }
-      weight+=k;
-    }
-    const pop=clamp(weight);
+    const radius=1-.60*circles*ramp(b,231,234);
+    const pop=Math.max(s>0?show:0,playing*hold((b+(s>0?2:0))%4,0,1,1.6,3.4));
     if(guide>.05||reach>.05||high>.1)cue+=s*(guide*.36+reach+.48*high);
     cue+=s*(pop*.96+.4*paddle*Math.max(0,cos(cycle)));
-    let x=124+high*66+guide*157+other*30+reach*151+roll*50*s;
+    let x=124+high*66+guide*157+other*30+reach*151+roll*50*s*(1-pulling);
     let y=-9+high*(181+cheer*20)+guide*186+other*20+reach*174;
     let z=46+invite*43+reach*99+other*39;
-    x+=paddle*(46+33*cos(cycle)) +both*(-69+161*spread)+flinch*30;
-    y+=paddle*(83+91*cos(cycle))+both*(55+36*cos(stroke)) +74*flinch+22*giggle+11*chuckle;
-    z+=paddle*105*sin(cycle)+both*(42+100*cos(stroke))+19*flinch;
+    x+=paddle*(46+33*cos(cycle))+both*(-60+(86-100*cos(stroke))*radius)+flinch*30;
+    y+=paddle*(83+91*cos(cycle))+both*(103+radius*55*sin(stroke)) +74*flinch+22*giggle+11*chuckle;
+    z+=paddle*105*sin(cycle)+both*(95+radius*80*cos(stroke))+19*flinch;
     y+=10*dance*sin(b*pi+s);
     x+=fins*(173+28*cos(b*1.6+s))+shoulders*21;
     y+=shoulders*24+fins*(156+56*sin(b*1.6+s));
     z+=fins*(91+42*cos(b*1.6+s));
-    if(weight>0){
-      x+=(px/weight-x)*pop;
-      y+=(py/weight-y)*pop;
-      z+=(pz/weight-z)*pop;
-    }
-    y+=windup;
+    x+=(71-x)*glide+pop*93+38*wiggle*sin(3*b+s)+65*trapped;
+    y+=(87-y)*glide+pop*161+wiggle*106+trapped*(128+32*sin(5*b+s));
+    z+=(249-z)*glide+pop*142+95*trapped;
+    y+=tiny*(91+18*sin(5*b+s))+wave*(180+52*sin(4*b+s));
+    x+=tiny*35+wave*(66+40*cos(4*b+s));
+    z+=tiny*88;
     if(act){
       const reachEar=s>0?act.catchEar:0;
       const signal=s>0?act.signal:0;
@@ -183,15 +176,16 @@ export function pose(bop,b,t,input){
     }
     const swing=.24*reach*sin(9*t)+cheer*.27*sin(t*10+variant);
     hand.position.set(s*x,y,z);
-    const open=clamp(Math.max(high,guide,reach,pop,flinch,.72*shrug,fins));
+    const open=clamp(Math.max(high,guide,reach,pop,flinch,.72*shrug,fins,glide,tiny,both,trapped,wave,wiggle));
     const angle=(2.67-2.47*high-1.56*guide-.85*other-2.35*reach)*(1-pop)+.31*pop;
-    hand.rotation.set(.18+.24*pop+1.09*drum+.28*reach*sin(8*t)+.64*catchWater+.37*both*sin(stroke-.54),
+    hand.rotation.set(.18+.24*pop+.28*reach*sin(8*t)+.64*catchWater+.37*both*sin(stroke-.54),
       -s*(.95*(1-open)+.72*both+.31*guide+.44*shrug),
       -s*(angle-paddle*(1.13+1.13*cos(cycle))-both*(1.27+.4*cos(stroke)))+swing+.9*s*flinch,'ZXY');
     const fold=.59*(1-open)+.44*reach*(1+sin(8*t));
     for(let i=0;i<fingers.length;i++)fingers[i].rotation.x=fold*(.78+.18*i);
     thumb.rotation.x=.22+.45*fold;
-    hand.rotation.z*=1-.73*fins;
+    hand.rotation.z*=1-.85*Math.max(fins,glide,tiny,trapped,wave,wiggle);
+    hand.rotation.x-=glide*1.22;
     if(act){
       const signal=s>0?act.signal:0;
       hand.rotation.z*=1-Math.max(signal,act.stop,act.catchEar);

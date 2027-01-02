@@ -154,22 +154,32 @@ function remember(h){
 }
 
 export function bubbleAt(p,e,b,base,eye,fit){
-  const travel=(e.settle??e.arrival)-e.start,u=clamp((b-e.start)/travel);
-  const late=Math.max(0,b-(e.until??e.arrival));
+  // Story bubbles grow at the reef, then travel the last two seconds
+  // into reach. They burst in place, even if the player only watches.
+  const travel=e.rescue?4:e.settle-e.start,u=clamp(1+(b-e.settle)/travel);
+  const late=e.rescue?0:Math.max(0,b-e.until);
   // Glide through a broad time window, then accelerate past the shoulder.
   const drift=.21*late+.93*Math.max(0,late-1.2)**1.27;
   const side=e.side||-1;
   const reach=e.reach*(fit?.depth??1);
   const lane=e.lane*((side<0?fit?.left:fit?.right)??1);
   const handY=base.y-e.drop*(fit?.size??1);
-  const spread=e.free?.14+.86*ramp(u,0,.96):1;
+  const spread=.14+.86*ramp(u,0,.96);
   const startY=e.pattern==='sneeze'?.03:Math.min(-.09,handY-.13);
   p.x=base.x*smooth(u)+lane*spread+.036*Math.sin(6.283*u)*(1-u)
       +side*(.18*drift+.06*Math.sin(drift*1.4));
   p.y=startY+(handY-startY)*(1-(1-u)**1.45)+drift*(.075+.032*drift);
   const distance=base.z-reach+1.18;
   p.z=-1.18+distance*u+(distance-.057*travel)*u*u*(1-u)+drift*.27;
-  if(e.free&&b>e.settle){
+  if(e.rescue){
+    const near=smooth(u);
+    const friend=e.pattern==='friend';
+    const x=friend?.29:0;
+    p.x+=((x+.04*Math.sin(b*.5))-p.x)*(1-near);
+    p.y+=((friend?.08:-.07)+.05*Math.cos(b*.56)-p.y)*(1-near);
+    p.z+=((friend?-.47:.09)-p.z)*(1-near);
+  }
+  if(b>e.settle){
     const age=Math.min(b,e.until)-e.settle;
     p.y+=.009*Math.sin(age*1.23+e.lane*13)*ramp(age,0,.7);
     p.z+=.009*Math.sin(age*.91+e.drop*12)*ramp(age,0,.7);
