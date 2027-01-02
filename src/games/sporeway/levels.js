@@ -17,14 +17,14 @@ const solos=[
   ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true,trouble:'dragonfly'}],
   ['The Leaf Lift','red chanterelle puff',[[0,0],[1,0]],[['zip',0,1]],{zip:true,count:9}],
   ['The Long Rope','red chanterelle puff',[[0,0],[1,0]],[['rope',0,1]],{rope:true}],
-  ['The Peacock Fan','red chanterelle parasol',[[0,0],[1,0]],[['fan',0,1]],{fan:true,trouble:'hail'}],
+  ['The Peacock Fan','red chanterelle parasol',[[0,0],[1,0]],[['fan',0,1]],{fan:true}],
   ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
     [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
   ['The Snail Winder','red puff brown',[[0,0],[1,0]],[['mat',0,1]],{winder:true}],
-  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true,trouble:'beetle'}],
+  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
   ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,count:9}],
   ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
-  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']},trouble:'frog'}],
+  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],
   // Six units wide. Three, two and one fit exactly. Another two hangs slack.
   ['Short and Long','red chanterelle red',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
@@ -33,26 +33,26 @@ const solos=[
     {wheels:{looks:['starfish','starfish','starfish']}}],
   ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
   ['The Pine Cone Turn','brown red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['cone','cone','cone']},trouble:'acorn'}],
+    {wheels:{looks:['cone','cone','cone']}}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],trouble:'dragonfly',count:20}],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],count:20}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['toadstool','toadstool','toadstool']},trouble:'slip'}],
+    {wheels:{looks:['toadstool','toadstool','toadstool']}}],
   ['The Two Bells','ink glow',[[0,0],[.42,0],[.58,0],[1,0]],
     [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},count:6}],
   ['The Moth Garden','glow puff parasol',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['moth','moth','moth'],geared:true}}],
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log'],trouble:'rain'}],
+    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['poppy','poppy','poppy'],geared:true},trouble:'wind'}],
+    {wheels:{looks:['poppy','poppy','poppy'],geared:true}}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
   ['The Honeycomb Walk','brown chanterelle red',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['comb','comb','comb']}}],
   // Seven units to choose from for a gap of six.
   ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
-    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6,trouble:'dragonfly'}],
+    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6}],
   ['The Rolling Logs','glow brown chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['log','log','log'],roll:true}}],
   ['The Crystal Slices','ink glow red',[[0,0],[1,0]],[['petals',0,1]],
@@ -129,6 +129,7 @@ function nextPair(){
 // Once the reserve is exhausted the oldest-first queue is periodic.
 // Bound both the cost of a deep resume and the memory held between rooms.
 while(unseen.length)nextPair();
+export const repeatFrom=levels.length+order.length;
 export function crossing(index){
   if(index<levels.length)return levels[index];
   const i=index-levels.length,row=order[i]??recent[(i-order.length)%recent.length];

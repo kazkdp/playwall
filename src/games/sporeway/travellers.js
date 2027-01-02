@@ -241,7 +241,7 @@ export function travellers(root,uniforms){
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
     const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
-    const eye=focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
+    const eye=(a.thanksUntil>s.clock&&a.thanks)||focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
     const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
     const glance=eye?clamp(Math.atan2(Math.sin(aim),Math.cos(aim)),-.72,.72):
       hero?.055*Math.sin(f*1.24):waiting?.24*Math.sin(f*1.8):.07*Math.sin(f*2);
