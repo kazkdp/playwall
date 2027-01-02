@@ -37,7 +37,7 @@ test('close at the celebration, reload for 108 crossings, keep every outfit and 
     assert.deepEqual(s.def,crossing(trip));
     assert.equal(s.view,trip%12);
     assert.equal(s.ship.route,trip%5);
-    assert.equal(s.layout.sign,trip%2?-layout().sign:layout().sign);
+    assert.equal(s.layout.sign,layout().sign);
     assert.equal(s.world.map,map);
     assert.equal(v.visits,Math.floor(trip/6));
     stages[map].add(stageFor(v.visits));
@@ -139,4 +139,15 @@ test('a visitor steps off once with the same speed, grip and mass as the usual p
     }
     finish(s);
   }
+});
+
+test('restore all twenty original Great Migration residents and save again',()=>{
+  const rows=Array.from({length:20},(_,i)=>[i,'red',i%5,0]);
+  const win=browser(JSON.stringify({version:1,trip:1,villages:[rows,[],[],[],[],[]]}));
+  const s=launch(win);
+  assert.equal(s.trip,1);
+  finish(s);
+  const next=launch(win);
+  assert.equal(next.trip,2);
+  assert.deepEqual(next.world.villages[0].residents.map(r=>[r.id,r.type,r.pack,r.rare]),rows);
 });

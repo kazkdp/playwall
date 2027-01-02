@@ -32,10 +32,10 @@ export const slip={
       for(const a of on(s,f))if(a.gag!=='brace')react(a,'brace',s.clock,1.5);
       if(t.time<1.3)return;
       f.fixed=false;f.ready=false;f.pin=0;f.part.closed=false;w.closed=false;
-      f.speed=(f.side||1)*3.4;s.emit('boing',f.c);s.emit('snap',f.c);
+      f.speed=t.dir*2.8;s.emit('boing',f.c);s.emit('snap',f.c);
       const all=on(s,f);
       // The jolt throws one of them into the air.
-      if(all.length>1)float(s,all.pop(),(f.side||1)*.25,.7,0);
+      if(all.length>1)float(s,all.pop(),t.dir*.25,.24,0);
       turnTo(t,'loose');
     }
     const gap=f.c.z-f.d;

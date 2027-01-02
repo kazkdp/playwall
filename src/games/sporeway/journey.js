@@ -25,6 +25,7 @@ export function embark(s){
   s.roomLeaf=leaf(l,false);s.wallLeaf=leaf(l,true);
   s.picnic=picnic(s,rand);
   s.sites=gathering(s);
+  s.folk.length=s.sites.length;
   s.places=s.sites.map(q=>q.p);
   s.origin=V(l.x,l.y+.083,l.depth-.032);
   s.reveal=0;s.fold=1;s.rippleAt=-10;s.ripplePoint=V();
@@ -40,15 +41,6 @@ export function safe(s,a){
   if(!a.berth&&s.folk.length!==s.sites.length)s.sites=gathering(s);
   const q=s.sites[a.berth];
   q.guest=a;a.route=0;a.squash=0;
-  if(q.base!=null){
-    const b=s.sites[q.base].guest;
-    q.p.y+=Math.max(.071,(b.cap+.009)*(.96+.065*Math.sin(b.seed)))*(s.smallCrowd?.72:1);
-    // Take the final step from the clear side of the cap.
-    q.foot=q.bend.clone();
-    if(q.p.z-q.bend.z<.07)q.foot.x-=Math.sign(q.p.x-s.layout.x)*(s.smallCrowd?.048:.071);
-    q.ledge=q.foot.clone().setY(q.p.y);
-    q.ledge.z=Math.max(q.ledge.z,q.p.z-.071);
-  }
   a.resident=arrive(s.world,a);s.emit('hello',a.p,a.type);
   if(s.arrived===s.folk.length){
     const village=s.world.villages[s.world.map];
@@ -68,9 +60,6 @@ function watch(s,a,q,dt){
   if(!hand)switch(q.job){
     case 'peek':
       aim=s.origin;a.lean=.24+.1*Math.sin(t*3);a.reach=s.phase==='wait'?ease(s.elapsed*4):0;break;
-    case 'wave':
-      if(Math.sin(2*t)>.41){aim=s.eye;a.wave=1}
-      break;
     case 'sit':
       a.sit=ease((s.world.time-a.settled)*4);yaw=Math.PI+.4*Math.sin(t);
       if(Math.sin(t*1.7)>.72){aim=s.eye;a.wave=1}
@@ -96,12 +85,7 @@ function gather(s,dt){
     if(a.route===2){watch(s,a,q,dt);continue}
     ready=false;
     if(!a.route){
-      // A shorter passenger steps up the side of a friend's cap. Go
-      // back to the clear lip first when a hand landed off centre.
-      if(q.base!=null&&s.sites[q.base].guest.route<2)continue;
-      if(walkTo(s,a,q.foot??q.bend,q.tempo,dt))a.route=q.foot?.5:1;
-    }else if(a.route===.5){
-      if(walkTo(s,a,q.ledge,q.tempo,dt))a.route=1;
+      if(walkTo(s,a,q.bend,q.tempo,dt))a.route=1;
     }else if(walkTo(s,a,q.p,q.tempo,dt)){
       a.route=2;a.settled=s.world.time;a.speed=0;
     }
@@ -148,19 +132,19 @@ function notice(s){
   }
 }
 
-// Unwind the routes from the inside out. Two narrow lanes let friends
-// run abreast through the arch. Beyond it they keep walking out of sight.
-function rush(s){
-  let time=0;
+// Follow the aisle back in reverse order. Friends on opposite wings can
+// set off together. Leave a little breathing room after each pair.
+function stroll(s){
+  const l=s.layout;
+  s.viewpoint=V(l.x,l.y+.38,l.depth+.72);
+  s.lastInside=null;
+  let time=2.5;
   for(let i=s.sites.length-1;i>=0;i--){
     const q=s.sites[i],a=q.guest;
-    if(!a)continue;
-    q.leave=time;q.stage=0;q.down=0;
-    q.speed=i===0?.89:i%5===2?.51:q.tempo+.19;
-    time+=q.delay;
-    a.sit=a.chat=a.doze=a.wave=a.reach=a.lean=0;a.focus=null;
-    if(i===s.sites.length-1)time+=.14;
-    if(i===s.sites.length-2)time-=q.delay;
+    q.leave=time;q.stage=0;q.speed=.24+.009*Math.sin(q.angle);
+    q.pause=i===0?1.35:i%5===3?.68:0;
+    time+=i%3===2?.12:.49;
+    a.speed=a.sit=a.chat=a.doze=a.wave=a.reach=a.lean=0;a.focus=null;
   }
 }
 function home(s,dt){
@@ -168,40 +152,34 @@ function home(s,dt){
   let finished=true;
   for(let i=s.sites.length-1;i>=0;i--){
     const q=s.sites[i],a=q.guest;
-    if(!a||a.inside)continue;
+    if(a.inside)continue;
     finished=false;
-    if(s.elapsed<q.leave){
-      if(i===1&&s.elapsed>q.leave-.68){look(a,Math.atan2(s.eye.x-a.p.x,s.eye.z-a.p.z),dt);a.wave=1}
+    const lane=q.wing<0?0:(q.wing?1:-1)*l.sign*.035;
+    if(s.elapsed<q.leave||q.stage===2&&q.pause>0){
+      const back=q.stage===2||i===1&&s.elapsed>.65;
+      const aim=a.focus=back?s.eye:s.viewpoint;
+      look(a,Math.atan2(aim.x-a.p.x,aim.z-a.p.z),dt);
+      a.speed=0;a.wave=back?1:0;
+      a.reach=back?0:ease((s.elapsed-.11*(i%5))*3)*ease((q.leave-s.elapsed)*3);
+      if(q.stage===2)q.pause-=dt;
       continue;
     }
-    a.wave=0;
-    const lane=q.wing<0?0:(q.wing?1:-1)*l.sign*(s.smallCrowd?.025:.035);
-    const aisle=q.bend.z;
+    a.wave=a.reach=0;a.focus=null;
     if(q.stage===0){
+      // Let the nearer seats empty before stepping into their aisle.
       let blocked=false;
       for(let j=i+1;j<s.sites.length;j++){
         const other=s.sites[j];
-        if(!other.guest||other.guest.inside)continue;
-        const p=other.guest.p;
-        // Someone climbing down beside the centre needs the full aisle
-        // until their feet are on the floor, including the opposite lane.
-        const x=(q.foot??q.bend).x;
-        if(other.foot&&Math.abs(other.foot.x-l.x)<.10&&other.stage<2){blocked=true;break}
-        if(q.foot&&Math.abs(x-l.x)<.10&&p.z<aisle+.075){blocked=true;break}
-        if(other.wing===q.wing&&(other.stage<1||p.y>l.y+.001||
-          p.z<aisle+.075&&Math.abs(p.x-l.x)>Math.abs(x-l.x)-.073)){blocked=true;break}
+        if(other.wing===q.wing&&other.stage<1){blocked=true;break}
       }
       if(blocked)continue;
-      if(q.foot&&q.down===0){
-        if(walkTo(s,a,q.ledge,q.speed,dt))q.down++;
-      }else if(q.wing<0||walkTo(s,a,q.foot??q.bend,q.speed,dt))q.stage++;
+      if(q.wing<0||walkTo(s,a,q.bend,q.speed,dt))q.stage++;
     }else if(q.stage===1){
-      const close=q.foot&&Math.abs(q.foot.x-l.x)<.045;
-      at.set(close?q.foot.x:l.x+lane,l.y,aisle+(close?.091:0));
+      at.set(l.x+lane,l.y,q.bend.z);
       if(q.wing<0||walkTo(s,a,at,q.speed,dt))q.stage++;
     }else{
       at.set(l.x+lane,l.y,l.depth+(s.deep?.91:.395));
-      if(walkTo(s,a,at,s.deep&&a.p.z>l.depth+.18?.89:q.speed,dt)){
+      if(walkTo(s,a,at,q.speed,dt)){
         a.inside=true;
         if(a.resident)a.resident.ready=s.world.time;
       }
@@ -236,13 +214,16 @@ export function journey(s,dt,startNext){
       break;
     case 'open':
       gather(s,dt);s.reveal=ease(t/RIPPLE);s.door=ease(t/.85);
-      if(t>=RIPPLE){rush(s);phase(s,'enter')}
+      if(t>=RIPPLE){stroll(s);phase(s,'enter')}
       break;
     case 'enter':
-      if(home(s,dt))phase(s,'close');
+      if(home(s,dt)){
+        s.lastInside??=t;
+        if(t-s.lastInside>=2)phase(s,'close');
+      }
       break;
     case 'close':
-      s.door=1-ease(t/.67);s.reveal=1-ease(t/RIPPLE);
+      s.door=1-ease(t/RIPPLE);s.reveal=1-ease(t/RIPPLE);
       if(t>=RIPPLE)phase(s,'next');
       break;
     case 'next':startNext(s);break;

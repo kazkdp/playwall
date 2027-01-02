@@ -54,7 +54,7 @@ const pose=`
       vec2 pivot=vec2(side*12.,faceY-12.);
       p.yz=turn(wave<0.&&side<0.?wave:cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
-      p.z+=tuck*7.+hold*11.;
+      p.z+=tuck*7.-hold*40.;
       // Reach back over one shoulder to rest a hand on the latch.
       if(part==3.&&action.z< -1.)p.yz+=vec2(16.,-29.)*smoothstep(0.,13.,pivot.y+2.-p.y)*(-action.z-1.);
     }
@@ -209,7 +209,7 @@ export function travellers(root,uniforms){
     const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
-    const pointing=s.track.guide===a&&s.track.point;
+    const pointing=mode==='done'&&a.reach>.5&&s.reveal===1?a.focus:s.track.guide===a&&s.track.point;
     const focus=pointing||a?.focus;
     if(pointing)yaw=Math.atan2(focus.x-p.x,focus.z-p.z);
     const puff=type==='puff',tall=type==='chanterelle';
@@ -242,9 +242,7 @@ export function travellers(root,uniforms){
     orientFeet(dummy,a,yaw);
     if(cling){
       // Turn about the hands on the rim, legs out on the wind.
-      dummy.rotation.set(a.stream,a.yaw,0,'YXZ');
-      const c=Math.cos(a.stream),n=Math.sin(a.stream);
-      dummy.position.set(a.grip.x+a.side*(.031*n+.012*c),a.grip.y-.031*c+.012*n,a.grip.z);
+      dummy.rotation.set(-a.stream,a.yaw,0,'YXZ');
     }else if(a?.roll)dummy.rotateOnWorldAxis(axis,a.roll);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
@@ -302,7 +300,7 @@ export function travellers(root,uniforms){
     if(s.deep)recess.value.w+=.48;
     for(const a of s.folk){
       if(a.below||a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
-      const size=(s.smallCrowd?.72:1)*(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
+      const size=(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;

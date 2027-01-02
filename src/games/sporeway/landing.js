@@ -34,7 +34,8 @@ const claimed=(s,a,p)=>!free(s,a,p)||s.folk.some(b=>b!==a && b.mode==='transfer'
 
 // A spot on something that is no path moves with it. False once it is gone
 // or too steep to stand on.
-export function perchPoint({kind,on,u,x,z},out){
+export function perchPoint({kind,on,u,x,z,support},out){
+  if(support&&support.up<1)return false;
   if(kind==='live'||kind==='chain'||kind==='board'){
     const at=(t,v)=>{
       if(kind==='live')return on.live(t,v);
@@ -59,16 +60,14 @@ export function perchPoint({kind,on,u,x,z},out){
 // Round tops: flowers and toadstools, the free cup and tree stumps. Logs that
 // roll are stood on along their highest line, which never moves.
 function discs(s){
-  const t=s.track,list=[],stump=(p,y)=>list.push({kind:'stump',on:V(p.x,y,p.z),r:.08});
+  const t=s.track,list=[];
   for(const f of t.wheels?.list??[]){
     if(t.wheels.roll)for(const k of [-.5,0,.5])list.push({kind:'stump',on:V(f.c.x,f.c.y+LOG.r,f.c.z+k*f.d),r:.05,part:f.part});
     else list.push({kind:'flower',on:f,r:f.reach*.95,part:f.part});
   }
   for(const f of t.stones?.list??[])list.push({kind:'cap',on:f,r:f.r*spread(f)*.95,part:t.stones});
   if(t.scales)list.push({kind:'cup',on:t.scales,r:t.scales.radius*.8});
-  for(const p of [...t.chain?.pieces??[],...t.scales?.nuts??[]])stump(p.base,p.base.y-.034);
-  if(t.draw)stump(t.draw.peg,t.draw.peg.y-.034);
-  for(const p of t.pieces)if(p.base.y>=s.layout.floor+.12)stump(p.base,p.base.y-.093);
+  for(const support of t.stands)if(support.up===1)list.push(support);
   return list;
 }
 // Boats, pods and cups with a free place. `seat` is the place they take.
@@ -164,7 +163,7 @@ export function findLanding(s,a){
     if(d.kind==='flower'){
       const q=Math.cos(d.on.angle),n=Math.sin(d.on.angle);[x,z]=[x*q-z*n,x*n+z*q];
     }
-    const target={kind:d.kind,on:d.on,x,z};
+    const target={kind:d.kind,on:d.on,x,z,support:d.seated?d:null};
     perchPoint(target,tmp);best=consider(s,a,target,0,tmp,best);
   }
 }

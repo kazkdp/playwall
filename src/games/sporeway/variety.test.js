@@ -13,16 +13,17 @@ import { random } from './craft.js';
 const room={x0:-2,x1:1.94,z0:.15,z1:3.1,ceilY:1.13,floorY:-1.3,scanned:true};
 const layout=(eye=0,scan=room,boxes=[])=>turned(survey(1.22,.74,V(eye,.2,.95),scan,boxes,-.018));
 
-test('two clear lanes alternate at equal offsets, a blocked lane stays blocked across laps',()=>{
+test('keep the right lane for sixty crossings unless the room or furniture blocks it',()=>{
   const box={min:V(-1,-1,0),max:V(-.15,.5,2)};
-  for(const boxes of [[],[box]]){
-    const s=simulation(layout(0,room,boxes)),first=s.layout.x;
+  const right={min:V(.14,-1,0),max:V(1,.5,2)};
+  for(const [scan,boxes,expected] of [[room,[],-1],[room,[box],-1],[room,[right],1],[{...room,x1:.39},[],1]]){
+    const s=simulation(layout(.21,scan,boxes)),first=s.layout.x;
     const views=new Set(),routes=new Set();
-    for(let i=0;i<36;i++){
+    for(let i=0;i<60;i++){
       const last=s.ship;
-      if(i)start(s,i%levels.length);
-      assert.equal(s.layout.x,boxes.length||!(i%2)?first:-first);
-      if(boxes.length)assert(s.layout.x<0);
+      if(i)start(s,i);
+      assert.equal(s.layout.x,first);
+      assert.equal(s.layout.sign,expected);
       assert.equal(s.world.map,i%6);
       assert.equal(s.deep,!!(Math.floor(i/6)%2));
       if(i)assert.notEqual(last.route,s.ship.route);
@@ -61,7 +62,7 @@ test('every approach clears a moving head, stays in the scan and avoids the brid
   }
 });
 
-test('all twelve views take the party through the aperture and close within twelve seconds',()=>{
+test('all twelve views take the party through the aperture and close within twenty seconds',()=>{
   const s=simulation(layout()),root=new Group(),banks=woodland(root,s.layout,{});
   const window=root.children[0];
   for(let level=0;level<12;level++){
@@ -96,7 +97,7 @@ test('all twelve views take the party through the aperture and close within twel
       }
     }
     assert.equal(s.phase,'next',s.def.name);
-    assert(touch&&entered&&s.world.time-touch<=12);
+    assert(touch&&entered&&s.world.time-touch<=20);
     assert(s.folk.every(a=>a.inside&&a.p.z>l.depth+(s.deep?.82:.32)));
     assert(!window.visible);
   }

@@ -25,7 +25,8 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const high=Math.min(room.ceilY??2,eye.y-.18);
   const y=clamp(eye.y-.43,floor+.55,Math.max(floor+.55,high));
   const reach=Math.min(2,(room.z1??2)-glassZ-.08,room.scanned?2:1.72);
-  const side=eye.x>=0?-1:1;
+  const sides=[1,-1];
+  const fits=x=>x-.18>=(room.x0??-Infinity)&&x+.18<=(room.x1??Infinity);
   const flank=Math.min(.43,Math.max(.24,w*.5-.105));
   // The wall reserves hands within 22 cm of its right return ring in
   // screen space, even at the far dock. Leave room for the wrist beside
@@ -41,28 +42,29 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
     return limit;
   }
   let best,score=-Infinity;
-  for(const sign of [side,-side]) for(const depth of [reach,reach-.25,reach-.5,1.03]){
+  for(const sign of sides) for(const depth of [reach,reach-.25,reach-.5,1.03]){
     if(depth<.96 || depth>reach+.001) continue;
     const x=laneX(sign);
-    let deck=y,unsafe=false;
+    let deck=y,unsafe=!fits(x);
     for(const b of boxes) if(overlaps(b,x,.06,depth,.24) && b.min.y<y+.37) {
       if(b.max.y+.17<=high) deck=Math.max(deck,b.max.y+.17);
       else unsafe=true;
     }
     const canDock=backEdge(x,sign,deck)>=.96*.86+.4;
-    const rank=depth-(unsafe?10:0)-(canDock?0:2)-Math.abs(deck-y)*2+Math.min(.4,Math.abs(x-eye.x))*.65;
+    // Prefer the right whenever the whole lane fits, even under the player's gaze.
+    const rank=(unsafe?-20:0)+(canDock?4:0)+(sign===1?3:0)+depth-Math.abs(deck-y)*2;
     if(rank>score) {best={x,sign,depth,y:deck,unsafe};score=rank}
   }
-  if(!best) best={x:laneX(side),sign:side,depth:Math.max(.85,reach),y,unsafe:true};
+  if(!best) best={x:laneX(1),sign:1,depth:Math.max(.85,reach),y,unsafe:true};
   // When both long lanes are obstructed, try a shorter clear pocket.
   // In a fully occupied scan keep the reach on the player's side.
   if(best.unsafe){
     const depth=Math.max(.46,Math.min(.86,reach));
     best={...best,depth};
-    outer: for(const d of [depth,.7,.54]) for(const sign of [side,-side]){
+    outer: for(const sign of sides) for(const d of [depth,.7,.54]){
       if(d>depth)continue;
       const x=laneX(sign);
-      if(boxes.every(b=>!overlaps(b,x,0,d,.18)||b.max.y<y-.16||b.min.y>y+.37)){
+      if(fits(x)&&boxes.every(b=>!overlaps(b,x,0,d,.18)||b.max.y<y-.16||b.min.y>y+.37)){
         best={x,y,sign,depth:d,compact:true,unsafe:false};break outer;
       }
     }
@@ -82,20 +84,12 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const roomLength=.4;
   const stageX=best.unsafe?clamp(eye.x,-.18,.18):x-sign*.16;
   const raised=best.unsafe || best.compact || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17) && b.min.y<best.y);
-  // Both banks use one set of models. Only mirror when the return-ring
-  // inset works at the same height and depth on *both* sides.
   const bounds={left:room.x0??-2.2,right:room.x1??2.2,front:Math.max(0,(room.z0??0)-glassZ),back:(room.z1??3.5)-glassZ,
     ceiling:room.ceilY??floor+2.7};
-  const offset=laneX(1);
   const clearDock=center=>boxes.every(b=>!overlaps(b,center,depth-sill,depth-sill+roomLength,.27)||
     b.min.y>best.y+.37||b.max.y<best.y-.17);
-  const mirror=!best.unsafe&&offset>=.24&&[-offset,offset].every(center=>
-    center-.18>=bounds.left&&center+.18<=bounds.right&&
-    backEdge(center,Math.sign(center),best.y)>=depth-sill+roomLength&&
-    clearDock(center)&&(raised||boxes.every(b=>!overlaps(b,center-Math.sign(center)*.16,sill,depth-sill,.17)||b.min.y>=best.y))&&
-    boxes.every(b=>!overlaps(b,center,0,depth,.24)||b.min.y>best.y+.37||b.max.y<best.y-.17));
-  const roomClear=mirror||clearDock(x);
-  return {...best,bounds,roomClear,mirror:mirror?offset:0,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
+  const roomClear=clearDock(x)&&x-.27>=bounds.left&&x+.27<=bounds.right;
+  return {...best,bounds,roomClear,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
     radius:Math.max(w*.5,flank+.16), height:Math.max(h*.5,Math.abs(best.y)+.17),
     assist:available<.3999 || !room.scanned || best.unsafe || !!best.compact};
 }
@@ -103,8 +97,8 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
 // Survey, furniture and the return ring belong to the glass. From here on
 // the positive crossing axis runs from the room to that glass.
 export function turned(l){
-  const x=l.mirror?-l.sign*l.mirror:-l.x;
+  const x=-l.x;
   const {left,right,back,front,ceiling}=l.bounds;
-  return {...l,turned:true,x,sign:-l.sign,stageX:x+l.x-l.stageX,
+  return {...l,turned:true,x,sign:-l.sign,stageX:-l.stageX,
     bounds:{left:-right,right:-left,front:l.depth-front,back:l.depth-back,ceiling},eye:V(-l.eye.x,l.eye.y,l.depth-l.eye.z)};
 }

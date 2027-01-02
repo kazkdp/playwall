@@ -115,8 +115,7 @@ export function audio(output,assets=files){
     // Onset is placed by the incident below. Later gusts follow the same side.
     if(name==='gust'&&state.trouble){
       if(!incident)return;
-      const l=state.layout;
-      p=at.set(l.x-state.trouble.dir*.74,l.y+.18,l.depth/2);
+      p=state.trouble.p;
     }
     if(name==='step')key=surface(state,p.z);
     if(name==='visitor'&&Number.isFinite(type))rate=.67+.068*type;
@@ -155,9 +154,8 @@ export function audio(output,assets=files){
       gangway=true;strike('wood',s.ship.p,.43,.82);
     }
     if(danger&&!incident){
-      // Wind comes from the player's side. The other incidents give the
-      // actual source (including the loose wheel and the frog's perch).
-      const p=t.kind==='wind'?at.set(l.x-t.dir*.74,l.y+.18,l.depth/2):t.seat??t.p;
+      // Use the actual approach, including the frog in flight.
+      const p=t.warning??t.p;
       strike(warnings[t.kind],p,.57,1,0,false,true);
     }
     incident=danger;

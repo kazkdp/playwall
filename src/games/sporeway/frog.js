@@ -3,14 +3,14 @@ import { CAP,SEED,finish } from './joinery.js';
 import { blade,moss } from './parts.js';
 import { V,clamp,ease } from './layout.js';
 import { react } from './reactions.js';
-import { busy,float,leave,onBridge,turnTo } from './trouble.js';
+import { reachable,busy,float,leave,onBridge,turnTo } from './trouble.js';
 
 // A toadstool shoots up beside the bridge and a tree frog lands on it, with an
 // eye for mushrooms and a very long tongue. Whoever sticks to it is reeled in
 // slowly: take hold and pull until it snaps back. A hand in the way gets the
 // tongue instead. Too late, and it spits them out again, because mushrooms
 // taste awful.
-const SHOTS=3,AWAY=.37,BIG=1.15;
+const SHOTS=3,AWAY=.26,BIG=1.15;
 const at=V(),to=V(),q=V();
 // Distance from a point to the line between mouth and tip.
 function near(p,a,b){
@@ -28,10 +28,10 @@ export const frog={
     const l=s.layout,m=t.mode;
     if(m==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.tried=[];t.shots=0;t.out=0;t.jaw=0;t.puff=0;t.cheek=0;t.ouch=0;t.stalk=0;t.slack=0;t.blink=0;
-      t.seat=V(l.x+t.dir*AWAY,l.y+.01,l.depth/2);t.p=V(t.seat.x+t.dir*.5,l.floor,t.seat.z+.25);t.from=t.p.clone();
+      t.tried=[];t.shots=0;t.out=0;t.jaw=0;t.puff=0;t.cheek=0;t.ouch=0;t.stalk=0;t.slack=0;t.blink=0;
+      t.seat=V(l.x+t.dir*AWAY,l.y-.035,l.depth/2+Math.min(.35,l.span*.44));t.p=V(l.x-t.dir*.45,l.floor,t.seat.z);t.from=t.p.clone();reachable(s,t.seat,.58);
       t.mouth=V();t.tip=V();t.start=V();t.gaze=V();t.yaw=-t.dir*Math.PI/2;t.air=0;
-      turnTo(t,'grow');s.emit('pop',t.seat);return;
+      turnTo(t,'grow');s.emit('pop',t.p);return;
     }
     t.ouch=Math.max(0,t.ouch-dt);t.cheek+=((m==='gulp'?1:0)-t.cheek)*Math.min(1,dt*12);
     t.stalk+=((m==='bye'&&t.time>.9?0:1)-t.stalk)*(1-Math.exp(-dt*(m==='bye'?5:6)));
@@ -60,7 +60,7 @@ export const frog={
     if(m==='look'){
       t.tip.copy(t.mouth);t.out=0;
       // A tickle makes it shut its eyes and forget what it was doing.
-      for(const h of s.palms)if(h.seen&&!h.grip&&h.p.distanceTo(t.p)<.17&&h.velocity.length()>.1&&t.ouch<=0){
+      for(const h of s.palms)if(h.seen&&!h.grip&&h.p.distanceTo(t.p)<.17&&t.ouch<=0){
         t.ouch=1.2;s.emit('ribbit',t.p);h.buzz?.(.16,40);if(t.time>.3){again(s,t);return}
       }
       if(t.ouch>0){t.time=Math.min(t.time,.4);return}
@@ -97,6 +97,7 @@ export const frog={
         t.reel+=dt*(.055+.075*Math.max(0,Math.sin(t.time*3.4)));
         if(t.time>9)t.reel+=dt*.3;
         t.tip.lerpVectors(t.start,t.mouth,ease(t.reel));t.tip.y+=.012*Math.sin(t.time*9)*(1-t.reel)-.03*Math.sin(Math.PI*clamp(t.reel,0,1));
+        reachable(s,t.tip,.52,Math.min(.105,t.time*.32));
         t.slack+=(-.012-t.slack)*Math.min(1,dt*9);
         a.p.set(t.tip.x,t.tip.y-a.cap*.72,t.tip.z);a.yaw=Math.atan2(t.dir*-1,0)+.5*Math.sin(t.time*4);a.age+=dt;
         if(Math.floor(t.time/2.3)!==Math.floor((t.time-dt)/2.3))s.emit('hello',a.p,a.type);
@@ -105,8 +106,9 @@ export const frog={
       }
       // Somebody has hold of it: a tug of war that the hand always wins.
       to.copy(a.p);to.y+=a.cap*.72;t.tip.lerp(to,1-Math.exp(-dt*40));
+      if(!t.tug)t.grasp=a.p.clone();
       t.tug=(t.tug??0)+dt;t.slack=.004*Math.sin(t.time*50);
-      if(!grip||t.tug>1.3||t.tip.distanceTo(t.mouth)>t.length*(1-clamp(t.reel,0,1)*.6)+.07&&t.tug>.18){
+      if(!grip||a.p.distanceToSquared(t.grasp)>.09**2||t.tug>1.3||t.tip.distanceTo(t.mouth)>t.length*(1-clamp(t.reel,0,1)*.6)+.07&&t.tug>.18){
         t.tug=0;t.ouch=1.1;turnTo(t,'snap');s.emit('boing',t.tip);for(const h of s.palms)if(h.passenger===a)h.buzz?.(.45,50);
       }
       return;
@@ -122,7 +124,7 @@ export const frog={
       t.out=0;t.tip.copy(t.mouth);a.p.copy(t.mouth);
       if(t.time>1.5){
         a.inside=false;turnTo(t,'spit');s.emit('spit',t.mouth);
-        float(s,a,-t.dir*.62,.62,.14*(a.id%2?1:-1));
+        float(s,a,t.dir*.08,.22,.14*(a.id%2?1:-1));
       }
       return;
     }
@@ -131,7 +133,7 @@ export const frog={
     const k=clamp((t.time-.35)/.7,0,1);
     if(m==='bye'){
       if(k>0&&!t.left){t.left=true;s.emit('ribbit',t.p);s.emit('bounce',t.p);t.start.copy(t.p)}
-      if(k>0){t.p.lerpVectors(t.start,to.set(t.seat.x+t.dir*.55,l.floor,t.seat.z-.3),k);t.p.y+=.22*Math.sin(Math.PI*k);t.air=Math.sin(Math.PI*k);t.yaw=t.dir*Math.PI/2}
+      if(k>0){t.p.lerpVectors(t.start,to.set(l.x-t.dir*.55,l.floor,t.seat.z-.3),k);t.p.y+=.22*Math.sin(Math.PI*k);t.air=Math.sin(Math.PI*k);t.yaw=t.dir*Math.PI/2}
       if(t.time>2)turnTo(t,'done');
     }
   },

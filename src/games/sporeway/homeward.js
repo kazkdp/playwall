@@ -43,7 +43,7 @@ function away(path,age,out){
 }
 // It waits for three passengers, then leaves with them again and again.
 export const aboardSince=(world,map=0)=>{const last=world.villages[map].residents[2];return last?world.time-last.ready:-1};
-const trail=(a,p)=>p.set(-.34+.60*Math.cos(a),TURF,-1.13-.37*Math.sin(a));
+const trail=(a,p)=>p.set(-.34+.60*Math.cos(a),TURF,-1.24-.37*Math.sin(a));
 const down=(a,p)=>p.set(-.44+.46*Math.cos(a),.10+.06*Math.sin(a*2+1)+2.7*Math.max(0,Math.cos(a))**3,-1.12-.34*Math.sin(a));
 export const amble=(time,out)=>lapAt(time,58,trail,out);
 export const float=(time,out)=>lapAt(time,44,down,out);

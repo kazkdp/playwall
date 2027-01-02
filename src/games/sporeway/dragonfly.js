@@ -2,7 +2,7 @@ import { Clay,TAU,group,spline } from './craft.js';
 import { SHELL,TAIL,EYE,LEG,glass,lacquer,wingShape } from './insects.js';
 import { V,clamp,ease } from './layout.js';
 import { alarm,react } from './reactions.js';
-import { busy,leave,onBridge,turnTo } from './trouble.js';
+import { reachable,busy,leave,onBridge,turnTo } from './trouble.js';
 
 // The hunter. Its shadow comes first, over the floor and the bridge, then it
 // circles down out of the room, hangs still over one of them and drops. A flat
@@ -44,15 +44,15 @@ export const dragonfly={
     const l=s.layout,mid=l.depth/2;
     if(t.mode==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.yaw=0;t.bank=0;t.dives=0;t.tried=[];t.from=3.4;t.angle=0;t.dizzy=0;
-      t.p=V(l.x+t.dir*1.25,l.y+1.15,mid-.5);t.vel=V(-t.dir*.5,-.1,.3);
+      t.yaw=0;t.bank=0;t.dives=0;t.tried=[];t.from=3.4;t.angle=0;t.dizzy=0;
+      t.p=V(l.x-t.dir*1.25,l.y+1.15,mid-.5);t.vel=V(t.dir*.5,-.1,.3);
       turnTo(t,'circle');s.emit('call',t.p);
     }
     const m=t.mode,a=t.victim;t.watch=m==='away'?null:t.p;t.buzz=m==='away'?1-ease(t.time/1.4):1;
     t.dizzy=Math.max(0,t.dizzy-dt);
     if(m==='aim'||m==='carry'||m==='circle'&&t.time>.6){
       // A wave near it is plenty, no need to hit anything.
-      for(const h of s.palms)if(h.seen&&!h.grip&&h.p.distanceTo(t.p)<.25&&h.velocity.length()>.3&&h.passenger!==a){
+      for(const h of s.palms)if(h.seen&&!h.grip&&h.p.distanceTo(t.p)<.25&&h.passenger!==a&&!(m==='aim'&&roofed(s,a.p))){
         if(m==='carry')drop(s,t);
         t.vel.addScaledVector(step.subVectors(t.p,h.p).normalize(),.9);t.dives++;s.emit('shoo',t.p);h.buzz?.(.14,30);
         next(s,t);return;
@@ -63,7 +63,7 @@ export const dragonfly={
       const first=!t.dives,k=first?ease(t.time/t.from):1;
       t.angle+=dt*(2.2+.5*k)*t.dir;
       const r=.62-.27*k;
-      goal.set(l.x+t.dir*.12+r*.72*Math.sin(t.angle),l.y+.86-.47*k+.05*Math.sin(t.time*3),mid+r*1.25*Math.cos(t.angle));
+      goal.set(l.x-t.dir*.12+r*.72*Math.sin(t.angle),l.y+.86-.47*k+.05*Math.sin(t.time*3),mid+r*1.25*Math.cos(t.angle));
       fly(s,t,dt,goal,26,1.5);look(t,t.vel.x,t.vel.z,dt);
       if(first&&!t.warned&&t.time>1.1){t.warned=true;for(const q of onBridge(s,0))react(q,q.id%3?'freeze':'duck',s.clock,1.3,.1*(q.id%5))}
       if(t.time>t.from){
@@ -74,7 +74,7 @@ export const dragonfly={
       }
     }else if(m==='aim'){
       if(a.mode!=='walk'){t.dives++;next(s,t);return}
-      goal.set(a.p.x+t.dir*.07,a.p.y+HOVER,a.p.z);
+      goal.set(a.p.x-t.dir*.07,a.p.y+HOVER,a.p.z);
       fly(s,t,dt,goal,60,1.1);look(t,a.p.x-t.p.x,a.p.z-t.p.z+.02,dt,5);
       if(t.time>.35&&a.gag!=='hide')react(a,'hide',s.clock,1.4);
       if(t.time>1.35){turnTo(t,'dive');t.start=t.p.clone()}
@@ -102,13 +102,14 @@ export const dragonfly={
       // Heavy going: slow rounds within reach, slower all the time.
       const tired=ease(t.time/11);
       t.angle+=dt*(1.35-.8*tired)*t.dir;
-      goal.set(l.x-t.dir*.02+.21*Math.sin(t.angle),Math.min(l.y+.34,s.eye.y-.08)-.10*tired+.025*Math.sin(t.time*5),mid+.30*Math.cos(t.angle));
+      goal.set(l.x+t.dir*(.205+.075*Math.sin(t.angle)),l.y+.14-.06*tired,mid+.32+.055*Math.cos(t.angle));
       fly(s,t,dt,goal,14,.55);look(t,t.vel.x,t.vel.z,dt,4);
+      reachable(s,t.p,.56,Math.min(.105,t.time*.32));
       legPoint(t,legs);a.p.set(legs.x,legs.y-a.cap-.008,legs.z);a.yaw=t.yaw;a.age+=dt;
       if(Math.floor(t.time/2.6)!==Math.floor((t.time-dt)/2.6))s.emit('hello',a.p,a.type);
       if(t.time>12){drop(s,t);next(s,t)}
     }else if(m==='away'){
-      goal.set(l.x+t.dir*1.7,l.y+1.5,mid+.5);fly(s,t,dt,goal,5,1.7);look(t,t.vel.x,t.vel.z,dt);
+      goal.set(l.x-t.dir*1.7,l.y+1.5,mid+.5);fly(s,t,dt,goal,5,1.7);look(t,t.vel.x,t.vel.z,dt);
       if(t.time>.5&&!t.glad){t.glad=true;for(const o of onBridge(s,0))react(o,'dust',s.clock,.52,.09*(o.id%4))}
       if(t.time>1.6){t.buzz=0;turnTo(t,'done')}
     }
