@@ -59,7 +59,7 @@ function moor(s,w,side){
   for(const h of s.palms)if(h.held===w)h.buzz?.(.5,40);
 }
 const from=(s,w)=>w.i?s.track.edges[w.edge.id-1]:s.track.lead??s.track.entry;
-const onto=(s,w)=>s.track.edges[w.edge.id+1]??s.track.trail??s.track.exit;
+const onto=(s,w)=>s.track.edges[s.track.edges.indexOf(w.edge)+1]??s.track.trail??s.track.exit;
 const aboard=(s,w)=>s.folk.filter(m=>m.mode==='ride'&&m.edge===w.edge);
 export function swing(s,dt){for(const w of s.track.vine.list)sway(s,w,dt)}
 function sway(s,w,dt){
@@ -108,13 +108,15 @@ function sway(s,w,dt){
   }
   // The hooks reach out as it slows down beside them.
   const side=Math.sign(w.angle),gap=w.limit-Math.abs(w.angle);
-  if(!w.moored&&w.cool<=0&&gap<(hands?.05:Math.min(.16,w.limit*.35))&&Math.abs(w.speed)<.9&&w.speed*side>=-.05)moor(s,w,side);
+  if((side>0||!s.track.vine.arm||s.track.vine.arm.pinned)&&!w.moored&&w.cool<=0&&gap<(hands?.05:Math.min(.16,w.limit*.35))&&Math.abs(w.speed)<.9&&w.speed*side>=-.05)moor(s,w,side);
   for(const k of [0,1])w.grip[k]+=((w.moored===(k?1:-1)?1:0)-w.grip[k])*(1-Math.exp(-dt*13));
   w.lag+=(clamp(w.speed*.05,-.07,.07)-w.lag)*(1-Math.exp(-dt*7));
   pose(w);
   w.rest=hands||Math.abs(w.speed)>.25?0:w.rest+dt;
   const at=w.moored&&gap<.03&&Math.abs(w.speed)<.12?w.moored:0;
-  if(at<0&&w.pause<=0&&riders.length<w.seats){
+  const boarding=at<0&&w.pause<=0&&riders.length<w.seats;
+  if(!w.i)s.track.vine.boarding=boarding;
+  if(boarding){
     const m=nextUp(s,from(s,w));
     if(m){
       const taken=riders.map(r=>r.seat);let i=0;while(taken.includes(i))i++;

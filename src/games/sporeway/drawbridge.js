@@ -94,7 +94,7 @@ export function draw(s,dt){
     h.buzz?.(.1,20);s.emit('rustle',found.ring);
   }
   let weight=0;
-  for(const p of s.folk)if(p.mode==='walk'&&p.edge.live)weight+=p.spec.mass;
+  for(const p of s.folk)if(p.mode==='walk'&&(s.def.parts?p.edge===s.track.edges[0]:p.edge.live))weight+=p.spec.mass;
   d.load+=(Math.min(1.4,weight*.25)-d.load)*(1-Math.exp(-dt*6));
   for(const leaf of d.leaves){
     leaf.wave+=dt;leaf.spin=Math.max(0,leaf.spin-dt*2.4);

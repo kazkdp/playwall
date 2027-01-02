@@ -296,7 +296,7 @@ function ledge(e,floor){
   return g;
 }
 export function peapod(parent,s,u){
-  const {list,look}=s.track.vine,root=group(parent),plain=finish(u),{floor}=s.layout;
+  const {list,look,arm}=s.track.vine,root=group(parent),plain=finish(u),{floor}=s.layout;
   const shape=hull(list[0],look).geometry(),nut=handle(look).geometry();
   const views=list.map(w=>{
     const bend=bender(root,u),L=w.pivot.distanceTo(w.knot),body=finish(u,1),grip=finish(u);
@@ -317,7 +317,8 @@ export function peapod(parent,s,u){
       body.wave.value=w.wave;
       grip.focus.value=Math.max(w.focus*.6,w.rest>.6&&s.phase==='crossing'?.35+.35*Math.sin(s.clock*5):0);
       knob.rotation.set(-w.speed*.25,look==='puff'?w.inward*.5:0,.1*Math.sin(s.clock*2));
-      pairs.forEach(({m,dir},i)=>{
+      pairs.forEach(({m,dir,base},i)=>{
+        if(arm&&!i)m.position.copy(arm.x.at(-1)).add(base).sub(arm.end);
         // Open, they lean back and sway. They snap shut on the rings.
         m.scale.setScalar(grow);m.rotation.x=-dir*(.62+.05*Math.sin(s.clock*1.6+i*2))*(1-w.grip[i]);
       });

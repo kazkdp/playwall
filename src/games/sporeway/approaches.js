@@ -1,3 +1,4 @@
+import { spans,kindOf } from './spans.js';
 import { V } from './layout.js';
 import { CUT,GREEN,BRASS } from './joinery.js';
 import { TREAD,SEAT } from './parts.js';
@@ -6,18 +7,7 @@ import { TREAD,SEAT } from './parts.js';
 // within this interval about the player's shoulder, in crossing space.
 export function workingSpan(l,def){
   const mid=l.depth/2;
-  let back=.41,ahead=.60;
-  if(def.scales){back=.112;ahead=l.span/2}
-  else if(def.zip){back=.11;ahead=l.span/2}
-  else if(def.rope){back=.21;ahead=.53}
-  else if(def.fern){back=.18;ahead=.56}
-  else if(def.fan||def.draw)back=ahead=.41;
-  else if(def.winder){back=l.span/2;ahead=.43}
-  else if(def.wheels){back=.42;ahead=.59}
-  else if(def.vine){back=.37;ahead=.60}
-  else if(def.boat){back=.31;ahead=.59}
-  else if(def.stones){back=.37;ahead=.55}
-  else if(!def.links)back=ahead=l.span/2;
+  const {back=Infinity,ahead=Infinity}=spans[kindOf(def)]??{};
   const low=Math.max(l.sill,mid-back),high=Math.min(l.depth-l.sill,mid+ahead);
   return {low,high};
 }
@@ -45,6 +35,7 @@ export function causeway(g,path,shift=0,dir=1){
   const len=path.length;
   const z=shift*dir;
   const top=TREAD-.003;
+  const from=g.pos.length;
   g.tag=CUT;
   g.grid(10,2,(u,v)=>{
     const a=u*2*Math.PI,k=Math.cos(a);
@@ -65,4 +56,30 @@ export function causeway(g,path,shift=0,dir=1){
     },false);
     g.tag=BRASS;g.bean(x,top+.001,z+(i%2?-.039:.039),.003,.0017,.003,0xffbd4d,5,3);
   }
+  const drop=(path.start.y-path.end.y)*dir;
+  if(drop)for(let i=from;i<g.pos.length;i+=3)
+    g.pos[i+1]+=drop*Math.min(1,Math.max(0,(SEAT-g.pos[i])/len));
+}
+
+// Spend spare reach in proportion to the room each part has to grow.
+// Leave enough of each approach to walk a gentle slope up to the joint.
+export function fit(l,def){
+  const mid=l.depth/2,low=Math.max(l.sill,mid-.37),high=Math.min(l.depth-l.sill,mid+.46);
+  const specs=def.row.map(k=>spans[k]);
+  const min=specs.reduce((n,p)=>n+p.min,0),max=specs.reduce((n,p)=>n+p.max,0);
+  if(high-low<min)return null;
+  const length=Math.min(max,high-low),share=(length-min)/(max-min);
+  let z=low+(high-low-length)/2;
+  const rise=Math.min(Math.abs(def.rise),.27*Math.min(z-l.sill,l.depth-l.sill-z-length))*Math.sign(def.rise);
+  const nodes=[V(l.x,l.y+rise,z)],edges=[];
+  for(const [i,p] of specs.entries()){
+    const count=def.parts[i].links?.length??1;
+    const step=(p.min+(p.max-p.min)*share)/count;
+    for(let j=0;j<count;j++){
+      const a=nodes.length-1;
+      nodes.push(V(l.x,l.y+rise,z+=step));
+      edges.push([p.edge,a,a+1]);
+    }
+  }
+  return {nodes,edges};
 }

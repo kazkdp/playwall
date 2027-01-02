@@ -121,7 +121,8 @@ export function sail(s,dt){
   if(dock&&!f.dock){f.wave=0;s.emit('click',f.p,dock>0?2:1);for(const h of s.palms)if(h.held===f)h.buzz?.(.4,36)}
   f.dock=dock;
   f.pause-=dt;
-  if(dock<0&&f.pause<=0&&aboard.length<f.seats){
+  f.boarding=dock<0&&f.pause<=0&&aboard.length<f.seats;
+  if(f.boarding){
     // The front of the queue hops into the furthest free place.
     const first=nextUp(s);
     if(first){

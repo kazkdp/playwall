@@ -37,7 +37,7 @@ export function daylight(){
 export function advanceLight(s,dt){
   const {world,level,arrived,folk,clock}=s;
   const {light:d,map,time}=world,v=world.villages[map];
-  const visit=Math.floor(level/skies.length),count=visits(map);
+  const count=visits(map),visit=Math.floor(level/skies.length)%count;
   // Drift while building, then follow the last travellers to the next
   // stop. On a fast finish the celebration completes the transition.
   const t=Math.min(1,clock/35);

@@ -368,8 +368,12 @@ export function link(s,dt){
   }
   for(const g of groups){
     // A pair of hands may turn a loose piece round. Its ends swap jobs.
-    if(!bottom(g)&&!top(g)&&misfit(s,c,g))for(const p of g){
-      p.flip=!p.flip;p.turned=.35;p.heading+=p.heading>0?-Math.PI:Math.PI;
+    if(!bottom(g)&&!top(g)&&misfit(s,c,g)){
+      for(const p of g){
+        p.flip=!p.flip;p.turned=.35;p.heading+=p.heading>0?-Math.PI:Math.PI;
+      }
+      // A socket cached before the flip would connect two low ends and loop.
+      ends=sockets(c);
     }
     const parts=component(g[0]),loose=!parts.some(p=>p.held)&&!bottom(parts)&&!top(parts);
     const closed=c.closed,damp=closed?.982:.93;
@@ -444,5 +448,5 @@ export function link(s,dt){
     const lit=ends.some(q=>q.from===p&&q.end===e||q.to.p===p&&q.to.end===e)?1:0;
     p.open[e]+=(Math.max(lit*.4,best&&(best.from===p&&best.end===e||best.to.p===p&&best.to.end===e)?c.hum:0)-p.open[e])*(1-Math.exp(-dt*12));
   }
-  if(c.closed&&c.time-c.closedAt>.62)for(const e of s.track.edges)e.linked=true;
+  if(c.closed&&c.time-c.closedAt>.62)for(const e of s.track.edges)if(e.link)e.linked=true;
 }
