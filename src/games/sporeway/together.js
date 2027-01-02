@@ -4,16 +4,19 @@ import { sunk } from './stones.js';
 // Take up slack only on a new pull. A child can still fetch the hull,
 // raise the cap, or move the swing by hand at any point.
 function haul(t){
-  const {rope,winder,boat,stones,fern,vine,lantern,ice,chimes}=t;
+  const {rope,winder,boat,stones,fern,vine,lantern,ice,chimes,arch,prism,dew}=t;
+  // The arch pulls the roots taut, the buds share light and the gutter
+  // waters the next stem. Never finish a neighbour's lock.
+  const growth=arch?1-arch.left/arch.blocks.length:prism?1-prism.left/prism.buds.length:dew?.open;
   // Warmth lifts a cap. Meltwater or a ringing bar coaxes the fiddlehead
   // out of its coil. Leave the twist and the last push to the player.
-  if(stones&&(lantern||ice)){
+  if(stones&&(lantern||ice||growth)){
     const cap=stones.list[0];
-    const progress=lantern?lantern.open:1-ice.left/ice.floes.length;
+    const progress=growth||(lantern?lantern.open:1-ice.left/ice.floes.length);
     if(!cap.held&&!cap.fixed)cap.up=Math.max(cap.up,.65*progress);
   }
-  if(fern&&(ice||chimes)&&!fern.grasp?.held&&!fern.pinned){
-    const progress=ice?1-ice.left/ice.floes.length:1-chimes.left/chimes.keys.length;
+  if(fern&&(ice||chimes||growth)&&!fern.grasp?.held&&!fern.pinned){
+    const progress=growth||(ice?1-ice.left/ice.floes.length:1-chimes.left/chimes.keys.length);
     fern.open=Math.max(fern.open,.36*progress);
   }
   if(boat&&(rope||winder||lantern)){

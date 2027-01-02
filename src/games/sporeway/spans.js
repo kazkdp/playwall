@@ -1,3 +1,7 @@
+import { arch,setStones,sampleArch,nextStone } from './arch.js';
+import { prism,shine,sampleBud } from './prism.js';
+import { dew,pour,sampleDew } from './dew.js';
+import { arcade,blossoms,runoff } from './jewels.js';
 import { lantern,unfold,sampleLantern } from './lantern.js';
 import { ice,wipe,sampleIce } from './ice.js';
 import { chimes,tap,sampleKeys } from './chimes.js';
@@ -46,6 +50,9 @@ function cups(l,a,b,d,t){
   return scales(l,a,t.nodes[1]);
 }
 export const spans={
+  arch:part('Arch','arch',.30,.45,.31,.42,arch,setStones,arcade,nextStone,sampleArch),
+  prism:part('Crystal','prism',.30,.45,.30,.41,prism,shine,blossoms,f=>f.p,sampleBud),
+  dew:part('Dew','dew',.32,.46,.31,.40,dew,pour,runoff,f=>f.tilt<1?f.lip.p:f.cup.p,sampleDew),
   lantern:part('Lantern','lantern',.30,.45,.30,.42,lantern,unfold,bellows,f=>f.ring,sampleLantern),
   ice:part('Ice','ice',.28,.44,.30,.43,ice,wipe,rime,f=>f.floes.find(t=>t.clear<1)?.p,sampleIce),
   chimes:part('Chimes','chimes',.28,.44,.32,.42,chimes,tap,marimba,f=>f.keys.find(t=>!t.set)?.p,sampleKeys),
