@@ -77,7 +77,7 @@ export function voyage(root,pane,sound,spray,swimmers){
     if(!ride)return;
     const {u,boost,mask,fire}=ride;
     if(fire){
-      state.zooms++;input.reply=1;sound.flourish();current.ribbon=b;
+      state.zooms++;input.reply=1;sound.flourish();
       for(const h of input.hands)if(h.linked)spray.toss(h,13,.045);
     }
     if(fast){

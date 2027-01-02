@@ -11,7 +11,7 @@ import { finish } from './toys.js';
 // Each slot owns its pose and material. Geometry and skin stay with the SDK.
 export function loadFish(roots,time,pane,alive){
   const urls=[tang,butterfly,puffer,snapper,angel];
-  const assets=urls.map((url,id)=>AssetManager.loadGLTF(url,'boombox-run-'+species[id].file));
+  const assets=urls.map((url,id)=>AssetManager.loadGLTF(url,'swim-swim-zoom-'+species[id].file));
   return Promise.all(roots.map(async(root,slot)=>{
     const id=slot===5?1:slot,kind=species[id];
     const gltf=await assets[id];

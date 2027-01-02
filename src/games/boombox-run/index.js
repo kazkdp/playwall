@@ -22,8 +22,8 @@ function icon(g, w, h){
 }
 
 export default {
-  id: 'boombox-run', title: 'Boombox Run', color: 0xffb824, order: 261,
-  room: true, hideWallOutline: true,icon,
+  id: 'boombox-run', title: 'Bop’s Adventures', color: 0xffb824, order: 261,
+  kind: 'board', places: 5, room: true, hideWallOutline: true, icon,
   preview:{
     back:icon,
     build(parent,{r,depth}){

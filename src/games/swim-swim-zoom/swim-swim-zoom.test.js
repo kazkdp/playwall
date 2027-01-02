@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3,Group,Euler} from 'three';
-import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,sections,cueAt,directions,END,chorusBeat,turns,canSpeak} from './chart.js';
+import {ramp,tempo,bubbles,fish,calls,phraseAt,sections,cueAt,directions,END,chorusBeat,turns,canSpeak} from './chart.js';
 import {transport,watchVisibility} from './transport.js';
 import {pose} from './poses.js';
 import {pops} from './groove.js';
@@ -18,7 +18,6 @@ test('132 bars, sixteen sections, warning and response time before each pass',()
   assert.deepEqual(sections.map(s=>s.beat),[0,24,56,104,136,168,184,224,272,288,320,360,392,424,456,520]);
   assert.deepEqual(sections.map(s=>phraseAt(s.beat).section),
     ['intro','chorus1','swim','bubbles','current','stream','fish','chorus2','crossing','deep','shark','crab','whale','combination','finalchorus','finale']);
-  for(let i=1;i<events.length;i++)assert.ok(events[i].start>=events[i-1].start);
   for(const e of fish){
     assert.ok(e.start<e.warn&&e.end<=END);
     if(e.follower)continue;
@@ -27,12 +26,6 @@ test('132 bars, sixteen sections, warning and response time before each pass',()
     assert.ok(tempo.seconds(warning.start)+warning.duration<=tempo.seconds(e.start));
     assert.equal(cueAt(e.warn).side,-e.side);
   }
-});
-test('measured anchors interpolate both directions and reject broken time order',()=>{
-  const m=beatMap([[0,.04],[16,8.03],[36,18.24],[128,64.2]]);
-  for(const b of [0,3.65,16,17,25,36,99,128])near(m.beat(m.seconds(b)),b);
-  assert.throws(()=>beatMap([[0,0],[0,2]]));
-  assert.throws(()=>beatMap([[0,2],[1,1]]));
 });
 test('transport follows audio through stalls, repeated pauses, finish and replay',()=>{
   const ctx={currentTime:512},c=transport(ctx,tempo);
@@ -62,7 +55,7 @@ test('reachable targets launch inside before arrival, clear the eyes, and lift a
     assert.ok(e.start>=0&&e.start<e.arrival&&e.end<END);
     if(!e.rescue)assert.ok(bubbleAt({},e,e.start,base,base).z<0);
     const p=bubbleAt({},e,e.arrival,base,base);
-    near(p.z,base.z-e.reach,e.free?.01:1e-6);near(p.x,e.lane);near(p.y,base.y-e.drop,e.free?.01:1e-6);
+    near(p.z,base.z-e.reach,.01);near(p.x,e.lane);near(p.y,base.y-e.drop,.01);
     const end=bubbleAt({},e,e.end,base,base);
     if(e.rescue)near(end.z,p.z,.02);else assert.ok(end.z>p.z&&end.y>p.y);
     for(let b=e.arrival;b<e.end;b+=.025){
@@ -280,7 +273,7 @@ test('all untouched bubbles travel forward and rise continuously through the rea
     let prev=bubbleAt({},e,e.start,b,b);
     for(let beat=e.start+.01;beat<=e.end;beat+=.01){
       const p=bubbleAt({},e,beat,b,b);
-      if(!e.free||beat<e.settle||beat>e.until+.02){
+      if(beat<e.settle||beat>e.until+.02){
         assert.ok(p.z>prev.z);
         if(e.pattern!=='sneeze'||beat>e.until)assert.ok(p.y>prev.y);
       }
@@ -446,15 +439,6 @@ test('a resting palm cannot chain pops with its fingertip, jitter, or a tracking
   p.x=.12;frame();assert.ok(!pop());frame();assert.ok(pop());
   for(let i=0;i<50;i++){p.y+=.001;frame();}
   assert.ok(pop());
-});
-
-test('arbitrary anchors support a four-minute recording and dialogue honours vocal spans',()=>{
-  const map=beatMap([[0,0],[32,16.1],[209,106.74],[468,240]]);
-  const ctx={currentTime:8},c=transport(ctx,map);c.start();
-  ctx.currentTime+=106.74;near(c.beat,209);c.pause();ctx.currentTime+=11;c.resume();near(c.beat,209);
-  c.finish();near(c.seconds,240);near(c.beat,468);
-  assert.ok(!canSpeak(9,1.78,[[12,18]]));assert.ok(!canSpeak(17,1,[[12,18]]));
-  assert.ok(canSpeak(18,1,[[12,18]]));
 });
 
 import {currents} from './swimming.js';
@@ -684,22 +668,6 @@ test('Bop holds his freeze between the signal and slip, even with tracking noise
   }
   const held=capture(13);
   for(let k=13.1;k<22;k+=.1)capture(k).forEach((v,i)=>near(v,held[i]));
-});
-
-test('reversed and forward swept segments can burst several films in one frame',()=>{
-  for(const finger of [true,false])for(const sign of [-1,1]){
-    const palm=tracker(),tip=tracker(),e={radius:.064};
-    const frame=x=>{
-      sample(palm,{x,y:finger?.25:0,z:.55},.058,0,.18);
-      sample(tip,{x,y:finger?0:.25,d:.55},.058,0,.18,true);
-    };
-    frame(-sign*.28);frame(sign*.28);
-    for(const lane of [-.16,0,.16]){
-      const p={x:lane*sign,y:0,z:.55};
-      assert.ok(tryPop(palm,tip,p,p,e));
-      assert.ok(!tryPop(palm,tip,p,p,e));
-    }
-  }
 });
 
 test('each bubble gets its own launch, late reach and clear exit',()=>{

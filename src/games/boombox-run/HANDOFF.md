@@ -1,34 +1,20 @@
-# Boombox Run · Swim, Swim, Zoom!
+# Bop’s Adventures
 
-Main wall room game, order 261. One continuous MR session. High-five to start.
-No score display, corrective calls, forced crouches or progress gates.
+PlayWall room board at order 261. Keep the stable registration ID `boombox-run`.
+The main wall shows Bop. Each available adventure appears inside a bubble.
+The home ring goes from the adventure to the bubbles and then to the main wall.
 
-## Active game
+- index.js registers five places. Only **Swim, Swim, Zoom!** is available.
+- game.js builds the bubbles and asks PlayWall to open the selected ride.
+  The board parks during play. PlayWall handles loading, retry, return and disposal.
+- selection.js anchors the row to the initial eye position. Swipe tests use the
+  wall’s filtered SDK palm, fingertip and controller samples so they work with
+  the existing ring exclusion and cover motion between frames. No new XR listeners.
+- To add a world, create a self-contained game folder with a unique ID and
+  `board: 'boombox-run'`, a unique order from 2 to 5, a title, icon and preview.
+  Use a lightweight procedural preview. Keep game logic and assets behind
+  `load: () => import('./game.js')`. The board discovers and lays out the rides.
+- The [first adventure](../swim-swim-zoom/HANDOFF.md) owns the song, fish and tests.
+  See its [Quest checklist](../swim-swim-zoom/PLAY-REVIEW.md) for a complete run.
 
-- SWIM-SWIM-ZOOM.md records the 4:24 master, edits, activity windows and Bop lines.
-  PLAY-REVIEW.md has hardware checks and preview-only section queries.
-- chart.js owns 528 beats, 120 BPM and sixteen sections. Local offsets use beats.
-  transport.js and audio.js schedule a single backing, eight timed calls and effects.
-  Bop’s invitation is also used for replay. Preserve the silence after Freeze.
-- game.js anchors Bop to floorY. Local +Z faces the room. Never move the locked wall
-  or the camera. hero.js, helmet.js and backpack.js hold the original skinned rig.
-  poses.js shows each movement before contact. palms.js samples the real glove.
-- score.js owns reach, swept touches, latching, safe fish lanes and lean detection.
-  encounters.js handles the school, copycat and 26 bubbles. Bop’s miniature returns
-  to his anchor after the rescue. The sneeze cluster precedes this rescue in reach
-  order, but the rescue bubble spawns first. Keep pool allocation in spawn order.
-- route.js has the lesson, star, ink and obstacle chart, plus pure input checks.
-  voyage.js animates the route, lessons and rebounds. props.js bakes mesh kits.
-  Reuse tracked palms, tips and controller grips from the existing game input.
-  A held palm blocks. A light touch in motion collects. Only the change in head
-  position from each approach determines a duck or dodge.
-- bay.js, garden.js and lagoon.js share the reef. swimming.js responds to strokes.
-  scenes.js, deep.js and swimmers.js handle pursuit, whale and final bubble tunnel.
-  school.js and models.js manage SDK fish assets. Keep per-eye aperture clipping.
-- Replay, seek and exit reset all temporary props. The shared disposal pass frees
-  geometry, textures and materials. A fresh tap after withdrawing starts a new run.
-
-## Next hardware checks
-
-- Verify gesture comfort seated and standing, Bop’s visibility on a low wall, stereo
-  clearance, audio balance, and sustained frame timing on a physical Quest 3.
+On hardware, check seated reach and one-handed return before adding more worlds.

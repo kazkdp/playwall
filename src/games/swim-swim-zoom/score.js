@@ -34,7 +34,7 @@ export function reachProfile(base,space){
 }
 
 export function tracker(){
-  return {intent:0,travel:0,valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,cursor:null,
+  return {intent:0,travel:0,valid:false,linked:false,x:0,y:0,z:0,px:0,py:0,pz:0,
     spent:false,hitX:0,hitY:0,hitZ:0,latched:false,release:{x:0,y:0,z:0},speed:0,buzz:null};
 }
 export function sample(h,p,dt,glass,baseY,tip=false){
@@ -134,23 +134,10 @@ export function tryPop(h,tip,p,prev,e){
   return true;
 }
 function strikes(h,p,prev,r){
-  if(!h?.linked||!contact(h,p,r,prev))return false;
-  if(!h.spent&&h.speed<.16)return true;
-  // Two targets can fall within one rendered frame. Measure displacement
-  // along the sweep to the closest point, separately for palm and finger.
-  const dx=h.x-h.px,dy=h.y-h.py,dz=h.z-h.pz;
-  const len=dx*dx+dy*dy+dz*dz;
-  if(len<.0009||h.speed<.16)return !h.spent;
-  const u=clamp(((p.x-h.px)*dx+(p.y-h.py)*dy+(p.z-h.pz)*dz)/len);
-  const advance=(h.px-h.hitX)*dx+(h.py-h.hitY)*dy+(h.pz-h.hitZ)*dz+u*len;
-  if(h.spent&&advance<.039*Math.sqrt(len))return false;
-  h.cursor=u;
-  return true;
+  return h?.linked&&!h.spent&&contact(h,p,r,prev);
 }
 function remember(h){
-  const u=h.cursor??1;
-  h.hitX=h.px+(h.x-h.px)*u;h.hitY=h.py+(h.y-h.py)*u;h.hitZ=h.pz+(h.z-h.pz)*u;
-  h.cursor=null;h.spent=true;
+  h.hitX=h.x;h.hitY=h.y;h.hitZ=h.z;h.spent=true;
 }
 
 export function bubbleAt(p,e,b,base,eye,fit){

@@ -5,14 +5,14 @@ import {ramp} from './chart.js';
 export function currents(){
   const seeds=[{},{}],pace=[{},{}];
   let pending=0,deadline=0,nextSound=0;
-  const flow={energy:0,side:0,beat:-10,left:-10,right:-10,mask:0,travel:0};
+  const flow={};
   function clear(keepDistance=false){
     for(const p of pace){p.valid=false;p.effort=0;}
     for(const p of seeds){p.valid=false;p.next=-1;}
     pending=deadline=nextSound=0;
     if(!keepDistance)flow.travel=0;
-    flow.energy=flow.speed=flow.mask=flow.side=0;
-    flow.butterfly=flow.ribbon=flow.left=flow.right=flow.beat=-10;
+    flow.energy=flow.speed=0;
+    flow.butterfly=flow.left=flow.right=-10;
   }
   clear();
   function tick(hands,beat,now,dt){
@@ -48,9 +48,8 @@ export function currents(){
       pending|=active;
     }
     if(pending&&now>=deadline){
-      flow.mask=pending;pending=0;
-      flow.beat=beat;flow.side=flow.mask===3?0:flow.mask===2?1:-1;
-      if(now>=nextSound){nextSound=now+.42;return flow.mask;}
+      const mask=pending;pending=0;
+      if(now>=nextSound){nextSound=now+.42;return mask;}
     }
     return 0;
   }

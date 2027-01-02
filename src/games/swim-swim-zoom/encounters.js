@@ -329,25 +329,17 @@ export function encounters(root,pane,time,w,h,sound,alive){
       }
       live.push(q);
     }
-    // Traverse each frame in hand-travel order. The wall can be swept
-    // either way. A claim removes that film for the other hand immediately.
     for(let k=0;k<2;k++){
       const palm=input.hands[k],tip=input.tips[k];
       const h=tip.linked&&tip.speed>palm.speed?tip:palm;
       if(!h.linked)continue;
-      if(h.speed*dt>.03){
-        for(let i=0;i<live.length;i++){
-          const item=live[i],p=item.m.position;
-          item.rank=p.x*(h.x-h.px)+p.y*(h.y-h.py)+p.z*(h.z-h.pz);
-          let j=i;
-          while(j>0&&live[j-1].rank>item.rank){live[j]=live[j-1];j--;}
-          live[j]=item;
-        }
-      }
       for(const q of live){
         if(q.hand||q.burst>=0)continue;
         const e=bubbles[q.order];
-        if(b>=e.settle-.7&&b<e.until&&(!e.rescue||b>=e.settle-.45&&h.speed>.045)&&tryPop(palm,tip,q.m.position,q.prev,e))q.hand=palm;
+        if(b>=e.settle-.7&&b<e.until&&(!e.rescue||b>=e.settle-.45&&h.speed>.045)&&tryPop(palm,tip,q.m.position,q.prev,e)){
+          q.hand=palm;
+          break; // One target per hand, even during a late catch.
+        }
       }
     }
     for(const q of live){

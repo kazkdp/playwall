@@ -1,227 +1,126 @@
-import { MeshBasicMaterial, PlaneGeometry, Vector3 } from '@iwsdk/core';
-import { canvasTex } from '../kit.js';
-import { group as branch, mesh } from './toys.js';
-import { aperture,reef } from './bay.js';
-import { bop } from './hero.js';
-import { pose } from './poses.js';
-import { tracker,sample,offerPalm,placement } from './score.js';
-import { itinerary } from './scenes.js';
-import { deepWater } from './deep.js';
-import { currents } from './swimming.js';
-import { invitation,passthrough } from './palms.js';
-import { watchVisibility } from './transport.js';
-import { END,phraseAt,finalOffer,tempo } from './chart.js';
-import { music } from './audio.js';
-import { encounters } from './encounters.js';
+import {Group,Mesh,MeshBasicMaterial,PlaneGeometry,CircleGeometry,SphereGeometry,ShaderMaterial,Vector3} from '@iwsdk/core';
+import {canvasTex,ease,sfx} from '../kit.js';
+import {layout,selector} from './selection.js';
 
-function ground(parent){
-  const map=canvasTex(96,96,(g,w,h)=>{
-    const gradient=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
-    gradient.addColorStop(0,'rgba(21,18,53,.69)');
-    gradient.addColorStop(1,'rgba(21,18,53,0)');
-    g.fillStyle=gradient;g.fillRect(0,0,w,h);
+function lettering(parent,text,width,y,heading=false){
+  const map=canvasTex(1024,192,(g,w,h)=>{
+    g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+    g.font='900 108px "DejaVu Sans", sans-serif';
+    const outline=(tone,weight,dy)=>{
+      g.lineWidth=weight;g.strokeStyle=tone;g.strokeText(text,w/2,h/2+dy,w-70);
+    };
+    outline('#061c47',27,7);outline('#103365',23,0);
+    const ink=g.createLinearGradient(0,42,0,140);
+    ink.addColorStop(0,heading?'#fff8aa':'#ffffff');
+    ink.addColorStop(1,heading?'#ffae21':'#99fff8');
+    g.fillStyle=ink;g.fillText(text,w/2,h/2,w-70);
   });
-  return mesh(parent,new PlaneGeometry(.45,.31).rotateX(-Math.PI/2),
-    new MeshBasicMaterial({map,transparent:true,depthWrite:false}),0,.002,0);
+  const m=new Mesh(new PlaneGeometry(width,width*192/1024),new MeshBasicMaterial({
+    map,transparent:true,depthWrite:false,toneMapped:false,
+  }));
+  m.position.y=y;parent.add(m);return m;
+}
+
+// A real, translucent film around a miniature world. Only light metadata
+// and procedural thumbnails live on this board. PlayWall owns ride loading.
+function bubble(parent,ride){
+  const root=new Group();parent.add(root);
+  const film=new Mesh(new SphereGeometry(1,40,26),new ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec3 N,V;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        N=normalMatrix*normal;V=-p.xyz;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      varying vec3 N,V;
+      void main(){
+        vec3 n=normalize(N),v=normalize(V);
+        float f=1.-clamp(dot(n,v),0.,1.);
+        vec3 c=.66+.34*cos(13.*f+3.*n.y+vec3(0.,2.,4.));
+        float a=dot(n,normalize(vec3(-.45,.66,.59)));
+        float shine=smoothstep(.978,.998,a)+smoothstep(.989,.999,dot(n,normalize(vec3(-.19,.78,.6))));
+        float edge=smoothstep(.37,.92,f);
+        gl_FragColor=vec4(c+shine+.29*edge,.025+edge*.93+shine);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  film.renderOrder=3;root.add(film);
+  const back=new Mesh(new CircleGeometry(.99,64),new MeshBasicMaterial({
+    map:canvasTex(512,512,ride.preview?.back??ride.icon),toneMapped:false,
+  }));
+  root.add(back);
+  const preview=ride.preview?.build?.(root,{r:1,depth:1});
+  return {root,preview};
 }
 
 export default {
-  create({PW,PH,group,room,head,world,space}){
-    const glass=room?.glassZ??0,level=branch(group,0,0,glass);
-    level.visible=false;
-    const pane=aperture(level,PW,PH),time={value:0};
-    const shoal=reef(level,PW,PH,time),hero=bop(level);
-    const shadow=ground(level);
-    const preview=import.meta.env.DEV||import.meta.env.MODE==='ocean-preview';
-    const plan=itinerary(preview?new URLSearchParams(location.search).get('ocean'):null);
-    const sound=music(head,level,plan);
-    const deep=deepWater(level,pane,PW,PH,sound);
-    let dead=false,opened=false,placed=false,greeted=false,age=0,offerAt=0,tracked=false;
-    const action=encounters(level,pane,time,PW,PH,sound,()=>!dead);
-    const eye=new Vector3(),base=new Vector3(),target=new Vector3();
-    const greeting=invitation(level,target),mask=passthrough(world);
-    let invitationKind='',calibrated=false,finalHit=false;
-    let replayLock=false;
-
-    const hands=[tracker(),tracker()],tips=[tracker(),tracker()];
-    const swimming=currents(),current=swimming.flow;
-    const input={run:0,hands,tips,current,swimming,bands:sound.bands,popAt:-10,duetAt:-10,popSide:0,bass:0,reply:0,miss:0,pitch:0,yaw:0,talk:0};
-    const state={run:0,ready:false,phase:'waiting',beat:-1,time:0,pose:'high-five',target,
-      bubble:null,fish:null,base,bop:hero.root.position,paused:false};
-    const xr=world?.renderer?.xr,session=xr?.getSession();
-    const extents=()=>space?.()??{floorY:-level.matrixWorld.elements[13],z1:3.5,x0:-2,x1:2};
-    Promise.allSettled([action.ready,sound.ready]).then(results=>{
-      for(const r of results)if(!dead&&r.status==='rejected')console.warn('Reef asset unavailable',r.reason);
-      if(!dead)state.ready=true;
+  create({group,head,room,space,rides,open,PW,PH,world}){
+    const layer=new Group(),xr=world?.renderer?.xr;
+    group.add(layer);layer.visible=false;
+    const eye=new Vector3(),touch=selector(),state={phase:'choosing',cells:[]};
+    const choices=rides.map(ride=>{
+      const pivot=new Group();layer.add(pivot);
+      const item=bubble(pivot,ride);
+      lettering(pivot,ride.title,2.58,-1.27);
+      return {...item,pivot,ride};
     });
-
-    function interrupt(){
-      tracked=false;
-      sound.pause();state.paused=sound.clock.paused;
-      action.interrupt();swimming.clear(true);deep.interrupt();
-      mask.tick(false);
-      for(const tip of tips)sample(tip,null,0);
-      for(const h of hands){sample(h,null,0);}
-    }
-    const visibility=watchVisibility(document,session,interrupt);
-    function readHead(){
-      if(!head||visibility.hidden())return false;
-      const frame=xr?.getFrame?.(),reference=xr?.getReferenceSpace?.();
-      if(frame&&reference&&!frame.getViewerPose(reference))return false;
-      level.updateWorldMatrix(true,false);
-      pane.inverseGlass.value.copy(level.matrixWorld).invert();
-      head.getWorldPosition(eye).applyMatrix4(pane.inverseGlass.value);
-      return Number.isFinite(eye.x+eye.y+eye.z)&&eye.z>.055;
-    }
+    const title=lettering(layer,'Bop’s Adventures',1,0,true);
+    let active=false,age=0,placed=false;
     function place(){
-      base.copy(eye);
-      const space=extents(),p=placement(base,space);
-      shadow.position.set(p.x,p.y+.003,p.z);
-      hero.root.position.set(p.x,p.y,p.z);hero.root.scale.setScalar(p.scale);
-      input.anchor=p;
-      input.offer=1;
-      offerPalm(target,base,space,null,input.offer);
-      action.reset(base,space);placed=true;
-    }
-    function resetRun(){
-      action.reset(base,extents());deep.exit();swimming.clear();
-      state.friendSaved=state.bopSaved=null;
-      input.freed=0;input.paddling=false;
-      const a=input.anchor;
-      hero.root.position.set(a.x,a.y,a.z);hero.root.scale.setScalar(a.scale);
-      hero.root.rotation.z=0;input.floating=input.wasFloating=false;
-      state.stars=state.ducks=state.dodges=state.zooms=state.blocks=0;
-      state.pickup=state.gate=state.ride=null;
-      state.popCount=0;state.lastPop=state.lean=state.fish=state.bubble=null;
-      input.popAt=input.duetAt=-10;input.reply=input.miss=0;
-      input.scene=null;invitationKind='';finalHit=false;
-      for(let i=0;i<2;i++)hands[i].spent=tips[i].spent=false;
+      if(!head)return false;
+      head.getWorldPosition(eye);group.worldToLocal(eye);
+      if(!Number.isFinite(eye.x+eye.y+eye.z)||eye.z<=.08)return false;
+      state.cells=layout(choices.length,eye,space?.()?.floorY??eye.y-1.2);
+      for(const [i,c] of state.cells.entries()){
+        const {pivot}=choices[i];pivot.position.copy(c);pivot.rotation.set(-.18,-c.angle,0,"YXZ");
+        pivot.scale.setScalar(c.r);
+      }
+      const c=state.cells[0];
+      if(c){
+        title.position.set(eye.x,c.y+c.r*1.36,c.z);
+        title.scale.setScalar(c.r*(choices.length===1?3.35:4.1));
+      }
+      return true;
     }
     function start(){
-      state.startGesture='palm';
-      base.copy(eye);
-      resetRun();
-      state.run=++input.run;
-      input.reply=1;state.phase='intro';
-      sound.start();
+      layer.visible=false;state.cells=[];active=true;age=0;placed=false;touch.reset();state.phase='choosing';
+      room?.setPortal?.(false);
     }
-    if(preview)state.seek=seconds=>{
-      if(dead||!sound.clock.playing||!Number.isFinite(seconds))return;
-      resetRun();sound.seek(seconds);
-      greeting.cancel();
-    };
-    function update(dt,_t,_touches=[],sources=[]){
-      if(dead||!opened)return;
-      if(!readHead()){if(tracked)interrupt();level.visible=false;return;}
-      if(!placed)place();
-      if(!tracked){
-        sound.wake();sound.resume();state.paused=false;tracked=true;level.visible=true;
-      }
-      mask.tick(true);age+=dt;
-      const waiting=state.phase==='waiting';
-      if(waiting&&state.ready&&!greeted){
-        sound.invite();greeted=true;
-      }
-      for(let i=0;i<2;i++){
-        const hand=hands[i],side=i?'right':'left';
-        let raw=null,tip=null;
-        for(let j=0;j<sources.length;j++)if(sources[j].id===side){raw=sources[j];break;}
-        if(raw?.hand)for(let j=0;j<_touches.length;j++)if(_touches[j].id===side){tip=_touches[j];break;}
-        // Never sweep from a grip proxy on palm reacquisition.
-        if(hand.missingPalm&&raw?.shape?.palm)hand.valid=false;
-        sample(hand,raw?.shape?.palm??(raw?.hand?null:raw),dt,glass,base.y);
-        sample(tips[i],tip,dt,glass,base.y,true);
-        hand.normal=raw?.shape?.normal;
-        hand.wrist=raw?.shape?.wrist;
-        hand.controller=raw?.hand===false;
-        hand.missingPalm=raw?.hand&&!raw.shape?.palm;
-        hand.buzz=raw?.buzz;
-      }
-      const clock=sound.clock;
-      if((clock.playing||clock.paused)&&clock.seconds>=plan.duration){
-        action.reset(base,extents());deep.exit();swimming.clear();sound.finish();
-        state.pickup=state.gate=state.ride=state.fish=state.bubble=null;state.phase='replay';
-        replayLock=finalHit;base.copy(eye);
-        if(finalHit)sound.invite();
-      }
-      const replay=state.phase==='replay';
-      const finale=clock.playing&&clock.beat>=finalOffer;
-      const kind=waiting?'waiting':replay?'replay':finale?'finale':'';
-      if(kind!==invitationKind){
-        // Keep an unreturned glove out across the end of the music.
-        const keep=replay&&invitationKind==='finale'&&!finalHit;
-        if(!keep){
-          offerAt=age;calibrated=false;
-          if(finale)offerAt-=clock.seconds-tempo.seconds(finalOffer);
-        }
-        for(const h of hands)h.travel=h.intent=0;
-        invitationKind=kind;
-      }
-      const offered=waiting||replay||finale&&!finalHit,elapsed=age-offerAt;
-      if(offered&&!calibrated&&elapsed>.14){
-        const left=hands[0],right=hands[1];
-        input.offer=left.valid&&(!right.valid||left.y>right.y+.085)?-1:1;
-        offerPalm(target,eye,extents(),input.offer<0?left:right,input.offer);
-        calibrated=true;
-      }
-      if(replayLock&&hands.every(h=>!h.valid||!h.latched))replayLock=false;
-      const gesture=greeting.check(hands,dt,offered&&!replayLock&&state.ready&&elapsed>.36);
-      if(gesture){
-        greeting.begin(age,gesture);
-        if(finale){finalHit=true;input.reply=1;}
-        else start();
-        sound.slap(greeting.point);action.contact(greeting.point);
-      }
-      const running=clock.playing;
-      const seconds=clock.seconds;
-      const b=running?plan.beat(seconds):replay?END:-1;
-      const scene=running?plan.at(seconds):null;
-      if(input.scene!==scene){
-        if(scene)swimming.clear(true);
-        input.scene=scene;
-      }
-      state.beat=b;state.time=seconds;state.finalHit=finalHit;
-      state.localBeat=scene?b-scene.beat:0;
-      time.value=running?state.time:age;
-      input.reply=Math.max(0,input.reply-2.4*dt);
-      input.miss=Math.max(0,input.miss-1.7*dt);
-      state.nose=null;state.moved=false;
-      if(scene){
-        state.phase=scene.name;state.pose=phraseAt(b).pose;
-      }else state.pose='high-five';
-      input.act=deep.update(scene,state.localBeat,eye,input,state,dt);
-      const p=hero.root.position;
-      input.five=greeting.update(age,elapsed,offered&&!gesture,eye,hands);
-      state.extension=input.five.reach;
-      state.recoil=input.five.recoil;
-      input.pitch=Math.min(.68,Math.atan2(eye.y-p.y-.34*hero.root.scale.y,Math.max(.2,eye.z-p.z))*.88);
-      input.yaw=Math.max(-.66,Math.min(.66,Math.atan2(eye.x-p.x,eye.z-p.z)));
-      input.bass=sound.pulse(dt);input.talk=sound.talking;
-
-      pose(hero,b,time.value,input);
-      greeting.present(hero,input.offer,pane.inverseGlass.value);
-      state.pad=greeting.shown;
-      if(running)action.update(dt,b,base,eye,input,state,hero);
-      current.lean=eye.x-base.x;
-      shoal(time.value,b,input.run,current);
-      state.flow=current;
-      shadow.visible=!input.floating;
-      action.paddle(hero,input);
-
+    function select(i){
+      const c=state.cells[i];
+      if(!active||!c)return false;
+      // Launch coordinates are on the wall, even for a bubble within
+      // reach of a player standing farther back.
+      const clamp=(v,w)=>Math.min(w*.36,Math.max(-w*.36,v));
+      return open(choices[i].ride.id,{x:clamp(c.x,PW),y:clamp(c.y,PH),r:Math.min(c.r,PH*.22,PW*.22)});
     }
+    if(import.meta.env.DEV)state.go=id=>select(choices.findIndex(c=>c.ride.id===id));
     return {
-      state,update,get ready(){return state.ready;},
-      opened(){
-        if(opened||dead)return;
-        opened=true;room?.setPortal?.(false);
+      state,opened:start,resume:start,
+      pause(){active=false;touch.reset();state.phase='opening';},
+      update(dt,t,touches=[],hands=[]){
+        if(!active)return;
+        const frame=xr?.getFrame?.(),ref=xr?.getReferenceSpace?.();
+        if(document.hidden||frame&&ref&&!frame.getViewerPose(ref)){
+          touch.reset();return;
+        }
+        if(!placed)placed=layer.visible=place();
+        if(!placed)return;
+        age+=dt;
+        for(const [i,item] of choices.entries()){
+          const k=ease((age-i*.04)/.32);
+          item.root.scale.setScalar(k*(1+.015*Math.sin(t*3+i)));
+          item.preview?.update?.(dt,t);
+        }
+        const i=touch.scan(state.cells,touches,hands,dt,age>.43);
+        if(i>=0&&select(i)){
+          sfx.tone({type:'sine',f:360,f2:960,d:.125,peak:.08});
+        }
       },
-      dispose(){
-        if(dead)return;
-        dead=true;visibility.dispose();
-        deep.exit();mask.dispose();hero.dispose();sound.dispose();
-        // PlaySystem.disposeGame traverses the entire tree and frees the local
-        // materials, instance buffers, geometry and textures on exit.
-      },
+      dispose(){touch.reset();for(const item of choices)item.preview?.dispose?.();},
     };
   },
 };

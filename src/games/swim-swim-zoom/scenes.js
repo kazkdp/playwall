@@ -17,8 +17,7 @@ export const effects={
   finalchorus:[[22,10,1.35,.32],[46,10,1.35,.32]],
   finale:[[5,10.5,.46,.29]],
 };
-export function itinerary(mode){
-  const name=mode?.replace(/^dive-/,'');
+export function itinerary(name){
   const first=sections.find(s=>s.name===name);
   return {start:first?.start??0,duration:tempo.duration,beat:tempo.beat,scenes:sections,
     at(seconds){for(const s of sections)if(seconds>=s.start&&seconds<s.end)return s;}};
