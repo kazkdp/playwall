@@ -6,6 +6,8 @@ import { outing } from './homeward.js';
 import { orientFeet } from './hands.js';
 import { tapTime,testEnd,tapDepth,settle } from './track.js';
 import { expression } from './reactions.js';
+import { habit } from './visitors.js';
+import { visitor } from './landscape.js';
 import { species } from './levels.js';
 
 const head=`
@@ -50,7 +52,7 @@ const pose=`
       if(lantern)side=1.;
       float lift=side<0.?max(wave,arms):arms;
       vec2 pivot=vec2(side*12.,faceY-12.);
-      p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
+      p.yz=turn(wave<0.&&side<0.?wave:cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
       p.z+=tuck*7.+hold*11.;
       // Reach back over one shoulder to rest a hand on the latch.
@@ -167,18 +169,24 @@ export function travellers(root,uniforms){
     stencilWrite:true,stencilWriteMask:0,stencilRef:128,stencilFuncMask:128,stencilFunc:EqualStencilFunc
   },light);
   const dummy=new Object3D(),point=V(),acting=new Vector4();
+  function actors(geo,material,count){
+    for(const key of ['stepPose','gesture','balance','gait','costume','action'])
+      geo.setAttribute(key,new InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(DynamicDrawUsage));
+    const m=batch(root,geo,material,count);
+    m.visible=false;meshes.push(m);return m;
+  }
   for(const name in species){
     // Both distant layers use identical static vertex and index buffers.
     // Separate pose attributes keep their stencil submissions independent.
     const far=mushroom(name,false),back=new BufferGeometry();
     for(const key in far.attributes)back.setAttribute(key,far.attributes[key]);
     back.setIndex(far.index);
-    batches[name]=[far,mushroom(name,true),back].map((geo,layer)=>{
-      for(const a of ['stepPose','gesture','balance','gait','costume','action'])
-        geo.setAttribute(a,new InstancedBufferAttribute(new Float32Array(28*4),4).setUsage(DynamicDrawUsage));
-      const b=batch(root,geo,layer===2?behind:mat,28);meshes.push(b);return b;
-    });
+    batches[name]=[actors(far,mat,28),actors(mushroom(name,true),mat,28),actors(back,behind,28)];
   }
+  // One traveller at a time, sharing the existing shaders on both sides
+  // of the glass. Prepare the next costume while crossing.
+  const costume=id=>batches[id]??=actors(mushroom('red',false,id),mat,1);
+  let prepared;
   const seeds=batch(root,seed(),paint(uniforms),20);
   const routes=[],sight=V(),axis=V(0,0,1);
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
@@ -188,14 +196,22 @@ export function travellers(root,uniforms){
     if(s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
     const held=a?.mode==='pinch';
     const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
-    const b=batches[type][p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
+    const back=p.z>s.layout.depth;
+    const b=a.rare?costume(a.rare):batches[type][back?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
+    if(a.rare){
+      b.material=back?behind:mat;
+      scale*=a.cap/.061;
+      type='red';
+    }
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='taken'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
     const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
-    const focus=a?.focus;
+    const pointing=s.track.guide===a&&s.track.point;
+    const focus=pointing||a?.focus;
+    if(pointing)yaw=Math.atan2(focus.x-p.x,focus.z-p.z);
     const puff=type==='puff',tall=type==='chanterelle';
     const sitting=!a.roam&&waiting&&(type==='brown'||idx%5===4&&a.wait>2);
     const test=hero?a.test:0;
@@ -238,12 +254,12 @@ export function travellers(root,uniforms){
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
+    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);
     attr.gait.setXYZW(i,walking?a.spec.stride*mm:0,
-      6*lifting+3*withdraw+probe*contact*mm,Math.sin(idx*5.13),17*probe);
+      6*lifting+3*withdraw+probe*contact*mm,a.rare?0:Math.sin(idx*5.13),17*probe);
     const sit=caught?ease((.69-a.age)*5):sitting?1:a.sit||0;
     attr.balance.setXYZW(i,f,sit,glance,tilt+(a.chat||0));
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
@@ -252,6 +268,7 @@ export function travellers(root,uniforms){
     const lamp=kind==='village' && s.world.map===4;
     const state=lamp?2:cling?1.25:dangle?1:kind==='exit'?-1-(a.reach||0):0;
     attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),state,inflate);
+    if(a.rare&&!dangle&&!carried&&!focus&&!a.gag&&!teeter&&mode!=='done')habit(a.rare,f,attr,i);
     if((mode==='fall'&&a.age>.21)||mode==='return'||mode==='float'){
       const k=mode==='float'?ease(a.age*3):mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
       dummy.rotation.set(.06*Math.sin(t*5),f,.14*Math.sin(f*4));dummy.scale.set(.001*k,.001*(.5+.5*k),.001*k);
@@ -262,6 +279,11 @@ export function travellers(root,uniforms){
     for(const m of meshes) m.count=0;
     seeds.count=0;
     const l=s.layout,world=s.world,map=world.map;
+    if(s.phase==='crossing'&&prepared!==s.track){
+      const next=visitor(l.trip+1,world.villages[(map+1)%6]);
+      if(next)costume(next);
+      prepared=s.track;
+    }
     if(map===0)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
     if(map===2)recess.value.set(1.2,.62,.21,l.depth+.262);
@@ -275,10 +297,13 @@ export function travellers(root,uniforms){
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;
-    if(!s.deep&&s.reveal&&residents.length===3 && s.eye.z<l.depth&&world.time>=residents[2].ready){
+    if(!s.deep&&s.reveal&&residents.length>=3 && s.eye.z<l.depth&&world.time>=residents[2].ready){
       const walk=routes[map]??=outing(map);
-      for(let i=0;i<residents.length;i++){
-        const person=residents[i];
+      for(let i=0;i<3;i++){
+        // A porch guest can't also be on the outing. Use the next
+        // neighbour in arrival order once they are through the door.
+        const person=residents[i].rare?residents[3]:residents[i];
+        if(!person||world.time<person.ready)continue;
         neighbour.spec=species[person.type];
         if(!walk(s,i,neighbour,point))continue;
         put(s,person.type,point,neighbour.yaw,(.96+.065*Math.sin(person.seed))*neighbour.size,

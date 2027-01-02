@@ -1,3 +1,5 @@
+import { spans } from './spans.js';
+import { random } from './craft.js';
 // Edges: material, first and last node. Both docks stay at the surveyed sill.
 // Only interior nodes vary. 'hand' is a deliberate gap, never a piece.
 // A `rope` is pulled off its reel (rope.js),
@@ -6,7 +8,7 @@
 // `trouble` is what goes wrong on the way over (incidents.js).
 // Every kind of crossing comes once before any comes back, so a short visit
 // sees them all (Kas, 2027-01-01). The others are new designs of those kinds.
-export const levels=[
+const solos=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['rope','shell','rope'],trouble:'wind'}],
@@ -57,7 +59,7 @@ export const levels=[
     {wheels:{looks:['geode','geode','geode']}}],
   ['A Thousand Wishes','red parasol ink puff glow chanterelle brown',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['daisy','geode','lily','comb','moth']},count:16}],
-].map(([name,cast,nodes,edges,rules])=>({name,cast:cast.split(' '),nodes,edges,count:12,...rules}));
+].map(([name,cast,nodes,edges,rules],solo)=>({name,solo,cast:cast.split(' '),nodes,edges,count:12,...rules}));
 export const species={
   red:{speed:.238,mass:1,stride:.052}, brown:{speed:.177,mass:2.3,stride:.044},
   ink:{speed:.211,mass:.92,stride:.051}, glow:{speed:.204,mass:.82,stride:.048},
@@ -65,3 +67,70 @@ export const species={
   puff:{speed:.185,mass:.85,stride:.036},
   chanterelle:{speed:.243,mass:.91,stride:.061},
 };
+
+// A row follows its solo introduction. Order matters for the walk, but
+// either end can be built first. Links offer any two of three equal lengths.
+const interludes=[
+  ['The Flower Wheel','Petal Post','rope wheels','lily'],
+  ['Short and Long','Two Ways to Bloom','links fern'],
+  ['The Starfish Steps','The Harbour Snail','winder boat'],
+  ['The Vine Swing','A Fiddlehead Mooring','fern vine','pod'],
+  ['The Pine Cone Turn','The Feather Gate','fan draw'],
+  ['The Great Migration','The Towline','rope boat'],
+  ['The Toadstool Turn','The Nutcracker','winder stones'],
+  ['The Two Bells','A Basket of Stars','links wheels','starfish'],
+  ['The Moth Garden','Moonrise','stones fan'],
+  ['The Blue Poppies','The Garden Gate','wheels draw','poppy'],
+  ['The Honeycomb Walk','Honey on the Breeze','wheels vine','puff'],
+  ['The Crystal Slices','The Lantern Chain','fern rope'],
+];
+const petals=['daisy','lily','comb','moth','poppy','starfish','cone','geode','toadstool'];
+const pods=['walnut','puff','pod','bell'];
+const paths=['cane','rope','shell','bloom','log'];
+const colours=[0xd6402c,0xffaa24,0x8056da,0x27bda9,0x408cdc,0xef6389];
+function together(name,row,seed,look){
+  const rand=random(seed+3741),pick=a=>a[Math.floor(rand()*a.length)];
+  const cast=Array.from({length:3},()=>pick(Object.keys(species)));
+  const parts=row.map(kind=>{
+    if(kind==='links')return {links:[0,1,2].map(i=>paths[(seed+i)%paths.length]),units:2};
+    if(kind==='wheels')return {wheels:{looks:[petals.includes(look)?look:pick(petals)]}};
+    if(kind==='vine')return {vine:{look:pods.includes(look)?look:pick(pods)}};
+    return {[kind]:true};
+  });
+  return {name,parts,row,cast,count:5+Math.floor(rand()*3),colour:pick(colours),rise:(rand()-.5)*.12};
+}
+export const levels=solos.flatMap(d=>{
+  const i=interludes.findIndex(([after])=>d.name===after);
+  if(i<0)return [d];
+  const [,name,pair,look]=interludes[i];
+  return [d,together(name,pair.split(' '),i,look)];
+});
+
+// Reserve one unseen pairing every third trip. Between discoveries take
+// the oldest pair, even when the game resumes directly at a later seed.
+// Carriers always come last. A second carrier would share the same riders.
+// The scales keep their full cup and sloping ladder. Never share the rack
+// or leave less than a palm's clearance between the hoist and a second grip.
+const shareable=Object.keys(spans).filter(k=>k!=='scales');
+const builders=shareable.filter(k=>!spans[k].carrier);
+export const pairs=builders.flatMap(first=>shareable
+  .filter(last=>last!==first&&last!=='links'&&spans[first].min+spans[last].min<=.83&&
+    !(first==='links'&&(last==='draw'||spans[last].carrier)))
+  .map(last=>[first,last]));
+const recent=levels.filter(d=>d.row).map(d=>d.row);
+const unseen=pairs.filter(p=>!recent.some(r=>r.join()===p.join()));
+const order=[];
+function nextPair(){
+  const i=order.length;
+  const [a,b]=unseen.length&&i%3===0
+    ?unseen.splice(Math.floor(random(19237+i*701)()*unseen.length),1)[0]:recent.shift();
+  recent.push([a,b]);order.push([a,b]);
+}
+// Once the reserve is exhausted the oldest-first queue is periodic.
+// Bound both the cost of a deep resume and the memory held between rooms.
+while(unseen.length)nextPair();
+export function crossing(index){
+  if(index<levels.length)return levels[index];
+  const i=index-levels.length,row=order[i]??recent[(i-order.length)%recent.length];
+  return together(row.map(k=>spans[k].name).join(' and '),row,Math.imul(index,7919)>>>0);
+}

@@ -4,15 +4,17 @@ import { Group } from 'three';
 import { V,survey,turned,viewer } from './layout.js';
 import { read,palms } from './hands.js';
 import { simulation,advance } from './simulation.js';
-import { embark } from './journey.js';
+import { embark,safe } from './journey.js';
 import { connect } from './track.js';
 import { findLanding } from './landing.js';
 import { random } from './craft.js';
 import { woodland } from './woodland.js';
 import { harbour } from './harbour.js';
 import { docks } from './docks.js';
-import { levels } from './levels.js';
+import { crossing,levels } from './levels.js';
 import game from './game.js';
+
+const migration=levels.findIndex(d=>d.name==='The Great Migration');
 
 const layout=(z1=3.2,x=0)=>turned(survey(1.22,.74,V(x,.2,.96),{z1,scanned:true,floorY:-1.25},[],-.018));
 const tick=(s,hands=[],tips=[])=>advance(s,1/90,hands,tips);
@@ -50,7 +52,7 @@ test('room strip, minimum span and ring on short, unscanned and full surveys',()
     const l=layout(z,x);
     assert(l.roomLength===.4&&l.depth>=.96);
     assert(l.glassZ+l.depth-l.sill+l.roomLength<=z-.0799);
-    const s=simulation(l,undefined,18);
+    const s=simulation(l,undefined,migration);
     for(const p of s.places)assert(l.w/2+.045+p.x>.22);
   }
   assert.equal(layout().depth,2);
@@ -64,7 +66,7 @@ test('room strip, minimum span and ring on short, unscanned and full surveys',()
 
 test('twenty on both leaves without overlap, ship clear of moving head, no clock until landing',()=>{
   for(const x of [-.13,.13]){
-    const s=simulation(layout(3.2,x),undefined,18),l=s.layout;
+    const s=simulation(layout(3.2,x),undefined,migration),l=s.layout;
     const check=points=>points.forEach((p,i)=>{
       for(let j=0;j<i;j++)assert(p.distanceTo(points[j])>.07);
     });
@@ -147,7 +149,7 @@ test('harbour budget includes the two joints, with the entire ship present',()=>
     s.arrived=1;harbour(root,{})(s);docks(root,s,{})(1);
     let faces=0,calls=0;
     root.traverseVisible(m=>{if(m.isMesh){faces+=m.geometry.index.count/3;calls++}});
-    assert(faces<=60000&&calls<=7,s.def.name+' '+faces+' '+calls);
+    assert(faces<=50000&&calls<=7,s.def.name+' '+faces+' '+calls);
   }
 });
 
@@ -173,7 +175,7 @@ test('leave during the voyage and every step of the ending, disposing even invis
 
 // Use the same installed log for all three casts to isolate foot traffic
 // from the puzzles and rescue events. Sample every physics tick.
-for(const level of [2,0,18])test(levels[level].count+' travellers clear the hatch, both rims, each other and the arch',()=>{
+for(const level of [2,0,migration])test(levels[level].count+' travellers clear the hatch, both rims, each other and the arch',()=>{
   for(const x of [-.13,.13])for(const depth of [3.2,1.17]){
     const l=layout(depth,x),s=simulation(l),t=s.track;
     s.folk=simulation(l,undefined,level).folk;
@@ -245,7 +247,7 @@ test('a premature touch wakes the film and attracts attention without revealing 
 
 test('a party set down by hand anywhere on the home leaf still gathers and goes home',()=>{
   const rand=random(11);
-  for(const level of [0,1,2,18]){
+  for(const level of [0,1,2,migration]){
     const s=simulation(layout(3.2,level%2?.13:-.13),undefined,level),l=s.layout,k=s.wallLeaf,e=s.track.exit;
     for(let i=0;i<4000&&s.phase==='ship';i++)tick(s);
     for(const a of s.folk){
@@ -257,5 +259,34 @@ test('a party set down by hand anywhere on the home leaf still gathers and goes 
     }
     for(let i=0;i<9000&&s.phase!=='next';i++)tick(s);
     assert.equal(s.phase,'next',s.def.name);
+  }
+});
+
+test('only a cheer saves the next route, including a cold start outside Lily Ocean',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'window');
+  const route=levels.length+61,store=new Map();
+  // Everyone who came home on the way there, five a visit.
+  const villages=Array.from({length:6},(_,map)=>Array.from({length:5*Math.floor((route+5-map)/6)},(_,i)=>[i%5,'red',0,0]));
+  store.set('sporeway',JSON.stringify({version:1,trip:route,villages}));
+  const open=()=>game.create({group:new Group(),PW:1.22,PH:.74});
+  let instance;
+  try{
+    Object.defineProperty(globalThis,'window',{configurable:true,value:{location:{search:''},localStorage:{
+      getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)
+    }}});
+    instance=open();
+    assert.deepEqual(instance.state.def,crossing(route));
+    assert.notEqual(instance.state.world.map,0);
+    instance.dispose();
+    instance=open();
+    assert.equal(instance.state.level,route);
+    for(const a of instance.state.folk)safe(instance.state,a);
+    instance.dispose();
+    instance=open();
+    assert.deepEqual(instance.state.def,crossing(route+1));
+  }finally{
+    instance?.dispose();
+    if(old)Object.defineProperty(globalThis,'window',old);
+    else delete globalThis.window;
   }
 });

@@ -29,7 +29,7 @@ export function effects(root){
   const pool=Array.from({length:52},()=>({p:V(),vel:V(),life:0}));
   let index=0;
   function emit(name,p){
-    if(name!=='snap'&&name!=='click'&&name!=='cheer'&&name!=='rustle'&&name!=='palm'&&name!=='saved') return;
+    if(name!=='visitor'&&name!=='snap'&&name!=='click'&&name!=='cheer'&&name!=='rustle'&&name!=='palm'&&name!=='saved') return;
     const count=name==='cheer'?44:name==='palm'?4:name==='saved'?16:name==='snap'?23:name==='click'?30:13;
     for(let i=0;i<count;i++){
       const q=pool[index++%pool.length];
@@ -40,13 +40,17 @@ export function effects(root){
         const angle=i/count*Math.PI*2,speed=.5+.16*Math.random();
         q.vel.set(speed*Math.cos(angle),speed*Math.sin(angle)+.12,(Math.random()-.5)*.14);
       }
+      if(name==='visitor'){
+        q.p.y+=.058;q.vel.multiplyScalar(.52);q.vel.y+=.21;
+      }
+      q.star=name==='visitor';
       q.wood=name==='snap'||name==='rustle';
       q.bounced=false;
       if(q.wood){
         q.p.z+=(Math.random()-.5)*.32;
         q.vel.x*=1.3;q.p.y+=.012;
       }
-      q.tint=q.wood?[0x78992b,0xe5a24c,0xfbd083,0xaac54d][i%4]:i%3?0xffc33a:0x8ec842;
+      q.tint=q.star?(i%2?0xfff4ae:0xb3faff):q.wood?[0x78992b,0xe5a24c,0xfbd083,0xaac54d][i%4]:i%3?0xffc33a:0x8ec842;
     }
   }
   function dot(x,y,z,r,col,stretch=1){
@@ -90,7 +94,7 @@ export function effects(root){
         Math.abs(q.p.x-l.x)<.06 && Math.abs(q.p.y-l.y)<.008)){
         q.vel.y*=-.44;q.vel.x*=.78;q.bounced=true;
       }
-      if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.wood?.005:.009)*ease(q.life*6),q.tint,.37);
+      if(q.p.y>l.floor)dot(q.p.x,q.p.y,q.p.z,(q.star?.0025:q.wood?.005:.009)*ease(q.life*6),q.tint,q.star?1.95:.37);
     }
     if(s.phase==='crossing'){
       // Whoever needs a hand wears a ring of gold dots once it is calm.
@@ -113,10 +117,12 @@ export function effects(root){
             p.pos.z+Math.cos(angle)*.126,.0037*p.focus,0xffda75);
         }
       }
-      for(const e of s.track.edges){
+      const cue=s.track.next?.scene??s;
+      const target=cue.track;
+      for(const e of target.edges){
         if(e.linked||e.kind==='link'||e.piece||(e.kind==='hand'&&e.assist))continue;
         let active=false,near=false;
-        for(const p of s.track.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
+        for(const p of target.pieces) if(p.held && compatible(p,e)){active=true;if(p.near===e)near=true}
         if(!active && e.kind!=='hand' && s.clock<7) continue;
         for(let i=0;i<(near?18:active?10:4);i++){
           const p=i%2?e.start:e.end,a=t*2.7+i*2.4;
@@ -124,7 +130,12 @@ export function effects(root){
             (near?.008:.0045)*(1+.33*Math.sin(a)),i%3?0xffd336:0xfff3ae);
         }
       }
-      const fern=s.track.fern;
+      const hint=s.track.point;
+      if(hint)for(let i=0;i<9;i++){
+        const q=i*2.4+t*1.8,r=.038+.006*Math.sin(t*4+i);
+        dot(hint.x+r*Math.sin(q),hint.y+.026+.008*Math.cos(q*2),hint.z+r*Math.cos(q),.004,i%2?0xffdf75:0xfff7c4);
+      }
+      const fern=target.fern;
       if(fern&&!fern.pinned&&s.clock>4){
         // Trace the pull from the curl all the way into the dish.
         const k=(t*.45)%1,q=ease(k*1.3);
@@ -134,20 +145,20 @@ export function effects(root){
         }
         if(fern.near>.2)for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(fern.hold.x+.05*Math.cos(q),fern.hold.y+.008,fern.hold.z+.05*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
       }
-      const line=s.track.rope;
+      const line=target.rope;
       if(line&&!line.hooked){
         // From the loop over to the bollard, which wears a ring of lights.
         const k=(t*.45)%1,q=ease(k*1.3),{post}=line;
         for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*(3+5*line.near);dot(post.x+.045*Math.cos(q),post.y+.012,post.z+.045*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
         if(line.idle>1&&s.clock>4){v.lerpVectors(line.ring,post,q);dot(v.x,v.y+.03+.16*Math.sin(Math.PI*q),v.z,.0075*ease((1-k)*5),0xffea75)}
       }
-      const ferry=s.track.boat;
+      const ferry=target.boat;
       if(ferry&&ferry.rest>1&&s.clock>4){
         // A nudge along the rope, only while the boat has somewhere to go.
-        const way=advice(s),k=(t*.5)%1,room=way>0?ferry.high-ferry.z:ferry.z-ferry.low;
+        const way=advice(cue),k=(t*.5)%1,room=way>0?ferry.high-ferry.z:ferry.z-ferry.low;
         if(way){v.copy(ferry.knob);dot(v.x,v.y+.03,v.z+way*ease(k*1.3)*Math.min(.34,room),.0075*ease((1-k)*5),0xffea75)}
       }
-      const bloom=s.track.wheels;
+      const bloom=target.wheels;
       if(bloom&&!bloom.closed&&s.clock>4){
         // Sweep the short way round from a golden petal to its place.
         const f=bloom.list.find(f=>!f.fixed),k=(t*.45)%1;
@@ -161,49 +172,49 @@ export function effects(root){
           dot(f.c.x+r*Math.sin(q),f.c.y+(bloom.roll?up:.035),f.c.z+(bloom.roll?0:up),.0075*ease((1-k)*5),0xffea75);
         }
       }
-      const caps=s.track.stones;
+      const caps=target.stones;
       if(caps&&!caps.closed&&s.clock>3){
         // Straight up from the cap, then round its rim once it stands.
         const f=caps.list.find(f=>!f.fixed),k=(t*.45)%1,q=ease(k*1.3),y=f.c.y-sunk(f);
         if(f.ready){const a=f.angle-askew(f)*q,r=f.r*.84;for(const d of [0,Math.PI])dot(f.c.x+r*Math.sin(a+d),y+.030,f.c.z+r*Math.cos(a+d),.0075*ease((1-k)*5),0xffea75)}
         else if(f.rest>.8)dot(f.c.x,y+.045+(f.c.y-y+.02)*q,f.c.z,.0080*ease((1-k)*5),0xffea75);
       }
-      const ribs=s.track.fan;
+      const ribs=target.fan;
       if(ribs&&!ribs.fixed&&s.clock>3){
         // Along the arc from a handle down to its bank.
         const k=(t*.42)%1,e=ribs.angle.at(-1);
         if(ribs.rest>1)for(const d of [-1,1]){const now=e*ribs.open,q=now+(e-now)*ease(k*1.3),r=ribs.long.at(-1)+.03;dot(ribs.knob[0].x,ribs.hub.y+r*Math.cos(q),ribs.hub.z+d*r*Math.sin(q),.0078*ease((1-k)*5),0xffea75)}
       }
-      const mat=s.track.winder;
+      const mat=target.winder;
       if(mat&&!mat.fixed&&mat.rest>1&&s.clock>3){
         // Round and round the shell, a short tail behind it.
         for(let i=0;i<7;i++){const a=mat.turn+t*3-i*.20;dot(mat.knob.x,mat.shell.y+.100*Math.cos(a),mat.shell.z+.100*Math.sin(a),.0078*(1-i/8),0xffea75)}
       }
-      const seat=s.track.zip&&zipHint(s.track.zip);
+      const seat=target.zip&&zipHint(target.zip);
       if(seat){const k=(t*.5)%1,q=ease(k*1.3)*.34;dot(seat.knob.x,seat.knob.y+.02,seat.knob.z+q,.0078*ease((1-k)*5),0xffea75)}
-      const weights=s.track.scales;
+      const weights=target.scales;
       if(weights&&weights.rest>1.2&&s.clock>3){
         const need=hintFor(s),k=(t*.45)%1,q=ease(k*1.3),size=.0075*ease((1-k)*5);
         const nut=weights.nuts.find(n=>n.home);
         if(need==='nut'&&nut){v.lerpVectors(nut.pos,slot(weights,0,V()),q);dot(v.x,v.y+.05+.12*Math.sin(Math.PI*q),v.z,size,0xffea75)}
         if(need==='cup')dot(weights.knob.x,weights.knob.y-.03-.2*q,weights.knob.z,size,0xffea75);
       }
-      for(const pea of s.track.vine?.list??[])if(s.clock>4){
+      for(const pea of target.vine?.list??[])if(s.clock>4){
         // Draw the arc that the boat should follow from where it hangs.
-        const way=vineHint(s,pea),k=(t*.45)%1;
+        const way=vineHint(cue,pea),k=(t*.45)%1;
         if(way){
           const q=pea.angle+(way*pea.limit-pea.angle)*ease(k*1.3);
           dot(pea.p.x+pea.inward*.09,pea.pivot.y-pea.length*Math.cos(q)+.02,pea.pivot.z+pea.length*Math.sin(q),.0075*ease((1-k)*5),0xffea75);
         }
       }
-      const bridge=s.track.draw;
+      const bridge=target.draw;
       if(bridge&&!bridge.closed&&s.clock>4){
         // From the next free loop down to the peg.
         const leaf=bridge.leaves.find(l=>!l.hooked),k=(t*.45)%1;
         for(let i=0;i<14;i++){const q=i/14*Math.PI*2+t*3;dot(bridge.peg.x+.042*Math.cos(q),bridge.peg.y+.03,bridge.peg.z+.042*Math.sin(q),.0045,i%3?0xffd336:0xfff3ae)}
         if(leaf&&!leaf.held){v.lerpVectors(leaf.ring,leaf.hook,ease(k*1.3));dot(v.x,v.y+.03,v.z,.0075*ease((1-k)*5),0xffea75)}
       }
-      const chain=s.track.chain;
+      const chain=target.chain;
       if(chain&&!chain.closed){
         const ends=sockets(chain),held=chain.pieces.some(p=>p.held);
         const ring=(p,near)=>{

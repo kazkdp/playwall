@@ -7,6 +7,7 @@ import { dandelionMeadow } from './meadow.js';
 import { honeycombHeights } from './hive.js';
 import { lanternGrove } from './grove.js';
 import { frostlightLake } from './frost.js';
+import { village } from './village.js';
 import { passage } from './bank.js';
 import { V } from './layout.js';
 import { windowMask,rippleEdge,rimMaterial } from './ripple.js';
@@ -33,58 +34,59 @@ function portal(root,l,u,renderer){
   const iris={value:new Vector4()},mask=windowMask(iris);
   const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
   const jobs=[],shown=[],views=[],textures=new WeakSet();
-  const warm=new Set();
+
   function retire(i){
     jobs[i]?.return();
-    const view=views[i],owned=new Set(),keep=i===0&&!warm.size;
+    const view=views[i],owned=new Set();
     for(const part of [view.opening.parent,view.front]){
       part.removeFromParent();
       part.traverse(o=>{
         if(o.geometry)owned.add(o.geometry);
-        // Keep the loading screen's ocean programs warm for the shell.
-        if(o.material&&o.material!==mask)(keep?warm:owned).add(o.material);
+        if(o.material&&o.material!==mask)owned.add(o.material);
       });
     }
     // Texture uniforms belong to the shared sky and live until dispose.
     for(const resource of owned)resource.dispose();
     views[i]=jobs[i]=shown[i]=null;
   }
-  function* build(map){
+  function* build(map,world){
     // Each generator owns its opening, even when a developer jump
     // interrupts a partially prepared world. Only the material is shared.
     const view=views[map]={material:mask};
     const draw=yield* worlds[map%6](stage,interior,l,map<6,u,view,test);
     const {opening,front}=view,edge=rippleEdge(opening,iris);
     if(map>=6)passage(opening.parent,Math.abs(l.x),u,test);
+    const welcome=yield* village(opening.parent,u,test,map%6,Math.abs(l.x),map>=6,world.villages[map%6]);
     const materials=new Set(front.children.filter(o=>o.name!=='Room seeds').map(o=>o.material));
     for(const m of materials)rimMaterial(m,iris);
-    // The loading pass takes care of the ocean. Upload later generated
+    // The loading pass takes care of the first bank. Upload later generated
     // pictures a frame apart while the player is crossing.
     for(const m of materials)for(const uniform of Object.values(m.uniforms)){
       const tx=uniform.value;
       if(tx?.isTexture&&!textures.has(tx)){
         textures.add(tx);
-        if(map&&renderer?.initTexture){yield;renderer.initTexture(tx)}
+        if(loaded&&renderer?.initTexture){yield;renderer.initTexture(tx)}
       }
     }
-    return {draw,edge};
+    return {draw,edge,welcome};
   }
-  function prepare(map,whole=false){
+  function prepare(map,world,whole=false){
     if(shown[map])return;
-    const job=jobs[map]??=build(map);
+    const job=jobs[map]??=build(map,world);
     do{
       const {done,value}=job.next();
       if(done){shown[map]=value;jobs[map]=null}
     }while(whole&&!shown[map]);
   }
-  let active;
+  let active,loaded=false;
   return {
     update(s,quality){
       const {time}=s.world,map=s.view;
       if(!shown[map]){
         for(let i=0;i<views.length;i++)if(i!==map&&views[i])retire(i);
-        prepare(map,true);
+        prepare(map,s.world,true);
       }
+      loaded=true;
       const home=shown[map];
       stage.visible=s.reveal>0;
       interior.visible=stage.visible&&s.eye.z<l.depth&&inSight(l,l.depth,s.eye,s.gaze);
@@ -97,17 +99,16 @@ function portal(root,l,u,renderer){
         const far=Math.hypot(Math.max(1.05,l.radius+.24)+Math.abs(x),Math.max(l.y-l.floor+y,1.55,l.height-l.y+.22));
         iris.value.set(x,y,s.reveal*(far+.12),time);
         home.edge.visible=s.reveal<1;
-        home.draw(true,quality,s);
+        home.welcome(s);home.draw(true,quality,s);
       }
       if(s.phase==='crossing'){
         const next=(map+1)%12;
         for(let i=0;i<views.length;i++)if(views[i]&&i!==map&&i!==next)retire(i);
-        prepare(next);
+        prepare(next,s.world);
       }
     },
     dispose(){
       for(const job of jobs)job?.return();
-      for(const material of warm)material.dispose();
       u.cloudy.value.dispose();
       u.frozen?.value.dispose();
     },
