@@ -1,21 +1,8 @@
 import { workingSpan,paths } from './approaches.js';
 import { V,clamp,ease } from './layout.js';
-import { chain,sampleLink } from './links.js';
-import { fern,sampleFern } from './fern.js';
-import { rope,sampleRope } from './rope.js';
-import { stones,sampleStones } from './stones.js';
-import { fan,sampleFan } from './fan.js';
-import { winder,sampleMat } from './winder.js';
-import { zipline } from './zip.js';
-import { boat } from './boat.js';
-import { vines } from './vine.js';
-import { scales } from './scales.js';
-import { wheels,samplePetals } from './wheels.js';
-import { drawbridge,sampleDraw } from './drawbridge.js';
-
+import { sampleLink } from './links.js';
+import { kindOf,mount } from './spans.js';
 const steps=72;
-// Spans with their own way to play, which are never timber on a rest.
-const own=new Set(['link','frond','draw','ferry','petals','swing','ledge','rope','stones','fan','mat','zip']);
 
 // Precompute an arc-length table. Rendering,
 // walking, grasp tests and landing all query the same centre line.
@@ -42,7 +29,7 @@ export function graph(layout,level) {
   });
   const pieces=[];
   for(const edge of edges){
-    if(edge.gap || own.has(edge.kind) || level.scales) continue;
+    if(edge.kind!=='log') continue;
     const base=edge.center.clone();
     // Contact pickup needs a reachable rest even for the first long log.
     base.set(layout.stageX,y-.225,layout.depth/2);
@@ -50,27 +37,9 @@ export function graph(layout,level) {
       near:null,held:0,settle:0,returning:false,home:true,cool:0});
   }
   for(const p of pieces){p.scale=p.restScale=1;p.focus=0;p.rest=p.rotation}
-  const frond=level.fern&&fern(layout,nodes[0],nodes.at(-1));
-  if(frond)edges[0].live=(u,out)=>sampleFern(frond,u,out);
-  const line=level.rope&&rope(layout,nodes[0],nodes.at(-1));
-  if(line)edges[0].live=(u,out)=>sampleRope(line,u,out);
-  const caps=level.stones&&stones(layout,nodes[0],nodes.at(-1)),ribs=level.fan&&fan(layout,nodes[0],nodes.at(-1)),mat=level.winder&&winder(layout,nodes[0],nodes.at(-1));
-  if(caps)edges[0].live=(u,out)=>sampleStones(caps,u,out);
-  if(ribs)edges[0].live=(u,out)=>sampleFan(ribs,u,out);
-  if(mat)edges[0].live=(u,out)=>sampleMat(mat,u,out);
-  const draw=level.draw&&drawbridge(layout,nodes[0],nodes.at(-1));
-  if(draw)edges[0].live=(u,out)=>sampleDraw(draw,u,out);
-  const weights=level.scales&&scales(layout,nodes[0],nodes[1]);
-  if(weights){
-    const e=edges[1];e.linked=true;
-    e.live=(u,out)=>{out.lerpVectors(e.start,e.end,u);out.y-=(.05+.004*e.load)*Math.sin(Math.PI*u);return out};
-  }
-  const parts=kind=>edges.filter(e=>e.kind===kind).map(edge=>({edge,start:edge.start,end:edge.end}));
-  const turning=level.wheels&&wheels(layout,parts('petals'),level.wheels);
-  for(const part of turning?.parts??[])part.edge.live=(u,out)=>samplePetals(part,u,out);
-  return paths({nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vines(layout,parts('swing'),level.vine),
-    scales:weights,wheels:turning,fern:frond,rope:line,draw,stones:caps,fan:ribs,winder:mat,zip:level.zip&&zipline(layout,nodes[0],nodes.at(-1)),boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
-    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)},layout);
+  const t=paths({nodes,edges,pieces,last:nodes.length-1},layout);
+  t.row=kindOf(level)?[mount(layout,level,t)]:[];
+  return t;
 }
 
 // The vertex shader flexes along local Z.

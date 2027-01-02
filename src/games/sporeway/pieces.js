@@ -3,26 +3,11 @@ import { steady } from './wind.js';
 import { transition } from './landscape.js';
 import { V,ease } from './layout.js';
 import { Clay,group } from './craft.js';
-import { linkage } from './linkage.js';
-import { frond } from './frond.js';
-import { coracle } from './coracle.js';
-import { peapod } from './peapod.js';
-import { balance } from './balance.js';
-import { daisies } from './daisies.js';
-import { bascule } from './bascule.js';
 import { docks } from './docks.js';
-import { tightrope } from './tightrope.js';
-import { popups } from './popups.js';
-import { plume } from './plume.js';
-import { snail } from './snail.js';
-import { lift } from './lift.js';
 import { carved } from './joinery.js';
 import { blade,stump } from './parts.js';
 import { trunk } from './trunk.js';
 
-// How each kind of crossing is drawn. Plain timber is the fallen log.
-const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle],['wheels',daisies],
-  ['scales',balance],['vine',peapod],['rope',tightrope],['stones',popups],['fan',plume],['winder',snail],['zip',lift]];
 export function construction(root,u){
   let track,stage,reed,rack,links,banks;
   function rebuild(s){
@@ -32,7 +17,7 @@ export function construction(root,u){
     }
     stage=group(root);track=s.track;
     reed=null;
-    links=(puzzles.find(([key])=>track[key])?.[1]??trunk)(stage,s,u);banks=docks(stage,s,u);
+    links=(track.row[0]?.spec.draw??trunk)(stage,s,u);banks=docks(stage,s,u);
     const l=s.layout;
     // Everything loose waits on a stump. Those of one height share a model.
     const bark=carved(steady(u)).mat,cut=new Map(),stand=(p,r,rest)=>{

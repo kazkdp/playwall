@@ -2,18 +2,7 @@ import { advanceLight } from './daylight.js';
 import { V,clamp,ease } from './layout.js';
 import { levels,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,supported } from './track.js';
-import { link } from './links.js';
-import { unroll } from './fern.js';
-import { unwind } from './rope.js';
-import { sail,hopIn } from './boat.js';
-import { swing } from './vine.js';
-import { weigh } from './scales.js';
-import { spin } from './wheels.js';
-import { pop } from './stones.js';
-import { sweep } from './fan.js';
-import { wind } from './winder.js';
-import { glide } from './zip.js';
-import { draw } from './drawbridge.js';
+import { hopIn } from './boat.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather } from './landscape.js';
 import { squeeze,passes,mingle,vacate,center,shape,height } from './berths.js';
@@ -26,9 +15,6 @@ import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 const ahead=V(),tmp=V(),target=V();
 const foot=V(),rim=V();
 const empty=[];
-// How the hands play each kind of crossing. The others are built from timber.
-const plays=[['chain',link],['fern',unroll],['rope',unwind],['draw',draw],['boat',sail],['wheels',spin],
-  ['scales',weigh],['vine',swing],['stones',pop],['fan',sweep],['winder',wind],['zip',glide]];
 function actor(id,type,entry){
   // Roll once per trip. The visual load never changes the puzzle mass.
   const roll=Math.random(),pack=roll<.35?0:roll<.60?1:roll<.75?2:roll<.90?3:4;
@@ -539,7 +525,7 @@ function tick(s,dt){
   const call=delay-(s.level===0?.66:.94);
   if(old<call && s.clock>=call) s.emit('call',s.track.exit.start);
   for(const h of s.palms){claim(s,h);pick(s,h)}
-  (plays.find(([key])=>s.track[key])?.[1]??construct)(s,dt);
+  (s.track.row[0]?.spec.play??construct)(s,dt);
   for(const h of s.palms)ferry(s,h,dt);
   if(s.clock>s.nextHint){
     s.nextHint+=5;

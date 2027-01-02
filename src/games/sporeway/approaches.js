@@ -1,3 +1,4 @@
+import { spans,kindOf } from './spans.js';
 import { V } from './layout.js';
 import { CUT,GREEN,BRASS } from './joinery.js';
 import { TREAD,SEAT } from './parts.js';
@@ -6,18 +7,7 @@ import { TREAD,SEAT } from './parts.js';
 // within this interval about the player's shoulder, in crossing space.
 export function workingSpan(l,def){
   const mid=l.depth/2;
-  let back=.41,ahead=.60;
-  if(def.scales){back=.112;ahead=l.span/2}
-  else if(def.zip){back=.11;ahead=l.span/2}
-  else if(def.rope){back=.21;ahead=.53}
-  else if(def.fern){back=.18;ahead=.56}
-  else if(def.fan||def.draw)back=ahead=.41;
-  else if(def.winder){back=l.span/2;ahead=.43}
-  else if(def.wheels){back=.42;ahead=.59}
-  else if(def.vine){back=.37;ahead=.60}
-  else if(def.boat){back=.31;ahead=.59}
-  else if(def.stones){back=.37;ahead=.55}
-  else if(!def.links)back=ahead=l.span/2;
+  const {back=Infinity,ahead=Infinity}=spans[kindOf(def)]??{};
   const low=Math.max(l.sill,mid-back),high=Math.min(l.depth-l.sill,mid+ahead);
   return {low,high};
 }
