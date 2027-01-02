@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMeter, gpuTimer, lines, COLS, ROWS } from '../src/readout.js';
-import { edges, oneWorld, readoutWanted, sharpness } from '../src/testing.js';
+import { edges, readoutWanted, sharpness } from '../src/testing.js';
 
 const run = (meter, n, gap, f, place, t = { now: 0 }) => { for (let i = 0; i < n; i++) meter.frame(t.now += gap, 72, { js: 1, draw: 1, gpu: 0, moving: false, ...f }, place); return t; };
 
@@ -51,11 +51,4 @@ test('one switch turns it all off', () => {
   for (const s of ['', '?edges=', '?edges=5', '?edges=x']) assert.equal(edges(win(s)), .3);
   assert.equal(edges(win('?edges=1'), false), .3);
   assert.equal(sharpness(win('?sharp=1.2')), 1.2); assert.equal(sharpness(win('?sharp=9')), 1.4); assert.equal(sharpness(win('?sharp=1.2'), false), 1.4);
-});
-
-test('one world only when the visit asks for it, and never in the store build', () => {
-  const at = search => ({ location: { search } });
-  assert.equal(oneWorld(at('')), false);
-  assert.equal(oneWorld(at('?worlds=1')), true);
-  assert.equal(oneWorld(at('?worlds=1'), false), false);
 });

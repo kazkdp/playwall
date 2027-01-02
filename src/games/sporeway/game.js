@@ -1,12 +1,13 @@
 import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
-import { audioOut,disposeGame,oneWorld } from '../kit.js';
+import { audioOut,disposeGame } from '../kit.js';
 import { group } from './craft.js';
-import { V,survey,furnitureInGlass,viewer,clamp,ease } from './layout.js';
+import { V,survey,turned,furnitureInGlass,viewer,clamp,ease } from './layout.js';
 import { simulation,advance,start } from './simulation.js';
 import { construction } from './pieces.js';
 import { maps,transition } from './landscape.js';
 import { woodland } from './woodland.js';
+import { harbour } from './harbour.js';
 import { travellers } from './travellers.js';
 import { scares } from './scares.js';
 import { swayUniforms,bendBridge } from './wind.js';
@@ -24,16 +25,19 @@ export default {
     const inverse=new Matrix4().copy(root.matrixWorld).invert();
     const eye=head?head.getWorldPosition(V()).applyMatrix4(inverse):V(0,.19,.97);
     const boxes=furnitureInGlass(room?.furniture?.()??[],inverse);
-    const layout=survey(PW,PH,eye,space?.()??{},boxes,z);
+    const layout=turned(survey(PW,PH,eye,space?.()??{},boxes,z));
+    root.position.z+=layout.depth;root.rotation.y=Math.PI;
+    root.updateWorldMatrix(true,false);
+    const transient=group(root);
     const uniforms={...skyUniforms(),clock:{value:0},night:{value:0},harvest:{value:0},welcome:{value:0}};
-    const audioBus=audio(audioOut),mask=cutout(world),fx=effects(root);
+    const audioBus=audio(audioOut),mask=cutout(world),fx=effects(transient);
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
       if(state.level && (event==='snap'||event==='click'))for(const a of state.folk)
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
     });
-    const groves=woodland(root,layout,uniforms),bending={...uniforms,...swayUniforms()},bridge=construction(root,bending);
-    const crowd=travellers(root,uniforms),scare=scares(root,uniforms);
+    const groves=woodland(root,layout,uniforms,world?.renderer),bending={...uniforms,...swayUniforms()},bridge=construction(root,bending);
+    const crowd=travellers(root,uniforms),scare=scares(transient,uniforms),port=harbour(root,uniforms);
     const warmMaterials=later(uniforms,bending);
     laterClocks(root,uniforms);
     // These worlds are heavy to draw. A headset that shows 90 pictures a second
@@ -55,10 +59,12 @@ export default {
       lightScene(s,uniforms);
       const progress=s.arrived/s.folk.length;
       const greeting=s.level===0?ease((s.clock-3.58)*3)*ease((4.65-s.clock)*2):0;
-      const last=s.farewell?ease((s.clock-s.farewell)*2.2):0;
-      uniforms.welcome.value=.08+.21*greeting+(.28*progress+.09*s.door+.55*last)*ease((2.8-s.cheer)/1.85);
+      const last=s.reveal;
+      uniforms.welcome.value=.08+.21*greeting+(.28*progress+.09*s.door+.55*last);
       s.detail=.155+.405*quality;
-      groves.update(s,quality,scene);bridge(s,scene);crowd(s,scene);bendBridge(s,root,bending);scare(s);fx.update(s,dt,quality);
+      groves.update(s,quality);port(s);bridge(s,scene);crowd(s);bendBridge(s,root,bending);
+      transient.visible=s.fold>0;
+      scare(s);fx.update(s,dt,quality);
     }
     draw(0);
     // Dev probe for emulator checks, e.g. __sporeway.go(1) for The Rope Walk.
@@ -67,7 +73,7 @@ export default {
     return {
       state,warmMaterials,
       // Words for the readout above the play area (src/readout.js).
-      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}${oneWorld()?', one world':''}`}),
+      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}, ${state.phase}`}),
       opened(){
         if(playing||state.phase==='disposed')return;
         playing=true;audioBus.open();calmScreen(true);

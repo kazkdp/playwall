@@ -6,7 +6,6 @@ import {
   Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, AdditiveBlending,
   Group, Vector3, Color, Shape, ShapeGeometry,
 } from '@iwsdk/core';
-export { oneWorld } from '../testing.js'; // Sporeway's ?worlds=1 speed test
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];

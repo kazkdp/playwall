@@ -13,7 +13,9 @@ import { askew,sunk } from './stones.js';
 import { catches,read } from './hands.js';
 import { component } from './links.js';
 
-const create=(level=0,emit)=>simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level);
+// Interaction fixtures start with the first pair of feet on the leaf.
+const docked=s=>{while(s.phase==='ship')advance(s,1/90);return s};
+const create=(level=0,emit)=>docked(simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level));
 const no=name=>levels.findIndex(l=>l.name===name);
 const run=(s,n,hands=[])=>{for(let i=0;i<n;i++) advance(s,1/45,hands)};
 // Carry a piece by one end to a joint and never open the hand near it.
@@ -98,7 +100,7 @@ const sailAll=s=>{
 };
 // Hold a petal and walk the hand round the flower by an angle.
 const turn=(s,f,by,frames=70)=>{
-  const {roll}=s.track.wheels,r=roll?f.reach+.02:.13,q=.4+f.angle;
+  const {roll}=s.track.wheels,r=roll?f.reach+.02:Math.min(f.reach+.01,.13),q=.4+f.angle;
   const at=t=>{const a=q+by*t;return f.c.clone().add(roll?V(r*Math.sin(a),r*Math.cos(a),0):V(r*Math.sin(a),.01,r*Math.cos(a)))};
   run(s,2,[hand(at(0))]);run(s,2,[hand(at(0),true)]);assert.ok(f.held);
   for(let i=1;i<=frames;i++)run(s,1,[hand(at(i/frames),true)]);
@@ -236,7 +238,7 @@ test('ordered scouts queue without overlap at the edge and progress to level two
   const s=create();run(s,320);
   const f=s.folk;
   for(let j=1;j<f.length;j++)assert.ok(f[j-1].p.distanceTo(f[j].p)>.07);
-  build(s);run(s,920);assert.equal(s.level,1);
+  build(s);run(s,1520);assert.equal(s.level,1);
 });
 test('swept palm contacts, inverted palm rejection, group carrying and tracking loss',()=>{
   const s=create(),p=V(.16,.01,.9),h=s.palms[0];
@@ -284,8 +286,8 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
         first.map(({id,type,pack})=>[id,type,pack]));
     }
     const time=world.time;
-    let dock;
-    for(let j=0;j<300 && s.level===i;j++){
+    const phases=new Set();
+    for(let j=0;j<1850 && s.level===i;j++){
       const {x,y,dark,rain}=world.light;
       advance(s,1/90);pose(s);
       const next=transition(s);
@@ -301,13 +303,14 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
       }
       assert.equal(next.departure,s.layout.y);assert.equal(next.destination,s.layout.y);
       assert.equal(s.track.entry.end.y,s.layout.y);assert.equal(s.track.exit.start.y,s.layout.y);
-      dock=next;
+      phases.add(s.phase);
     }
     assert.equal(s.world,world);
     assert.ok(world.time>time+3 && s.clock<.02);
     assert.equal(s.arrived,0);
-    // Every crossing ends in the veil that hides the change of valley.
-    assert(dock.mist>.99);
+    // The next ship comes with the window completely closed.
+    for(const step of ['fold','wait','open','enter','close','next','ship'])assert(phases.has(step),step);
+    assert.equal(s.phase,'ship');assert.equal(s.reveal,0);
   }
   assert.equal(s.level,0);
   assert.equal(world.map,0);
@@ -330,7 +333,7 @@ test('a retired simulation stops moving and a fresh game owns independent state'
   const t=s.clock;run(s,70);assert.equal(s.clock,t);
   const fresh=create();
   assert(fresh.world.villages.every(v=>!v.celebrated && !v.residents.length));
-  assert.equal(fresh.clock,0);assert.equal(fresh.folk[0].mode,'walk');
+  assert(fresh.clock<.02);assert.equal(fresh.folk[0].mode,'walk');
 });
 
 test('a held board can support a walker before release, removing it triggers a safe descent',()=>{
@@ -375,11 +378,10 @@ test('a hand beside the gap can carry the queue before the leaf grows',()=>{
   assert.ok(boarded && !gap.assist);assert.ok(a.edge===s.track.edges[2]);
 });
 
-test('the log is inert during its reveal and a stationary pinch never solves it',()=>{
+test('the log works at scout touchdown and a stationary pinch never solves it',()=>{
   for(const duration of [12,23,45]){
     const s=create(),p=s.track.pieces[0],h=hand(p.base.clone(),true,'left',V(0,-1,0));
-    run(s,153);run(s,3,[h]);assert.equal(p.held,0);
-    run(s,50);run(s,duration,[h]);assert.ok(p.held);
+    assert(s.ship.leaving===0);run(s,duration,[h]);assert.ok(p.held);
     assert.ok(!p.near && !p.slot && p.pos.distanceTo(p.base)<.001);
     run(s,25);assert.ok(!p.slot && p.home);
   }
@@ -493,8 +495,8 @@ test('the entire party can be pinched across either way round without moving any
       assert.equal(a.edge,s.track.exit);
       assert(s.track.pieces.every(p=>p.home&&!p.held&&!p.slot));
     }
-    for(let i=0;i<300 && s.phase!=='celebrate';i++)run(s,1);
-    assert.equal(s.arrived,s.folk.length);assert.equal(s.phase,'celebrate');
+    for(let i=0;i<300 && s.phase!=='wait';i++)run(s,1);
+    assert.equal(s.arrived,s.folk.length);assert.equal(s.phase,'wait');
   }
 });
 
@@ -558,8 +560,9 @@ for(const [name,first,bank,boarding,arrivalHall,doorMesh] of [
   ['Bluebell Hollow',2,'Hollow','Fallen bell','Bulb home','Hollow door'],
   ['Dandelion Meadow',3,'Meadow','Hollow stalk','Golden bud','Meadow door'],
   ['Lantern Grove',4,'Grove','Red toadstool','Lantern village','Grove door'],
+  ['Frostlight Lake',5,'Frost','Frozen wave','Ice home','Frost door'],
 ]){
-test(`${name} keeps both shelves on the sockets and a clear arch to the final footstep`,async()=>{
+test(`${name} keeps the home shelf on its socket and a clear arch to the final footstep`,async()=>{
   const {woodland}=await import('./woodland.js');
   const layouts=[[-1,1.22,2.8],[1,1.22,2.8]];
   for(const [side,width,z1] of layouts){
@@ -567,34 +570,36 @@ test(`${name} keeps both shelves on the sockets and a clear arch to the final fo
     const root=new Group(),banks=woodland(root,l,{});
     for(let level=first;level<first+5;level++){
       const s=simulation(l,()=>{},level);
-      s.world.time=s.clock=5;
+      s.world.time=s.clock=5;s.reveal=1;
       banks.update(s,1,transition(s));root.updateMatrixWorld(true);
-      for(const [arrival,stage] of root.children.entries()){
+      assert.equal(root.children.length,1);
+      assert(!root.getObjectByName(boarding));
+      for(const stage of root.children){
         const lip=stage.getObjectByName(bank+' lip'),back=stage.getObjectByName(bank+' shelf');
         const ground=stage.getObjectByName(bank+' foothold');
-        const p=arrival?s.track.exit.start:s.track.entry.end;
+        const p=s.track.exit.start;
         for(const [mesh,lower,upper] of [[lip,0,l.sill],[back,-.82,0],[ground,0,l.sill-.005]]){
           mesh.geometry.computeBoundingBox();
           const box=mesh.geometry.boundingBox;
           assert(box.min.z>=lower-1e-6&&box.max.z<=upper+1e-6);
         }
-        const distance=arrival?.18:.71;
+        const distance=.18;
         for(let j=0;j<=20;j++){
           const z=(l.sill-.005)-(l.sill-.005+distance)*j/20;
-          const ray=new Raycaster(V(p.x,p.y+.125,arrival?l.depth-z:z),V(0,-1,0));
+          const ray=new Raycaster(V(p.x,p.y+.125,l.depth-z),V(0,-1,0));
           const hit=ray.intersectObjects([lip,back])[0];
           assert(hit&&Math.abs(hit.distance-.125)<1e-6);
         }
-        const grove=stage.getObjectByName(arrival?arrivalHall:boarding);
+        const grove=stage.getObjectByName(arrivalHall);
         const lift=grove.material.uniforms.lift?.value??0;
         assert(Math.abs(grove.getWorldPosition(V()).y+lift-p.y)<1e-6);
         // Probe the fixed arch across the width and height of a traveller.
         const offsets=[-.038,0,.038];
         for(const offset of offsets)for(const h of [.006,.055,.103]){
-          const ray=new Raycaster(V(l.x+offset,l.y+h,arrival?l.depth:0),V(0,0,arrival?1:-1));
+          const ray=new Raycaster(V(l.x+offset,l.y+h,l.depth),V(0,0,1));
           const hit=ray.intersectObject(grove)[0];
           assert(!hit || hit.distance>distance);
-          if(arrival)assert(hit && hit.distance<.32);
+          assert(hit && hit.distance<.32);
         }
       }
     }
@@ -605,7 +610,7 @@ test(`${name} keeps both shelves on the sockets and a clear arch to the final fo
 test(`the ${name} door clears an arriving traveller and closes after they enter`,async()=>{
   const {woodland}=await import('./woodland.js');
   const s=create(first),l=s.layout,root=new Group(),banks=woodland(root,l,{});
-  run(s,200);
+  s.folk.length=1;run(s,200);
   const a=s.folk[0],front=s.track.exit.start,from=top(a),to=front.clone().add(V(0,a.cap+.026,0));
   const sampleDoor=()=>{
     banks.update(s,.4,transition(s));
@@ -619,14 +624,17 @@ test(`the ${name} door clears an arriving traveller and closes after they enter`
   run(s,6,[pinch(s,from)]);movePinch(s,from,to);
   run(s,1,[pinch(s,to,false)]);
   let samples=0;
-  for(let i=0;i<160&&a.mode!=='done';i++){
+  for(let i=0;i<150&&s.phase!=='wait';i++)run(s,1);
+  assert.equal(s.phase,'wait');assert(closed());assert(a.p.z<l.depth);
+  run(s,1,[hand(s.origin)]);
+  for(let i=0;i<160&&!a.inside;i++){
     run(s,1);
-    if(a.p.z<l.depth-.035)continue;
+    if(a.p.z<l.depth-.035||a.p.z>l.depth+.2)continue;
     for(const door of sampleDoor())assert(door.max.x<a.p.x-.037||door.min.x>a.p.x+.037);
     samples++;
   }
   assert(samples>10 && s.arrived===1);
-  run(s,100);
+  run(s,48);
   assert(closed());
   banks.dispose();
 });
@@ -635,25 +643,25 @@ test(`the ${name} door clears an arriving traveller and closes after they enter`
 test('a bank is left out only when its whole window is behind the player',async()=>{
   const {woodland}=await import('./woodland.js');
   const s=create(0),root=new Group(),banks=woodland(root,s.layout,{});
-  s.world.time=6;
+  s.world.time=6;s.reveal=1;
   const shown=(eye,gaze)=>{
     s.eye.copy(eye);s.gaze=gaze?.normalize();banks.update(s,1,transition(s));
     return root.children.map(stage=>stage.children[0].visible);
   };
   const middle=V(0,.2,1),d=s.layout.depth;
-  assert.deepEqual(shown(middle),[true,true]);
-  assert.deepEqual(shown(middle,V(0,0,-1)),[true,false]);
-  assert.deepEqual(shown(middle,V(0,-.4,1)),[false,true]);
+  assert.deepEqual(shown(middle),[true]);
+  assert.deepEqual(shown(middle,V(0,0,-1)),[false]);
+  assert.deepEqual(shown(middle,V(0,-.4,1)),[true]);
   // Looking along the crossing, or down at the pieces, both edges count.
-  assert.deepEqual(shown(middle,V(-1,0,0)),[true,true]);
-  assert.deepEqual(shown(V(0,.2,d/2),V(0,-1,0)),[true,true]);
+  assert.deepEqual(shown(middle,V(-1,0,0)),[true]);
+  assert.deepEqual(shown(V(0,.2,d/2),V(0,-1,0)),[true]);
   // No spot and turn of the head hides a point of glass inside the view.
   for(let i=0;i<400;i++){
     const eye=V(1.3*Math.sin(i*2.4),.5*Math.sin(i*1.3),d*((i*.618)%1)*.96+.03);
     const gaze=V(Math.sin(i*.7),.7*Math.sin(i*1.9),Math.cos(i*.7)).normalize();
     const seen=shown(eye,gaze.clone());
-    for(const [k,z] of [0,d].entries())for(let j=0;j<60&&!seen[k];j++){
-      const p=V(.95*Math.sin(j*2.4),s.layout.floor+2.3*((j*.618)%1),z).sub(eye).normalize();
+    for(let j=0;j<60&&!seen[0];j++){
+      const p=V(.95*Math.sin(j*2.4),s.layout.floor+2.3*((j*.618)%1),d).sub(eye).normalize();
       assert(p.dot(gaze)<Math.cos(Math.PI/3));
     }
   }
@@ -663,7 +671,7 @@ test('a bank is left out only when its whole window is behind the player',async(
 test('a recentre of the room never hides the world in front of the player',async()=>{
   const {viewer}=await import('./layout.js'),{woodland}=await import('./woodland.js');
   const s=create(14),scene=new Group(),root=new Group(),head=new Group();
-  s.world.map=2;s.world.time=6;scene.add(root,head);root.position.set(.3,1.4,-.8);root.rotation.y=.4;
+  s.world.map=2;s.world.time=6;s.reveal=1;scene.add(root,head);root.position.set(.3,1.4,-.8);root.rotation.y=.4;
   const banks=woodland(root,s.layout,{}),d=s.layout.depth;
   // three.js looks down -Z, a plain Group's lookAt turns +Z: look the other way.
   const look=(from,to)=>{
@@ -676,13 +684,14 @@ test('a recentre of the room never hides the world in front of the player',async
   for(const turn of [0,.9,2.3,Math.PI,-1.7]){
     // The wall keeps its spot in the room, so its coordinates change.
     root.rotation.y=.4+turn;root.position.set(Math.sin(turn),1.4,turn);
-    assert.deepEqual(look(V(0,.2,d*.45),V(0,.1,d)),[false,true]);
-    assert.deepEqual(look(V(0,.2,d*.55),V(0,.1,0)),[true,false]);
+    assert.deepEqual(look(V(0,.2,d*.45),V(0,.1,d)),[true]);
+    assert.deepEqual(look(V(0,.2,d*.55),V(0,.1,0)),[false]);
   }
   banks.dispose();
 });
 
-test('room flights stay above the crossing, clear the eye and hands, and retire on replay',async()=>{
+test('the departure seed flight stays clear and retires, but is never built for play',async()=>{
+  const {roomSeeds,noPoses}=await import('./clocks.js');
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){
     const l=survey(1.22,.75,V(.13*side,.2,.93),{floorY:-1.25,z1:side<0?.59:3,scanned:true});
@@ -692,11 +701,17 @@ test('room flights stay above the crossing, clear the eye and hands, and retire 
       root.updateMatrixWorld(true);
     };
     s.world.time=6;draw();
-    const room=root.getObjectByName('Room seeds');
+    assert(!root.getObjectByName('Room seeds'));
+    // Exercise the retained departure asset in isolation.
+    const front=new Group(),bank=new Group();
+    front.position.y=l.y;front.scale.x=l.sign;
+    const flight=roomSeeds(front,bank,{poses:{value:noPoses()}},{},l,{x:Math.abs(l.x)-1.02,y:.8,z:-1.3,w:.47});
+    const room=front.getObjectByName('Room seeds');
+    const fly=()=>{flight(s,s.world.time%18);front.updateMatrixWorld(true)};
     const poses=room.material.uniforms.poses.value;
     const p=V(),h=s.palms[0],flying=new Set();
     for(let frame=0;frame<=140;frame++){
-      s.world.time=8+frame*.05;draw();
+      s.world.time=8+frame*.05;fly();
       if(!room.visible)continue;
       for(let i=0;i<3;i++){
         p.setFromMatrixPosition(poses[i]).applyMatrix4(room.matrixWorld);
@@ -706,18 +721,19 @@ test('room flights stay above the crossing, clear the eye and hands, and retire 
         flying.add(i);
         for(const target of [s.eye,h.p]){
           h.seen=target===h.p;
-          target.copy(p);draw();
+          target.copy(p);fly();
           assert.equal(poses[i].getMaxScaleOnAxis(),0);
-          s.eye.copy(l.eye);h.seen=false;draw();
+          s.eye.copy(l.eye);h.seen=false;fly();
         }
       }
     }
     assert.equal(flying.size,3);
-    s.world.time=12.3;draw();
+    s.world.time=12.3;fly();
+    s.world.time=17.99;fly();assert(!room.visible);
     const replay=simulation(l,()=>{},7);
     replay.world.time=18;
     banks.update(replay,.4,transition(replay));
-    root.traverseVisible(o=>assert.notEqual(o,room));
+    assert(!root.getObjectByName('Room seeds'));
     banks.dispose();
   }
 });
@@ -1109,6 +1125,22 @@ test('a path of turning pieces meets at every joint and never steps up or down',
   }
 });
 
+test('on a half metre dock the last of twenty wait aboard until the queue advances',()=>{
+  const l=survey(1.22,.75,V(-.1,.2,.97),{scanned:true,z1:1.69});
+  const s=simulation(l,()=>{},no('The Great Migration'));
+  run(s,550);
+  assert.equal(l.roomLength,.5);
+  assert(s.folk.some(a=>a.mode==='aboard')&&!s.ship.leaving);
+  build(s);
+  for(let i=0;i<4000&&s.phase!=='wait';i++)run(s,1);
+  assert.equal(s.phase,'wait');assert.equal(s.arrived,20);
+  assert.equal(s.ship.scale,0);
+  run(s,1,[hand(s.origin)]);
+  assert.equal(s.phase,'open');
+  for(let i=0;i<12*45&&s.phase!=='next';i++)run(s,1);
+  assert.equal(s.phase,'next');assert(s.folk.every(a=>a.inside));
+});
+
 test('a short crossing still works for everything that turns or swings',()=>{
   const layout=survey(1.22,.75,V(-.08,.16,.95),{floorY:-1.25,scanned:true,z1:3},[{min:V(-1,-1,.78),max:V(1,1,2)}]);
   assert.ok(layout.compact);
@@ -1316,18 +1348,18 @@ test('turning pieces and hanging boats take a dropped traveller too',()=>{
 
 test('the next valley is grown in small parts before anyone needs it',async()=>{
   const {woodland}=await import('./woodland.js');
-  const s=create(0),root=new Group(),banks=woodland(root,s.layout,{});
+  const s=simulation(survey(1.22,.75,V(0,.2,.97))),root=new Group(),banks=woodland(root,s.layout,{});
   const names=()=>{const found=[];root.traverse(o=>{if(o.isMesh&&o.name)found.push(o.name)});return found};
   const draw=()=>banks.update(s,1,transition(s));
   draw();const ocean=names();
   draw();assert.deepEqual(names(),ocean);
-  s.arrived=1;draw();assert(names().length<ocean.length+4);
+  docked(s);draw();assert(names().length<ocean.length+4);
   for(let i=0;i<200;i++)draw();
   const grown=names();
   assert(grown.includes('Hive sky')&&!grown.includes('Hollow sky'));
   start(s,1);draw();assert.deepEqual(names(),grown);
   // Jumping ahead to a valley that is only half grown finishes it at once.
-  s.arrived=1;draw();draw();start(s,2);draw();
+  docked(s);draw();draw();start(s,2);draw();
   const all=names();draw();assert.deepEqual(names(),all);
   assert(all.includes('Hollow door'));
   banks.dispose();

@@ -1,4 +1,4 @@
-import { MeshBasicMaterial,EqualStencilFunc,ReplaceStencilOp } from 'three';
+import { EqualStencilFunc,Vector4 } from 'three';
 import { group } from './craft.js';
 import { lilyOcean } from './ocean.js';
 import { cloudMap } from './ocean-light.js';
@@ -7,17 +7,15 @@ import { dandelionMeadow } from './meadow.js';
 import { honeycombHeights } from './hive.js';
 import { lanternGrove } from './grove.js';
 import { frostlightLake } from './frost.js';
-import { V,ease } from './layout.js';
+import { V } from './layout.js';
 import { mapFor,nextLevel } from './landscape.js';
-import { lonely } from './lonely.js';
-import { oneWorld } from '../kit.js';
+import { windowMask,rippleEdge,rimMaterial } from './ripple.js';
 
 // One for each entry of `maps`, in the same order.
 const worlds=[lilyOcean,honeycombHeights,bluebellHollow,dandelionMeadow,lanternGrove,frostlightLake];
 
 // Is any part of the window at depth z within 75 degrees of the gaze? Each
-// eye of the headset sees about 55, so a bank is only left out once it is
-// well behind the player. That halves the frame on most crossings.
+// eye sees about 55. Keep a margin when looking along the glass.
 const probe=V();
 function inSight(l,z,eye,gaze){
   if(!gaze)return true;
@@ -28,55 +26,72 @@ function inSight(l,z,eye,gaze){
   }
   return false;
 }
-// Front-facing, parallel apertures in opposite directions cannot overlap
-// on a view ray from between them. Each writes ONLY bit 7. Behind either
-// portal its whole recessed layer is culled.
-function portal(root,l,b,u,alone=false){
-  const stage=group(root,0,0,b?l.depth:0);
-  if(b) stage.rotation.y=Math.PI;
-  const interior=group(stage);
-  const mask=new MeshBasicMaterial({
-    colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:128,
-    stencilWriteMask:128,stencilZPass:ReplaceStencilOp});
-  const test=alone?{}:{stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
-  const jobs=[],shown=[];
-  // One small part of a world, or all that is left of it.
-  function build(map,whole){
-    const job=jobs[map]??=worlds[map](stage,interior,l,b,u,mask,test);
+// Only the arrival bank exists. World generators keep their departure
+// branches until the room version has been tried on a headset.
+function portal(root,l,u,renderer){
+  const stage=group(root,0,0,l.depth),interior=group(stage);
+  stage.name='Hidden world';stage.rotation.y=Math.PI;stage.visible=false;
+  const iris={value:new Vector4()},mask=windowMask(iris);
+  const test={stencilWrite:true,stencilRef:128,stencilFunc:EqualStencilFunc,stencilFuncMask:128,stencilWriteMask:0};
+  const jobs=[],shown=[],textures=new Set();
+  function* build(map){
+    // Each generator owns its opening, even when a developer jump
+    // interrupts a partially prepared world. Only the material is shared.
+    const view={material:mask};
+    const draw=yield* worlds[map](stage,interior,l,true,u,view,test);
+    const {opening,front}=view,edge=rippleEdge(opening,iris);
+    const materials=new Set(front.children.map(o=>o.material));
+    for(const m of materials)rimMaterial(m,iris);
+    // The loading pass takes care of the ocean. Upload later generated
+    // pictures a frame apart while the player is crossing.
+    for(const m of materials)for(const uniform of Object.values(m.uniforms)){
+      const tx=uniform.value;
+      if(tx?.isTexture&&!textures.has(tx)){
+        textures.add(tx);
+        if(map&&renderer?.initTexture){yield;renderer.initTexture(tx)}
+      }
+    }
+    return {draw,edge};
+  }
+  function prepare(map,whole=false){
+    if(shown[map])return;
+    const job=jobs[map]??=build(map);
     do{
       const {done,value}=job.next();
-      if(done){shown[map]=value;if(alone)lonely(interior.children.at(-1),stage.children.at(-1),l,mask)}
+      if(done){shown[map]=value;jobs[map]=null}
     }while(whole&&!shown[map]);
   }
+  let active;
   return {
-    // True while there was still something to do.
-    prepare(map){
-      if(shown[map])return false;
-      build(map,false);return true;
-    },
     update(s,quality){
       const {map,time}=s.world;
-      if(!shown[map])build(map,true);
-      shown.forEach((world,i)=>world(i===map,quality,s));
-      const k=ease((time-(b?3.06:0))/.78);
-      stage.visible=k>.004;
-      stage.scale.setScalar(Math.max(.001,k));
-      interior.visible=(alone||(b?s.eye.z<l.depth:s.eye.z>0))&&inSight(l,b?l.depth:0,s.eye,s.gaze);
+      if(!shown[map])prepare(map,true);
+      const home=shown[map];
+      stage.visible=s.reveal>0;
+      interior.visible=stage.visible&&s.eye.z<l.depth&&inSight(l,l.depth,s.eye,s.gaze);
+      if(active&&(!stage.visible||active!==home)){active.draw(false,quality,s);active=null}
+      if(stage.visible){
+        active=home;
+        const x=l.sign*s.origin.x,y=s.origin.y-l.y;
+        const far=Math.hypot(Math.max(1.05,l.radius+.24)+Math.abs(x),Math.max(l.y-l.floor+y,1.55,l.height-l.y+.22));
+        iris.value.set(x,y,s.reveal*(far+.12),time);
+        home.edge.visible=s.reveal<1;
+        home.draw(true,quality,s);
+      }
+      if(s.phase==='crossing')prepare(mapFor(nextLevel(s.level)));
+    },
+    dispose(){
+      for(const job of jobs)job?.return();
+      u.cloudy.value.dispose();
+      u.frozen?.value.dispose();
     },
   };
 }
-export function woodland(root,layout,uniforms){
-  // One small noise picture serves every world.
+export function woodland(root,layout,uniforms,renderer){
   const u={...uniforms,veil:{value:0},wind:{value:0},cloudy:{value:cloudMap()}};
-  const a=portal(root,layout,false,u),b=portal(root,layout,true,u,oneWorld());
-  return {update(s,quality,scene){
-    u.veil.value=scene.mist;u.wind.value=s.world.wind;
-    a.update(s,quality);b.update(s,quality);
-    // Once a crossing has its first arrival, the next valley grows a little
-    // each frame, so the change never holds one up.
-    const next=mapFor(nextLevel(s.level));
-    if(s.arrived&&next!==s.world.map)a.prepare(next)||b.prepare(next);
-  },dispose(){
-    u.cloudy.value.dispose();
-  }};
+  const home=portal(root,layout,u,renderer);
+  return {update(s,quality){
+    u.wind.value=s.world.wind;
+    home.update(s,quality);
+  },dispose:home.dispose};
 }

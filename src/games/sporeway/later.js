@@ -11,6 +11,7 @@ import { KNOTS } from './rope.js';
 import { leafy,varnish } from './frond.js';
 import { surface as lacquer } from './coracle.js';
 import { finish } from './joinery.js';
+import { rimMaterial } from './ripple.js';
 import { feather } from './plume.js';
 
 // Every surface that first appears after crossing 1, in the order they come.
@@ -24,14 +25,13 @@ export const later=(u,bridge=u)=>[
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),
+  ...[hiveMaterial,hollowMaterial,hollowPlants,meadowMaterial,groveMaterial,frostMaterial].map(make=>rimMaterial(make(u))),
   frostSky(u),lakeMaterial(u),frostMaterial(u),frostMirror(u),
 ];
 // The clocks have no normals, which makes theirs a different shader from the
-// one the wall would ready. They wait on two bare points that never show.
+// one the wall would ready. They wait on a bare point that never shows.
 export function laterClocks(root,u){
-  for(const room of [false,true]){
-    const bare=new BufferGeometry().setAttribute('position',new BufferAttribute(new Float32Array(3),3));
-    const waiting=new Mesh(bare,clock(u,{},room));
-    waiting.visible=false;root.add(waiting);
-  }
+  const bare=new BufferGeometry().setAttribute('position',new BufferAttribute(new Float32Array(3),3));
+  const waiting=new Mesh(bare,clock(u,{},false));
+  waiting.visible=false;root.add(waiting);
 }
