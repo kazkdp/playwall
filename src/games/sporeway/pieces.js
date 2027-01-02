@@ -19,7 +19,6 @@ import { lift } from './lift.js';
 import { finish } from './joinery.js';
 import { blade,stump } from './parts.js';
 import { trunk } from './trunk.js';
-import { readyTime } from './track.js';
 
 // How each kind of crossing is drawn. Plain timber is the fallen log.
 const puzzles=[['chain',linkage],['fern',frond],['draw',bascule],['boat',coracle],['wheels',daisies],
@@ -55,8 +54,9 @@ export function construction(root,u){
   }
   return (s,scene=transition(s))=>{
     if(track!==s.track) rebuild(s);
-    const k=scene.timber*ease((s.clock-readyTime(s.level)+.62)/.62);
+    const k=scene.timber*(s.phase==='ship'?ease((s.ship.time-2.5)/.62):1);
     stage.visible=k>.001;
+    if(!stage.visible)return;
     links(k);banks(k);
     rack.scale.y=k;rack.position.y=s.layout.floor*(1-k);
     if(reed) reed.visible=!!track.edges[1].assist;

@@ -32,6 +32,14 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   // the pinch and survey furniture at the actual inset lane centre.
   const laneX=sign=>sign<0?-flank:Math.min(flank,Math.max(.08,w*.5-.29));
   const overlaps=(b,x,z0,z1,pad)=> b.max.x>x-pad && b.min.x<x+pad && b.max.z>z0 && b.min.z<z1;
+  // Back edge available along the full width of a room leaf. Ignore a
+  // low table when the lane is high enough to pass over it.
+  function backEdge(x,sign,deck){
+    let limit=(room.z1??2)-glassZ-.08;
+    for(const b of boxes)if(overlaps(b,x-sign*.116,0,limit,.23)&&b.min.y<deck+.37&&b.max.y>deck-.12)
+      limit=Math.min(limit,b.min.z-.025);
+    return limit;
+  }
   let best,score=-Infinity;
   for(const sign of [side,-side]) for(const depth of [reach,reach-.25,reach-.5,1.03]){
     if(depth<.96 || depth>reach+.001) continue;
@@ -41,7 +49,8 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
       if(b.max.y+.17<=high) deck=Math.max(deck,b.max.y+.17);
       else unsafe=true;
     }
-    const rank=depth-(unsafe?10:0)-Math.abs(deck-y)*2+Math.min(.4,Math.abs(x-eye.x))*.65;
+    const canDock=backEdge(x,sign,deck)>=.96*.86+.5;
+    const rank=depth-(unsafe?10:0)-(canDock?0:2)-Math.abs(deck-y)*2+Math.min(.4,Math.abs(x-eye.x))*.65;
     if(rank>score) {best={x,sign,depth,y:deck,unsafe};score=rank}
   }
   if(!best) best={x:laneX(side),sign:side,depth:Math.max(.85,reach),y,unsafe:true};
@@ -58,13 +67,30 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
       }
     }
   }
-  const {x,sign,depth}=best;
+  // Reserve the strip *behind* the room socket too. Keep the original span
+  // whenever a half metre fits. A fully blocked scan is still assisted.
+  const {x,sign}=best;
+  const limit=backEdge(x,sign,best.y),fit=limit-.5;
+  // In a small room use the same compact pocket as an obstructed lane.
+  // An impossible scan keeps the existing minimum and assisted play.
+  if(!best.unsafe&&fit<.96*.86)best.compact=true;
+  const shortest=best.unsafe?.46:best.compact?.54:.96;
+  best.depth=Math.min(best.depth,Math.max(shortest,fit+Math.min(.21,fit*.14/.86)));
+  const {depth}=best;
   const sill=Math.min(.21,depth*.14),span=depth-2*sill;
+  const available=limit-depth+sill;
+  const roomLength=clamp(available,.5,1.05);
   const stageX=best.unsafe?clamp(eye.x,-.18,.18):x-sign*.16;
   const raised=best.unsafe || best.compact || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17) && b.min.y<best.y);
   // A low wall or a child looking up at a tall one gets a root growing
   // down from the opening, without moving the registered wall.
-  return {...best,w,h,sill,span,floor,stageX,raised,glassZ,eye:eye.clone(),
+  return {...best,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
     radius:Math.max(w*.5,flank+.16), height:Math.max(h*.5,Math.abs(best.y)+.17),
-    assist:!room.scanned || best.unsafe || !!best.compact};
+    assist:available<.4999 || !room.scanned || best.unsafe || !!best.compact};
+}
+
+// Survey, furniture and the return ring belong to the glass. From here on
+// the positive crossing axis runs from the room to that glass.
+export function turned(l){
+  return {...l,turned:true,x:-l.x,sign:-l.sign,stageX:-l.stageX,eye:V(-l.eye.x,l.eye.y,l.depth-l.eye.z)};
 }
