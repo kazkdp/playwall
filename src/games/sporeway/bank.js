@@ -1,5 +1,5 @@
 import { Mesh,ReplaceStencilOp,Shape,ShapeGeometry } from 'three';
-import { Clay,group,TAU } from './craft.js';
+import { Clay,group,TAU,paint } from './craft.js';
 import { V } from './layout.js';
 
 // What every world is built from, apart from its plants.
@@ -7,7 +7,7 @@ const {sin,cos,abs,PI}=Math;
 // The cut in the wall that every world looks out of. `bank` lies behind the
 // glass, `front` in the room. Both stay hidden until the world is shown.
 export function aperture(stage,interior,l,home,mask,name){
-  const x=abs(l.x),side=home?-l.sign:l.sign;
+  const x=abs(l.x),side=-l.sign;
   const bank=group(interior,0,l.y,0),front=group(stage,0,l.y,0);
   bank.visible=front.visible=false;
   bank.scale.x=front.scale.x=side;
@@ -35,6 +35,24 @@ export function backdrop(bank,material,name){
   const sky=g.mesh(bank,material);
   sky.name=name+' sky';sky.renderOrder=6;
   return sky;
+}
+// A recessed, lamplit turn at the end of the long shelf. Enclose the last
+// stride on all sides, including for a player looking down into the flower.
+export function passage(bank,x,u,test){
+  const g=new Clay();
+  const arch=(t,z)=>{
+    const a=Math.PI*t;
+    return V(x-.133*cos(a),.049+.143*sin(a),z);
+  };
+  const ring=[V(x-.133,-.012,0),...Array.from({length:17},(_,i)=>arch(i/16,0)),V(x+.133,-.012,0)];
+  const rows=[[-.64,1.03,0x743c49],[-.652,1.09,0xffbd54],[-.67,1.1,0x9d4b34],
+    [-1.02,1,0x683647],[-1.02,0,0x733647],[-.742,0,0xffef9d],[-.742,.96,0xffac43],[-.64,1.03,0x743c49]];
+  g.grid(ring.length,rows.length-1,(t,v,i,j)=>{
+    const [z,k,c]=rows[j],p=ring[i];
+    g.vertex(x+(p.x-x)*k,.065+(p.y-.065)*k,z,c);
+  });
+  g.cord(ring.map(p=>p.setZ(-.64)),.008,0xe89c3c,6);
+  g.mesh(bank,paint(u,'','','',test)).name='Passage';
 }
 // The travellers' ledge in two halves that meet at the glass.
 export function shelves({x,bank,front},deck,l,home,inner,outer,name){

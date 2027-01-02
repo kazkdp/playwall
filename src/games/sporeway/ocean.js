@@ -8,8 +8,8 @@ import { WATER,FILM,skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } fr
 import { deck,turban,lotusHome,lotusDoor,forest,raft,abyss,petalBoat,motes,reef } from './ocean-garden.js';
 
 // The Lily Ocean. Both windows look out over the same still sea: the
-// travellers leave a turban shell under the ringed giant and go home into a
-// lotus on the other side. Below the waterline the glass shows the deep.
+// travellers live in a lotus or a turban shell under the ringed giant.
+// Below the waterline the glass shows the deep.
 const giants=[
   {planet:[-.52,.41,-1,.33],axis:[.36,.80,.47],moon:[.24,.60,-1,.045],tint:[1,.46,.30],far:[.60,.055,-1,.150],farTint:[.24,.52,.60]},
   {planet:[-.52,.44,-1,.27],axis:[-.52,.74,.43],moon:[-1.02,.30,-1,.070],tint:[.60,.44,.96],far:[.02,.10,-1,.105],farTint:[.86,.40,.28]},
