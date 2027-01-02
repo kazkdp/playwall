@@ -221,7 +221,42 @@ function playKeys(s){
     run(s,2,[hand(p,false,'left',V(0,-1,0))]);
   }
 }
-const solve={lantern:light,ice:clearIce,chimes:playKeys,links:buildLinks,stones:popAll,fan:openFan,winder:s=>crank(s,4),zip:flyAll,fern:buildFern,
+function stroke(s,p,by){
+  const from=p.clone();
+  run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);
+  for(let i=1;i<=18;i++)run(s,1,[hand(from.clone().addScaledVector(by,i/18),true)]);
+  run(s,2,[hand(from.clone().add(by))]);
+}
+function seatArch(s){
+  while(s.clock<1.2)run(s,1);
+  const f=s.track.arch;
+  for(const b of [...f.blocks].sort((a,b)=>a.crown-b.crown)){
+    if(b.dy)stroke(s,b.p,V(0,-b.dy*1.1,0));
+  }
+}
+function lightBuds(s){
+  while(s.clock<1.2)run(s,1);
+  const f=s.track.prism;
+  // Regrip and retrace the arc if a wandering hand began in the middle.
+  for(const dir of [1,-1]){
+    if(!f.left)break;
+    const old=f.angle;
+    run(s,2,[hand(f.p.clone())]);run(s,2,[hand(f.p.clone(),true)]);
+    for(let j=1;j<=40;j++){
+      const angle=old+(dir*1.37-old)*j/40;
+      run(s,1,[hand(f.pivot.clone().add(V(f.sign*.059*Math.cos(angle),0,.059*Math.sin(angle))),true)]);
+    }
+    run(s,2,[hand(f.p.clone())]);
+  }
+}
+function fillCup(s){
+  while(s.clock<1.2)run(s,1);
+  const f=s.track.dew;
+  if(f.tilt<1)stroke(s,f.lip.p,V(0,-.094,0));
+  run(s,60);
+  if(f.press<1)stroke(s,f.cup.p,V(0,-.052,0));
+}
+const solve={arch:seatArch,prism:lightBuds,dew:fillCup,lantern:light,ice:clearIce,chimes:playKeys,links:buildLinks,stones:popAll,fan:openFan,winder:s=>crank(s,4),zip:flyAll,fern:buildFern,
   rope:buildRope,draw:buildDraw,boat:sailAll,wheels:turnAll,scales:liftAll,vine:swingAll};
 function buildRow(s,reverse=false){
   const row=s.track.row;
@@ -374,7 +409,7 @@ test('the first crossings show every valley and original kind before the later d
   const kind=l=>['stones','fan','winder','zip','links','fern','rope','wheels','draw','boat','vine','scales'].find(k=>l[k])??'log';
   const all=new Set(levels.map(kind));
   let last=-1;
-  for(const key of ['lantern','ice','chimes']){
+  for(const key of ['lantern','ice','arch','prism','chimes','dew']){
     const intro=levels.findIndex(d=>d[key]);
     assert(intro>last&&intro>no('The Flower Wheel'));
     assert(levels.findIndex(d=>d.row?.includes(key))>intro);
@@ -1741,11 +1776,11 @@ test('release, missing hands, stationary contact and the final fold, wipe and ta
   }
 });
 
-test('every lantern, ice and chime route at both ends of its fit, with one hand after a detour',()=>{
+test('every lantern, ice, chime, arch, crystal and dew route at both ends of its fit, with one hand after a detour',()=>{
   const seen=new Set();
   for(let trip=0;trip<300;trip++){
     const d=crossing(trip),key=d.row?.join()??d.name,part=d.parts?.[0]??d;
-    if(seen.has(key)||!(part.lantern||part.ice||part.chimes))continue;
+    if(seen.has(key)||!(part.lantern||part.ice||part.chimes||part.arch||part.prism||part.dew))continue;
     seen.add(key);
     // The small scan leaves the combined minimum plus a millimetre.
     // A single piece gets the shortest unobstructed pocket instead.
@@ -1777,6 +1812,60 @@ test('every lantern, ice and chime route at both ends of its fit, with one hand 
         for(let i=0;i<1800&&s.phase==='crossing';i++)advance(s,.05);
         assert.equal(s.arrived,d.count);
       }catch(e){throw new Error(d.name+' seed '+seed+' '+e.stack)}
+    }
+  }
+  assert.equal(seen.size,24);
+});
+
+test('hanging stones, aimed light and a weighted cup never finish a lock on release or tracking loss',()=>{
+  for(const [name,cue] of [['The Keystone Arch','keystone'],['Crystal and Bud','prism'],['The Dew Run','douse']]){
+    const heard=[],s=create(no(name),key=>heard.push(key)),t=s.track;
+    run(s,60);
+    if(t.arch){
+      const crown=t.arch.blocks.find(b=>b.crown);
+      stroke(s,crown.p,V(0,-.13,0));
+      assert.equal(crown.dy,.103);
+      for(const b of t.arch.blocks)if(!b.crown)stroke(s,b.p,V(0,.12,0));
+    }
+    if(t.dew){
+      stroke(s,t.dew.cup.p,V(0,-.09,0));
+      assert.equal(t.dew.press,0);
+      stroke(s,t.dew.lip.p,V(0,-.10,0));run(s,65);
+      assert.equal(t.dew.travel,1);assert.equal(t.dew.open,.5);
+    }
+    const part=t.row[0],from=part.spec.point(part.state).clone();
+    const by=t.prism?V(0,0,.075):V(0,-.025,0);
+    run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);
+    run(s,3,[hand(from.clone().add(by),true)]);
+    const state=()=>t.prism?.angle??t.dew?.press??t.arch.blocks.find(b=>b.crown).dy;
+    const was=state();
+    run(s,3);run(s,2,[hand(from.clone().addScaledVector(by,5),true)]);
+    run(s,45*60);
+    assert.equal(state(),was);
+    assert(!t.edges[0].linked);
+    assert(!s.palms[0].held);
+    build(s);assert(t.edges[0].linked);assert(heard.includes(cue));
+  }
+});
+
+test('every compatible interruption on the arch, crystal and dew walks in a compact room',async()=>{
+  const {kinds,trouble}=await import('./incidents.js');
+  const seen=new Set();
+  for(let trip=0;trip<300;trip++){
+    const d=crossing(trip),key=d.row?.join()??d.name,part=d.parts?.[0]??d;
+    if(seen.has(key)||!(part.arch||part.prism||part.dew))continue;
+    seen.add(key);
+    const min=d.row?.reduce((n,k)=>n+spans[k].min,0)??.54*.72;
+    for(const [kind,guest] of Object.entries(kinds)){
+      if(guest.fits&&!guest.fits(d))continue;
+      const l=turned(survey(1.22,.75,V(-.1,-.37,1),{floorY:-1.25,scanned:true,z1:.48+(min+.001)*.86/.72}));
+      const s=docked(simulation(l,undefined,trip));
+      assert.equal(s.track.row.length,d.row?.length??1);
+      s.trouble=null;s.driver=player(s);build(s);
+      const t=s.trouble=trouble({trouble:kind});
+      for(let j=0;j<2250&&s.phase==='crossing';j++)advance(s,.05);
+      assert.notEqual(t.mode,'wait',d.name+' '+kind);
+      assert.equal(s.arrived,d.count,d.name+' '+kind);
     }
   }
   assert.equal(seen.size,12);
