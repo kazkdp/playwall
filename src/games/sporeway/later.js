@@ -24,7 +24,7 @@ export const later=(u,bridge=u,resuming=false)=>[
   // A restored route can start outside Lily Ocean, before its first frame.
   ...(resuming?[skyMaterial(u),waterMaterial(u),livingMaterial(u),mirrorMaterial(u),rimMaterial(livingMaterial(u))]:[]),
   paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
-  hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
+  hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,feather(bridge,true).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),groveForest(u),

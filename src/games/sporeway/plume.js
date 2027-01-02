@@ -1,5 +1,5 @@
 import { V,clamp,ease } from './layout.js';
-import { Clay,TAU,group,random,spline } from './craft.js';
+import { Clay,TAU,group,random,spline,paint as material } from './craft.js';
 import { RIBS,mid,turnOf } from './fan.js';
 import { BARK,BRASS,CAP,CUT,GREEN,PETAL,YARN,barkSkin,blend,finish,limb,tuft } from './joinery.js';
 import { blade,moss,whipping } from './parts.js';
@@ -43,8 +43,45 @@ const paint=`
     c+=q*focus*.5;
   }
 `;
-export function feather(u){
+// In a shared span the ribs close almost on top of one another. Shade
+// those layers once per vertex. Keep the fine silk eyes sharp at arm's
+// length by evaluating only the nearest band on the folded fabric.
+const light=`
+  vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
+  vec3 eye=normalize(viewDir),normalEye=mat3(viewMatrix)*norm;
+  float edge=1.-min(1.,abs(dot(normalEye,eye)));
+  float spec=max(0.,dot(reflect(-eye,normalEye),mat3(viewMatrix)*sun));
+  vec3 hue=mix(vec3(1.),vec3(.47,.64,.86),night);
+  if(id==1.){
+    vec3 film=.5+.5*cos(6.2832*((1.-edge)*.8+vec3(.55,.25,.0)));
+    pigment=(.87+.48*abs(dot(norm,sun)))*hue+film*(.55*edge*edge)+.5*focus;
+  }else{
+    pigment*=hue*(.58+.16*norm.y+.55*max(0.,dot(norm,sun))+.24*focus);
+    if(id==7.||id==12.)pigment+=vec3(1.,.9,.7)*(.72*pow(spec,30.)+.18*edge*edge);
+    pigment+=vec3(1.,.8,.56)*(.08+.3*focus)*edge*edge;
+  }
+`;
+const pattern=`
+  if(floor(id+.5)==1.){
+    float x=local.x,y=local.y,t=local.z,soft=fwidth(y)+fwidth(x)+.0004;
+    float vein=y*900.+abs(x)*700.;
+    vec3 q=mix(mix(vec3(.004,.07,.10),vec3(.01,.36,.22),smoothstep(0.,.7,t)),vec3(.36,.56,.05),smoothstep(.62,1.,t));
+    float band=clamp(floor((y-.085)/.095+.5),0.,3.);
+    float scale=band<.5?1.:.42*(1.-.2*band);
+    float d=length(vec2(x*1.18,(y-(band<.5?.062:.085+.095*band))*.78));
+    q=mix(q,vec3(.78,.44,.05),1.-smoothstep(.044*scale-soft,.044*scale+soft,d));
+    q=mix(q,vec3(.01,.50,.50),1.-smoothstep(.029*scale-soft,.029*scale+soft,d));
+    q=mix(q,vec3(.012,.03,.34),1.-smoothstep(.015*scale-soft,.015*scale+soft,d));
+    q=mix(q,vec3(.95,.66,.22),1.-smoothstep(.0045-soft,.0045+soft,y));
+    c*=q*(.98+.14*sin(vein)*(1.-smoothstep(.5,2.,fwidth(vein))));
+  }
+`;
+export function feather(u,paired=false){
   const own={turns:{value:new Float32Array(RIBS)},dips:{value:new Float32Array(RIBS)},sway:{value:0},fold:{value:1}};
+  if(paired){
+    const focus={value:0};
+    return {own,focus,mat:material({...u,...own,focus},header+'uniform float focus;',motion,pattern,{},'',light)};
+  }
   return {own,...finish({...u,...own},0,header,motion,paint)};
 }
 const over=i=>(i-mid)*.0042;
@@ -85,9 +122,11 @@ function tread(g,f,i){
     g.tag=tag(CAP,i);g.grid(26,1,(u,v)=>put(k*1.15*v*Math.sin(u*TAU),h,k*v*Math.cos(u*TAU),col,1));
   }
 }
-function model(f){
+function model(f,paired){
   const g=new Clay(),d=f.inward;
-  for(let i=0;i<RIBS;i++){
+  // Put the cover facing the player first so it hides the ribs behind.
+  for(let j=0;j<RIBS;j++){
+    const i=paired&&d>0?RIBS-1-j:j;
     const guard=i===0||i===RIBS-1;
     slat(g,i,-.060,f.long[i]-.010,guard?.0125:.0078,guard?.0052:.0024,over(i)*(guard?1.35:1),guard?0x9c2f22:0xc98a4a,guard?CAP:CUT);
     tread(g,f,i);
@@ -139,8 +178,8 @@ function rests(f){
   return g;
 }
 export function plume(parent,s,u){
-  const f=s.track.fan,root=group(parent),{floor}=s.layout,{own,focus,mat}=feather(u),still=finish(u),hook=finish(u);
-  const sail=model(f).mesh(root,mat);sail.position.copy(f.hub);sail.frustumCulled=false;
+  const f=s.track.fan,root=group(parent),{floor}=s.layout,paired=!!s.def.parts,{own,focus,mat}=feather(u,paired),still=finish(u),hook=finish(u);
+  const sail=model(f,paired).mesh(root,mat);sail.position.copy(f.hub);sail.frustumCulled=false;
   const post=stand(f,floor).mesh(root,still.mat),hooks=rests(f).mesh(root,hook.mat);
   return k=>{
     const grow=Math.max(.001,ease(k*1.3));root.visible=k>.001;
