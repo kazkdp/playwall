@@ -4,7 +4,7 @@ import { Clay,TAU,group,random,spline } from './craft.js';
 import { LOG,PROUD,WIDE,crest } from './wheels.js';
 import { pushpin } from './parts.js';
 import { bodies,pillar } from './turners.js';
-import { PETAL,PATH,SEED,GREEN,DEW,BARK,CAP,CUT,LIFT,finish,ribbon,landing,limb,barkSkin,tuft,blend } from './joinery.js';
+import { PETAL,PATH,SEED,GREEN,DEW,BARK,CAP,CUT,LIFT,finish,carved,ribbon,landing,limb,barkSkin,tuft,blend } from './joinery.js';
 
 // Four flowers and a log for wheels.js to turn. Each is one draw, plus its
 // stalk, and every one of them carries the same path with the same joints.
@@ -267,10 +267,13 @@ function cradles(w,floor){
 const seats={daisy:[.0160,'red'],lily:[.0172,'rose'],poppy:[.0200,'gold'],toadstool:[.0266,'red'],log:[LOG.axis-.001,'wood'],
   starfish:[.0160,'blue'],moth:[.0160,'rose'],cone:[.0160,'red'],comb:[.0160,'wood'],geode:[.0160,'blue']};
 export function daisies(parent,s,u){
-  const w=s.track.wheels,root=group(parent),{floor}=s.layout,still=finish(u);
+  const w=s.track.wheels,root=group(parent),{floor}=s.layout;
+  // A single poppy fills much more of the view than the geared flowers.
+  // Light the overlapping petals and the stalk on their existing vertices.
+  const large=!!s.def.parts&&w.list[0].look==='poppy',still=large?carved(u):finish(u);
   const shapes=new Map(),pins=new Map();
   const views=w.list.map(f=>{
-    const own=finish(u,1),key=[f.look,f.side,f.reach.toFixed(4),f.look==='toadstool'||bodies[f.look]||w.roll?f.i:0].join();
+    const own=large?carved(u):finish(u,1),key=[f.look,f.side,f.reach.toFixed(4),f.look==='toadstool'||bodies[f.look]||w.roll?f.i:0].join();
     if(!shapes.has(key))shapes.set(key,blooms[f.look](f,random(811+f.i)).geometry());
     const stem=w.roll?null:stalk(f,floor).mesh(root,still.mat);
     const turn=group(root);turn.add(new Mesh(shapes.get(key),own.mat));
@@ -297,8 +300,9 @@ export function daisies(parent,s,u){
       pin.position.y=seat-.0015+PROUD*f.rise*(1-f.pin);
       press.focus.value=f.ready?1+.8*Math.sin(s.clock*6):0;
       const {closed,wave}=f.part,late=f.at*.16;
-      own.focus.value=f.focus;
-      own.call.value=!f.fixed&&s.phase==='crossing'?.4+.4*Math.sin(s.clock*3.4-f.i*1.3):0;
+      const pulse=!f.fixed&&s.phase==='crossing'?.4+.4*Math.sin(s.clock*3.4-f.i*1.3):0;
+      own.focus.value=f.focus+(large?pulse*.6:0);
+      if(own.call)own.call.value=pulse;
       own.wave.value=closed?wave<late?9:wave-late:f.wave;
     }
   };
