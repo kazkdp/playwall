@@ -2,7 +2,6 @@ import { Vector4,BufferGeometry,EqualStencilFunc,InstancedMesh,InstancedBufferAt
 import { mushroom } from './mushrooms.js';
 import { paint,Clay,TAU } from './craft.js';
 import { V,ease,clamp } from './layout.js';
-import { transition } from './landscape.js';
 import { outing } from './homeward.js';
 import { orientFeet } from './hands.js';
 import { tapTime,testEnd,tapDepth,settle } from './track.js';
@@ -54,6 +53,8 @@ const pose=`
       p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
       p.z+=tuck*7.+hold*11.;
+      // Reach back over one shoulder to rest a hand on the latch.
+      if(part==3.&&action.z< -1.)p.yz+=vec2(16.,-29.)*smoothstep(0.,13.,pivot.y+2.-p.y)*(-action.z-1.);
     }
     if(part==5.||part==8.||part==10.||part==11.){
       p.x*=1.+.066*gait.z;
@@ -158,11 +159,11 @@ export function travellers(root,uniforms){
   const mat=paint(uniforms,head,pose,finish),batches={},meshes=[];
   // Depth-test the full silhouette against the tunnel. Pick up its light
   // vertex by vertex as the cap, body and trailing luggage pass inside.
-  const recess={value:new Vector4()},mist={value:0};
-  const light='uniform vec4 recess; uniform float mist; varying float inside;';
-  const behind=paint({...uniforms,recess,mist},head+light,pose+`
+  const recess={value:new Vector4()};
+  const light='uniform vec4 recess; varying float inside;';
+  const behind=paint({...uniforms,recess},head+light,pose+`
     inside=action.z<0.?smoothstep(recess.w-.105,recess.w,(instanceMatrix*vec4(p,1.)).z):0.;
-  `,finish+'c=mix(mix(c,recess.rgb,inside),vec3(.58,.69,.71),mist);',{
+  `,finish+'c=mix(c,recess.rgb,inside);',{
     stencilWrite:true,stencilWriteMask:0,stencilRef:128,stencilFuncMask:128,stencilFunc:EqualStencilFunc
   },light);
   const dummy=new Object3D(),point=V(),acting=new Vector4();
@@ -180,16 +181,15 @@ export function travellers(root,uniforms){
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
   const routes=[],axis=V(0,0,1);
-  const indoors={mode:'walk',edge:{kind:'exit'},speed:.24,wait:0,wave:0};
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
     const held=a?.mode==='pinch';
     const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
-    const b=batches[type][p.z<0||p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
+    const b=batches[type][p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='taken'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
-    const hero=idx===0&&waiting&&kind==='entry',final=a?.bye>0,lookUp=carried||final;
+    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&!a.speed;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
     const focus=a?.focus;
@@ -206,10 +206,10 @@ export function travellers(root,uniforms){
     // On a single rope they hold both arms out and teeter.
     const teeter=kind==='rope'&&mode==='walk'?ease(a.u*9)*ease((1-a.u)*9):0;
     if(teeter)acting.z=Math.max(acting.z,teeter*(1.5+.16*Math.sin(f*6.1)));
-    const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||carried||mode==='transfer')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
+    const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||carried||mode==='transfer'||mode==='done')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
     const turn=a&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
-    if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(final?(1.28-a.bye)*4:hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
+    if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
     orientFeet(dummy,a,yaw);
     if(cling){
@@ -222,7 +222,7 @@ export function travellers(root,uniforms){
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
     const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
-    const eye=focus||!dangle&&p.z>0&&p.z<s.layout.depth&&s.trouble?.watch;
+    const eye=focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
     const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
     const glance=eye?clamp(Math.atan2(Math.sin(aim),Math.cos(aim)),-.72,.72):
       hero?.055*Math.sin(f*1.24):waiting?.24*Math.sin(f*1.8):.07*Math.sin(f*2);
@@ -230,8 +230,7 @@ export function travellers(root,uniforms){
       hero?.46*peek-gaze*ease((a.wait-.53)*3)*(1-ease(test/.28))+.43*probe:
       lookUp?-gaze:Math.sin(f*3)*.046-.29*notice;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
-    const waving=a?a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85):
-      (s.world.time-3.58-(idx-25)*.42+31)%15.5<.88;
+    const waving=a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85);
     const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
@@ -248,7 +247,7 @@ export function travellers(root,uniforms){
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
     // Reuse the motion state for lanterns, independent of luggage.
     const lamp=kind==='village' && s.world.map===4;
-    const state=lamp?2:cling?1.25:dangle?1:kind==='exit'?-1:0;
+    const state=lamp?2:cling?1.25:dangle?1:kind==='exit'?-1-(a.reach||0):0;
     attr.action.setXYZW(i,acting.x,acting.y+(puff?.65*inflate:0),state,inflate);
     if((mode==='fall'&&a.age>.21)||mode==='return'||mode==='float'){
       const k=mode==='float'?ease(a.age*3):mode==='return'?clamp((1.6-a.age)*3,0,1):ease((a.age-.21)*4);
@@ -256,11 +255,10 @@ export function travellers(root,uniforms){
       dummy.updateMatrix();seeds.setMatrixAt(seeds.count++,dummy.matrix);
     }
   }
-  return (s,scene=transition(s))=>{
+  return s=>{
     for(const m of meshes) m.count=0;
     seeds.count=0;
-    const l=s.layout,end=s.track.exit.start,world=s.world,map=world.map;
-    mist.value=scene.mist;
+    const l=s.layout,world=s.world,map=world.map;
     if(map===0)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(map===1)recess.value.set(1.25,.65,.218,l.depth+.257);
     if(map===2)recess.value.set(1.2,.62,.21,l.depth+.262);
@@ -268,20 +266,12 @@ export function travellers(root,uniforms){
     if(map===4)recess.value.set(1.2,.62,.19,l.depth+.262);
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
     for(const a of s.folk){
-      if(a.inside||a.p.z<-.79||s.eye.z<0&&a.p.z<0||s.eye.z>l.depth&&a.p.z>l.depth)continue;
-      const size=.96+.065*Math.sin(a.seed);
-      if(a.mode==='done'){
-        // The crossing is credited at the original mark. Finish the walk
-        // beyond the solid back of the hall without delaying the queue.
-        const d=(world.time-a.enteredAt)*indoors.speed;
-        if(d>.21)continue;
-        point.copy(a.p);point.z+=d;
-        indoors.spec=a.spec;indoors.pace=a.pace+d/a.spec.stride;
-        put(s,a.type,point,0,size,indoors,a.id,a.pack);
-      }else put(s,a.type,a.p,a.yaw,ease((a.p.z+.71)*10)*size,a,a.id);
+      if(a.inside||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
+      const size=(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
+      if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;
-    if(residents.length===3 && s.eye.z<l.depth){
+    if(s.reveal&&residents.length===3 && s.eye.z<l.depth&&world.time>=residents[2].ready){
       const walk=routes[map]??=outing(map);
       for(let i=0;i<residents.length;i++){
         const person=residents[i];
@@ -290,12 +280,6 @@ export function travellers(root,uniforms){
         put(s,person.type,point,neighbour.yaw,(.96+.065*Math.sin(person.seed))*neighbour.size,
           neighbour,person.id,person.pack);
       }
-    }
-    for(let i=0;i<3;i++){
-      const appear=ease((world.time-3.58-i*.21)*4)*(1-scene.mist);
-      if(!appear)continue;
-      point.set(end.x-l.sign*(.093+i*.076),scene.destination,end.z+.097);
-      put(s,i===1?'ink':'red',point,Math.PI,appear,null,25+i);
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;

@@ -458,7 +458,7 @@ function fish(g,x,y,z,a,s,i){
 // A dugout with two tall, curling ends. Its own axis is +Z.
 // A little clinker boat with a lotus petal for a sail. Its bow points to +Z
 // around the origin. The tag's fraction picks wood, sail (.15) or lamp (.3).
-export function petalBoat(g,crew){
+export function petalBoat(g,crew,ferry=false){
   const L=.30,keel=s=>WATER-.016+.050*abs(s)**3,rail=s=>WATER+.046+.060*abs(s)**2.6;
   const wide=s=>.090*max(0,1-abs(s)**2.5)**.72+.002;
   const side=(s,t,out=0)=>{
@@ -480,7 +480,7 @@ export function petalBoat(g,crew){
     g.cord(rib,.0034,0x93602f,5);
   }
   g.grid(4,12,(u,v)=>{const s=(v*2-1)*.80;g.vertex((u*2-1)*wide(s)*.66,WATER+.008,s*L,0xa8743f,.72+.16*(Math.floor(u*4)%2))},false);
-  for(const z of [.118,.020,-.170]){
+  if(!ferry)for(const z of [.118,.020,-.170]){
     const s=z/L,w=wide(s)*.97;
     g.grid(3,7,(u,v,i,j)=>{const a=j*TAU/7;g.vertex((u*2-1)*w,WATER+.030+.0035*cos(a),z+.013*sin(a),0xc9935a,.8+.2*cos(a))},false);
   }

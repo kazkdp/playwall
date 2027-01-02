@@ -19,9 +19,10 @@ export function aperture(stage,interior,l,home,mask,name){
     const y=t>0?top*t**.49*(1+.008*sin(a*6)):Math.max(l.floor-l.y,-2.9*abs(t)**.55);
     edge.push(V(X,y,0));
   }
-  const opening=new Mesh(new ShapeGeometry(new Shape(edge)),mask);
+  const opening=new Mesh(new ShapeGeometry(new Shape(edge)),mask.material);
   opening.name=name+' opening';opening.renderOrder=-90;
   bank.add(opening);
+  mask.opening=opening;mask.front=front;
   return {x,w,bank,front,edge};
 }
 // Half a sphere far behind everything. The shader paints it along each ray.

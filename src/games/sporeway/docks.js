@@ -38,5 +38,11 @@ export function docks(parent,s,u){
     hold.position.set(end.x+shift,end.y+.003-TREAD-sink,end.z-out*(SEAT-.0045));hold.rotation.y=-out*Math.PI/2;
     hold.add(m);root.add(hold);
   });
-  return k=>{root.visible=k>.001;for(const h of root.children)h.children[0].position.y=-.06*(1-ease(k))};
+  return k=>{
+    root.visible=k>.001;
+    for(const h of root.children){
+      h.scale.setScalar(k);
+      h.children[0].position.y=-.06*(1-ease(k));
+    }
+  };
 }

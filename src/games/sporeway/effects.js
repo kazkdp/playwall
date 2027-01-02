@@ -72,7 +72,8 @@ export function effects(root){
     const l=s.layout,t=s.world.time;
     const {dark,rain,amber}=s.world.light;
     sparks.count=shade.count=0;
-    for(const a of s.folk) if((a.mode==='walk'||a.hand||a.push) && a.p.z>=0 && a.p.z<=l.depth)
+    if(!s.fold)for(const q of pool)q.life=0;
+    for(const a of s.folk) if((a.mode==='walk'||a.hand||a.push) && a.p.z<=l.depth)
       shadow(a.p,(a.hand||a.push)?.036:.049,.038,a,amber*(1-dark));
     for(const p of s.track.pieces) if(p.home && p.base.y<l.floor+.12 && s.clock>3.8)
       shadow(v.set(p.base.x,l.floor,p.base.z),.25,l.span+.12);
