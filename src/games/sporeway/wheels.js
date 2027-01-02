@@ -83,7 +83,7 @@ export function spin(s,dt){
       if(h.held===f){
         if(f.recover||off(w,f,h.contact)<.035){h.twist=wrap(f.angle-bearing(w,f,h.contact));continue}
         want+=wrap(bearing(w,f,h.contact)+h.twist-f.angle);hands++;
-      }else if(!h.grip&&!f.fixed&&!f.held&&r>.05&&r<f.reach+(w.roll?.04:.02)&&beside(w,f,h.p,.055)){
+      }else if(!h.grip&&!f.fixed&&!f.held&&!(w.roll&&(f.ready||Math.abs(h.velocity.z)>.15))&&r>.05&&r<f.reach+(w.roll?.04:.02)&&beside(w,f,h.p,.055)){
         // An open hand can flick it round. A set one ignores passing hands.
         const v=(h.velocity.x*z-(w.roll?h.velocity.y:h.velocity.z)*x)/(r*r);
         if(Math.abs(v)>1)f.speed+=(clamp(v,-6,6)-f.speed)*(1-Math.exp(-dt*12));

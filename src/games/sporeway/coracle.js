@@ -78,6 +78,7 @@ function crook(f,at,dir){
   const p=spline([V(at.x+x,foot-.05,at.z+dir*.012),V(at.x+x*1.04,foot+.1,at.z+dir*.016),V(at.x+x*1.02,foot+.24,at.z+dir*.012),
     V(at.x+x*.86,foot+.345,at.z+dir*.006),V(at.x+x*.48,foot+.39,at.z),V(at.x+x*.12,foot+.374,at.z),V(at.x,foot+HANG+.006,at.z)],12),r=p.map((_,i)=>.0185-.0108*i/p.length+.006*(1-ease(i/9)));
   g.tag=BARK;limb(g,p,r,22,skin);
+  g.cord([V(at.x,foot-.025,at.z),p[0]],[.021,.025],0x925938,10);
   // The rope is made fast round its tip and runs down to a cleat.
   whipping(g,p.at(-7),p.at(-5).clone().sub(p.at(-7)).normalize(),r.at(-6)+.001,9,0xcf9a58,.0044);
   whipping(g,p[30],p[31].clone().sub(p[30]).normalize(),r[30]+.0016,6,0xd2402c,.0040);

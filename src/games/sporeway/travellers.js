@@ -38,7 +38,7 @@ const pose=`
     p.yz=turn(-.27*sin(air*6.283185)*moving)*(p.yz-vec2(3.,0.))+vec2(3.,0.);
     p.z+=travel*gait.x+toe*gait.w+(hang+hold)*swing*side*6.8;
     p.y+=roll*moving*gaitLift+toe*gait.y;
-    p.z+=sit*11.;
+    p.z+=sit*(11.+3.*sin(phase*4.+side*1.57));
     p.y+=sit+hang*1.7;
     if(hang>0.){
       vec2 root=vec2(0.,faceY+20.);
@@ -189,12 +189,12 @@ export function travellers(root,uniforms){
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='taken'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
-    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&!a.speed;
+    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
     const focus=a?.focus;
     const puff=type==='puff',tall=type==='chanterelle';
-    const sitting=waiting&&(type==='brown'||idx%5===4&&a.wait>2);
+    const sitting=!a.roam&&waiting&&(type==='brown'||idx%5===4&&a.wait>2);
     const test=hero?a.test:0;
     const probe=ease((test-.23)/.23)*ease((testEnd-test)/.23);
     const lifting=Math.sin(Math.PI*ease((test-.22)/(tapTime-.22)));
@@ -206,8 +206,8 @@ export function travellers(root,uniforms){
     // On a single rope they hold both arms out and teeter.
     const teeter=kind==='rope'&&mode==='walk'?ease(a.u*9)*ease((1-a.u)*9):0;
     if(teeter)acting.z=Math.max(acting.z,teeter*(1.5+.16*Math.sin(f*6.1)));
-    const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||carried||mode==='transfer'||mode==='done')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
-    const turn=a&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
+    const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||mode==='plank'||mode==='aboard'||carried||mode==='transfer'||mode==='done')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
+    const turn=a&&!a.roam&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
@@ -235,14 +235,14 @@ export function travellers(root,uniforms){
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w,nod);
+    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);
     attr.gait.setXYZW(i,walking?a.spec.stride*mm:0,
       6*lifting+3*withdraw+probe*contact*mm,Math.sin(idx*5.13),17*probe);
-    const sit=caught?ease((.69-a.age)*5):sitting?1:0;
-    attr.balance.setXYZW(i,f,sit,glance,tilt);
+    const sit=caught?ease((.69-a.age)*5):sitting?1:a.sit||0;
+    attr.balance.setXYZW(i,f,sit,glance,tilt+(a.chat||0));
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
     // Reuse the motion state for lanterns, independent of luggage.
@@ -266,8 +266,8 @@ export function travellers(root,uniforms){
     if(map===4)recess.value.set(1.2,.62,.19,l.depth+.262);
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
     for(const a of s.folk){
-      if(a.inside||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
-      const size=(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
+      if(a.below||a.inside||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
+      const size=(s.smallCrowd?.72:1)*(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;
@@ -283,6 +283,10 @@ export function travellers(root,uniforms){
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;
+      // The animated arms, cap and gear can extend outside the rest
+      // pose. Bound the batch for both eyes, even on the moving ship.
+      m.computeBoundingSphere();m.boundingSphere.radius+=.075;
+      m.frustumCulled=true;
       m.instanceMatrix.needsUpdate=true;
       const attr=m.geometry.attributes;
       attr.stepPose.needsUpdate=attr.gesture.needsUpdate=attr.balance.needsUpdate=attr.gait.needsUpdate=true;

@@ -16,7 +16,7 @@ export function scales(layout,start,top){
   const w={inward,radius,seats,pivot,top,start,tilt:-TILT,speed:0,held:0,recover:false,focus:0,wave:9,pause:0,at:-1,creak:0,rest:0,
     cups:[V(),V()],knob:V(),glow:0,
     nuts:[0,1,2].map(i=>{
-      const base=V(layout.stageX,Math.max(layout.floor+.2,start.y-.16),layout.depth/2+(i-.7)*Math.min(.18,layout.depth*.11));
+      const base=V(start.x+inward*.43,Math.max(layout.floor+.2,start.y-.13),z+(.15+i*.17)*Math.min(1,layout.span/.99));
       return {i,base,pos:base.clone(),vel:V(),held:0,home:true,recover:false,focus:0,spin:0,slot:-1};
     })};
   hang(w);
@@ -136,7 +136,7 @@ function settle(s,w,n,i){
 // What would help now: 'nut' to add an acorn, 'cup' to pull the cup down.
 export function hintFor(s){
   const w=s.track.scales,riders=s.folk.filter(m=>m.mode==='ride').length;
-  const waiting=s.folk.some(m=>m.mode==='walk'&&m.edge===s.track.entry);
+  const waiting=s.folk.some(m=>m.mode==='walk'&&(m.edge===s.track.entry||m.edge===s.track.lead));
   if(w.at>0&&!riders&&waiting)return 'cup';
   if(w.at<0&&riders&&(riders===w.seats||!waiting)&&load(w)<3)return 'nut';
   return '';

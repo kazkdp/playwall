@@ -23,6 +23,10 @@ export function trip(s,dt,fall){
   if(!t||t.mode==='done')return;
   t.time+=dt;t.fall=fall;
   kinds[t.kind].step(s,t,dt);
+}
+export function saved(s){
+  const t=s.trouble;
+  if(!t)return;
   for(const a of t.lost){
     if(a.mode==='pinch'||a.mode==='palm')a.helped=true;
     if(a.saved||a.mode!=='walk')continue;
