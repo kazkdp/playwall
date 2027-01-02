@@ -180,9 +180,12 @@ export function travellers(root,uniforms){
     });
   }
   const seeds=batch(root,seed(),paint(uniforms),20);
-  const routes=[],axis=V(0,0,1);
+  const routes=[],sight=V(),axis=V(0,0,1);
   const neighbour={mode:'walk',edge:{kind:'village'},wait:0,wave:0};
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
+    // A single batch can span the bridge. Skip only individuals well
+    // behind both eyes, leaving room for the tallest hat and its luggage.
+    if(s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
     const held=a?.mode==='pinch';
     const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
     const b=batches[type][p.z>s.layout.depth?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
@@ -265,13 +268,14 @@ export function travellers(root,uniforms){
     if(map===3)recess.value.set(1.2,.66,.18,l.depth+.262);
     if(map===4)recess.value.set(1.2,.62,.19,l.depth+.262);
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
+    if(s.deep)recess.value.w+=.48;
     for(const a of s.folk){
-      if(a.below||a.inside||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
+      if(a.below||a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
       const size=(s.smallCrowd?.72:1)*(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;
-    if(s.reveal&&residents.length===3 && s.eye.z<l.depth&&world.time>=residents[2].ready){
+    if(!s.deep&&s.reveal&&residents.length===3 && s.eye.z<l.depth&&world.time>=residents[2].ready){
       const walk=routes[map]??=outing(map);
       for(let i=0;i<residents.length;i++){
         const person=residents[i];

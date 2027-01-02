@@ -1,4 +1,4 @@
-import { constrain } from './berths.js';
+import { constrain,center,height } from './berths.js';
 import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { sample,supported } from './track.js';
@@ -100,10 +100,12 @@ function consider(s,a,e,u,p,best,reach=.069){
 function platform(s,a,best){
   const {entry,exit}=s.track,l=s.layout,home=a.p.z>l.depth*.5,e=home?exit:entry;
   const dock=home?s.wallLeaf:s.roomLeaf;
-  const side=(a.p.x-l.x)*l.sign,z=home?l.depth-a.p.z:l.sill-a.p.z;
+  const z=home?l.depth-a.p.z:l.sill-a.p.z;
+  const side=(a.p.x-(home?l.x:center(l,z)))*l.sign;
   if(side<dock.lo-.042||side>dock.hi+.042||z<-.045||z>dock.depth+.045)return best;
   const put=(x,d)=>{
     constrain(dock,x,d,spot);
+    if(!home)return spot.set(center(l,spot.z)+l.sign*spot.x,height(l,spot.z),l.sill-spot.z);
     // On the door side the jamb occupies the back of the leaf.
     if(home&&Math.abs(spot.x)<.15)spot.z=Math.max(spot.z,Math.min(.082,l.sill-.009));
     return spot.set(l.x+l.sign*spot.x,l.y,(home?l.depth:l.sill)-spot.z);

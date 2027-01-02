@@ -6,8 +6,8 @@ import { groveSky,groveMaterial } from './grove-light.js';
 import { homeStem,homeDoor,hillside,village,forest,undergrowth,lanterns,bridges,spores,plan,deck,posts,foothold,rim } from './grove-garden.js';
 
 // Lantern Grove. A valley where everything is a mushroom: the trees, the
-// houses and the ledge underfoot. The travellers step out of a red toadstool
-// at sunset and go home into the big orange one, at the foot of a hill full of
+// houses and the ledge underfoot. The travellers live in a red toadstool
+// at sunset or the big orange one at the foot of a hill full of
 // small houses. Every arrival lights another, and the dark lights the rest.
 // Yields between small parts, see woodland.js.
 export function* lanternGrove(stage,interior,l,home,u,mask,test){

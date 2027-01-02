@@ -5,23 +5,50 @@ import { random } from './craft.js';
 // Local x is positive towards the ship. d is measured back from the socket
 // on the room leaf, away from the glass on the wall leaf.
 export const ROOM=.34,WALL=.548,BOARD=.286;
+// From the socket to the gangway. The two pads share a broad waist.
+// Interpolate the same cross sections for feet, dropped passengers and mesh.
+const profiles=[
+  [.068,.142,.153,.166,.17,.166,.153,.142,.068],
+  [.065,.139,.142,.148,.148,.145,.143,.139,.065],
+  [.061,.142,.17,.154,.119,.155,.17,.142,.061],
+];
+export function shape(l){
+  const i=l.trip%6;
+  const shift=l.roomClear?[0,0,-.073,.073,.093,-.093][i]:0;
+  const rise=[0,0,.024,-.024,.016,-.016][i];
+  return {widths:profiles[i%3],shift,rise,run:i<4?.13:.34};
+}
+export function widthAt(dock,d){
+  const k=clamp(d*20,0,8),i=Math.min(7,Math.floor(k));
+  return dock.widths[i]+(dock.widths[i+1]-dock.widths[i])*(k-i);
+}
+export const center=(l,d)=>l.x+l.dock.shift*clamp(d/l.dock.run,0,1);
+export const height=(l,d)=>l.y+l.dock.rise*clamp(d/.1,0,1);
+export function roomPoint(l,d,p){
+  return p.set(center(l,d),height(l,d),l.sill-d);
+}
 export function leaf(l,home){
   const width=home?WALL:ROOM,depth=home?l.sill:l.roomLength;
   // Leave a wrist's width on the return-ring side of the right lane.
   const hi=home?((l.turned?-l.x:l.x)>0?.113:.209):ROOM/2;
   const lo=hi-width,r=Math.min(width*.17,depth*.245);
-  return {width,depth,hi,lo,r};
+  return home?{width,depth,hi,lo,r}:{width,depth,hi,lo,r,...l.dock};
 }
 export function constrain(dock,x,d,out){
   const {lo,hi,r,depth}=dock;
+  if(dock.widths){
+    d=clamp(d,.009,depth-.009);
+    const half=widthAt(dock,d)-.009;
+    return out.set(clamp(x,-half,half),0,d);
+  }
   const a=clamp(x,lo+r,hi-r),b=clamp(d,r,depth-r);
   const k=Math.min(1,(r-.009)/(Math.hypot(x-a,d-b)||1));
   return out.set(a+(x-a)*k,0,b+(d-b)*k);
 }
 
 export function entry(l,end){
-  const length=l.roomLength,start=end.clone().setZ(l.sill-length);
-  return {kind:'entry',a:-1,b:0,start,end,length,at:(u,p)=>p.lerpVectors(start,end,u)};
+  const length=l.roomLength,start=roomPoint(l,length,V());
+  return {kind:'entry',a:-1,b:0,start,end,length,at:(u,p)=>roomPoint(l,(1-u)*length,p)};
 }
 export function look(a,yaw,dt){
   const d=yaw-a.yaw;
@@ -36,6 +63,17 @@ export function clear(s,a,p,space=.067){
   }
   return true;
 }
+// People set down by hand can stand in each other's way for good. At the door,
+// and on the room dock once the player has moved somebody there, whoever has
+// been stuck for a moment squeezes past.
+export function squeeze(s,a,dt){
+  return (a.mode==='done'||s.shuffled)&&(a.stall=(a.stall??0)+dt)>=.5;
+}
+export function passes(s,a,p,dt,space){
+  if(!clear(s,a,p,space))return squeeze(s,a,dt);
+  a.stall=0;
+  return true;
+}
 const step=V();
 export function walkTo(s,a,p,speed,dt){
   const d=a.p.distanceTo(p);
@@ -43,10 +81,7 @@ export function walkTo(s,a,p,speed,dt){
   if(d<1e-6)return true;
   step.copy(a.p).lerp(p,Math.min(1,speed*dt/d));
   look(a,Math.atan2(p.x-a.p.x,p.z-a.p.z),dt);
-  // Friends set down by hand can stand in each other's way for good. At the
-  // door, whoever has been stuck for a moment squeezes past.
-  if(clear(s,a,step))a.stall=0;
-  else if(a.mode!=='done'||(a.stall=(a.stall??0)+dt)<.5)return false;
+  if(!passes(s,a,step,dt))return false;
   a.p.copy(step);a.speed=Math.min(d/dt,speed);
   a.pace+=dt*a.speed/a.spec.stride;
   return d<=speed*dt;
@@ -58,7 +93,9 @@ export function picnic(s,rand){
   const l=s.layout,seats=[];
   const first=s.seed%2?1:-1;
   for(const d of [.034,.121,.201,.368])for(const side of [first,-first]){
-    const p=V(l.x+side*(.094+.043*rand()),l.y,l.sill-d+.008*(rand()-.5));
+    const x=.094+.043*rand(),z=d-.008*(rand()-.5);
+    const p=roomPoint(l,z,V());
+    p.x+=side*Math.min(x,widthAt(l.dock,z)-.017);
     seats.push({p,side,d,phase:rand()*6,pace:rand()>.43});
   }
   return seats;
@@ -85,12 +122,21 @@ export function mingle(s,a,dt){
   if(seat&&!a.joining){
     const t=s.world.time+seat.phase;
     to.copy(seat.p);
-    if(seat.pace)to.x+=.012*Math.sin(t*2);
+    if(a.satDown&&seat.pace)to.x+=.007*Math.sin(t*2);
     // Come in from the foot of the plank, behind the waiting pair.
-    if(!a.satDown&&Math.abs(a.p.x-l.x)<.08)to.z=a.p.z;
+    if(!a.satDown){
+      const d=l.sill-a.p.z,x=center(l,d);
+      if(Math.abs(a.p.x-x)<.077&&Math.abs(a.p.z-seat.p.z)>.018)to.set(x+seat.side*.086,a.p.y,a.p.z);
+      else{
+        // Follow the bend at a safe distance from the central footpath.
+        const next=d+clamp(a.p.z-seat.p.z,-.018,.018);
+        to.set(center(l,next)+seat.side*Math.min(Math.abs(to.x-center(l,l.sill-seat.p.z)),widthAt(l.dock,next)-.01),
+          height(l,next),l.sill-next);
+      }
+    }
     if(walkTo(s,a,to,.39,dt)&&Math.abs(a.p.z-seat.p.z)<.001)a.satDown=true;
     if(!a.satDown)return;
-    if(ahead<2&&!s.folk.some(b=>b.joining||b.mode==='plank'&&Math.abs(b.p.x-l.x)<.225&&l.sill-a.p.z>.22)&&!s.folk.some(b=>b!==a&&b.edge===e&&b.mode==='walk'&&!b.roam&&b.p.z<a.p.z+.089))a.joining=true;
+    if(ahead<2&&!s.folk.some(b=>b.joining||b.mode==='plank'&&Math.abs(b.p.x-center(l,BOARD))<.225&&l.sill-a.p.z>.22)&&!s.folk.some(b=>b!==a&&b.edge===e&&b.mode==='walk'&&!b.roam&&b.p.z<a.p.z+.089))a.joining=true;
     else{
       a.wait+=dt;
       const pal=s.picnic[s.picnic.indexOf(seat)^2]?.guest;
@@ -103,7 +149,7 @@ export function mingle(s,a,dt){
   }
   a.sit=a.chat=a.wait=0;
   // Enter the line sideways, never by jumping ahead of its tail.
-  to.set(l.x,l.y,a.p.z);
+  roomPoint(l,l.sill-a.p.z,to);
   if(walkTo(s,a,to,.42,dt)){
     a.roam=a.joining=false;a.u=1-(l.sill-a.p.z)/e.length;
     a.inset=0;vacate(a);
