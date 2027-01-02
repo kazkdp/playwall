@@ -265,7 +265,7 @@ export function roomSeeds(front,bank,uniforms,test,l,hero){
         pose.position.y=Math.max(pose.position.y,.74+.02*i);
         axis.set(.42*sin(phase),1,.35*cos(phase*.62)).normalize();
         pose.quaternion.copy(turn.setFromUnitVectors(up,axis));
-        world.set(l.sign*pose.position.x,l.y+pose.position.y,pose.position.z);
+        world.set(s.layout.sign*pose.position.x,l.y+pose.position.y,l.depth-pose.position.z);
         let near=world.distanceTo(s.eye);
         for(const h of s.palms)if(h.seen)near=Math.min(near,h.p.distanceTo(world)+.22);
         size=ease(t*9)*(1-ease((t-.84)/.14))*ease((near-.51)/.28);

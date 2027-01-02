@@ -82,9 +82,20 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const roomLength=.4;
   const stageX=best.unsafe?clamp(eye.x,-.18,.18):x-sign*.16;
   const raised=best.unsafe || best.compact || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17) && b.min.y<best.y);
-  // A low wall or a child looking up at a tall one gets a root growing
-  // down from the opening, without moving the registered wall.
-  return {...best,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
+  // Both banks use one set of models. Only mirror when the return-ring
+  // inset works at the same height and depth on *both* sides.
+  const bounds={left:room.x0??-2.2,right:room.x1??2.2,front:Math.max(0,(room.z0??0)-glassZ),back:(room.z1??3.5)-glassZ,
+    ceiling:room.ceilY??floor+2.7};
+  const offset=laneX(1);
+  const clearDock=center=>boxes.every(b=>!overlaps(b,center,depth-sill,depth-sill+roomLength,.27)||
+    b.min.y>best.y+.37||b.max.y<best.y-.17);
+  const mirror=!best.unsafe&&offset>=.24&&[-offset,offset].every(center=>
+    center-.18>=bounds.left&&center+.18<=bounds.right&&
+    backEdge(center,Math.sign(center),best.y)>=depth-sill+roomLength&&
+    clearDock(center)&&(raised||boxes.every(b=>!overlaps(b,center-Math.sign(center)*.16,sill,depth-sill,.17)||b.min.y>=best.y))&&
+    boxes.every(b=>!overlaps(b,center,0,depth,.24)||b.min.y>best.y+.37||b.max.y<best.y-.17));
+  const roomClear=mirror||clearDock(x);
+  return {...best,bounds,roomClear,mirror:mirror?offset:0,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
     radius:Math.max(w*.5,flank+.16), height:Math.max(h*.5,Math.abs(best.y)+.17),
     assist:available<.3999 || !room.scanned || best.unsafe || !!best.compact};
 }
@@ -92,5 +103,8 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
 // Survey, furniture and the return ring belong to the glass. From here on
 // the positive crossing axis runs from the room to that glass.
 export function turned(l){
-  return {...l,turned:true,x:-l.x,sign:-l.sign,stageX:-l.stageX,eye:V(-l.eye.x,l.eye.y,l.depth-l.eye.z)};
+  const x=l.mirror?-l.sign*l.mirror:-l.x;
+  const {left,right,back,front,ceiling}=l.bounds;
+  return {...l,turned:true,x,sign:-l.sign,stageX:x+l.x-l.stageX,
+    bounds:{left:-right,right:-left,front:l.depth-front,back:l.depth-back,ceiling},eye:V(-l.eye.x,l.eye.y,l.depth-l.eye.z)};
 }

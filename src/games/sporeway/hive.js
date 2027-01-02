@@ -7,8 +7,7 @@ import { heights,nearby,threshold,capDoor,motes,deck,foothold,rim } from './hive
 
 // Honeycomb Heights. Both windows open high among giant trees, above a sea
 // of mist. Wild combs hang from every bough and the cells are the houses:
-// the travellers leave through one beside the honey falls and go home
-// through another in the city across the valley.
+// the travellers live beside the honey falls or in the city across the valley.
 // Yields between small parts, see woodland.js.
 export function* honeycombHeights(stage,interior,l,home,u,mask,test){
   const view=aperture(stage,interior,l,home,mask,'Hive'),{x,w,bank,front,edge}=view;

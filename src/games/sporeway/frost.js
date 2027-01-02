@@ -7,9 +7,8 @@ import { ICE,FERN,iceMap,frostSky,lakeMaterial,frostMaterial,frostMirror } from 
 import { iceHome,iceDoor,frozenWave,lake,below,flakes,deck,foothold,rim } from './frost-garden.js';
 
 // Frostlight Lake. A wide frozen lake under the northern lights, ringed by
-// crystals as tall as houses. The travellers walk out through the barrel of a
-// wave that froze as it broke and go home into a hall of ice with a lamp in
-// it. The glass also cuts through the ice: below it a narwhal goes round.
+// crystals as tall as houses. The travellers live in a lit hall of ice or in the
+// barrel of a wave that froze as it broke. The glass also cuts through the ice: below it a narwhal goes round.
 // Yields between small parts, see woodland.js.
 export function* frostlightLake(stage,interior,l,home,u,mask,test){
   const view=aperture(stage,interior,l,home,mask,'Frost'),{x,w,bank,front,edge}=view;

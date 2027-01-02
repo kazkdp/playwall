@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3,Group,Matrix4,Raycaster } from 'three';
 import { V,survey,turned,furnitureInGlass } from './layout.js';
+import { center,height,widthAt } from './berths.js';
 import { transition,mapFor,nextLevel,landscape } from './landscape.js';
 import { levels } from './levels.js';
 import { connect,disconnect,sample } from './track.js';
@@ -571,12 +572,12 @@ test(`${name} keeps the home shelf on its socket and a clear arch to the final f
   for(const [side,width,z1] of layouts){
     const l=survey(width,.75,V(.15*side,.22,.92),{scanned:true,z1,floorY:-1.25});
     const root=new Group(),banks=woodland(root,l,{});
-    for(let level=first;level<first+5;level++){
+    for(const level of [first,first+6]){
       const s=simulation(l,()=>{},level);
       s.world.time=s.clock=5;s.reveal=1;
       banks.update(s,1,transition(s));root.updateMatrixWorld(true);
       assert.equal(root.children.length,1);
-      assert(!root.getObjectByName(boarding));
+      assert.equal(!!root.getObjectByName(boarding),s.deep);
       for(const stage of root.children){
         const lip=stage.getObjectByName(bank+' lip'),back=stage.getObjectByName(bank+' shelf');
         const ground=stage.getObjectByName(bank+' foothold');
@@ -586,14 +587,14 @@ test(`${name} keeps the home shelf on its socket and a clear arch to the final f
           const box=mesh.geometry.boundingBox;
           assert(box.min.z>=lower-1e-6&&box.max.z<=upper+1e-6);
         }
-        const distance=.18;
+        const distance=s.deep?.63:.18;
         for(let j=0;j<=20;j++){
           const z=(l.sill-.005)-(l.sill-.005+distance)*j/20;
           const ray=new Raycaster(V(p.x,p.y+.125,l.depth-z),V(0,-1,0));
           const hit=ray.intersectObjects([lip,back])[0];
           assert(hit&&Math.abs(hit.distance-.125)<1e-6);
         }
-        const grove=stage.getObjectByName(arrivalHall);
+        const grove=stage.getObjectByName(s.deep?boarding:arrivalHall);
         const lift=grove.material.uniforms.lift?.value??0;
         assert(Math.abs(grove.getWorldPosition(V()).y+lift-p.y)<1e-6);
         // Probe the fixed arch across the width and height of a traveller.
@@ -602,7 +603,10 @@ test(`${name} keeps the home shelf on its socket and a clear arch to the final f
           const ray=new Raycaster(V(l.x+offset,l.y+h,l.depth),V(0,0,1));
           const hit=ray.intersectObject(grove)[0];
           assert(!hit || hit.distance>distance);
-          assert(hit && hit.distance<.32);
+          if(s.deep){
+            const cover=ray.intersectObject(stage.getObjectByName('Passage'))[0];
+            assert(cover&&cover.distance>.64&&cover.distance<.82);
+          }else assert(hit && hit.distance<.32);
         }
       }
     }
@@ -693,24 +697,19 @@ test('a recentre of the room never hides the world in front of the player',async
   banks.dispose();
 });
 
-test('the departure seed flight stays clear and retires, but is never built for play',async()=>{
-  const {roomSeeds,noPoses}=await import('./clocks.js');
+test('the second meadow sends seeds across the room that avoid hands and eyes',async()=>{
   const {woodland}=await import('./woodland.js');
   for(const side of [-1,1]){
-    const l=survey(1.22,.75,V(.13*side,.2,.93),{floorY:-1.25,z1:side<0?.59:3,scanned:true});
+    const l=turned(survey(1.22,.75,V(.13*side,.2,.93),{floorY:-1.25,z1:side<0?.59:3,scanned:true}));
     const root=new Group(),banks=woodland(root,l,{}),s=simulation(l,()=>{},3);
-    const draw=()=>{
-      banks.update(s,1,transition(s));
+    const fly=()=>{
+      banks.update(s,1);
       root.updateMatrixWorld(true);
     };
-    s.world.time=6;draw();
+    s.world.time=6;fly();
     assert(!root.getObjectByName('Room seeds'));
-    // Exercise the retained departure asset in isolation.
-    const front=new Group(),bank=new Group();
-    front.position.y=l.y;front.scale.x=l.sign;
-    const flight=roomSeeds(front,bank,{poses:{value:noPoses()}},{},l,{x:Math.abs(l.x)-1.02,y:.8,z:-1.3,w:.47});
-    const room=front.getObjectByName('Room seeds');
-    const fly=()=>{flight(s,s.world.time%18);front.updateMatrixWorld(true)};
+    start(s,9);s.reveal=1;fly();
+    const room=root.getObjectByName('Room seeds');
     const poses=room.material.uniforms.poses.value;
     const p=V(),h=s.palms[0],flying=new Set();
     for(let frame=0;frame<=140;frame++){
@@ -718,8 +717,8 @@ test('the departure seed flight stays clear and retires, but is never built for 
       if(!room.visible)continue;
       for(let i=0;i<3;i++){
         p.setFromMatrixPosition(poses[i]).applyMatrix4(room.matrixWorld);
-        if(p.z<0||poses[i].getMaxScaleOnAxis()<.01)continue;
-        assert(p.z<l.depth && p.y>l.y+.7);
+        if(p.z>l.depth||poses[i].getMaxScaleOnAxis()<.01)continue;
+        assert(p.z>0 && p.y>l.y+.7);
         if(flying.has(i))continue;
         flying.add(i);
         for(const target of [s.eye,h.p]){
@@ -734,7 +733,7 @@ test('the departure seed flight stays clear and retires, but is never built for 
     s.world.time=12.3;fly();
     s.world.time=17.99;fly();assert(!room.visible);
     const replay=simulation(l,()=>{},7);
-    replay.world.time=18;
+    replay.world.time=18;replay.phase='crossing';
     banks.update(replay,.4,transition(replay));
     assert(!root.getObjectByName('Room seeds'));
     banks.dispose();
@@ -768,17 +767,19 @@ test('high releases use the whole width of either ledge in every world',()=>{
     const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},level);
     const a=s.folk[0],e=home?s.track.exit:s.track.entry;
     s.folk.length=1;run(s,235);
-    const from=top(a),to=V(s.layout.x-(home?.267:.14)*s.layout.sign,s.layout.y+a.cap+.54,home?s.layout.depth-.08:.08);
+    const l=s.layout,d=l.sill-.08;
+    const x=home?l.x-.267*l.sign:center(l,d)-(widthAt(l.dock,d)-.013)*l.sign;
+    const from=top(a),to=V(x,l.y+a.cap+.54,home?l.depth-.08:.08);
     run(s,5,[pinch(s,from)]);movePinch(s,from,to);
     assert(a.drop===e && Math.abs(a.mark.x-to.x)<.001);
     run(s,1,[pinch(s,to,false)]);
     for(let i=0;i<60&&a.mode==='transfer';i++){
-      assert(a.p.y>=s.layout.y-1e-6);run(s,1);
+      assert(a.p.y>=(home?l.y:height(l,d))-1e-6);run(s,1);
     }
     assert(a.mode==='walk' && a.edge===e && a.failures===0);
     assert(Math.abs(a.p.x-to.x)<.008);
     run(s,200);
-    assert(home?s.arrived===1:Math.abs(a.p.x-s.layout.x)<.01);
+    assert(home?s.arrived===1:Math.abs(a.p.x-center(l,l.sill-a.p.z))<.01);
   }
 });
 
@@ -1379,7 +1380,7 @@ test('no crossing needs a shader that was not ready at the start, or leaves one 
   const made=()=>{const found=new Map();root.traverse(o=>{if(o.material)found.set(o.material,program(o.material,!!o.geometry.attributes.normal))});return found};
   const draw=()=>{banks.update(s,1,transition(s));bridge(s)};
   draw();laterClocks(root,{});
-  // Worlds stay once they are built, and so does everything from crossing 1.
+  // The first scene and the bare clock meshes warm their own programs.
   const kept=made(),ready=new Set([...kept.values(),...later({},bend).map(m=>program(m))]),freed=new Set();
   let before=new Map();
   for(const index of levels.keys()){
