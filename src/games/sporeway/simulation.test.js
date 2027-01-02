@@ -103,9 +103,9 @@ const tow=(s,z,frames=70)=>{
 const sailAll=s=>{
   const f=s.track.boat;while(s.clock<1.2)run(s,1);
   let trips=0;
-  while(s.folk.some(a=>a.mode!=='done'&&a.edge!==s.track.exit&&a.edge!==s.track.trail)&&trips<12){
+  while(s.folk.some(a=>a.mode!=='done'&&a.edge!==s.track.exit)&&trips<12){
     tow(s,f.low);
-    for(let i=0;i<400&&s.folk.filter(a=>a.mode==='ride').length<Math.min(f.seats,s.folk.filter(a=>a.edge!==s.track.exit&&a.edge!==s.track.trail).length);i++)run(s,1);
+    for(let i=0;i<400&&s.folk.filter(a=>a.mode==='ride').length<Math.min(f.seats,s.folk.filter(a=>a.edge!==s.track.exit).length);i++)run(s,1);
     run(s,20);tow(s,f.high);trips++;
     for(let i=0;i<300&&s.folk.some(a=>a.mode==='ride');i++)run(s,1);
   }
@@ -134,7 +134,7 @@ const dropNut=(s,n,goal)=>{
 // Leave the acorns in and pull the empty cup down for the next party.
 const liftAll=s=>{
   const w=s.track.scales;while(s.clock<1.2)run(s,1);
-  const riders=()=>s.folk.filter(m=>m.mode==='ride').length,left=()=>s.folk.filter(m=>m.mode!=='done'&&m.mode!=='ride'&&(m.edge===s.track.entry||m.edge===s.track.lead)).length;
+  const riders=()=>s.folk.filter(m=>m.mode==='ride').length,left=()=>s.folk.filter(m=>m.mode!=='done'&&m.mode!=='ride'&&m.edge===s.track.entry).length;
   for(let trip=0;trip<4&&riders()+left();trip++){
     if(w.at>0){
       const from=w.knob.clone(),low=from.clone().add(V(0,-.24,0));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(w.held);
@@ -293,7 +293,7 @@ test('canyon fits known space, short users, default space and furniture in rotat
   for(const height of [1.04,1.44,1.86]){
     const eye=V(0,height-1.3,.85);
     const s=survey(1.2,.7,eye,{floorY:-1.3,z1:2.8,scanned:true});
-    assert.ok(Math.abs(s.span-1.6)<.05);
+    assert.ok(Math.abs(s.span-.86)<.05);
     assert.ok(s.y<eye.y-.15 && s.y>-.8 && s.x>.30);
     assert.ok(survey(1.2,.7,eye,{z1:1.29,scanned:true}).depth<1.29);
     assert.ok(survey(1.1,.6,eye).assist);
@@ -502,9 +502,9 @@ test('boarding preserves the contact and footsteps advance across the hand befor
 
 test('short clear pockets win over blocked lanes and full scans stage the log near the player',()=>{
   const eye=V(-.08,.16,.95);
-  const far=[{min:V(-1,-1,.78),max:V(1,1,2)}];
+  const far=[{min:V(-1,-1,1.05),max:V(1,1,2)}];
   const compact=survey(1.22,.75,eye,{floorY:-1.25,scanned:true,z1:3},far);
-  assert.ok(compact.depth<.78 && compact.assist && !compact.unsafe);
+  assert.ok(compact.depth-compact.sill+compact.roomLength<1.05 && compact.assist && !compact.unsafe);
   const solid=survey(1.22,.75,eye,{floorY:-1.25,scanned:true,z1:3},
     [{min:V(-1,-1,0),max:V(1,.5,3)}]);
   const s=simulation(solid),p=s.track.pieces[0];
@@ -1168,7 +1168,7 @@ test('two acorns never lift a full cup, three do, and clearing them brings it ba
   put(w.nuts[2]);let lift=0;while(w.at<1&&lift<400){run(s,1);lift++}
   assert.ok(lift<130,`lifts within three seconds, took ${lift/45}`);run(s,60);
   for(let i=0;i<500&&s.folk.some(m=>m.mode==='ride');i++)run(s,1);
-  assert.equal(w.at,1);assert.ok(s.folk.filter(m=>m.edge!==s.track.entry&&m.edge!==s.track.lead).length===3);
+  assert.equal(w.at,1);assert.ok(s.folk.filter(m=>m.edge!==s.track.entry).length===3);
   // Take every acorn out again and the empty cup sinks by itself.
   for(const n of w.nuts){
     const from=n.pos.clone(),out=from.clone().add(V(.02,.25,.25));run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);assert.ok(n.held);
@@ -1244,7 +1244,7 @@ test('on a forty centimetre dock the last of twelve wait aboard until the queue 
 });
 
 test('a short crossing still works for everything that turns or swings',()=>{
-  const layout=survey(1.22,.75,V(-.08,.16,.95),{floorY:-1.25,scanned:true,z1:3},[{min:V(-1,-1,.78),max:V(1,1,2)}]);
+  const layout=survey(1.22,.75,V(-.08,.16,.95),{floorY:-1.25,scanned:true,z1:3},[{min:V(-1,-1,1.05),max:V(1,1,2)}]);
   assert.ok(layout.compact);
   for(const [level,def] of levels.entries())if(def.wheels||def.vine||def.stones||def.fan||def.winder||def.zip){
     const s=simulation(layout,()=>{},level);build(s);
@@ -1793,7 +1793,7 @@ test('every lantern, ice, chime, arch, crystal and dew route at both ends of its
     const min=d.row?.reduce((sum,k)=>sum+spans[k].min,0)??.54*.72;
     for(const small of [true,false])for(const sign of [-1,1]){
       const seed=trip*4+Number(small)*2+Number(sign>0),rand=random(seed);
-      const room={floorY:-1.25,scanned:true,z1:small?.48+(min+.001)*.86/.72:3};
+      const room={floorY:-1.25,scanned:true,z1:small?.48+.21+min+.001:3};
       const l=turned(survey(1.22,.75,V(sign*.1,small?-.37:.35,1),room,blockRight(sign)));
       const s=docked(simulation(l,undefined,trip)),t=s.track;
       try{
@@ -1864,7 +1864,7 @@ test('every compatible interruption on the arch, crystal and dew walks in a comp
     const min=d.row?.reduce((n,k)=>n+spans[k].min,0)??.54*.72;
     for(const [kind,guest] of Object.entries(kinds)){
       if(guest.fits&&!guest.fits(d))continue;
-      const l=turned(survey(1.22,.75,V(-.1,-.37,1),{floorY:-1.25,scanned:true,z1:.48+(min+.001)*.86/.72}));
+      const l=turned(survey(1.22,.75,V(-.1,-.37,1),{floorY:-1.25,scanned:true,z1:.48+.21+min+.001}));
       const s=docked(simulation(l,undefined,trip));
       assert.equal(s.track.row.length,d.row?.length??1);
       s.trouble=null;s.driver=player(s);build(s);
@@ -1875,4 +1875,57 @@ test('every compatible interruption on the arch, crystal and dew walks in a comp
     }
   }
   assert.equal(seen.size,12);
+});
+
+test('every solo and pair goes lip to lip and can be finished from the midpoint',()=>{
+  const seen=new Set();
+  for(let trip=0;trip<300;trip++){
+    const d=crossing(trip),key=d.row?.join()??d.name;
+    if(seen.has(key))continue;
+    seen.add(key);
+    for(const sign of [-1,1])for(const small of [true,false]){
+      const room={scanned:true,z1:small?1.078:3,floorY:-1.25};
+      const l=turned(survey(1.22,.75,V(sign*.1,small?-.37:.35,1),room,blockRight(sign)));
+      const s=docked(simulation(l,undefined,trip)),t=s.track;
+      try{
+        assert.equal(l.sign,sign);
+        assert.equal(s.wallLeaf.depth,.21);
+        assert(Math.abs(l.span-(small?.388:.86))<1e-6);
+        assert.equal(t.row.length,d.row?.length??(t.pieces.length?0:1));
+        assert(!('lead' in t||'trail' in t||t.edges.some(e=>e.kind==='path')));
+        const near=V(l.x,l.y,l.sill),far=V(l.x,l.y,l.depth-s.wallLeaf.depth);
+        assert(t.entry.at(1,V()).distanceTo(near)<.003&&t.exit.start.distanceTo(far)<.003);
+        assert(t.edges[0].start.distanceTo(near)<.003&&t.edges.at(-1).end.distanceTo(far)<.003);
+        if(d.row)assert.equal(t.row[0].end,t.row[1].start);
+        s.driver=player(s);s.explore=true;
+        if(t.pieces.length){
+          const p=t.pieces[0];
+          run(s,3,[hand(p.base)]);run(s,3,[hand(p.base,true)]);
+          for(let j=1;j<=30;j++)run(s,1,[hand(p.base.clone().lerp(p.design.center,j/30),true)]);
+          run(s,2,[hand(p.design.center)]);assert(p.slot);
+        }else build(s);
+        for(let j=0;j<1800&&s.phase==='crossing';j++){advance(s,.05);mend(s)}
+        assert.equal(s.arrived,d.count);
+      }catch(e){throw new Error([d.name,sign,l.span,e.stack].join(' '))}
+    }
+  }
+  assert.equal(seen.size,pairs.length+levels.filter(d=>!d.row).length);
+});
+
+test('each interruption reaches its main action on the shortest span and everyone gets home',async()=>{
+  const {kinds,trouble}=await import('./incidents.js');
+  const action={wind:'blow',dragonfly:'carry',beetle:'march',frog:'spit',acorn:'roll',rain:'rain',slip:'loose',hail:'fall'};
+  for(const kind of Object.keys(kinds)){
+    const l=turned(survey(1.22,.75,V(.1,-.37,1),{scanned:true,z1:1.078,floorY:-1.25}));
+    const s=docked(simulation(l,undefined,no(kind==='slip'?'The Toadstool Turn':'The Fallen Log')));
+    s.driver=player(s);s.trouble=null;build(s);
+    const t=s.trouble=trouble({trouble:kind});
+    let active=0;
+    for(let j=0;j<2400&&s.phase==='crossing';j++){
+      advance(s,.05);
+      if(t.mode===(action[kind]??'visit'))active++;
+    }
+    assert(active>=3,kind);
+    assert.equal(s.arrived,s.def.count,kind);
+  }
 });

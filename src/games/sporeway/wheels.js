@@ -40,7 +40,8 @@ function along(part,u,out){
 }
 export function samplePetals(part,u,out){
   // Round the corners at the hearts a little.
-  const n=part.list.length,soft=.042/n;
+  // Only round interior corners. A wide petal must still meet its socket.
+  const n=part.list.length,soft=Math.min(.042/n,clamp(u,0,1),clamp(1-u,0,1));
   along(part,u-soft,out);along(part,u,a);out.add(a);along(part,u+soft,a);out.add(a).multiplyScalar(1/3);
   const f=part.list[Math.floor(clamp(u,0,.999)*n)],arm=Math.abs(clamp(u,0,1)*n-f.at-.5)*2;
   out.y+=.003*ease(Math.min(u,1-u)*40)+crest(f.look,arm)-f.dip;

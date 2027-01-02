@@ -36,7 +36,7 @@ export function float(s,a,x,y,z){leave(s,a,'float');a.vel=V(x,y,z)}
 // Use the space below the head, not the opposite side of the bridge.
 // The nearest shoulder is beside the midpoint. Bias the flight forward
 // where there is more space for an outstretched hand.
-export function reachable(s,p,r=.565,min=.105){
+export function reachable(s,p,r=.565,min=.105,drifting=false){
   const l=s.layout,mid=l.depth/2,dir=s.trouble.dir;
   const reach=Math.min(.37,mid-.075);
   p.x=clamp(l.x+dir*clamp(dir*(p.x-l.x),min,.33),l.bounds.left+.065,l.bounds.right-.065);
@@ -44,8 +44,11 @@ export function reachable(s,p,r=.565,min=.105){
   const eye=s.eye;
   // Slide around the front of the bubble before having to sink below the waist.
   const front=r*r-(p.x-eye.x)**2-(eye.y-l.y+.09)**2;
-  if(front>0&&Math.abs(p.z-eye.z)<Math.sqrt(front))
-    p.z=clamp(eye.z+Math.sqrt(front),mid-reach,mid+reach);
+  if(front>0&&Math.abs(p.z-eye.z)<Math.sqrt(front)){
+    const offset=Math.sqrt(front);
+    // A loose seed can drift back when the forward arc runs out of room.
+    p.z=drifting&&eye.z+offset>mid+reach?Math.max(mid-reach,eye.z-offset):Math.min(mid+reach,eye.z+offset);
+  }
   const dy=r*r-(p.x-eye.x)**2-(p.z-eye.z)**2;
   if(dy>0)p.y=Math.min(p.y,eye.y-Math.sqrt(dy));
   p.y=clamp(p.y,l.floor+.07,l.y+.21);
@@ -68,7 +71,7 @@ export function adrift(s,a,dt){
     // and the drawn body on the same pivot as the gust changes.
     a.p.set(a.grip.x+a.side*(.044+.013*Math.sin(a.stream)),a.grip.y-CHIN*Math.cos(a.stream),a.grip.z);
     if(e.kind==='rope'||Math.abs(a.p.z-l.depth/2)>.39||a.p.distanceToSquared(s.eye)<.46**2){
-      float(s,a,.18*a.side,0,0);reachable(s,a.p);return;
+      float(s,a,.18*a.side,0,0);reachable(s,a.p,.565,.105,true);return;
     }
     if(a.alone>13+a.id%3&&!s.folk.some(b=>b!==a&&b.mode==='walk'&&b.p.distanceToSquared(a.grip)<.011)){
       // Up again by themselves.
@@ -92,7 +95,7 @@ export function adrift(s,a,dt){
   a.p.addScaledVector(a.vel,dt);
   // Keep downdrafts and neighbouring seeds from pushing a rescue below the waist.
   a.p.y=Math.max(a.p.y,l.y-.09);
-  reachable(s,a.p,.565,Math.min(.105,a.age*.32));
+  reachable(s,a.p,.565,Math.min(.105,a.age*.32),true);
   a.yaw+=dt*(.6+2.5*t.force)*(a.id%2?1:-1);
   if(a.alone>15+a.id%4){
     if(!supported(e)){a.edge=s.track.entry;a.u=.04}
@@ -110,7 +113,7 @@ export function sheltered(s,p,dir){
 }
 // The path under a place on the crossing, and which way it slopes.
 export function ground(s,z,out){
-  const e=s.track.paths.find(e=>supported(e)&&z>=e.start.z-.001&&z<=e.end.z+.001);
+  const e=s.track.edges.find(e=>supported(e)&&z>=e.start.z-.001&&z<=e.end.z+.001);
   if(!e)return null;
   let a=0,b=1;
   for(let i=0;i<9;i++){const m=(a+b)/2;if(place(e,m,out).z<z)a=m;else b=m}

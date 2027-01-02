@@ -21,31 +21,8 @@ const motion=`
   float c=cos(a),s=sin(a);
   p=vec3(p.x,far*c-off*s,far*s+off*c);n=vec3(n.x,n.y*c-n.z*s,n.y*s+n.z*c);
 `;
-// Painted silk: fine barbs, and an eye to every fold with more further in.
-const paint=`
-  if(kind==1.){
-    float x=local.x,y=local.y,t=local.z,soft=fwidth(y)+fwidth(x)+.0004;
-    float barb=.5+.5*sin(y*900.+abs(x)*700.);barb=mix(.5,barb,1.-smoothstep(.5,2.,fwidth(y*900.+abs(x)*700.)));
-    vec3 q=mix(mix(vec3(.004,.07,.10),vec3(.01,.36,.22),smoothstep(0.,.7,t)),vec3(.36,.56,.05),smoothstep(.62,1.,t));
-    #define DISC(d,r,col) q=mix(q,col,1.-smoothstep(r-soft,r+soft,d))
-    float a=length(vec2(x*1.18,(y-.062)*.78)),h=length(vec2(x*1.25,(y-.055)*.9))+.0035*smoothstep(.006,.0,abs(x))*step(y,.055);
-    DISC(a,.0440,vec3(.70,.36,.03));DISC(a,.0395,vec3(.10,.42,.08));DISC(a,.0340,vec3(.78,.44,.05));
-    DISC(a,.0270,vec3(.01,.50,.50));DISC(h,.0150,vec3(.012,.03,.34));
-    for(int k=1;k<4;k++){
-      float s=1.-.2*float(k),b=length(vec2(x*1.3,y-.085-.095*float(k)))/s;
-      DISC(b,.0185,vec3(.62,.34,.04));DISC(b,.0135,vec3(.01,.44,.45));DISC(b,.0068,vec3(.012,.03,.32));
-    }
-    DISC(y,.0045,vec3(.95,.66,.22));
-    float lit=.52+.48*abs(dot(n,sun));
-    // Shot silk: the sheen runs from green to violet as it turns.
-    vec3 film=.5+.5*cos(6.2832*(facing*.8+vec3(.55,.25,.0)));
-    c=q*(.84+.28*barb)*(lit+.35)*mix(vec3(1.),vec3(.55,.66,.9),night*.6)+film*q*.55*pow(1.-facing,1.5)+vec3(1.,.9,.7)*pow(spark,14.)*.10*day;
-    c+=q*focus*.5;
-  }
-`;
-// In a shared span the ribs close almost on top of one another. Shade
-// those layers once per vertex. Keep the fine silk eyes sharp at arm's
-// length by evaluating only the nearest band on the folded fabric.
+// The closed fan stacks fifteen ribs in the foreground. Light them once
+// per vertex and evaluate only the nearest eye on the folded fabric.
 const light=`
   vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
   vec3 eye=normalize(viewDir),normalEye=mat3(viewMatrix)*norm;
@@ -76,19 +53,16 @@ const pattern=`
     c*=q*(.98+.14*sin(vein)*(1.-smoothstep(.5,2.,fwidth(vein))));
   }
 `;
-export function feather(u,paired=false){
+export function feather(u){
   const own={turns:{value:new Float32Array(RIBS)},dips:{value:new Float32Array(RIBS)},sway:{value:0},fold:{value:1}};
-  if(paired){
-    const focus={value:0};
-    return {own,focus,mat:material({...u,...own,focus},header+'uniform float focus;',motion,pattern,{},'',light)};
-  }
-  return {own,...finish({...u,...own},0,header,motion,paint)};
+  const focus={value:0};
+  return {own,focus,mat:material({...u,...own,focus},header+'uniform float focus;',motion,pattern,{},'',light)};
 }
 const over=i=>(i-mid)*.0042;
 function silk(g,f){
   for(let i=0;i<RIBS-1;i++){
     const step=f.angle[i+1]-f.angle[i],from=.24*f.deep;
-    g.grid(10,26,(u,v)=>{
+    g.grid(8,18,(u,v)=>{
       const long=f.long[i]+(f.long[i+1]-f.long[i])*u-.030,r=from+(long-from)*v;
       const x=over(i)*(1-u)+over(i+1)*u,pleat=.030*Math.sin(Math.PI*u)*(.35+.65*v)*(i%2?1:-1);
       // For the painter: how far across the fold, below the rim, and along.
@@ -99,7 +73,7 @@ function silk(g,f){
 function slat(g,i,r0,r1,wide,thick,x,col,kind=CUT){
   // A flat stick with rounded edges, waisted near the hub.
   g.tag=tag(kind,i);
-  g.grid(16,26,(u,v)=>{
+  g.grid(12,18,(u,v)=>{
     const a=u*TAU,c=Math.cos(a),s=Math.sin(a),w=wide*(.62+.38*ease(Math.abs(v-.12)*3)+.10*Math.sin(v*TAU*3)*ease(1-v)*.5),end=Math.sqrt(Math.max(0,1-Math.max(0,(.04-v)/.04)**2));
     g.vertex(x+thick*Math.sign(s)*Math.abs(s)**.5,r0+(r1-r0)*v,w*end*Math.sign(c)*Math.abs(c)**.6,col,.72+.28*Math.abs(c)+.08*v);
   });
@@ -110,7 +84,7 @@ function tread(g,f,i){
   // A soft-cornered plank with a worn hollow where feet go.
   for(const [kind,rows] of [[CUT,[[0,.0026],[.45,.0027],[.80,.0036],[.90,.0038]]],[CAP,[[.90,.0038],[.965,.0032],[1,.0006],[1,-.0062],[.965,-.0088],[.6,-.0098],[0,-.0098]]]]){
     g.tag=tag(kind,i);
-    g.grid(36,rows.length-1,(u,v)=>{
+    g.grid(24,rows.length-1,(u,v)=>{
       const a=u*TAU,[k,h]=rows[Math.round(v*(rows.length-1))],cx=Math.sin(a),cz=Math.cos(a),e=.34,X=Math.sign(cx)*Math.abs(cx)**e,Z=Math.sign(cz)*Math.abs(cz)**e;
       const x=X*W*(kind===CUT||k<.9?k:1-(1-k)*.5),l=Z*L*(kind===CUT||k<.9?k:1-(1-k)*.9);
       put(x,h,l,kind===CUT?blend(0xe8b168,0xffdca4,k*.9):0x0f8f86,kind===CUT?.94+.06*k:h<0?.66:1);
@@ -122,11 +96,11 @@ function tread(g,f,i){
     g.tag=tag(CAP,i);g.grid(26,1,(u,v)=>put(k*1.15*v*Math.sin(u*TAU),h,k*v*Math.cos(u*TAU),col,1));
   }
 }
-function model(f,paired){
+function model(f){
   const g=new Clay(),d=f.inward;
   // Put the cover facing the player first so it hides the ribs behind.
   for(let j=0;j<RIBS;j++){
-    const i=paired&&d>0?RIBS-1-j:j;
+    const i=d>0?RIBS-1-j:j;
     const guard=i===0||i===RIBS-1;
     slat(g,i,-.060,f.long[i]-.010,guard?.0125:.0078,guard?.0052:.0024,over(i)*(guard?1.35:1),guard?0x9c2f22:0xc98a4a,guard?CAP:CUT);
     tread(g,f,i);
@@ -178,8 +152,8 @@ function rests(f){
   return g;
 }
 export function plume(parent,s,u){
-  const f=s.track.fan,root=group(parent),{floor}=s.layout,paired=!!s.def.parts,{own,focus,mat}=feather(u,paired),still=finish(u),hook=finish(u);
-  const sail=model(f,paired).mesh(root,mat);sail.position.copy(f.hub);sail.frustumCulled=false;
+  const f=s.track.fan,root=group(parent),{floor}=s.layout,{own,focus,mat}=feather(u),still=finish(u),hook=finish(u);
+  const sail=model(f).mesh(root,mat);sail.position.copy(f.hub);sail.frustumCulled=false;
   const post=stand(f,floor).mesh(root,still.mat),hooks=rests(f).mesh(root,hook.mat);
   return k=>{
     const grow=Math.max(.001,ease(k*1.3));root.visible=k>.001;
@@ -187,7 +161,7 @@ export function plume(parent,s,u){
     sail.scale.setScalar(Math.max(.001,ease(k*1.4-.4)));
     const shake=s.phase==='crossing'&&!f.fixed&&!f.held?.006*Math.sin(s.clock*2.1):0;
     for(let i=0;i<RIBS;i++){own.turns.value[i]=turnOf(f,i)+shake*(i-mid)/mid;own.dips.value[i]=f.dip[i]}
-    own.sway.value=f.sway+.006*Math.sin(s.clock*1.1);own.fold.value=1.15-.72*f.open;
+    own.sway.value=f.sway+.006*Math.sin(s.clock*1.1);own.fold.value=.27+.16*f.open;
     const waits=s.phase==='crossing'&&!f.fixed;
     focus.value=Math.max(f.focus*.35,waits&&!f.held?.16+.16*Math.sin(s.clock*4.2):0,f.fixed?.9*Math.exp(-f.wave*3):0);
     hook.focus.value=waits&&f.held?.5+.4*Math.sin(s.clock*6):0;

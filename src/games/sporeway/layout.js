@@ -24,7 +24,10 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const floor=Number.isFinite(room.floorY)? room.floorY : -1.3;
   const high=Math.min(room.ceilY??2,eye.y-.18);
   const y=clamp(eye.y-.43,floor+.55,Math.max(floor+.55,high));
-  const reach=Math.min(2,(room.z1??2)-glassZ-.08,room.scanned?2:1.72);
+  // The wall leaf keeps its full depth even when the room leaf moves in.
+  const sill=.21,roomLength=.4,normal=.86;
+  const reach=Math.min(normal+2*sill,(room.z1??2)-glassZ-.08-roomLength+sill);
+  const shortest=.388+2*sill,longest=Math.max(shortest,reach);
   const sides=[1,-1];
   const fits=x=>x-.18>=(room.x0??-Infinity)&&x+.18<=(room.x1??Infinity);
   const flank=Math.min(.43,Math.max(.24,w*.5-.105));
@@ -33,55 +36,29 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   // the pinch and survey furniture at the actual inset lane centre.
   const laneX=sign=>sign<0?-flank:Math.min(flank,Math.max(.08,w*.5-.29));
   const overlaps=(b,x,z0,z1,pad)=> b.max.x>x-pad && b.min.x<x+pad && b.max.z>z0 && b.min.z<z1;
-  // Back edge available along the full width of a room leaf. Ignore a
-  // low table when the lane is high enough to pass over it.
-  function backEdge(x,sign,deck){
-    let limit=(room.z1??2)-glassZ-.08;
-    for(const b of boxes)if(overlaps(b,x,0,limit,.18)&&b.min.y<deck+.37&&b.max.y>deck-.12)
-      limit=Math.min(limit,b.min.z-.025);
-    return limit;
-  }
+  // Sweep the bridge and the whole landing, including the sideways drift
+  // of the room leaf. Try a shorter clear lane before assuming assistance.
+  const lengths=[shortest,longest,...boxes.map(b=>b.min.z-.025-roomLength+sill)];
   let best,score=-Infinity;
-  for(const sign of sides) for(const depth of [reach,reach-.25,reach-.5,1.03]){
-    if(depth<.96 || depth>reach+.001) continue;
+  for(const sign of sides){
     const x=laneX(sign);
-    let deck=y,unsafe=!fits(x);
-    for(const b of boxes) if(overlaps(b,x,.06,depth,.24) && b.min.y<y+.37) {
-      if(b.max.y+.17<=high) deck=Math.max(deck,b.max.y+.17);
-      else unsafe=true;
-    }
-    const canDock=backEdge(x,sign,deck)>=.96*.86+.4;
-    // Prefer the right whenever the whole lane fits, even under the player's gaze.
-    const rank=(unsafe?-20:0)+(canDock?4:0)+(sign===1?3:0)+depth-Math.abs(deck-y)*2;
-    if(rank>score) {best={x,sign,depth,y:deck,unsafe};score=rank}
-  }
-  if(!best) best={x:laneX(1),sign:1,depth:Math.max(.85,reach),y,unsafe:true};
-  // When both long lanes are obstructed, try a shorter clear pocket.
-  // In a fully occupied scan keep the reach on the player's side.
-  if(best.unsafe){
-    const depth=Math.max(.46,Math.min(.86,reach));
-    best={...best,depth};
-    outer: for(const sign of sides) for(const d of [depth,.7,.54]){
-      if(d>depth)continue;
-      const x=laneX(sign);
-      if(fits(x)&&boxes.every(b=>!overlaps(b,x,0,d,.18)||b.max.y<y-.16||b.min.y>y+.37)){
-        best={x,y,sign,depth:d,compact:true,unsafe:false};break outer;
+    for(const depth of lengths){
+      if(depth>longest||depth<shortest)continue;
+      const lip=depth-sill;
+      let deck=y,unsafe=!fits(x);
+      for(const b of boxes){
+        if(!overlaps(b,x,0,lip+roomLength,.24))continue;
+        if(b.min.y>=deck+.37||b.max.y<=deck-.12)continue;
+        if(b.max.y+.17<=high)deck=Math.max(deck,b.max.y+.17);
+        else unsafe=true;
       }
+      if(boxes.some(b=>overlaps(b,x,0,lip+roomLength,.24)&&b.min.y<deck+.37&&b.max.y>deck-.12))unsafe=true;
+      const rank=(unsafe?-20-2*depth:0)+(sign===1?3:0)+depth-Math.abs(deck-y)*2;
+      if(rank>score){best={x,sign,depth,y:deck,unsafe:unsafe||depth>reach};score=rank}
     }
   }
-  // Reserve the strip *behind* the room socket too. Keep the original span
-  // whenever the small leaf fits. A fully blocked scan is still assisted.
-  const {x,sign}=best;
-  const limit=backEdge(x,sign,best.y),fit=limit-.4;
-  // In a small room use the same compact pocket as an obstructed lane.
-  // An impossible scan keeps the existing minimum and assisted play.
-  if(!best.unsafe&&fit<.96*.86)best.compact=true;
-  const shortest=best.unsafe?.46:best.compact?.54:.96;
-  best.depth=Math.min(best.depth,Math.max(shortest,fit+Math.min(.21,fit*.14/.86)));
-  const {depth}=best;
-  const sill=Math.min(.21,depth*.14),span=depth-2*sill;
-  const available=limit-depth+sill;
-  const roomLength=.4;
+  const {x,sign,depth}=best,span=depth-2*sill;
+  best.compact=span<.69;
   const stageX=best.unsafe?clamp(eye.x,-.18,.18):x-sign*.16;
   const raised=best.unsafe || best.compact || boxes.some(b=>overlaps(b,stageX,sill,depth-sill,.17) && b.min.y<best.y);
   const bounds={left:room.x0??-2.2,right:room.x1??2.2,front:Math.max(0,(room.z0??0)-glassZ),back:(room.z1??3.5)-glassZ,
@@ -91,7 +68,7 @@ export function survey(w,h,eye,room={},boxes=[],glassZ=0) {
   const roomClear=clearDock(x)&&x-.27>=bounds.left&&x+.27<=bounds.right;
   return {...best,bounds,roomClear,w,h,sill,span,floor,stageX,raised,roomLength,glassZ,eye:eye.clone(),
     radius:Math.max(w*.5,flank+.16), height:Math.max(h*.5,Math.abs(best.y)+.17),
-    assist:available<.3999 || !room.scanned || best.unsafe || !!best.compact};
+    assist:!room.scanned || best.unsafe || !!best.compact};
 }
 
 // Survey, furniture and the return ring belong to the glass. From here on
