@@ -1,3 +1,4 @@
+import { resume } from './save.js';
 import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
 import { audioOut,disposeGame } from '../kit.js';
@@ -31,11 +32,12 @@ export default {
     const transient=group(root);
     const uniforms={...skyUniforms(),clock:{value:0},night:{value:0},harvest:{value:0},welcome:{value:0}};
     const audioBus=audio(audioOut),mask=cutout(world),fx=effects(transient);
+    const progress=resume();
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
       if(state.level && (event==='snap'||event==='click'))for(const a of state.folk)
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
-    });
+    },progress.trip,progress);
     const groves=woodland(root,layout,uniforms,world?.renderer),bending={...uniforms,...swayUniforms()},bridge=construction(root,bending);
     const crowd=travellers(root,uniforms),scare=scares(transient,uniforms),port=harbour(root,uniforms);
     const warmMaterials=later(uniforms,bending);

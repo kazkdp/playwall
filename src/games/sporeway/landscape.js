@@ -17,15 +17,24 @@ export const nextLevel=level=>(level+1)%levels.length;
 
 export function landscape(){
   return {time:0,map:0,wind:0,light:daylight(),
-    villages:maps.map(()=>({count:0,celebrated:false,residents:[]}))};
+    villages:maps.map(()=>({visits:0,count:0,celebrated:false,residents:[]}))};
 }
-export function arrive(world,{id,type,pack,seed}){
+// Two visitors per circuit of the six worlds. Shift the pair each time
+// so a regular interval never skips a world. Zero is an ordinary cap.
+export function visitor(trip,village){
+  const map=mapFor(trip),round=Math.floor(trip/maps.length);
+  if((round+map)%3!==2)return 0;
+  const pair=[2*map+1,2*map+2];
+  return pair.find(id=>!village.residents.some(r=>r.rare===id))??pair[Math.floor(round/3)%2];
+}
+export function arrive(world,{id,type,pack,seed,rare=0}){
   const village=world.villages[world.map];
-  // Keep identities, never a reference to a previous puzzle or its track.
-  // Light the lamps now, but do not send the same people out on a ride
-  // while they are still standing on the dock. home() sets the actual time.
-  if(village.count<3)village.residents.push({id,type,pack,seed,ready:Infinity});
+  // A returning friend already has a place by the door.
+  if(rare&&village.residents.some(r=>r.rare===rare))return;
+  const resident={id,type,pack,seed,rare,ready:Infinity};
+  village.residents.push(resident);
   village.count++;
+  return resident;
 }
 export function gust(time){
   const phase=time%18;

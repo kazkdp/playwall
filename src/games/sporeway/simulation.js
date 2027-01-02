@@ -15,7 +15,7 @@ import { wind } from './winder.js';
 import { glide } from './zip.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
-import { landscape,mapFor,nextLevel,weather } from './landscape.js';
+import { landscape,mapFor,visitor,weather } from './landscape.js';
 import { squeeze,passes,mingle,vacate,center,shape,height } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
@@ -38,25 +38,32 @@ function actor(id,type,entry){
     age:0,wait:0,speed:0,pace:0,yaw:0,lean:0,slope:0,squash:0,hand:null,
     inset:0,released:false,px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
+// Explicit jumps are for tests. Normal play always uses the completed trip.
 export function start(s,index){
-  if(!index&&s.level===levels.length-1)s.lap++;
-  const trip=s.lap*levels.length+index;
+  if(index!==undefined){
+    const base=s.layout.trip??0;
+    s.trip=base-base%levels.length+index+(!index&&s.level===levels.length-1?levels.length:0);
+    s.save=undefined;
+  }
+  const trip=s.trip;
+  index=trip%levels.length;
   s.view=trip%12;
   s.deep=s.view>=6;
-  const l=s.layout;
-  const flip=l.turned&&l.mirror&&s.level!==undefined&&index===nextLevel(s.level)?-1:1;
+  const l=s.survey;
+  const flip=l.turned&&l.mirror&&trip%2?-1:1;
   s.layout={...l,trip,x:l.x*flip,stageX:l.stageX*flip,sign:l.sign*flip};
   s.layout.dock=shape(s.layout);
-  if(s.world.map!==mapFor(index)||!index&&s.level){
-    s.world.map=mapFor(index);
-    const village=s.world.villages[s.world.map];
-    s.world.light.homes=Math.min(12,village.count);
-    s.world.light.festival=+village.celebrated;
-  }
+  const world=s.world;
+  world.map=mapFor(trip);
+  const village=world.villages[world.map];
+  world.light.homes=Math.min(12,village.count);
+  world.light.festival=+village.celebrated;
   const def=levels[index],track=graph(s.layout,def);
   track.gap=track.edges.find(edge=>edge.kind==='hand');
   docksFor(s.layout,track);
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],track.entry));
+  const rare=visitor(trip,village);
+  if(rare){folk[2].rare=rare;folk[2].pack=0}
   track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
   for(const e of track.paths)e.sway=track.sway;
   Object.assign(s,{def,level:index,track,folk,shuffled:false,trouble:trouble(def),clock:0,arrived:0,
@@ -65,9 +72,9 @@ export function start(s,index){
   advanceLight(s,0);
   for(const h of s.palms) h.held=h.passenger=null;
 }
-export function simulation(layout,emit=()=>{},index=0){
-  const s={lap:0,layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
-  start(s,index);
+export function simulation(layout,emit=()=>{},trip=0,{world=landscape(),save}={}){
+  const s={trip,survey:layout,layout,emit,world,save,palms:palms(),eye:layout.eye.clone(),residue:0};
+  start(s);
   return s;
 }
 function mode(a,name){if(a.roam)vacate(a);a.spot=null;a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
@@ -527,10 +534,9 @@ function updateActor(s,a,dt){
   }
 }
 
-const proceed=s=>start(s,nextLevel(s.level));
 function tick(s,dt){
   weather(s.world,dt);advanceLight(s,dt);
-  if(!journey(s,dt,proceed))return;
+  if(!journey(s,dt,start))return;
   const old=s.clock;s.clock+=dt;
   const delay=readyTime(s.level);
   if(!s.level && old<2.91 && s.clock>=2.91 && s.folk[0].wait>0){

@@ -1,3 +1,5 @@
+import { skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
+import { villageLight } from './village.js';
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { paint,responsive } from './craft.js';
 import { hiveSky,hiveMaterial,hiveCanopy } from './hive-light.js';
@@ -14,12 +16,14 @@ import { finish } from './joinery.js';
 import { rimMaterial } from './ripple.js';
 import { feather } from './plume.js';
 
-// Every surface that first appears after crossing 1, in the order they come.
+// Any world can be the first one after a reload.
 // The wall readies them behind the loading hex (prewarm.js), since a Quest
 // stops for a moment at each new one. They stay until the game closes, so a
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
+  skyMaterial(u),waterMaterial(u),livingMaterial(u),mirrorMaterial(u),rimMaterial(livingMaterial(u)),
+  villageLight(u),rimMaterial(villageLight(u)),
   paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
   hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),

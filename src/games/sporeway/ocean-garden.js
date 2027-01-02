@@ -225,6 +225,9 @@ export function lotusHome(g,x){
       let a=(i+turn)/count*TAU;if(a>PI)a-=TAU;
       // Slide petals aside until the path between them is clear.
       if(abs(a)<gap)a=(a<0?-1:1)*(gap+.10*abs(a));
+      // Fan the two longest skirts behind the village shelf. The tips
+      // otherwise run through the swing and washing at eye height.
+      if(a<0&&tip>.5)a-=.61*(PI+a)/(PI-gap);
       return a;
     }).sort((a,b)=>cos(a)-cos(b));
     for(const a of order){
