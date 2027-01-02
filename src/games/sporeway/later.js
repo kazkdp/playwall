@@ -34,7 +34,7 @@ export const later=(u,bridge=u)=>[
   skyMaterial(u),waterMaterial(u),livingMaterial(u),mirrorMaterial(u),rimMaterial(livingMaterial(u)),
   villageLight(u),rimMaterial(villageLight(u)),
   enamel(u),enamel(u,true),paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
-  hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,feather(bridge,true).mat,
+  hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
   groveSky(u),groveMaterial(u),groveForest(u),

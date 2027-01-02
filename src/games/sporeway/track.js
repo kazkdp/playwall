@@ -1,7 +1,7 @@
-import { workingSpan,paths,fit } from './approaches.js';
+import { fit } from './approaches.js';
 import { V,clamp,ease } from './layout.js';
 import { sampleLink } from './links.js';
-import { kindOf,mount,spans } from './spans.js';
+import { kindOf,mount } from './spans.js';
 const steps=72;
 
 // Precompute an arc-length table. Rendering,
@@ -10,15 +10,9 @@ export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
   const shared=level.parts&&fit(layout,level);
-  if(level.parts&&!shared){
-    // A pocket barely wider than a cup gets the first familiar gesture.
-    const part=level.parts[0],n=part.links?.length??1;
-    return graph(layout,{...part,nodes:Array.from({length:n+1},(_,i)=>[i/n,0]),
-      edges:Array.from({length:n},(_,i)=>[spans[kindOf(part)].edge,i,i+1])});
-  }
-  const {x,y}=layout,{low:sill,high}=workingSpan(layout,level),span=high-sill;
+  const {x,y,sill,span}=layout;
   // A short crossing has no room for a ledge between two swings.
-  if(level.vine&&span<.95)level={...level,nodes:[[0,0],[1,0]],edges:[['swing',0,1]]};
+  if(level.vine&&span<.82)level={...level,nodes:[[0,0],[1,0]],edges:[['swing',0,1]]};
   const nodes=shared?.nodes??level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
   // The cup needs the same room on a short crossing.
   if(level.scales)nodes[1].z=sill+Math.min(.224,span*.5);
@@ -44,14 +38,14 @@ export function graph(layout,level) {
       near:null,held:0,settle:0,returning:false,home:true,cool:0});
   }
   for(const p of pieces){p.scale=p.restScale=1;p.focus=0;p.rest=p.rotation}
-  const t=paths({nodes,edges,pieces,last:nodes.length-1},layout);
+  const t={nodes,edges,pieces,last:nodes.length-1};
   if(!shared)t.row=kindOf(level)?[mount(layout,level,t)]:[];
   else{
     let first=0;
     t.row=level.parts.map(d=>{
       const end=first+(d.links?.length??1);
       const local={nodes:nodes.slice(first,end+1),edges:edges.slice(first,end),last:end,pieces,
-        lead:edges[first-1]??t.lead,trail:edges[end]??t.trail};
+        entry:edges[first-1],exit:edges[end]};
       const part=mount(layout,d,local);
       t[part.key]=part.state;
       first=end;
@@ -115,14 +109,10 @@ export function supported(e) {
 }
 export function choose(sim,node){
   const t=sim.track;
-  if(node===t.entry.b&&t.lead){
-    if(t.row[0]?.spec.carrier||supported(t.edges[0]))return t.lead;
-    return;
-  }
-  return t.paths.find(e=>e.a===node&&supported(e));
+  return t.edges.find(e=>e.a===node&&supported(e));
 }
 export function mechanisms(sim,dt){
-  for(const e of sim.track.paths){
+  for(const e of sim.track.edges){
     let weight=0;
     for(const a of sim.folk)if(a.edge===e&&a.mode==='walk')weight+=a.spec.mass;
     e.load+=(Math.min(1.5,weight*.38)-e.load)*dt*9;

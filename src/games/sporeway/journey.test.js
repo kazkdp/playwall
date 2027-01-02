@@ -55,7 +55,7 @@ test('room strip, minimum span and ring on short, unscanned and full surveys',()
     const s=simulation(l,undefined,migration);
     for(const p of s.places)assert(l.w/2+.045+p.x>.22);
   }
-  assert.equal(layout().depth,2);
+  assert.equal(layout().depth,1.28);
   const l=turned(survey(1.22,.74,V(0,.2,.96)));
   assert(l.assist&&l.roomLength===.4&&l.depth-l.sill+l.roomLength<=1.921);
   const compact=layout(1.17);

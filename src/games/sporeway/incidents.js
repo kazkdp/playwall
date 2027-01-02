@@ -24,9 +24,7 @@ export function arrival(s,index){
   }
   const chosen=visit(index);
   if(!chosen)return null;
-  // A compact scan can reduce a pair to just its first part.
-  const kind=chosen.kind==='slip'&&!s.track.wheels?'frog':chosen.kind;
-  return trouble({trouble:kind,turn:chosen.turn});
+  return trouble({trouble:chosen.kind,turn:chosen.turn});
 }
 // Something loose goes into the hand before anything below it does.
 export function claim(s,h){if(s.trouble&&h.press)kinds[s.trouble.kind].claim?.(s,s.trouble,h)}

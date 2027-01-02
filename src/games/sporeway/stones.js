@@ -60,7 +60,7 @@ export function pop(s,dt){
         // Turn the wrist or walk the hand round the rim, whichever is more.
         const w=heading(h),o=bearing(f,h),off=Math.hypot(h.contact.x-f.c.x,h.contact.z-f.c.z);
         f.wrist+=wrap(w-h.turn);h.turn=w;
-        if(off>.045)f.orbit+=wrap(o-h.round);h.round=o;
+        if(off>Math.min(.045,f.r*.38))f.orbit+=wrap(o-h.round);h.round=o;
         const by=Math.abs(f.orbit)>Math.abs(f.wrist*1.25)?f.orbit:f.wrist*1.25;
         f.spin+=(clamp(wrap(f.from+by-f.angle)*18,-7,7)-f.spin)*(1-Math.exp(-dt*24));
         const was=f.angle;f.angle+=f.spin*dt;f.turned+=Math.abs(f.angle-was);
