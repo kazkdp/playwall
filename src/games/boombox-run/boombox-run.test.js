@@ -23,7 +23,9 @@ test('116 bars, twelve sections, warning and response time before each pass',()=
     assert.ok(e.start<e.warn&&e.end<=END);
     if(e.follower)continue;
     assert.ok(tempo.seconds(e.arrival)-tempo.seconds(e.warn)>=2);
-    assert.equal(calls.find(c=>c.start===e.warn).voice,e.side>0?'left':'right');
+    const warning=calls.filter(c=>c.start>=e.warn-1.5&&c.start<=e.warn);
+    assert.equal(warning.length,1);
+    assert.equal(warning[0].voice,e.side>0?'left':'right');
   }
 });
 test('measured anchors interpolate both directions and reject broken time order',()=>{
@@ -206,17 +208,25 @@ test('the short-room approach slows at the glass without changing arrival beat',
 
 // The Ogg identification packet carries sample rate. Final granule position
 // is the decoded length, so a trimmed or accidentally padded master fails CI.
-test('released music covers 32 bars and voice lines fit the cue windows',()=>{
+test('released music covers all 116 bars and voice lines fit the cue windows',()=>{
   function duration(name){
     const raw=readFileSync(new URL('./assets/'+name+'.ogg',import.meta.url));
     const header=raw.indexOf('vorbis'),last=raw.lastIndexOf('OggS');
     assert.ok(header>0&&last>header);
     return Number(raw.readBigUInt64LE(last+6))/raw.readUInt32LE(header+11);
   }
-  near(duration('dive'),64);
+  near(duration('ocean-commotion'),tempo.duration);
   near(duration('bop'),36);
   assert.ok(duration('freeze')>=.88);
   assert.equal(calls.find(c=>c.start===322).voice,'freeze');
+  assert.equal(calls.find(c=>c.voice==='done').start,448);
+  assert.equal(calls.find(c=>c.voice==='five').start,456);
+  assert.ok(!canSpeak(76,2)); // No extra splash line over the verse.
+  for(const downbeat of [24,192,392]){
+    const prompt=calls.find(c=>c.start===downbeat-1.5);
+    assert.equal(prompt.voice,'left');
+    assert.ok(tempo.seconds(prompt.start)+prompt.duration<tempo.seconds(downbeat));
+  }
   assert.ok(!calls.some(c=>['mirror','copy'].includes(c.voice)));
   assert.ok(duration('water')>10.92);
   for(let k=1;k<calls.length;k++){
@@ -247,7 +257,8 @@ test('120 contacts, five species, 20 passes and 19 safe-side instructions',()=>{
     const cue=cueAt(f.arrival);
     assert.equal(cue.side,-f.side);
     assert.equal(cueAt(cue.start+.3),cue);
-    assert.equal(calls.find(c=>c.start===cue.start).voice,f.side>0?'left':'right');
+    const lead=chorusBeat(cue.start)>=0&&!canSpeak(cue.start,.54)?1.5:0;
+    assert.equal(calls.find(c=>c.start===cue.start-lead).voice,f.side>0?'left':'right');
     for(const g of fish)if(g!==f&&g.start<=f.start&&g.end>f.start){
       assert.notEqual(g.model,f.model);assert.notEqual(g.channel,f.channel);
     }

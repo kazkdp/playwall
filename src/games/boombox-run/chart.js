@@ -138,7 +138,12 @@ export const turnOut=[.95,2.71],turnHome=[452,454.9];
 export const accents=[4,8,12,18,24,48,72,88,104,112,128,144,160,192,216,240,262,344,356,372,388,392,416,440,446,452];
 export const scenery={channel:[68,111],deep:[238,258],sunrise:[340,354]};
 
-export const vocals=[];
+// Sung phrases in the game edit. Reserve them for the singer when
+// considering ad libs. Required movement directions still take priority.
+export const vocals=[
+  [12,28],[36,55.35],[56.4,59.5],[96,112],[128,144.5],
+  [172,176],[196,223.6],[225.8,228],
+].map(([a,z])=>[beat(a),beat(z)]);
 export const missingVoices=[['catch',272,277]];
 export function canSpeak(b,duration=1.78,ranges=vocals){
   const end=tempo.beat(tempo.seconds(b)+duration);
@@ -147,14 +152,20 @@ export function canSpeak(b,duration=1.78,ranges=vocals){
 }
 // Short direction fragments for the groups. Full "lean" lines in the rush.
 export const calls=[
-  [72,'swim'],[103,'both'],[108,'pop'],[144,'pop'],[279,'swim'],
-  [309,'laugh',.78],[322,'freeze',.88],[343,'laugh',.78],[387,'both'],[452,'done'],[456,'five',.64],
+  [68.5,'swim',1.60],[105.85,'both',.78],[110.6,'pop',.58,.77],
+  [144,'pop'],[278.35,'swim',.76,.75],
+  [309,'laugh',.78],[322,'freeze',.88],[343,'laugh',.78],[387,'both',1.55],[448,'done',1.55],[456,'five',.64],
   ...directions.flatMap(d=>{
     const word=d.side<0?'left':'right';
     if(d.pattern==='dodge')return [[d.start,word]];
-    if(d.pattern==='triple'&&d.start<72)return [0,2,4].map(k=>[d.start+k,word,.54,1]);
-    return [[d.start,word,.54,1]];
+    if(d.pattern==='triple'&&d.start<24)return [0,2,4].map(k=>[d.start+k,word,.54,1]);
+    // A single prompt per group leaves the sung refrain audible.
+    // Anticipate the downbeat when the singer comes in on the arrow.
+    // Keep the original reach and shoulder timings on the beat.
+    const sung=chorusBeat(d.start)>=0&&!canSpeak(d.start,.54);
+    const lead=sung?1.5:d.pattern==='stream'?1.35:0;
+    return [[d.start-lead,word,.54,1]];
   }),
 ].map(([start,voice,duration=1.78,trim=0])=>({type:'voice',start,voice,duration,trim}))
-  .filter(e=>canSpeak(e.start,e.duration)).sort((a,b)=>a.start-b.start);
+  .sort((a,b)=>a.start-b.start);
 export const events=[...phrases,...calls,...bubbles,...fish].sort((a,b)=>a.start-b.start);

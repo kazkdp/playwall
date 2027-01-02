@@ -1,7 +1,7 @@
 # Boombox Run · Ocean Commotion
 
 Main wall room game, order 261. Keep the grounded character and one continuous MR session.
-This revision follows the owner's Quest review of ccd01f8. No tutorial, wave start or scores.
+This revision integrates the owner's Ocean Commotion MP3. No tutorial, wave start or scores.
 
 ## Contracts and active files
 
@@ -26,22 +26,22 @@ This revision follows the owner's Quest review of ccd01f8. No tutorial, wave sta
 - lagoon.js, garden.js and bay.js share one reef. swimming.js drives the currents.
   scenes.js owns encounter timing, pursuit and freeze tolerance. deep.js reuses swimmers.js
   actors. Positive progress closes the gap to the retreating shark. Keep the tail behind glass.
-- audio.js schedules existing dive, water and trimmed Bop clips. assets/freeze.ogg is a
-  temporary offline eSpeak NG voice at beat 322. Duck the scene, leave speech audible.
-  groove.js supplies responsive pops. OCEAN-COMMOTION-CUES.md lists all timing and music gaps.
+- audio.js plays ocean-commotion.ogg continuously with 46 timed calls and live effects.
+  assets/freeze.ogg is a temporary offline eSpeak NG voice at beat 322. Duck the scene, leave speech audible.
+  groove.js supplies responsive pops. OCEAN-COMMOTION-CUES.md lists the master edits.
 - PLAY-REVIEW.md covers Quest access, dev and ocean-preview section URLs, and the dev
   control window.__play().state.seek(161). Production always starts at zero.
 
 ## Checks and next tasks
 
-- 46 focused tests and 749 repository tests passed. Full and 500 ms delayed movements
+- 760 repository tests passed, including 46 for Boombox Run. Earlier movement checks
   reached 120/120 at four heights. Reduced movements reached 118–120. Resting hands
-  reached two and lost hands zero. Chromium decoded and rendered the freeze cue in the mix.
+  reached two and lost hands zero. Chromium rendered all 232 s with five sample-aligned resumes.
 - Chromium reached replay after one watch-only run and two scripted 120/120 runs.
-  Exit resource counts stayed level across seven re-entries. IWER Quest 3 started by
+  Exit resource counts stayed level across seven re-entries. Earlier IWER testing started by
   palm, visited all twelve sections with seeks, reached replay and returned home cleanly.
   The first 230 s seek timed out. Starting the finale check at 221 s fixed the test.
 - Check real palm occlusion, height, double-pass depth, stereo audio, timing of the calls,
   chase readability and sustained 72/90 Hz on Quest 3. Desktop emulation cannot verify them.
-- Integrate the owner's final master and optional catch invitation. Recheck voice spacing
-  and the gesture window after the final chorus.
+- Check the sung refrain and calls on headset speakers, the shark greeting at 136,
+  the sung sneeze response at 172 and the final high-five at 228.

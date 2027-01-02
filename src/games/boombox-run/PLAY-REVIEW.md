@@ -24,7 +24,8 @@ home ring to leave. Stop if a pass or reach feels too close.
 | 3:40–3:52 | Clear the last eight. Tap after 3:48 and hold through the ending. | Contact celebrates once. Missing the glove also completes the adventure. |
 | After 3:52 | Wave, withdraw and high-five again. | Wait indefinitely until a fresh tap. Check the replay has the same timing and counts. |
 
-The current mix uses excerpts, effects and a locally bundled temporary freeze voice.
+The stereo game edit plays continuously. Check that the shark lyric meets the crossing at
+2:16 and that the sung sneeze response follows the burst at 2:52. The freeze voice is temporary.
 See [OCEAN-COMMOTION-CUES.md](OCEAN-COMMOTION-CUES.md) for every opportunity.
 
 ## Development access

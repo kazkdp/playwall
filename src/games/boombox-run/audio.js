@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
 import guide from './assets/bop.ogg?url';
 import freezeUrl from './assets/freeze.ogg?url';
-import dive from './assets/dive.ogg?url';
+import song from './assets/ocean-commotion.ogg?url';
 import water from './assets/water.ogg?url';
 import { calls, fish, tempo, clamp, canSpeak } from './chart.js';
 import { effects } from './scenes.js';
@@ -22,6 +22,38 @@ function envelope(buffer){
     out[i]=clamp(Math.sqrt(energy/n)*4.8);
   }
   return out;
+}
+
+// Linear gain envelope in song seconds. On an XR resume or preview seek,
+// begin at the interpolated level, even halfway through a fade.
+function automate(param,points,now,offset){
+  let i=1;
+  while(i<points.length&&points[i][0]<=offset)i++;
+  const [t,g]=points[i-1];
+  if(i===points.length){param.setValueAtTime(g,now);return;}
+  const [next,value]=points[i];
+  param.setValueAtTime(g+(value-g)*(offset-t)/(next-t),now);
+  for(;i<points.length;i++){
+    const [time,level]=points[i];
+    param.linearRampToValueAtTime(level,now+(time-offset));
+  }
+}
+
+const quiet=tempo.seconds(322);
+const sceneLevels=[[0,1],[quiet-.24,1],[quiet-.08,.16],[quiet+.88,.16],[quiet+1.13,1]];
+// Freeze already lowers the whole scene. Keep the other calls clear of
+// the backing without lowering touch sounds, fish or Bop himself.
+const full=.75,under=.40;
+const songLevels=[[0,full]];
+for(const e of calls){
+  // Lower the music as the whale arrives. Let the breath and sneeze
+  // carry the pause, then bring the track back before the vocal answer.
+  if(e.voice==='freeze'){
+    songLevels.push([156,full],[159,.21],[160.75,.12],[167,.12],[170,.24],[171.25,full]);
+    continue;
+  }
+  const line=tempo.seconds(e.start),end=line+e.duration;
+  songLevels.push([line-.10,full],[line,under],[end-.25,under],[end,full]);
 }
 
 export function music(head,parent,plan){
@@ -46,7 +78,7 @@ export function music(head,parent,plan){
       return await ctx.decodeAudioData(await response.arrayBuffer());
     }catch(e){if(!dead)console.warn('Ocean audio unavailable',url,e);}
   }
-  const ready=Promise.all([decode(dive),decode(guide),decode(water),decode(freezeUrl)]).then(data=>{
+  const ready=Promise.all([decode(song),decode(guide),decode(water),decode(freezeUrl)]).then(data=>{
     if(dead)return;
     [track,speech,foley,freeze]=data;
     if(freeze)freezeMouth=envelope(freeze);
@@ -124,20 +156,14 @@ export function music(head,parent,plan){
     if(key==='five')gain.setValueAtTime(.85,spokenAt+.61).linearRampToValueAtTime(0,spokenAt+.639);
   }
   function schedule(){
-    const start=clock.origin,now=ctx.currentTime,offset=clock.seconds;
+    const start=clock.origin,now=ctx.currentTime,offset=now-start;
     function cue(buffer,beat,from,length,volume,out,rate=1){
       const at=start+tempo.seconds(beat),cut=Math.max(0,now-at)*rate;
       play(buffer,Math.max(at,now),from+cut,length-cut,volume,out,false,rate);
     }
     // Keep the consonants clear even on resume inside the freeze window.
     bus.gain.cancelScheduledValues(now);
-    const quiet=start+tempo.seconds(322);
-    bus.gain.setValueAtTime(now>=quiet-.08&&now<quiet+.88?.16:1,now);
-    if(now<quiet-.08){
-      bus.gain.setValueAtTime(1,Math.max(now,quiet-.24));
-      bus.gain.linearRampToValueAtTime(.16,quiet-.08);
-    }
-    if(now<quiet+.88)bus.gain.setValueAtTime(.16,quiet+.88).linearRampToValueAtTime(1,quiet+1.13);
+    automate(bus.gain,sceneLevels,now,offset);
     for(const scene of plan.scenes){
       for(const [beat,from,length,volume] of effects[scene.name]??[])
         cue(foley,scene.beat+beat,from,length,volume,scene.name==='whale'||scene.name==='shark'?wash:bus);
@@ -163,26 +189,9 @@ export function music(head,parent,plan){
       const at=start+tempo.seconds(f.arrival)-2.5,cut=Math.max(0,now-at);
       play(foley,Math.max(now,at),cut,4.65-cut,.46,lanes3D[f.channel]);
     }
-    // Development edit only. Never schedule the old countdown or ending.
-    // For the owner's master replace the edit list with [[0,END,0]].
-    const edits=[[0,112,0],[192,240,12],[392,440,12]];
-    for(const [first,last,from] of edits){
-      const at=start+tempo.seconds(first),until=start+tempo.seconds(last);
-      const cut=Math.max(0,now-at);
-      const gain=play(track,Math.max(now,at),from+cut,until-at-cut,.74,bus,true);
-      if(!gain)continue;
-      for(const e of calls){
-        if(e.start<first||e.start>=last)continue;
-        const line=start+tempo.seconds(e.start);
-        if(line+e.duration<=now)continue;
-        gain.setValueAtTime(.74,Math.max(now,line-.10));
-        gain.linearRampToValueAtTime(.39,Math.max(now,line));
-        gain.setValueAtTime(.39,Math.max(now,line+e.duration-.34));
-        gain.linearRampToValueAtTime(.74,Math.min(until,line+e.duration));
-      }
-      gain.setValueAtTime(.74,Math.max(now,until-.41));
-      gain.linearRampToValueAtTime(0,until);
-    }
+    // Start the master once, on the same sample timeline as the voices.
+    const gain=play(track,now,offset,plan.duration-offset,full,bus,true);
+    if(gain)automate(gain,songLevels,now,offset);
   }
   return {
     ready,clock,say,bands,
