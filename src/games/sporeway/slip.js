@@ -10,7 +10,9 @@ import { float,leave,turnTo } from './trouble.js';
 // it, and it never locks by itself (Kas, 2027-01-01).
 const TWICE=2,at=V();
 const turned=f=>Math.atan2(Math.sin(f.angle-f.goal),Math.cos(f.angle-f.goal));
-const on=(s,f)=>s.folk.filter(a=>a.mode==='walk'&&!a.inset&&a.edge===f.part.edge&&Math.abs(a.p.z-f.c.z)<f.d-.004);
+// A walker waiting on the final millimetres is still standing on the wheel.
+const on=(s,f)=>s.folk.filter(a=>a.mode==='walk'&&!a.inset&&a.edge===f.part.edge&&
+  Math.min(f.part.list.length-1,Math.floor(a.u*f.part.list.length))===f.at);
 export const slip={
   fits:d=>!!d.wheels&&!d.wheels.roll||d.row?.includes('wheels'),
   step(s,t,dt){
@@ -45,7 +47,7 @@ export const slip={
     // After a long wait they use their dandelions to skip just this
     // tread. Keep the button out until a real hand sets it again.
     if(t.time>13&&!f.fixed){
-      // The rounded lip samples a few mm inside the wheel even at u=1.
+      // Keep the far socket out of the rescue interval.
       // Compare progress on its own edge or they jump again on landing.
       const edge=f.part.edge,n=f.part.list.length,end=(f.at+1)/n;
       for(const a of s.folk){
