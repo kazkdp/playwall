@@ -280,15 +280,11 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
     assert.equal(s.arrived,s.def.count,s.def.name);
     assert.equal(village.count,before+s.arrived);
     assert.equal(village.celebrated,true);
-    // The first three deliveries become residents. They keep their
-    // actual luggage even when the next crossing rolls a new party.
-    assert.equal(village.residents.length,3);
-    if(before)assert.deepEqual(village.residents,original);
-    else{
-      const first=s.folk.slice().sort((a,b)=>a.enteredAt-b.enteredAt).slice(0,3);
-      assert.deepEqual(village.residents.map(({id,type,pack})=>[id,type,pack]),
-        first.map(({id,type,pack})=>[id,type,pack]));
-    }
+    // All arrivals keep their actual luggage across return visits.
+    assert.deepEqual(village.residents.slice(0,before),original);
+    const party=s.folk.slice().sort((a,b)=>a.enteredAt-b.enteredAt);
+    assert.deepEqual(village.residents.slice(before).map(({id,type,pack})=>[id,type,pack]),
+      party.map(({id,type,pack})=>[id,type,pack]));
     const time=world.time;
     const phases=new Set();
     for(let j=0;j<1850 && s.level===i;j++){
@@ -1433,3 +1429,48 @@ for(const sign of [1,-1])for(const [level,def] of levels.entries()){
     assert.equal(s.arrived,def.count);
   });
 }
+
+test('seeded one-hand detours and a minute away before finishing every crossing',async()=>{
+  const {random}=await import('./craft.js');
+  for(const [level,def] of levels.entries()){
+    const seed=4177+level,rand=random(seed),label=def.name+' seed '+seed;
+    const s=create(level),l=s.layout;
+    run(s,260);
+    let lifts=0;
+    for(let j=0;j<8;j++){
+      const crowd=s.folk.filter(a=>a.mode==='walk'&&a.edge===s.track.entry);
+      if(!crowd.length)break;
+      const a=crowd[Math.floor(rand()*crowd.length)],from=top(a);
+      const d=rand()*.38;
+      const goal=j%3===0?V(l.x+(rand()-.5)*.38,l.y+.16,l.depth-.09):
+        j%3===1?V(center(l,d)+(rand()-.5)*.32,height(l,d)+.10,l.sill-d):
+        V(l.x+(rand()-.5)*.42,l.y+.16,l.sill+rand()*l.span);
+      run(s,5,[pinch(s,from)]);
+      if(s.palms[0].passenger)lifts++;
+      movePinch(s,from,goal);
+      if(j%2)run(s,1,[pinch(s,goal,false)]);
+      run(s,32);
+    }
+    assert(lifts>0,label);
+    // Try the lock before its parts are lined up, then abandon a grip
+    // halfway across the puzzle. No hidden completion during the pause.
+    const t=s.track;
+    if(t.wheels)press(s,t.wheels.list.at(-1));
+    if(t.chain)run(s,4,[hand(t.chain.cord.pos.clone(),true)]);
+    run(s,10);
+    const from=t.edges.at(-1).center.clone();
+    run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);
+    for(let i=1;i<=12;i++)run(s,1,[hand(from.clone().add(V(0,.005*i,-.012*i)),true)]);
+    run(s,1,[hand(from.clone().add(V(0,.06,-.144)))]);
+    run(s,45*60);
+    assert.equal(s.phase,'crossing',label);
+    // Approach the inner rim (52 mm) so the next wheel can't claim a
+    // hand meant for this one after the first spin.
+    if(t.wheels)s.driver=h=>[h];
+    build(s);
+    for(let j=0;j<1900&&s.phase==='crossing';j++){advance(s,.05);mend(s)}
+    assert.equal(s.arrived,def.count,label);
+    for(let j=0;j<600&&s.phase!=='next';j++)advance(s,.05);
+    assert.equal(s.phase,'next',label);
+  }
+});

@@ -49,9 +49,12 @@ export function safe(s,a){
     q.ledge=q.foot.clone().setY(q.p.y);
     q.ledge.z=Math.max(q.ledge.z,q.p.z-.071);
   }
-  arrive(s.world,a);s.emit('hello',a.p,a.type);
+  a.resident=arrive(s.world,a);s.emit('hello',a.p,a.type);
   if(s.arrived===s.folk.length){
-    s.world.villages[s.world.map].celebrated=true;
+    const village=s.world.villages[s.world.map];
+    village.celebrated=true;village.visits++;
+    s.trip++;
+    s.save?.(s.trip);
     phase(s,'celebrate');s.emit('cheer',s.track.exit.start);
     for(const h of s.palms)h.held=h.passenger=null;
     if(s.trouble)Object.assign(s.trouble,{watch:null,force:0,buzz:0,mode:'done'});
@@ -200,8 +203,7 @@ function home(s,dt){
       at.set(l.x+lane,l.y,l.depth+(s.deep?.91:.395));
       if(walkTo(s,a,at,s.deep&&a.p.z>l.depth+.18?.89:q.speed,dt)){
         a.inside=true;
-        const resident=s.world.villages[s.world.map].residents[i];
-        if(resident?.ready===Infinity)resident.ready=s.world.time;
+        if(a.resident)a.resident.ready=s.world.time;
       }
     }
   }
