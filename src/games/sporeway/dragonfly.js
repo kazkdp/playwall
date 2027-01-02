@@ -20,7 +20,7 @@ export function roofed(s,p){
 function fly(s,t,dt,to,pull,most){
   step.subVectors(to,t.p).multiplyScalar(pull).addScaledVector(t.vel,-2*Math.sqrt(pull));
   const d=t.p.distanceTo(s.eye);
-  if(d<.55)step.addScaledVector(goal.subVectors(t.p,s.eye),(.55-d)*60/d);
+  if(d<.55&&d>1e-5)step.addScaledVector(goal.subVectors(t.p,s.eye),(.55-d)*60/d);
   t.vel.addScaledVector(step,dt).clampLength(0,most);
   t.p.addScaledVector(t.vel,dt);
 }

@@ -187,7 +187,7 @@ export function croaker(root,u){
   const body=group(root),g=new Clay();
   // A plump back sloping down from the shoulders.
   g.tag=SKIN;
-  g.grid(36,20,(a,v)=>{
+  g.grid(28,14,(a,v)=>{
     const t=v*Math.PI,k=Math.sin(t),c=Math.cos(t),x=.043*k*Math.sin(a*TAU),y=.040*k*Math.cos(a*TAU),z=.056*c;
     const tilt=.62,Y=.046+y*Math.cos(tilt)+z*Math.sin(tilt),Z=-.014+z*Math.cos(tilt)-y*Math.sin(tilt);
     const pale=Math.cos(a*TAU)<-.45;g.tag=TRUNK+(pale?BELLY:SKIN);g.vertex(x,Math.max(.004,Y),Z,pale?cream:green,.9+.1*Math.cos(a*TAU));
@@ -195,30 +195,30 @@ export function croaker(root,u){
   // Two halves of a broad head, hinged at the back, pink inside.
   const X=.050,ZZ=.044,Yh=.084,Zh=.016;
   const half=(up,tag)=>{
-    g.grid(44,12,(a,v)=>{
+    g.grid(32,9,(a,v)=>{
       const e=a*TAU,b=v*Math.PI/2,r=Math.cos(b),snout=1+.07*Math.cos(e);
       const lip=v===0?1.015:1;
       g.tag=(up?0:JAW)+tag;
       g.vertex(X*r*Math.sin(e)*lip,Yh+(up?.0265:-.0175)*Math.sin(b)**.9,Zh+ZZ*r*Math.cos(e)*snout*lip,up?(v<.12?light:green):v<.14?0x9bd85a:cream,1);
     });
     g.tag=(up?0:JAW)+MOUTH;
-    g.grid(44,5,(a,v)=>{const e=a*TAU,r=1-v;g.vertex(X*.985*r*Math.sin(e),Yh+(up?.005:-.005)*v**.5+(up?.0004:-.0004),Zh+ZZ*.985*r*Math.cos(e)*(1+.07*Math.cos(e)),v<.15?0xf7a0a8:v>.7?0x8c1f38:pink,1)});
+    g.grid(32,3,(a,v)=>{const e=a*TAU,r=1-v;g.vertex(X*.985*r*Math.sin(e),Yh+(up?.005:-.005)*v**.5+(up?.0004:-.0004),Zh+ZZ*.985*r*Math.cos(e)*(1+.07*Math.cos(e)),v<.15?0xf7a0a8:v>.7?0x8c1f38:pink,1)});
   };
   half(true,SKIN);half(false,BELLY);
   for(const d of [-1,1]){
-    g.tag=30+SKIN;g.bean(d*.0255,.1030,.0185,.0165,.0125,.0165,green,24,12,0);
-    g.tag=IRIS;g.bean(d*.0265,.1085,.0215,.0148,.0148,.0148,0xffffff,26,18,0);
+    g.tag=30+SKIN;g.bean(d*.0255,.1030,.0185,.0165,.0125,.0165,green,16,9,0);
+    g.tag=IRIS;g.bean(d*.0265,.1085,.0215,.0148,.0148,.0148,0xffffff,20,12,0);
     g.tag=SKIN;g.bean(d*.0085,Yh+.0085,Zh+ZZ*1.035,.0014,.0011,.0010,0x1d4a10,7,5,0);
     // Arms straight down, thighs folded, long orange toes with round pads.
     g.tag=TRUNK+SKIN;
     const arm=spline([V(d*.033,.056,.020),V(d*.047,.040,.028),V(d*.043,.018,.040),V(d*.045,.006,.048)],5);
-    g.cord(arm,arm.map((_,i)=>.0098-.0048*i/arm.length),green,14);
-    g.bean(d*.045,.024,-.022,.0165,.0205,.034,green,20,12,0);
-    const shin=spline([V(d*.053,.030,.008),V(d*.062,.014,-.012),V(d*.060,.006,.008)],5);g.cord(shin,shin.map((_,i)=>.0100-.0045*i/shin.length),light,12);
+    g.cord(arm,arm.map((_,i)=>.0098-.0048*i/arm.length),green,10);
+    g.bean(d*.045,.024,-.022,.0165,.0205,.034,green,14,8,0);
+    const shin=spline([V(d*.053,.030,.008),V(d*.062,.014,-.012),V(d*.060,.006,.008)],5);g.cord(shin,shin.map((_,i)=>.0100-.0045*i/shin.length),light,8);
     g.tag=FEET;
     for(const [x,z,n,l] of [[.045,.048,3,.020],[.060,.010,4,.026]])for(let i=0;i<n;i++){
       const e=(i-(n-1)/2)*.52+.35,tx=d*(x+l*Math.sin(e)),tz=z+l*Math.cos(e);
-      g.cord([V(d*x,.0055,z),V(d*(x+l*.5*Math.sin(e)),.0052,z+l*.5*Math.cos(e)),V(tx,.0028,tz)],[.0036,.0024,.0020],orange,8);g.bean(tx,.0030,tz,.0044,.0026,.0044,0xffa04a,12,7,0);
+      g.cord([V(d*x,.0055,z),V(d*(x+l*.5*Math.sin(e)),.0052,z+l*.5*Math.cos(e)),V(tx,.0028,tz)],[.0036,.0024,.0020],orange,6);g.bean(tx,.0030,tz,.0044,.0026,.0044,0xffa04a,7,5,0);
     }
   }
   const head='uniform float jaw,puff,cheek,shut,wide,sag,len;uniform vec3 stare,from,tip;mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}';
@@ -239,19 +239,19 @@ export function croaker(root,u){
     }
     if(part!=5.&&p.y>.055)p.x+=sign(p.x)*cheek*.009*smoothstep(.02,.05,abs(p.x))*smoothstep(.055,.085,p.y)*smoothstep(.105,.085,p.y);
   `,skin,{},extra));
-  const t=new Clay();t.tag=MOUTH;t.grid(12,40,(a,v)=>t.vertex(Math.sin(a*TAU),Math.cos(a*TAU),v,pink,1));
-  t.grid(12,5,(a,v)=>t.vertex(Math.sin(a*TAU)*(1-v),Math.cos(a*TAU)*(1-v),1+.012*Math.sin(v*1.57),0xf58a98,1));
+  const t=new Clay();t.tag=MOUTH;t.grid(10,30,(a,v)=>t.vertex(Math.sin(a*TAU),Math.cos(a*TAU),v,pink,1));
+  t.grid(10,4,(a,v)=>t.vertex(Math.sin(a*TAU)*(1-v),Math.cos(a*TAU)*(1-v),1+.012*Math.sin(v*1.57),0xf58a98,1));
   const tongue=t.mesh(root,paint({...u,...own},head,tongueShape,skin,{},extra));tongue.frustumCulled=false;
   // The toadstool: one cap to sit on, with moss at its foot.
   const stool=finish(u),f=new Clay(),H=1;
-  f.tag=CAP;f.grid(48,12,(a,v)=>{const e=a*TAU,b=v*Math.PI/2,r=.112*Math.cos(b)*(1+.02*Math.sin(e*4));f.vertex(r*Math.sin(e),H-.030+.030*Math.sin(b),r*Math.cos(e),v<.1?0x8f2050:0xd23a78,.85+.15*v)});
-  f.grid(48,4,(a,v)=>{const e=a*TAU,r=.112-.090*v;f.vertex(r*Math.sin(e)*(1+.02*Math.sin(e*4)*(1-v)),H-.030-.012*Math.sin(Math.PI*v*.6)+.004*v,r*Math.cos(e),0xffe3cf,.92-.22*v-.10*((Math.round(a*48))%2))});
-  for(let i=0;i<22;i++){const e=i*2.4,b=.22+.95*((i*.7548)%1),r=.112*Math.cos(b);f.tag=SEED;f.bean(r*Math.sin(e),H-.030+.0305*Math.sin(b),r*Math.cos(e),.0075-.003*((i*.37)%1),.0060,.0075-.003*((i*.37)%1),0xfff1d8,12,6,.1)}
-  f.tag=CAP;const stem=[];for(let i=0;i<=16;i++){const v=i/16;stem.push([v*(H-.04),.034-.016*ease(v*1.5)+.004*ease((v-.85)*6),undefined,0xf6e3c8])}f.lathe(0,0,0,stem,0xf6e3c8,24,.03);
-  f.lathe(0,H-.13,0,[[0,.019],[-.012,.040],[-.010,.041],[.008,.018]],0xfff3dd,28,.06);
-  const foot=new Clay();moss(foot,14,i=>V(.05*Math.sin(i*2.4),.004,.05*Math.cos(i*2.4)),()=>.5,1.3);
+  f.tag=CAP;f.grid(32,8,(a,v)=>{const e=a*TAU,b=v*Math.PI/2,r=.112*Math.cos(b)*(1+.02*Math.sin(e*4));f.vertex(r*Math.sin(e),H-.030+.030*Math.sin(b),r*Math.cos(e),v<.1?0x8f2050:0xd23a78,.85+.15*v)});
+  f.grid(32,3,(a,v)=>{const e=a*TAU,r=.112-.090*v;f.vertex(r*Math.sin(e)*(1+.02*Math.sin(e*4)*(1-v)),H-.030-.012*Math.sin(Math.PI*v*.6)+.004*v,r*Math.cos(e),0xffe3cf,.92-.22*v-.10*((Math.round(a*32))%2))});
+  for(let i=0;i<22;i++){const e=i*2.4,b=.22+.95*((i*.7548)%1),r=.112*Math.cos(b);f.tag=SEED;f.bean(r*Math.sin(e),H-.030+.0305*Math.sin(b),r*Math.cos(e),.0075-.003*((i*.37)%1),.0060,.0075-.003*((i*.37)%1),0xfff1d8,7,4,.1)}
+  f.tag=CAP;const stem=[];for(let i=0;i<=16;i++){const v=i/16;stem.push([v*(H-.04),.034-.016*ease(v*1.5)+.004*ease((v-.85)*6),undefined,0xf6e3c8])}f.lathe(0,0,0,stem,0xf6e3c8,14,.03);
+  f.lathe(0,H-.13,0,[[0,.019],[-.012,.040],[-.010,.041],[.008,.018]],0xfff3dd,16,.06);
+  const foot=f;moss(foot,7,i=>V(.05*Math.sin(i*2.4),.004,.05*Math.cos(i*2.4)),()=>.5,1.3);
   for(let i=0;i<9;i++)blade(foot,V(.04*Math.sin(i*.7),0,.04*Math.cos(i*.7)),i*.7,.09,.016,i%2?0x7fae37:0x5f9630,{rise:.9,fall:.9});
-  const stand=group(root),pole=f.mesh(stand,stool.mat),grass=foot.mesh(stand,stool.mat);
+  const stand=group(root),pole=f.mesh(stand,stool.mat);
   const all=[body,tongue,stand];for(const o of all)o.visible=false;
   return s=>{
     const t=s.trouble,on=t?.kind==='frog'&&t.p&&t.mode!=='done'&&s.phase!=='celebrate';
@@ -261,7 +261,7 @@ export function croaker(root,u){
     stand.position.set(t.seat.x,l.floor,t.seat.z);
     // Springs up past its height and settles. The cap keeps its shape.
     const k=Math.max(.001,t.stalk*(1+.10*Math.sin(t.stalk*Math.PI)*(t.mode==='grow'?1:0))),wide=ease(t.stalk*1.6)||.001;
-    pole.scale.set(wide,high*k,wide);grass.scale.setScalar(wide);
+    pole.scale.set(wide,high*k,wide);
     body.position.copy(t.p);body.rotation.set(-.55*t.air*(t.mode==='grow'?1:-1),t.yaw,t.ouch>0?.10*Math.sin(t.ouch*28)*t.ouch:0,'YXZ');
     const gone=t.mode==='bye'?1-ease((t.time-1)/.5):t.mode==='grow'?ease((t.time-.5)*5):1;
     const breath=.018*Math.sin(s.clock*3.2)+.16*t.air-.10*(t.mode==='look'&&t.time<.2?1-t.time*5:0);

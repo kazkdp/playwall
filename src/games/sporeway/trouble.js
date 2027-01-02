@@ -1,3 +1,4 @@
+import { skirt } from './clearance.js';
 import { V,clamp } from './layout.js';
 import { supported } from './track.js';
 import { place } from './landing.js';
@@ -66,7 +67,7 @@ export function adrift(s,a,dt){
   }
   a.vel.addScaledVector(to,dt).clampLength(0,.75);
   a.p.addScaledVector(a.vel,dt);
-  a.p.z=clamp(a.p.z,.03,l.depth-.03);
+  skirt(s,a.p,.065);
   a.p.y=Math.max(l.floor+.2,a.p.y);
   a.yaw+=dt*(.6+2.5*t.force)*(a.id%2?1:-1);
   if(a.alone>15+a.id%4){
