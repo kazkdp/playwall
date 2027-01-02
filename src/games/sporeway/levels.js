@@ -49,9 +49,10 @@ const solos=[
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['poppy','poppy','poppy'],geared:true},trouble:'wind'}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
+  // Keep The Honeycomb Walk on the lighter Frostlight Lake harbour.
+  ['The Singing Planks','brown red glow',[[0,0],[1,0]],[['chimes',0,1]],{chimes:true,count:7}],
   ['The Honeycomb Walk','brown chanterelle red',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['comb','comb','comb']}}],
-  ['The Singing Planks','brown red glow',[[0,0],[1,0]],[['chimes',0,1]],{chimes:true,count:7}],
   // Seven units to choose from for a gap of six.
   ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
@@ -84,7 +85,7 @@ const interludes=[
   ['The Two Bells','A Basket of Stars','links wheels','starfish'],
   ['The Moth Garden','Moonrise','stones fan'],
   ['The Blue Poppies','The Garden Gate','wheels draw','poppy'],
-  ['The Honeycomb Walk','Honey on the Breeze','wheels vine','puff'],
+  ['The Singing Planks','Honey on the Breeze','wheels vine','puff'],
   ['The Crystal Slices','The Lantern Chain','fern rope'],
   ['Moon Garden','Moonlit Toadstools','lantern stones'],
   ['Riding the Breeze','The First Thaw','ice fern'],
