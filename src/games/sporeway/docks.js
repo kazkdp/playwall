@@ -12,6 +12,8 @@ const caps=[0xd6402c,0xf0a02c,0x8d4fc4,0x2f8fd0,0x4f9f3c];
 function plan(t,inward){
   if(t.row?.length>1)return [plan(t.row[0].track,inward)[0],plan(t.row.at(-1).track,inward)[1]];
   const both=o=>[o,o];
+  // The projecting grip and frosted edges need an unbroken lip.
+  if(t.lantern||t.ice||t.chimes)return both({half:.092,posts:[]});
   if(t.chain)return both({ties:true});
   if(t.pieces.length)return both({half:.100,arms:true});
   if(t.scales)return [{},{ties:true}];

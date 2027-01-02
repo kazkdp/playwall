@@ -1,3 +1,9 @@
+import { lantern,unfold,sampleLantern } from './lantern.js';
+import { ice,wipe,sampleIce } from './ice.js';
+import { chimes,tap,sampleKeys } from './chimes.js';
+import { bellows } from './bellows.js';
+import { rime } from './rime.js';
+import { marimba } from './marimba.js';
 import { chain,link } from './links.js';
 import { fern,sampleFern,unroll } from './fern.js';
 import { rope,sampleRope,unwind } from './rope.js';
@@ -40,6 +46,9 @@ function cups(l,a,b,d,t){
   return scales(l,a,t.nodes[1]);
 }
 export const spans={
+  lantern:part('Lantern','lantern',.30,.45,.30,.42,lantern,unfold,bellows,f=>f.ring,sampleLantern),
+  ice:part('Ice','ice',.28,.44,.30,.43,ice,wipe,rime,f=>f.floes.find(t=>t.clear<1)?.p,sampleIce),
+  chimes:part('Chimes','chimes',.28,.44,.32,.42,chimes,tap,marimba,f=>f.keys.find(t=>!t.set)?.p,sampleKeys),
   rope:part('Twine','rope',.28,.50,.21,.53,rope,unwind,tightrope,r=>r.held?r.post:r.ring,sampleRope),
   fern:part('Frond','frond',.29,.53,.18,.56,fern,unroll,frond,f=>f.lip,sampleFern),
   wheels:part('Flower','petals',.23,.36,.42,.59,turners,spin,daisies,w=>w.list.find(f=>!f.fixed)?.c),
@@ -47,7 +56,7 @@ export const spans={
   fan:part('Plume','fan',.35,.50,.41,.41,fan,sweep,plume,f=>f.knob[1],sampleFan),
   stones:part('Caps','stones',.26,.44,.37,.55,stones,pop,popups,t=>t.list.find(f=>!f.fixed)?.c,sampleStones),
   winder:part('Snail','mat',.32,.51,Infinity,.43,winder,wind,snail,w=>w.knob,sampleMat),
-  links:part('Braid','link',.36,.49,.41,.60,(l,a,b,d)=>chain(l,a,b,d.links,d.units),link,linkage,
+  links:part('Braid','link',.36,.49,.41,.60,(l,a,b,d,t)=>chain(l,a,b,d.links,d.units,t.trail?.kind==='stones'?-.14:undefined),link,linkage,
     c=>c.joined?c.cord.pos:c.pieces.find(p=>p.home)?.pos??c.far.p),
   boat:part('Shell','ferry',.42,.56,.31,.59,boat,sail,coracle,f=>f.knob,null,true),
   vine:part('Swing','swing',.43,.56,.37,.60,(l,a,b,d,t)=>vines(l,groups(t,'swing'),d.vine),swing,peapod,v=>v.list[0].knob,null,true),

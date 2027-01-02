@@ -4,9 +4,20 @@ import { sunk } from './stones.js';
 // Take up slack only on a new pull. A child can still fetch the hull,
 // raise the cap, or move the swing by hand at any point.
 function haul(t){
-  const {rope,winder,boat,stones,fern,vine}=t;
-  if(boat&&(rope||winder)){
-    const out=rope?clamp((rope.ring.z-rope.rest.z)/rope.span,0,1):winder.out;
+  const {rope,winder,boat,stones,fern,vine,lantern,ice,chimes}=t;
+  // Warmth lifts a cap. Meltwater or a ringing bar coaxes the fiddlehead
+  // out of its coil. Leave the twist and the last push to the player.
+  if(stones&&(lantern||ice)){
+    const cap=stones.list[0];
+    const progress=lantern?lantern.open:1-ice.left/ice.floes.length;
+    if(!cap.held&&!cap.fixed)cap.up=Math.max(cap.up,.65*progress);
+  }
+  if(fern&&(ice||chimes)&&!fern.grasp?.held&&!fern.pinned){
+    const progress=ice?1-ice.left/ice.floes.length:1-chimes.left/chimes.keys.length;
+    fern.open=Math.max(fern.open,.36*progress);
+  }
+  if(boat&&(rope||winder||lantern)){
+    const out=rope?clamp((rope.ring.z-rope.rest.z)/rope.span,0,1):lantern?lantern.open:winder.out;
     const by=out-(boat.paid??0);
     if(by>0&&!boat.held)boat.z=Math.min(boat.z,boat.high-out*(boat.high-boat.low));
     boat.paid=Math.max(boat.paid??0,out);
