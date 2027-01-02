@@ -14,6 +14,7 @@ const sounds={
   clack:[.3,139,.52,.31,.55,3],lock:[.12,610,1.42,.34,.21,2],note:[1.1,392,1,0,.26,3],
   pop:[.19,468,2.1,.2,.3,2],lean:[.3,690,1.36,.12,.07,1],
   creak:[.24,385,.61,.32,.15,1],
+  visitor:[.54,872,1.48,.014,.09,2],
   plink:[.29,1064,.79,.035,.053,1],
   chime:[.47,1712,1.17,.04,.095,1],
   bounce:[.32,201,4.3,.13,.25,2],land:[.12,271,.6,.42,.14,1],
@@ -142,7 +143,7 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=name==='bell'?1:name==='note'?mul:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
+    const rate=name==='visitor'?.67+.068*type:name==='bell'?1:name==='note'?mul:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;

@@ -89,6 +89,7 @@ function disembark(s,a,dt){
   a.mode='walk';a.roam=true;a.age=0;a.u=1-BOARD/l.roomLength;
   if(s.phase==='ship'){s.phase='crossing';s.elapsed=0}
   s.emit('land',a.p,a.type);
+  if(a.rare)s.emit('visitor',a.p,a.rare);
 }
 
 export function sail(s,dt){

@@ -29,8 +29,8 @@ export function button(g,at,k,lean,[deep,light]=[0xd8261c,0xf2492c]){
 }
 // A tree stump to rest something on, `h` tall with a top `r` wide. It stands
 // at the origin, so its rings run round its own heart.
-export function stump(h,r,seed=0){
-  const g=new Clay(),rand=random(907+seed*57),n=32,rows=18,p=[],w=[],skin=barkSkin(0x4a2e1e,0x9a6b45,seed*4.3+1,.17);
+export function stump(h,r,seed=0,small=false){
+  const g=new Clay(),rand=random(907+seed*57),n=small?22:32,rows=small?12:18,p=[],w=[],skin=barkSkin(0x4a2e1e,0x9a6b45,seed*4.3+1,.17);
   for(let i=0;i<=rows;i++){
     const t=i/rows,b=.016*Math.sin(Math.PI*t);
     p.push(V(b*Math.sin(seed*2+1),h*t,b*Math.cos(seed*2+1)));
@@ -43,18 +43,19 @@ export function stump(h,r,seed=0){
     g.tag=kind;g.grid(n,rings.length-1,(u,v)=>{const a=u*TAU,[k,y,col,shade]=rings[Math.round(v*(rings.length-1))];g.vertex(edge(a)*k*Math.sin(a),h+y,edge(a)*k*Math.cos(a),col,shade)});
   }
   g.tag=BARK;
-  for(let i=0;i<6;i++){
-    const a=i/6*TAU+.5*rand()+seed,d=r*(1.75+.8*rand()),q=spline([V(r*.5*Math.sin(a),.085+.03*rand(),r*.5*Math.cos(a)),V(r*.98*Math.sin(a),.034,r*.98*Math.cos(a)),V(r*1.4*Math.sin(a+.16),.012,r*1.4*Math.cos(a+.16)),V(d*Math.sin(a+.1),-.006,d*Math.cos(a+.1))],6);
+  const roots=small?3:6;
+  for(let i=0;i<roots;i++){
+    const a=i/roots*TAU+.5*rand()+seed,d=r*(1.75+.8*rand()),q=spline([V(r*.5*Math.sin(a),.085+.03*rand(),r*.5*Math.cos(a)),V(r*.98*Math.sin(a),.034,r*.98*Math.cos(a)),V(r*1.4*Math.sin(a+.16),.012,r*1.4*Math.cos(a+.16)),V(d*Math.sin(a+.1),-.006,d*Math.cos(a+.1))],6);
     g.tag=BARK;limb(g,q,q.map((_,j)=>r*(.30-.24*j/q.length)),9,skin);
     if(i%2)moss(g,7,j=>{const e=q[2+j*2]??q.at(-1);return V(e.x+.012*(rand()-.5),e.y+r*.2*(1-j/9),e.z+.012*(rand()-.5))},rand,.9);
   }
   // Moss creeps up the damp side.
   const damp=seed*1.9+.6;
-  moss(g,20,i=>{const t=.02+.34*(i/20)**1.4,a=damp+(rand()-.5)*(1.5-t),k=w[Math.round(t*rows)]*.97;return V(k*Math.sin(a),h*t+.01,k*Math.cos(a))},rand,1.1);
+  moss(g,small?9:20,i=>{const t=.02+.34*(i/20)**1.4,a=damp+(rand()-.5)*(1.5-t),k=w[Math.round(t*rows)]*.97;return V(k*Math.sin(a),h*t+.01,k*Math.cos(a))},rand,1.1);
   moss(g,9,i=>{const a=damp+2.6+(i-4)*.13,k=r*.95;return V(k*Math.sin(a),h-.010-.008*rand(),k*Math.cos(a))},rand,.72);
   // Shelf fungi in a little flight of steps.
   g.tag=CAP;
-  for(let k=0;k<4;k++){
+  for(let k=0;k<(small?2:4);k++){
     const a=damp+3.4+.16*k,y=h*.52+.030*k,R=w[Math.round(.55*rows)]*.94,s=.030-.0045*k;
     // Banded like a real bracket, dark at the bark and pale at the lip.
     const X=R*Math.sin(a),Z=R*Math.cos(a);
@@ -66,6 +67,7 @@ export function stump(h,r,seed=0){
     g.tag=BARK;g.cord(q,q.map((_,i)=>.0052-.0030*i/q.length),0x7a5334,8);
     for(let i=0;i<6;i++)blade(g,q[Math.min(q.length-1,4+i*2)],a+(i%2?1:-1)*(1.15-.17*i)+.2*(rand()-.5),.050+.022*rand(),.0165,[0x6ea338,0x86b944,0x54882c][i%3]);
   }
+  if(small)return g;
   for(let i=0;i<9;i++)blade(g,V(r*1.2*Math.sin(i*2.4+seed),0,r*1.2*Math.cos(i*2.4+seed)),i*2.4+seed,.075+.05*rand(),.010,[0x6f9a34,0x8fb544,0x54822f][i%3],{rise:1.25,fall:.8,rib:0x9cc350});
   for(const [a,d,k] of [[damp+4.6,1.5,1.25],[damp+5.0,1.72,.8],[damp+4.35,1.85,.95]])button(g,V(r*d*Math.sin(a),0,r*d*Math.cos(a)),k,a);
   return g;

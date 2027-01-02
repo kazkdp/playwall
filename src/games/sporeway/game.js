@@ -1,9 +1,10 @@
+import { resume } from './save.js';
 import { skyUniforms,lightScene } from './daylight.js';
 import { Matrix4 } from 'three';
 import { audioOut,disposeGame } from '../kit.js';
 import { group } from './craft.js';
 import { V,survey,turned,furnitureInGlass,viewer,clamp,ease } from './layout.js';
-import { simulation,advance,start } from './simulation.js';
+import { simulation,advance,start,prepare } from './simulation.js';
 import { construction } from './pieces.js';
 import { maps,transition } from './landscape.js';
 import { woodland } from './woodland.js';
@@ -31,11 +32,12 @@ export default {
     const transient=group(root);
     const uniforms={...skyUniforms(),clock:{value:0},night:{value:0},harvest:{value:0},welcome:{value:0}};
     const audioBus=audio(audioOut),mask=cutout(world),fx=effects(transient);
+    const progress=resume();
     const state=simulation(layout,(event,p,type)=>{
       audioBus.play(event,p,type);fx.emit(event,p);
       if(state.level && (event==='snap'||event==='click'))for(const a of state.folk)
         if(a.mode==='walk'&&a.wait>.05&&a.id)a.cheerAt=state.clock+.12+a.id*.081;
-    });
+    },progress.trip,progress);
     const groves=woodland(root,layout,uniforms,world?.renderer),bending={...uniforms,...swayUniforms()},bridge=construction(root,bending);
     const crowd=travellers(root,uniforms),scare=scares(transient,uniforms),port=harbour(root,uniforms);
     const warmMaterials=later(uniforms,bending);
@@ -62,18 +64,19 @@ export default {
       const last=s.reveal;
       uniforms.welcome.value=.08+.21*greeting+(.28*progress+.09*s.door+.55*last);
       s.detail=.155+.405*quality;
+      if(s.phase==='crossing'&&!s.upcoming)s.upcoming=prepare(s,s.level+1);
       groves.update(s,quality);port(s);bridge(s,scene);crowd(s);bendBridge(s,root,bending);
       transient.visible=s.fold>0;
       scare(s);fx.update(s,dt,quality);
     }
     draw(0);
     // Dev probe for emulator checks, e.g. __sporeway.go(1) for The Rope Walk.
-    const probe={state,z,go:i=>start(state,i)};
+    const probe={state,z,go:i=>{start(state,i);draw(0)}};
     if(import.meta.env?.DEV)window.__sporeway=probe;
     return {
       state,warmMaterials,
       // Words for the readout above the play area (src/readout.js).
-      debug:()=>({place:maps[state.world.map].name,note:`crossing ${state.level+1}, detail ${quality.toFixed(2)}, ${state.phase}`}),
+      debug:()=>({place:maps[state.world.map].name,note:`${state.def.name}, detail ${quality.toFixed(2)}, ${state.phase}`}),
       opened(){
         if(playing||state.phase==='disposed')return;
         playing=true;audioBus.open();calmScreen(true);
@@ -90,7 +93,7 @@ export default {
       dispose(){
         if(state.phase==='disposed')return;
         if(import.meta.env?.DEV && window.__sporeway===probe)delete window.__sporeway;
-        calmScreen(false);playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();
+        calmScreen(false);playing=false;state.phase='disposed';mask.dispose();audioBus.dispose();groves.dispose();port.dispose();
         for(const m of warmMaterials)m.dispose();
         root.removeFromParent();disposeGame(root);
       },

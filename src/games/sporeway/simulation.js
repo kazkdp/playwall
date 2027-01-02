@@ -1,21 +1,11 @@
+import { playRow } from './together.js';
 import { advanceLight } from './daylight.js';
 import { V,clamp,ease } from './layout.js';
-import { levels,species } from './levels.js';
+import { crossing,species } from './levels.js';
 import { graph,choose,readyTime,tapTime,testEnd,mechanisms,supported } from './track.js';
-import { link } from './links.js';
-import { unroll } from './fern.js';
-import { unwind } from './rope.js';
-import { sail,hopIn } from './boat.js';
-import { swing } from './vine.js';
-import { weigh } from './scales.js';
-import { spin } from './wheels.js';
-import { pop } from './stones.js';
-import { sweep } from './fan.js';
-import { wind } from './winder.js';
-import { glide } from './zip.js';
-import { draw } from './drawbridge.js';
+import { hopIn } from './boat.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
-import { landscape,mapFor,nextLevel,weather } from './landscape.js';
+import { landscape,mapFor,visitor,weather } from './landscape.js';
 import { squeeze,passes,mingle,vacate,center,shape,height } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
@@ -26,9 +16,6 @@ import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 const ahead=V(),tmp=V(),target=V();
 const foot=V(),rim=V();
 const empty=[];
-// How the hands play each kind of crossing. The others are built from timber.
-const plays=[['chain',link],['fern',unroll],['rope',unwind],['draw',draw],['boat',sail],['wheels',spin],
-  ['scales',weigh],['vine',swing],['stones',pop],['fan',sweep],['winder',wind],['zip',glide]];
 function actor(id,type,entry){
   // Roll once per trip. The visual load never changes the puzzle mass.
   const roll=Math.random(),pack=roll<.35?0:roll<.60?1:roll<.75?2:roll<.90?3:4;
@@ -38,36 +25,50 @@ function actor(id,type,entry){
     age:0,wait:0,speed:0,pace:0,yaw:0,lean:0,slope:0,squash:0,hand:null,
     inset:0,released:false,px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
+// The next graph can be built before the next ship, without advancing
+// the village clock or touching either hand.
+export function prepare(s,index){
+  const l=s.survey,flip=l.turned&&l.mirror&&index%2?-1:1;
+  const layout={...l,trip:index,x:l.x*flip,stageX:l.stageX*flip,sign:l.sign*flip};
+  layout.dock=shape(layout);
+  const def=crossing(index),track=graph(layout,def);
+  track.gap=track.edges.find(edge=>edge.kind==='hand');
+  docksFor(layout,track);
+  return {def,layout,track,level:index};
+}
+// Explicit jumps are for tests. Normal play always uses the completed trip.
 export function start(s,index){
-  if(!index&&s.level===levels.length-1)s.lap++;
-  const trip=s.lap*levels.length+index;
+  if(index!==undefined){s.trip=index;s.save=undefined}
+  const trip=index=s.trip;
+  const plan=s.upcoming?.level===index?s.upcoming:prepare(s,index);
+  const {def,track}=plan;
+  s.upcoming=null;s.layout=plan.layout;
   s.view=trip%12;
   s.deep=s.view>=6;
-  const l=s.layout;
-  const flip=l.turned&&l.mirror&&s.level!==undefined&&index===nextLevel(s.level)?-1:1;
-  s.layout={...l,trip,x:l.x*flip,stageX:l.stageX*flip,sign:l.sign*flip};
-  s.layout.dock=shape(s.layout);
-  if(s.world.map!==mapFor(index)||!index&&s.level){
-    s.world.map=mapFor(index);
-    const village=s.world.villages[s.world.map];
-    s.world.light.homes=Math.min(12,village.count);
-    s.world.light.festival=+village.celebrated;
-  }
-  const def=levels[index],track=graph(s.layout,def);
-  track.gap=track.edges.find(edge=>edge.kind==='hand');
-  docksFor(s.layout,track);
+  const world=s.world;
+  world.map=mapFor(trip);
+  const village=world.villages[world.map];
+  world.light.homes=Math.min(12,village.count);
+  world.light.festival=+village.celebrated;
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],track.entry));
+  const rare=visitor(trip,village);
+  if(rare){folk[2].rare=rare;folk[2].pack=0}
   track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
   for(const e of track.paths)e.sway=track.sway;
   Object.assign(s,{def,level:index,track,folk,shuffled:false,trouble:trouble(def),clock:0,arrived:0,
     cheer:0,nextHint:7,door:0});
+  if(track.row.length>1)for(const part of track.row){
+    const t=part.track;
+    t.entry=track.entry;t.exit=track.exit;
+    part.scene=Object.assign(Object.create(s),{track:t,palms:[]});
+  }
   embark(s);
   advanceLight(s,0);
-  for(const h of s.palms) h.held=h.passenger=null;
+  for(const h of s.palms) h.owner=h.held=h.passenger=null;
 }
-export function simulation(layout,emit=()=>{},index=0){
-  const s={lap:0,layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
-  start(s,index);
+export function simulation(layout,emit=()=>{},trip=0,{world=landscape(),save}={}){
+  const s={trip,survey:layout,layout,emit,world,save,palms:palms(),eye:layout.eye.clone(),residue:0};
+  start(s);
   return s;
 }
 function mode(a,name){if(a.roam)vacate(a);a.spot=null;a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
@@ -77,6 +78,8 @@ export function fall(s,a){
   s.emit('surprise',a.p);
 }
 function land(s,a,e,u){
+  // A returning parachute can land behind the gangplank queue too.
+  if(e===s.track.entry&&a.mode==='return')s.shuffled=true;
   a.edge=e;a.u=u;a.hand=null;a.lock=.46;a.squash=.7*a.spec.mass;
   a.deployed=false;a.jam=false;a.lean=0;
   mode(a,'walk');react(a,'balance',s.clock,.46);s.emit('land',a.p,a.type);
@@ -527,10 +530,9 @@ function updateActor(s,a,dt){
   }
 }
 
-const proceed=s=>start(s,nextLevel(s.level));
 function tick(s,dt){
   weather(s.world,dt);advanceLight(s,dt);
-  if(!journey(s,dt,proceed))return;
+  if(!journey(s,dt,start))return;
   const old=s.clock;s.clock+=dt;
   const delay=readyTime(s.level);
   if(!s.level && old<2.91 && s.clock>=2.91 && s.folk[0].wait>0){
@@ -539,7 +541,8 @@ function tick(s,dt){
   const call=delay-(s.level===0?.66:.94);
   if(old<call && s.clock>=call) s.emit('call',s.track.exit.start);
   for(const h of s.palms){claim(s,h);pick(s,h)}
-  (plays.find(([key])=>s.track[key])?.[1]??construct)(s,dt);
+  if(s.track.row.length>1)playRow(s,dt);
+  else (s.track.row[0]?.spec.play??construct)(s,dt);
   for(const h of s.palms)ferry(s,h,dt);
   if(s.clock>s.nextHint){
     s.nextHint+=5;

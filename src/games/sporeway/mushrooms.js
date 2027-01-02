@@ -1,3 +1,4 @@
+import { headdress } from './visitors.js';
 import { Clay,TAU,random } from './craft.js';
 import { V } from './layout.js';
 
@@ -217,7 +218,7 @@ function pack(g,type,w,col,close){
   g.bean(pendant.x,14,pendant.z,3.5,4.8,3.5,type==='glow'?0x59e6ef:0xc6732a,8,5);
   g.bean(pendant.x,17,pendant.z,4,2.5,4,oak,7,4);
 }
-export function mushroom(type,close=true){
+export function sculpt(type,close,rare=0){
   const g=new Clay(),big=type==='brown',slim=type==='parasol',cold=type==='glow';
   const puff=type==='puff',tall=type==='chanterelle';
   const w=puff?17:big?16:slim||tall?10.7:13.5,h=slim?59:type==='ink'?46:puff?44:49,n=close?30:14;
@@ -247,12 +248,13 @@ export function mushroom(type,close=true){
   g.tag=7;
   for(const side of [-1,1]){
     const x=side*fw*.53;
-    g.grid(close?12:7,close?4:2,(u,v,i,j)=>{
+    g.grid(close||rare?12:7,close||rare?4:2,(u,v,i,j)=>{
       const xx=x+Math.cos(u*TAU)*(1-v)*2.21;
       g.vertex(xx,cy+Math.sin(u*TAU)*(1-v)*2.99,Math.sqrt(w*w-xx*xx)+1+v*.96,
         cold?0x93ffff:0xffe5ad,[.26,.75,1.24,1.56,1.68,1.76][j]);
     });
   }
+  if(rare){headdress(g,rare);return g}
   pack(g,type,w,flesh,close);
   if(puff)puffball(g,n,close);
   else if(tall)trumpet(g,close);
@@ -280,5 +282,8 @@ export function mushroom(type,close=true){
     g.tag=20;
     g.lathe(x+8,y,7,[[-8,4.5],[-2,4.5]],0xffb939,6);
   }
-  return g.geometry();
+  return g;
+}
+export function mushroom(type,close=true,rare=0){
+  return sculpt(type,close,rare).geometry();
 }
