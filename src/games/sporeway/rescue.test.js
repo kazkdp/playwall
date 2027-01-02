@@ -174,7 +174,11 @@ test('an acorn chases them, a hand stops it, and it can be carried off',()=>{
   const pinch=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]},p=t.p.clone();
   advance(s,1/45,pinch(p,false));advance(s,1/45,pinch(t.p.clone(),true));assert.equal(t.mode,'held');
   for(let i=1;i<20;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.012*i,.004*i,0)),true));
-  advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');until(s,()=>t.mode==='rest',9);
+  advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');
+  // The faster queue can finish the crossing during the last bounce.
+  // Require floor contact and either rest or the whole party safely home.
+  until(s,()=>t.left>0,3);
+  until(s,()=>t.mode==='rest'||t.mode==='done'&&s.arrived===s.folk.length,9);
 });
 test('raindrops carry some off, a poke bursts them, a flat hand is a roof',()=>{
   let s=scene('rain'),t=s.trouble,most=0;

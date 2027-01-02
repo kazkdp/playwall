@@ -193,7 +193,7 @@ export function travellers(root,uniforms){
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
     // A single batch can span the bridge. Skip only individuals well
     // behind both eyes, leaving room for the tallest hat and its luggage.
-    if(s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
+    if(a.mode!=='aboard'&&s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
     const held=a?.mode==='pinch';
     const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
     const back=p.z>s.layout.depth;
@@ -206,10 +206,10 @@ export function travellers(root,uniforms){
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='taken'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
-    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
+    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='aboard'&&a.wave>0||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
-    const pointing=s.track.guide===a&&s.track.point;
+    const pointing=a.pointing?s.track.entry.end:s.track.guide===a&&s.track.point;
     const focus=pointing||a?.focus;
     if(pointing)yaw=Math.atan2(focus.x-p.x,focus.z-p.z);
     const puff=type==='puff',tall=type==='chanterelle';
@@ -240,7 +240,10 @@ export function travellers(root,uniforms){
     if(slip)dummy.position.x+=.016*skid;
     if(dance)dummy.position.y+=.012*dance*dance;
     orientFeet(dummy,a,yaw);
-    if(cling){
+    if(mode==='aboard'){
+      dummy.rotation.set(0,s.ship.yaw,s.ship.bank,'YXZ');
+      dummy.rotateY(yaw-s.ship.yaw);
+    }else if(cling){
       // Turn about the hands on the rim, legs out on the wind.
       dummy.rotation.set(a.stream,a.yaw,0,'YXZ');
       const c=Math.cos(a.stream),n=Math.sin(a.stream);
@@ -259,7 +262,7 @@ export function travellers(root,uniforms){
       lookUp?-gaze:Math.sin(f*3)*.046-.29*notice;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
     const waving=a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85);
-    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
+    const lift=a.brace?1.4*a.brace:carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
@@ -301,7 +304,7 @@ export function travellers(root,uniforms){
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(s.deep)recess.value.w+=.48;
     for(const a of s.folk){
-      if(a.below||a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
+      if(a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
       const size=(s.smallCrowd?.72:1)*(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }

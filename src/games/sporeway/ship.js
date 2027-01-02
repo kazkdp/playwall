@@ -2,60 +2,75 @@ import { V,ease,clamp } from './layout.js';
 import { BOARD,passes,look,center,height,roomPoint } from './berths.js';
 import { react } from './reactions.js';
 
-const IN=2.9,OUT=2.2,point=V();
-// A crooked trail of six from the hatch to the rail. Each new passenger
-// rises through the hatch only once the one before has cleared it.
-const rail=[[-.043,-.090],[-.045,.002],[-.038,.092],[.043,.094],[.049,.006],[.049,-.084]];
+const IN=7.85,OUT=3.45,point=V(),up=V(0,1,0),bow=V(0,0,1);
+const {sin,cos,abs,min,max,PI}=Math;
+// A continuous queue winds across the deck. Leave the forward end clear
+// for the mast. The first feet are always opposite the hinge at z=-.09.
+const seats=[
+  [-1,0],[-1,1],[-1,2],[0,2],[1,2],[1,1],[0,1],[0,0],[1,0],
+  [1,-1],[0,-1],[-1,-1]
+];
+// The two larger casts in older routes fill the outer seats as well.
+const full=[
+  [-1.5,0],[-1.5,1],[-1.5,2],[-1.5,3],[-.5,3],[-.5,2],[-.5,1],[-.5,0],
+  [.5,0],[.5,1],[.5,2],[.5,3],[1.5,3],[1.5,2],[1.5,1],[1.5,0],
+  [1.5,-1],[.5,-1],[-.5,-1],[-1.5,-1]
+];
+
 export function ship(s,rand){
-  const f=s.ship={p:V(),route:s.layout.trip%5,time:0,hidden:0,yaw:0,scale:0,leaving:0,plank:0,side:s.layout.sign};
+  const l=s.layout,side=l.sign,b=l.bounds;
+  const deck=s.folk.length>12?full:seats;
+  const f=s.ship={p:V(),route:l.trip%5,time:0,hidden:0,yaw:0,bank:0,scale:0,leaving:0,plank:0,side,
+    rail:deck.map(([x,z])=>V(side*x*.076,0,z*.076-.09)),
+    outer:side>0?b.right:-b.left,back:l.turned?b.back:-2,front:l.turned?b.front:l.depth,
+    offset:0,origin:s.eye.clone()};
   for(const a of s.folk){
-    a.run=.47+.19*rand();a.ticket=a.id;a.below=a.id>=6;
-    a.berthOnShip=Math.min(a.id,5);
+    a.run=.59+.17*rand();a.ticket=a.berthOnShip=a.id;
     a.ready=0;a.errand=a.id===3?1:0;
   }
   sail(s,0);
 }
+
 function passenger(s,a,dt){
   const f=s.ship,l=s.layout,side=l.sign;
-  if(a.below){
-    if(f.time<IN||s.folk.some(b=>b!==a&&!b.below&&b.mode==='aboard'&&b.berthOnShip>4))return;
-    a.below=false;a.rising=1;
-  }
-  if(a.rising)a.rising=Math.max(0,a.rising-dt*4);
-  const [x,z]=rail[a.berthOnShip];
-  point.set(side*x,0,z).applyAxisAngle(up,f.yaw).multiplyScalar(f.scale).add(f.p);
-  if(f.time<IN||a.rising){
-    a.p.copy(point);a.p.y-=.071*(a.rising||0);
-    a.yaw=f.yaw-side*1.3;
+  if(f.time<IN){
+    a.p.copy(f.rail[a.id]).applyAxisAngle(bow,f.bank).applyAxisAngle(up,f.yaw).add(f.p);
+    const t=f.time,beat=sin(t*2+a.seed);
+    a.brace=abs(f.bank)*10;
+    a.pointing=a.id%4===0&&t>2.65&&t<5.6;
+    a.wave=!a.pointing&&beat>.32&&a.brace<.7&&t<7?1:0;
+    a.lean=.1*beat+.18*a.brace;
+    const aim=a.pointing?s.track.entry.end:s.eye;
+    const yaw=a.pointing||a.wave?Math.atan2(aim.x-a.p.x,aim.z-a.p.z):f.yaw-side*(.88+.28*beat);
+    if(!dt)a.yaw=yaw;
+    else look(a,yaw,dt);
     return;
   }
+  a.wave=a.lean=a.brace=0;a.pointing=false;
   const prev=s.folk[a.id-1];
   if(a.berthOnShip>0){
-    // Advance one berth at a time, keeping the hatch end occupied.
-    if(!prev||prev.mode!=='aboard'||prev.berthOnShip<a.berthOnShip-1){
-      const [u,v]=rail[a.berthOnShip-1];
-      point.set(f.p.x+side*u,f.p.y,f.p.z+v);
+    // Advance into an empty place only. At a corner the preceding
+    // passenger must have cleared the bend before the next sets off.
+    if(prev.mode!=='aboard'||prev.berthOnShip<a.berthOnShip-1){
+      point.copy(f.rail[a.berthOnShip-1]).add(f.p);
       if(walkDeck(s,a,dt))a.berthOnShip--;
     }else a.speed=0;
     return;
   }
   if(!a.ready){
-    if(prev?.mode==='aboard'||s.folk.some(b=>b.mode==='plank'&&(b.errand||side*(b.p.x-f.p.x)>-.062)))return;
-    // Reserve the landing before committing to the plank. A moving
-    // head can extend the gangway, but must never fill it with a line.
-    let walking=0;
+    if(prev?.mode==='aboard'||s.folk.some(b=>b.mode==='plank'&&(b.errand||side*(b.p.x-f.p.x)>-.14)))return;
+    let walking=0,free=0;
     for(const b of s.folk)if(b.mode==='plank')walking++;
-    if(walking>=2||walking>=s.picnic.filter(q=>!q.guest).length)return;
-    a.ready=f.time+.025+.12*(a.run-.47)/.19;
+    for(const q of s.picnic)if(!q.guest)free++;
+    if(walking>=2||walking>=free)return;
+    a.ready=f.time+.035;
   }
-  if(f.time<a.ready)return;
-  a.mode='plank';
+  if(f.time>=a.ready)a.mode='plank';
 }
-const up=V(0,1,0);
 function walkDeck(s,a,dt){
   const d=point.distanceTo(a.p);
   a.speed=0;
-  if(d<.0001)return true;
+  if(d<.0001){a.p.copy(point);return true}
   point.lerp(a.p,Math.max(0,1-dt*a.run/d));
   if(!passes(s,a,point,dt,.071))return false;
   look(a,Math.atan2(point.x-a.p.x,point.z-a.p.z),dt);
@@ -66,7 +81,7 @@ function disembark(s,a,dt){
   const f=s.ship,l=s.layout,side=l.sign;
   const travel=side*(f.p.x-a.p.x);
   if(!a.paused&&travel>.173&&(a.id===1||a.id===2)){
-    a.paused=true;a.pause=a.id===1?.46:.57;
+    a.paused=true;a.pause=a.id===1?.28:.33;
     if(a.id===1)react(a,'trip',s.clock,.55);
     else a.wave=.55;
   }
@@ -83,94 +98,101 @@ function disembark(s,a,dt){
       (b.roam&&(!b.satDown||b.joining)||!b.roam&&l.sill-b.p.z>BOARD-.078)){a.speed=0;return}
   }
   roomPoint(l,BOARD,point);
-  if(a.errand===2)point.x=f.p.x-side*.134;
+  if(a.errand===2)point.x=f.p.x-side*.19;
   if(!walkDeck(s,a,dt))return;
-  if(a.errand===2){a.errand=0;a.pause=.19;s.emit('rustle',a.p);return}
+  if(a.errand===2){a.errand=0;a.pause=.12;s.emit('rustle',a.p);return}
   a.mode='walk';a.roam=true;a.age=0;a.u=1-BOARD/l.roomLength;
   if(s.phase==='ship'){s.phase='crossing';s.elapsed=0}
   s.emit('land',a.p,a.type);
   if(a.rare)s.emit('visitor',a.p,a.rare);
 }
 
+// Ease the first and last fifth, with a steady cruise in between.
+function cruise(t){
+  t=clamp(t,0,1);
+  if(t>.8)return 1-cruise(1-t);
+  return t<.2?(t-.2/PI*sin(5*PI*t))/1.6:(t-.1)/.8;
+}
+
+const starts=[.46,2.68,1.57,1.9,1.04];
+function course(s){
+  const {layout:l,ship:f,eye}=s,side=l.sign;
+  const x=side*center(l,BOARD),y=height(l,BOARD),z=l.sill-BOARD+.09;
+  // Work outwards from the lane. Reserve the full turning circle,
+  // including the tip of a 43 cm mast when the ship heels.
+  const assisted=f.hidden>3;
+  const outside=assisted?max(f.outer,side*eye.x+1.38,side*l.x+1.06):f.outer;
+  const back=assisted?min(f.back,z-.43):f.back;
+  const inner=max(side*l.x+.53,side*f.origin.x+.93);
+  const far=min(f.outer-.42,inner+.86),front=f.front-.42;
+  const near=max(back+.42,min(front-.16,f.origin.z-.17));
+  const wide=far-inner>.24&&front-near>.26;
+  const exit=f.leaving>0,docked=f.time>=IN&&!exit;
+  const u=exit?ease((f.leaving-.4)/(OUT-.4)):1-ease((f.time-4.55)/2.9);
+  const lap=cruise(f.time/5.15),start=starts[f.route],a=start+2*PI*lap;
+  const turn=sin(PI*lap);
+  let high=y+.19+.10*sin(a)+.08*turn;
+  if(f.route===2)high+=.26*(1-lap);
+  if(f.route===3)high-=.53*(1-lap);
+  let X,Z;
+  if(exit){
+    X=min(outside-.39,x+f.offset+.66);
+    Z=min(f.front-.4,z+1.52);
+    high=y+.41;
+    f.yaw=side*.64*sin(PI*u);
+  }else if(wide){
+    X=inner+(far-inner)*(.5+.5*cos(a));
+    Z=front-min(.86,front-near)*(.5-.5*sin(a));
+    f.yaw=-side*(2*PI*lap+start*u);
+  }else{
+    // Too narrow to turn round. Trace an S in depth and height instead.
+    X=min(f.outer-.27,inner+.42)+.1*sin(a*2);
+    Z=front-(front-near)*(.14+.74*lap);
+    high+=.13*cos(a);
+    f.yaw=side*.105*sin(a*2)*u;
+  }
+  f.bank=side*(exit?-.065*sin(PI*u):(wide?.09:.038)*turn*sin(a+.7));
+  const c=cos(f.yaw),sn=abs(sin(f.yaw)),lean=abs(sin(f.bank));
+  const beam=.21+.43*lean,rx=beam*abs(c)+.33*sn;
+  const tail=(c<0?.33:.28)*abs(c)+beam*sn,nose=(c<0?.28:.33)*abs(c)+beam*sn;
+  const lo=max(x+.36,side*l.x+.305,side*eye.x+.716);
+  const offset=exit?f.offset:max(lo-x,docked?f.offset:0);
+  const berth=x+offset;
+  const limit=outside-rx;
+  X=clamp(berth+(X-berth)*u,side*l.x+rx+.09,limit);
+  const Y=clamp(y+(high-y)*u,l.floor+.08+.21*lean,l.bounds.ceiling-.43-.21*lean);
+  Z=clamp(z+(Z-z)*u,back+tail,f.front-nose);
+  const dy=max(0,Y-.08-eye.y,eye.y-Y-.43)-.21*lean;
+  const dz=max(0,Z-tail-eye.z,eye.z-Z-nose);
+  const gap=.505**2-max(0,dy)**2-dz*dz;
+  if(gap>0)X=max(X,side*eye.x+rx+Math.sqrt(gap));
+  if(!assisted&&u===0&&z<back+tail-1e-6)return false;
+  if(X>limit||X<side*l.x+rx+.04||back+tail>f.front-nose||
+    Y-.08-.21*lean<l.floor-1e-6)return false;
+  if(docked&&X-x>f.offset){
+    for(const a of s.folk){
+      if(a.mode==='aboard'||a.mode==='plank'&&side*(f.p.x-a.p.x)<.135)
+        a.p.x+=side*(X-x-f.offset);
+    }
+  }
+  if(!exit)f.offset=X-x;
+  f.p.set(side*X,Y,Z);
+  return true;
+}
+
 export function sail(s,dt){
-  const f=s.ship,l=s.layout,side=l.sign;
+  const f=s.ship;
   if(f.leaving>=OUT)return;
   f.time+=dt;
   if(f.leaving)f.leaving+=dt;
-  const t=f.leaving?ease((f.leaving-.35)/(OUT-.35)):ease(1-f.time/(IN-.35));
-  const x=center(l,BOARD),y=height(l,BOARD),z=l.sill-BOARD+.09;
-  const route=f.leaving?4:f.route;
-  let bounds=l.bounds;
-  // Nobody may wait for ever because the player stands at the only berth of
-  // a small room. After three seconds the boat comes down on the far side of
-  // the head, even if its hull then reaches through the real wall.
-  if(f.hidden>3){
-    bounds={...bounds,left:bounds.left-1.2,right:bounds.right+1.2};
-    f.route=2;
-  }
-  const back=l.turned?bounds.back:-2,front=l.turned?bounds.front:l.depth;
-  const cross=route<2,turn=route===4,arc=Math.sin(Math.PI*t),eye=s.eye;
-  const direction=route===0?1:route===1?-1:side;
-  const end=direction>0?bounds.right:bounds.left;
-  f.yaw=cross?direction*t*1.12:turn?side*1.32*arc:side*.22*arc;
-  // In a narrow lane keep the long axis parallel to the bridge.
-  if(side*((side>0?bounds.right:bounds.left)-l.x)<.90)f.yaw*=.35;
-  const c=Math.cos(f.yaw),sn=Math.abs(Math.sin(f.yaw));
-  // The curled stern is shorter than the bow to fit a compact survey.
-  const rx=.21*c+.33*sn,tail=.28*c+.21*sn,nose=.33*c+.21*sn;
-  const lo=bounds.left+rx,hi=bounds.right-rx;
-  const outer=side>0?hi:lo;
-  const max=side*(outer-x),docked=f.time>=IN&&!f.leaving;
-  const clearance=side*(eye.x-x)+.505+rx;
-  const offset=Math.min(max,Math.max(.36,rx+.095+side*(l.x-x),clearance,docked?f.offset:0));
-  let X=x+side*offset,Y=y,Z=z;
-  if(cross){
-    // Sweep past the back of the dock before turning in. When there
-    // isn't a full boat length behind it, cross above the socket.
-    const across=ease((t-.28)/.65);
-    X+=(end-direction*rx-X)*across;
-    Z-=.78*ease(t*4);
-    if(direction!==side&&back+.84>l.sill){
-      const high=Math.max(y+.56,eye.y+.59);
-      const pass=y+1.22<=bounds.ceiling?high:Math.min(y-.56,eye.y-.94);
-      Y+=(pass-y)*ease(t/.28);
-    }
-  }else if(turn){
-    X+=side*arc*Math.min(1.04,max-offset);
-    Z+=.88*t-.46*arc;
-    Y+=.23*t;
-  }else{
-    Y+=((route===2?bounds.ceiling-.43:l.floor+.08)-y)*t;
-    X+=side*.16*arc;
-  }
-  X=clamp(X,lo,hi);Y=clamp(Y,l.floor+.08,bounds.ceiling-.43);
-  Z=clamp(Z,back+tail,front-nose);
-  // Keep the entire swept box clear, including the mast and hatch. Once
-  // moored, extend the plank outwards only, carrying the deck with it.
-  const dx=Math.max(0,Math.abs(eye.x-X)-rx);
-  const dy=Math.max(0,Y-.08-eye.y,eye.y-Y-.43);
-  const dz=Math.max(0,Z-tail-eye.z,eye.z-Z-nose);
-  // If the player blocks the only berth in a small scan, pause out
-  // of sight until there is physical space to show the hull.
-  let clearView=lo<=hi&&back+tail<=front-nose;
-  if(dx*dx+dy*dy+dz*dz<.25){
-    if(t>.15&&eye.z-.505-nose>=back+tail)Z=eye.z-.505-nose;
-    else if(t>.15&&eye.y+.59<=bounds.ceiling-.43)Y=eye.y+.59;
-    else if(t>.15&&eye.y-.94>=l.floor+.08)Y=eye.y-.94;
-    else clearView=false;
-  }
-  if(!clearView&&!f.leaving){f.scale=0;f.time-=dt;f.hidden+=dt;return}
-  if(docked&&offset>f.offset){
-    for(const a of s.folk){
-      if(a.mode==='aboard'||a.mode==='plank'&&side*(f.p.x-a.p.x)<.135)
-        a.p.x+=side*(offset-f.offset);
-    }
-  }
-  f.offset=offset;
-  f.p.set(X,Y,Z);
-  f.scale=clearView?ease((1-t)*6):0;
-  f.plank=ease((f.time-IN+.35)/.35)*ease(1-f.leaving/.35);
-  f.length=offset-.14;
+  // Never unload into a blocked berth. After three hidden seconds allow
+  // the hull to go through the real side wall, still clear of the head.
+  const clear=course(s);
+  f.scale=clear?1-ease((f.leaving-2.55)/.9):0;
+  if(!clear&&!f.leaving){f.time-=dt;f.hidden+=dt;return}
+  if(f.hidden<=3)f.hidden=0;
+  f.plank=ease((f.time-IN+.4)/.4)*ease(1-f.leaving/.4);
+  f.length=f.offset-.14;
   if(f.leaving)return;
   let waiting=false;
   for(const a of s.folk){

@@ -18,7 +18,11 @@ import { catches,read } from './hands.js';
 import { component } from './links.js';
 
 // Interaction fixtures start with the first pair of feet on the leaf.
-const docked=s=>{while(s.phase==='ship')advance(s,1/90);return s};
+const docked=s=>{
+  for(let i=0;s.phase==='ship'&&i<15*90;i++)advance(s,1/90);
+  assert.equal(s.phase,'crossing',s.def.name);
+  return s;
+};
 const create=(level=0,emit)=>docked(simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),emit,level));
 const no=name=>levels.findIndex(l=>l.name===name);
 const run=(s,n,hands=[])=>{
@@ -468,7 +472,7 @@ test('short clear pockets win over blocked lanes and full scans stage the log ne
     [{min:V(-1,-1,0),max:V(1,.5,3)}]);
   const s=simulation(solid),p=s.track.pieces[0];
   assert.ok(solid.unsafe && solid.raised && solid.depth<.9 && p.base.x===eye.x);
-  run(s,204);const grip=hand(p.base.clone(),true);
+  docked(s);run(s,39);const grip=hand(p.base.clone(),true);
   run(s,8,[grip]);
   for(let i=1;i<=25;i++){grip.shape.palm.lerpVectors(p.base,p.design.center,i/25);run(s,1,[grip])}
   run(s,35,[grip]);grip.active=false;run(s,1,[grip]);
@@ -544,7 +548,7 @@ function movePinch(s,from,to){
 test('the entire party can be pinched across either way round without moving any timber',()=>{
   for(const [x,z1,level] of [[.12,1.15,0],[-.12,3,3]]){
     const s=simulation(survey(1.22,.75,V(x,.19,.87),{floorY:-1.23,scanned:true,z1},[],-.04),()=>{},level);
-    run(s,240);
+    docked(s);run(s,75);
     for(const a of s.folk){
       for(let j=0;j<170&&a.p.z<s.layout.sill-.02;j++)run(s,1);
       const start=top(a),end=s.track.exit.start.clone().add(V(.018,a.cap+.038,.012));
@@ -823,7 +827,7 @@ test('high releases use the whole width of either ledge in every world',()=>{
   for(const level of landscape().villages.keys())for(const sign of [-1,1])for(const home of [false,true]){
     const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},level);
     const a=s.folk[0],e=home?s.track.exit:s.track.entry;
-    s.folk.length=1;run(s,235);
+    s.folk.length=1;docked(s);run(s,70);
     const l=s.layout,d=l.sill-.08;
     const x=home?l.x-.267*l.sign:center(l,d)-(widthAt(l.dock,d)-.013)*l.sign;
     const from=top(a),to=V(x,l.y+a.cap+.54,home?l.depth-.08:.08);
@@ -1355,7 +1359,7 @@ test('whoever is let go above a platform lands on it, out to its rims, by pinch 
   for(const how of ['pinch','palm'])for(const home of [false,true])for(const sign of [1,-1])
     for(const [side,z,high] of [[-.145,.03,.1],[.107,.05,.3],[-.116,.09,.2],[-.121,.16,.04],[0,.21,.3]]){
       const s=simulation(survey(1.22,.75,V(-sign*.13,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},1);
-      const l=s.layout,a=s.folk[0];s.folk.length=1;run(s,230);
+      const l=s.layout,a=s.folk[0];s.folk.length=1;docked(s);run(s,65);
       drop(s,a,V(l.x+l.sign*side,l.y+high,home?l.depth-z:z),how);
       for(let i=0;i<45&&a.mode!=='walk'&&a.mode!=='done';i++)run(s,1);
       assert(a.mode==='walk'&&a.edge===(home?s.track.exit:s.track.entry)&&!a.failures,`${how} ${home} ${side}`);

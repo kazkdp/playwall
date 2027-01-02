@@ -17,10 +17,10 @@ export const styles=[lily,hive,hollow,meadow,grove,frost];
 function* grow(set,style,l,wallLeaf,u){
   const {root}=set;
   for(const part of ['ship','door','room','wall']){
-    const g=new Clay();
+    const g=new (style.model??Clay)();
     if(part==='ship'){
       yield* style.ship(g);
-      yield* fittings(g);
+      yield* fittings(g,style.plank);
     }else if(part==='door'){
       yield* style.door(g);
       keyhole(g,style.lock);
@@ -84,14 +84,21 @@ export function harbour(root,u){
     const leave=s.phase==='close'?ease(s.reveal*6):s.phase==='next'?0:1;
     wall.scale.setScalar(leave);wall.visible=leave>0;
     ship.visible=f.scale>.001;
-    ship.position.copy(f.p);ship.rotation.y=f.yaw;ship.scale.setScalar(f.scale);
-    gang.value.set(f.side,(f.length-.04)*f.plank,.16*(1-f.plank));
+    ship.position.copy(f.p);ship.rotation.set(0,f.yaw,f.bank,'YXZ');ship.scale.setScalar(f.scale);
+    gang.value.set(f.side,(f.length-.112)*f.plank,.13*(1-f.plank));
     ship.geometry.boundingSphere.radius=Math.max(.44,f.length*f.plank+.16);
-    fog.value=ease(1-f.time/1.33)+ease((f.leaving-1)/1.1);
+    fog.value=ease(1-f.time/1.33)+ease((f.leaving-2.35)/1.1);
     door.position.set(l.x,l.y,l.depth-.032);
     door.visible=s.phase!=='enter'&&s.phase!=='close'&&s.phase!=='next'&&(s.phase!=='open'||s.elapsed<.46);
     call.value=s.arrived/s.folk.length*(.94+.06*Math.sin(s.world.time*3));
     wave.value=s.phase==='open'?Math.min(.999,ease(s.elapsed/.46)):9;
+    for(const m of current.root.children){
+      const g=m.geometry,full=g.userData.full;
+      if(!full)continue;
+      // Leave a little hysteresis so a rocking head cannot toggle detail.
+      const far=m.position.distanceToSquared(s.eye)>(g.drawRange.start?.85:.95)**2;
+      g.setDrawRange(far?full:0,far?g.index.count-full:full);
+    }
     glow(s);
   }
   update.dispose=()=>{
