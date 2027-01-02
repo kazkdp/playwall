@@ -6,6 +6,8 @@ import { read,palms } from './hands.js';
 import { simulation,advance } from './simulation.js';
 import { embark } from './journey.js';
 import { connect } from './track.js';
+import { findLanding } from './landing.js';
+import { random } from './craft.js';
 import { woodland } from './woodland.js';
 import { harbour } from './harbour.js';
 import { docks } from './docks.js';
@@ -239,4 +241,21 @@ test('a premature touch wakes the film and attracts attention without revealing 
   assert.equal(events.filter(e=>e==='plink').length,1);
   assert(s.folk.some(a=>a.mode==='done'&&a.focus===s.atDoor&&a.focus));
   until(s,()=>s.phase==='open');render(s);assert(!patch.visible);
+});
+
+test('a party set down by hand anywhere on the home leaf still gathers and goes home',()=>{
+  const rand=random(11);
+  for(const level of [0,1,2,18]){
+    const s=simulation(layout(3.2,level%2?.13:-.13),undefined,level),l=s.layout,k=s.wallLeaf,e=s.track.exit;
+    for(let i=0;i<4000&&s.phase==='ship';i++)tick(s);
+    for(const a of s.folk){
+      a.lounge=a.hand=null;a.roam=a.joining=false;
+      a.p.set(l.x+l.sign*(k.lo+rand()*k.width),l.y+.05,l.depth-rand()*k.depth);
+      findLanding(s,a);assert.equal(a.drop,e);
+      a.p.copy(a.mark);a.edge=e;a.u=a.dropU;a.mode='walk';a.age=1;
+      for(let i=0;i<20;i++)tick(s);
+    }
+    for(let i=0;i<9000&&s.phase!=='next';i++)tick(s);
+    assert.equal(s.phase,'next',s.def.name);
+  }
 });

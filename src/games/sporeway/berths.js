@@ -43,7 +43,10 @@ export function walkTo(s,a,p,speed,dt){
   if(d<1e-6)return true;
   step.copy(a.p).lerp(p,Math.min(1,speed*dt/d));
   look(a,Math.atan2(p.x-a.p.x,p.z-a.p.z),dt);
-  if(!clear(s,a,step))return false;
+  // Friends set down by hand can stand in each other's way for good. At the
+  // door, whoever has been stuck for a moment squeezes past.
+  if(clear(s,a,step))a.stall=0;
+  else if(a.mode!=='done'||(a.stall=(a.stall??0)+dt)<.5)return false;
   a.p.copy(step);a.speed=Math.min(d/dt,speed);
   a.pace+=dt*a.speed/a.spec.stride;
   return d<=speed*dt;
