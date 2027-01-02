@@ -58,8 +58,8 @@ function moor(s,w,side){
   w.moored=side;w.wave=0;s.emit('click',w.p,side>0?3:1);
   for(const h of s.palms)if(h.held===w)h.buzz?.(.5,40);
 }
-const from=(s,w)=>w.i?s.track.edges[w.edge.id-1]:s.track.entry;
-const onto=(s,w)=>s.track.edges[w.edge.id+1]??s.track.exit;
+const from=(s,w)=>w.i?s.track.edges[w.edge.id-1]:s.track.lead??s.track.entry;
+const onto=(s,w)=>s.track.edges[w.edge.id+1]??s.track.trail??s.track.exit;
 const aboard=(s,w)=>s.folk.filter(m=>m.mode==='ride'&&m.edge===w.edge);
 export function swing(s,dt){for(const w of s.track.vine.list)sway(s,w,dt)}
 function sway(s,w,dt){
@@ -76,7 +76,7 @@ function sway(s,w,dt){
     if(h.held===w){
       if(w.recover){w.recover=false;h.twist=w.angle-bearing(w,h)}
       want+=bearing(w,h)+h.twist;hands++;
-    }else if(!h.grip&&Math.abs(h.velocity.z)>.15&&near(w,h)<.03){
+    }else if(riders.length&&!h.grip&&Math.abs(h.velocity.z)>.15&&near(w,h)<.03){
       const v=clamp(h.velocity.z/w.length,-1.2,1.2);
       // A push away from the bank slips the hooks.
       if(w.moored&&v*w.moored<-.22)castOff(s,w);

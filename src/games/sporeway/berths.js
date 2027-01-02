@@ -1,41 +1,189 @@
 import { V,clamp } from './layout.js';
+import { random } from './craft.js';
 
-// Walk the queue by distance from the bridge. A pair of semicircles
-// returns it along the same leaf, even on the shortest dock.
-const R=.064,arc=Math.PI*R;
-export function queue(l,end){
-  const straight=l.roomLength-.104,back=straight-.104;
-  const length=straight+2*(arc+back);
-  function at(u,p){
-    let d=(1-u)*length,x=0,z=d;
-    if(d>straight){
-      d-=straight;
-      if(d<arc){x=R*(1-Math.cos(d/R));z=straight+R*Math.sin(d/R)}
-      else if(d<arc+back){x=2*R;z=straight-(d-arc)}
-      else{
-        d-=arc+back;
-        if(d<arc){x=R*(3-Math.cos(d/R));z=.104-R*Math.sin(d/R)}
-        else{x=4*R;z=.104+d-arc}
-      }
-    }
-    return p.set(end.x-l.sign*x,end.y,end.z-z);
-  }
-  return {kind:'entry',a:-1,b:0,start:at(0,V()),end,length,straight,at};
+// The walking surface stops just inside the rolled edge of each leaf.
+// Local x is positive towards the ship. d is measured back from the socket
+// on the room leaf, away from the glass on the wall leaf.
+export const ROOM=.34,WALL=.548,BOARD=.286;
+export function leaf(l,home){
+  const width=home?WALL:ROOM,depth=home?l.sill:l.roomLength;
+  // Leave a wrist's width on the return-ring side of the right lane.
+  const hi=home?((l.turned?-l.x:l.x)>0?.113:.209):ROOM/2;
+  const lo=hi-width,r=Math.min(width*.17,depth*.245);
+  return {width,depth,hi,lo,r};
+}
+export function constrain(dock,x,d,out){
+  const {lo,hi,r,depth}=dock;
+  const a=clamp(x,lo+r,hi-r),b=clamp(d,r,depth-r);
+  const k=Math.min(1,(r-.009)/(Math.hypot(x-a,d-b)||1));
+  return out.set(a+(x-a)*k,0,b+(d-b)*k);
 }
 
-// Count the places across the glass, keeping the return ring's side clear.
-// On very narrow sills use a single, longer row. The first is by the latch.
-export function berths(l,count){
-  const rows=l.sill>=.156?2:1,pitch=.09,cols=Math.ceil((count-1)/rows);
-  const right=l.w/2-.235,glassX=l.turned?-l.x:l.x;
-  const toward=glassX>0?-1:1;
-  const ahead=toward>0?clamp(Math.floor((right-glassX)/pitch),0,cols):cols;
-  const list=[V(l.x,l.y,l.depth-Math.min(.068,l.sill*.65))];
-  const dir=-l.sign;
-  for(let i=1;i<=cols;i++){
-    const x=l.x+dir*pitch*(i<=ahead?i:ahead-i);
-    for(let j=0;j<rows&&list.length<count;j++)
-      list.push(V(x,l.y,l.depth-(rows===1?l.sill*.56:j?.138:.052)));
+export function entry(l,end){
+  const length=l.roomLength,start=end.clone().setZ(l.sill-length);
+  return {kind:'entry',a:-1,b:0,start,end,length,at:(u,p)=>p.lerpVectors(start,end,u)};
+}
+export function look(a,yaw,dt){
+  const d=yaw-a.yaw;
+  a.yaw+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,dt*12);
+}
+export function clear(s,a,p,space=.067){
+  if(s.smallCrowd&&p.z>=s.track.exit.start.z-.08)space=.047;
+  for(const b of s.folk){
+    if(b.mode==='hang'||b.mode==='float'||b.mode==='taken')continue;
+    if(b===a||b.inside||b.below||b.mode==='pinch'||b.mode==='fall')continue;
+    if(b.p.distanceToSquared(p)<space*space)return false;
   }
+  return true;
+}
+const step=V();
+export function walkTo(s,a,p,speed,dt){
+  const d=a.p.distanceTo(p);
+  a.speed=0;
+  if(d<1e-6)return true;
+  step.copy(a.p).lerp(p,Math.min(1,speed*dt/d));
+  look(a,Math.atan2(p.x-a.p.x,p.z-a.p.z),dt);
+  if(!clear(s,a,step))return false;
+  a.p.copy(step);a.speed=Math.min(d/dt,speed);
+  a.pace+=dt*a.speed/a.spec.stride;
+  return d<=speed*dt;
+}
+
+// Keep two clear footpaths: down the middle and across the foot of the
+// gangplank. The gaps either side are for wandering and talking in pairs.
+export function picnic(s,rand){
+  const l=s.layout,seats=[];
+  const first=s.seed%2?1:-1;
+  for(const d of [.034,.121,.201,.368])for(const side of [first,-first]){
+    const p=V(l.x+side*(.094+.043*rand()),l.y,l.sill-d+.008*(rand()-.5));
+    seats.push({p,side,d,phase:rand()*6,pace:rand()>.43});
+  }
+  return seats;
+}
+const to=V();
+export function mingle(s,a,dt){
+  const e=s.track.entry,l=s.layout;
+  // The one nearest the head of the queue has first refusal. Only spill
+  // back onto the leaf once the two waiting at the socket have moved.
+  let ahead=0;
+  for(const b of s.folk)if(b!==a&&b.edge===e&&b.mode==='walk'&&
+    (!b.roam||b.joining||b.ticket<a.ticket))ahead++;
+  if(!a.lounge){
+    if(ahead<2&&!s.folk.some(b=>b.joining)){a.joining=true}
+    else{
+      for(const q of s.picnic){
+        if(q.d<.28&&s.picnic.some(o=>o.side===q.side&&o.guest&&o.d>q.d&&o.d<.28))continue;
+        if(!q.guest){q.guest=a;a.lounge=q;break}
+      }
+    }
+  }
+  const seat=a.lounge;
+  if(!seat&&!a.joining)return;
+  if(seat&&!a.joining){
+    const t=s.world.time+seat.phase;
+    to.copy(seat.p);
+    if(seat.pace)to.x+=.012*Math.sin(t*2);
+    // Come in from the foot of the plank, behind the waiting pair.
+    if(!a.satDown&&Math.abs(a.p.x-l.x)<.08)to.z=a.p.z;
+    if(walkTo(s,a,to,.39,dt)&&Math.abs(a.p.z-seat.p.z)<.001)a.satDown=true;
+    if(!a.satDown)return;
+    if(ahead<2&&!s.folk.some(b=>b.joining||b.mode==='plank'&&Math.abs(b.p.x-l.x)<.225&&l.sill-a.p.z>.22)&&!s.folk.some(b=>b!==a&&b.edge===e&&b.mode==='walk'&&!b.roam&&b.p.z<a.p.z+.089))a.joining=true;
+    else{
+      a.wait+=dt;
+      const pal=s.picnic[s.picnic.indexOf(seat)^2]?.guest;
+      a.sit=!seat.pace&&Math.sin(t)>.1?1:0;
+      a.chat=.21*Math.sin(t*5);
+      const p=pal&&Math.sin(.7*t)>-.6?pal.p:s.eye;
+      look(a,Math.atan2(p.x-a.p.x,p.z-a.p.z),dt);
+      return;
+    }
+  }
+  a.sit=a.chat=a.wait=0;
+  // Enter the line sideways, never by jumping ahead of its tail.
+  to.set(l.x,l.y,a.p.z);
+  if(walkTo(s,a,to,.42,dt)){
+    a.roam=a.joining=false;a.u=1-(l.sill-a.p.z)/e.length;
+    a.inset=0;vacate(a);
+  }
+}
+export function vacate(a){
+  if(a.lounge)a.lounge.guest=null;
+  a.lounge=null;a.roam=a.joining=a.satDown=false;
+  a.sit=a.chat=0;
+}
+
+// Fill outwards from the two wings, leaving an aisle at the lip. People
+// return by the same paths in reverse, so no-one cuts through the jamb.
+// On a short sill the two edges are staggered like teeth on a zip.
+export function gathering(s){
+  const l=s.layout,dock=s.wallLeaf,n=s.folk.length;
+  const rand=random(s.seed),list=[],wings=[[],[]];
+  const rim=l.sill-.012,deep=l.sill>.154;
+  const add=(x,d,wing)=>{
+    const p=constrain(dock,x,d,V());
+    p.set(l.x+l.sign*p.x,l.y,l.depth-p.z);
+    wings[wing].push({p,wing,angle:rand()*6.28,beat:rand()*6.28,tempo:.43+rand()*.24});
+  };
+  for(const [wing,side,width] of [[0,-1,-dock.lo],[1,1,dock.hi]]){
+    // Leave wider, uneven gaps for small parties. At capacity the
+    // cap riders still need a clear way back down to the lip.
+    const cols=Math.floor((width-.018)/(n<=12&&deep?.093:.08));
+    for(let i=cols;i>0;i--){
+      const pitch=(width-.032)/cols,x=i*pitch;
+      const wiggle=()=>Math.min(.034,pitch-.070)*(rand()-.5);
+      const back=x>.15?.016+rand()*.055:Math.min(.06,rim);
+      if(x>.15&&rim-back>.074)add(side*(x+wiggle()),back,wing);
+      const inset=Math.min(.063,Math.max(0,rim-back-.075));
+      add(side*(x+wiggle()),rim-rand()*inset,wing);
+    }
+  }
+  // A very shallow scanned room has room for fewer feet. Use the outer
+  // rim first, then the caps above it. Keep the latch clear until last.
+  const need=Math.ceil((n-1)/2);
+  s.smallCrowd=wings[0].length+wings[1].length<need;
+  if(s.smallCrowd){
+    for(const [wing,side,width] of [[0,-1,-dock.lo],[1,1,dock.hi]]){
+      const count=Math.round(width/.054);
+      wings[wing]=[];
+      for(let i=count;i>0;i--)add(side*i*(width-.014)/count,rim-rand()*.005,wing);
+    }
+  }
+  const floor=wings[0].length+wings[1].length+1;
+  let extra=Math.max(0,n-floor);
+  // Spread smaller groups over both edges without filling every place.
+  const cut=Math.min(floor-1,n-1);
+  while(list.length<n-1&&wings.some(w=>w.length)){
+    const wing=wings[1].length&&(!wings[0].length||rand()<wings[1].length/(wings[0].length+wings[1].length))?1:0;
+    const w=wings[wing],q=w.shift();
+    if(cut<floor-1&&w.length&&rand()<(floor-1-cut)/(floor-1)&&
+      wings[0].length+wings[1].length>=n-list.length-1)continue;
+    list.push(q);
+    if(extra>0&&(!deep||rand()<.72||extra>=wings[0].length+wings[1].length)){
+      list.push({...q,p:q.p.clone(),base:list.length-1,angle:rand()*6.28,beat:rand()*6.28});
+      extra--;
+    }
+  }
+  const p=V(l.x,l.y,l.depth-Math.min(.083,rim));
+  list.push({p,wing:-1,beat:0,angle:0,tempo:.55});
+  for(const q of list){
+    const x=q.p.x-l.x;
+    q.bend=constrain(dock,x*l.sign,rim,V());
+    q.bend.set(l.x+l.sign*q.bend.x,l.y,l.depth-q.bend.z);
+    q.job=q.wing<0?'peek':q.base!=null?'wave':q.p.z<l.depth-rim+.028?'sit':
+      Math.abs(x)<.15?'nap':'rim';
+    q.delay=.09+rand()*.15;
+  }
+  const idle=list.filter((q,i)=>q.job==='rim'&&q.p.z>q.bend.z+.118&&!list.some(o=>o.base===i));
+  if(idle.length){
+    const pacer=idle.shift();
+    pacer.job='pace';
+  }
+  const talk=list.filter(q=>q.job==='sit'||q.job==='rim');
+  if(talk.length>=2){
+    const a=talk[0],b=talk.find(q=>q!==a&&q.wing===a.wing);
+    if(b){a.job=b.job='duet';a.friend=b;b.friend=a}
+  }
+  const nap=list.find(q=>q.job==='rim'&&Math.abs(q.p.x-l.x)<.23);
+  if(nap)nap.job='nap';
   return list;
 }
