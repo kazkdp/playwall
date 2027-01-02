@@ -53,13 +53,13 @@ export function start(s,index){
   const rare=visitor(trip,village);
   if(rare){folk[2].rare=rare;folk[2].pack=0}
   track.sway={x:0,y:0,z0:s.layout.sill,span:s.layout.span};
-  for(const e of track.paths)e.sway=track.sway;
+  for(const e of track.edges)e.sway=track.sway;
   Object.assign(s,{def,level:index,track,folk,shuffled:false,clock:0,arrived:0,
     cheer:0,nextHint:7,door:0});
   s.trouble=arrival(s,index);
   if(track.row.length>1)for(const part of track.row){
     const t=part.track;
-    t.entry=track.entry;t.exit=track.exit;
+    t.entry??=track.entry;t.exit??=track.exit;
     part.scene=Object.assign(Object.create(s),{track:t,palms:[]});
   }
   embark(s);
@@ -210,8 +210,8 @@ function approach(s,a,goal,dt){
 function stepOff(s,a,dt){
   let edge,u,best=.181;
   const {track}=s;
-  for(let i=-1;i<track.paths.length;i++){
-    const e=i<0?track.exit:track.paths[i];
+  for(let i=-1;i<track.edges.length;i++){
+    const e=i<0?track.exit:track.edges[i];
     if(e.gap||e.kind!=='exit'&&!supported(e)) continue;
     for(let k=0;k<=24;k++){
       const t=k/24;
@@ -359,7 +359,7 @@ function walk(s,a,dt){
   const left=(1-a.u)*e.length;
   const next=e.b===s.track.exit.a?s.track.exit:choose(s,e.b);
   let speed=a.spec.speed*(1+.072*Math.sin(a.seed));
-  if(e.kind==='path')speed*=1.55;
+  if(s.trouble&&a.gag!=='dash'&&e!==s.track.entry&&e!==s.track.exit)speed*=clamp(s.layout.span/1.45,.35,1);
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
   // Reserve space across a seam too.

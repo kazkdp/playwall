@@ -29,7 +29,10 @@ export const slip={
       // It shakes in its lock, harder and harder.
       f.speed+=Math.sin(t.time*46)*dt*(30+70*t.time);
       if((t.creak-=dt)<0){t.creak=.3;s.emit('creak',f.c)}
-      for(const a of on(s,f))if(a.gag!=='brace')react(a,'brace',s.clock,1.5);
+      for(const a of on(s,f)){
+        a.hold=true;
+        if(a.gag!=='brace')react(a,'brace',s.clock,1.5);
+      }
       if(t.time<1.3)return;
       f.fixed=false;f.ready=false;f.pin=0;f.part.closed=false;w.closed=false;
       f.speed=t.dir*2.8;s.emit('boing',f.c);s.emit('snap',f.c);

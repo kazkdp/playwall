@@ -113,7 +113,7 @@ export function glide(s,dt){
       const next=nextUp(s);if(next){hopIn(s,next,f.i);riders.push(next);f.ring=.5}
     }
     if(f.ring>0&&m?.sat&&(f.ring-=dt)<=0){f.wave=0;s.emit('chime',f.p);m.wave=.6}
-    if(m&&f.away&&f.q>=stop-.001&&m.sat)hopOut(s,m,s.track.trail??s.track.exit);
+    if(m&&f.away&&f.q>=stop-.001&&m.sat)hopOut(s,m,s.track.exit);
     if(m?.mode==='ride'){
       if(ride(s,m,b.copy(f.cup).setY(f.cup.y+.002),dt))f.rate+=.5;
       m.u=clamp((m.p.z-z.start.z)/(z.end.z-z.start.z),0,1);m.lean=clamp(-f.swing*.9,-.4,.4);

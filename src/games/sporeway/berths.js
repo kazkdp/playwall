@@ -57,6 +57,9 @@ export function look(a,yaw,dt){
 export function clear(s,a,p,space=.067){
   for(const b of s.folk){
     if(b.mode==='hang'||b.mode==='float'||b.mode==='taken')continue;
+    // A shorter tread can put a follower inside the clearance disc. The
+    // front walker has priority when stepping onto the home leaf.
+    if(a.mode==='walk'&&b.mode==='walk'&&a.edge===b.edge&&a.edge!==s.track.entry&&b.u<a.u)continue;
     if(b===a||b.inside||b.mode==='pinch'||b.mode==='fall')continue;
     if(b.p.distanceToSquared(p)<space*space)return false;
   }

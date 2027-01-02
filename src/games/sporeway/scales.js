@@ -137,7 +137,7 @@ function settle(s,w,n,i){
 // What would help now: 'nut' to add an acorn, 'cup' to pull the cup down.
 export function hintFor(s){
   const w=s.track.scales,riders=s.folk.filter(m=>m.mode==='ride').length;
-  const waiting=s.folk.some(m=>m.mode==='walk'&&(m.edge===s.track.entry||m.edge===s.track.lead));
+  const waiting=s.folk.some(m=>m.mode==='walk'&&m.edge===s.track.entry);
   if(w.at>0&&!riders&&waiting)return 'cup';
   if(w.at<0&&riders&&(riders===w.seats||!waiting)&&load(w)<3)return 'nut';
   return '';
