@@ -73,7 +73,7 @@ function carriers(s){
   const {boat,vine,scales,zip}=s.track,all=[boat,...vine?.list??[],scales].filter(Boolean);
   // Only a leaf on its way over, or about to be, has room for one.
   const cups=(zip?.list??[]).filter(f=>f.q>-.001&&f.q<zip.line&&!s.folk.some(m=>m.mode==='ride'&&m.seat===f.i))
-    .map(on=>({kind:'seat',on:{edge:s.track.edges[0]},seat:on.i,p:on.cup,wide:.045,long:.045}));
+    .map(on=>({kind:'seat',on:{edge:zip.edge??s.track.edges[0]},seat:on.i,p:on.cup,wide:.045,long:.045}));
   return cups.concat(all.flatMap(on=>{
     const riders=s.folk.filter(m=>m.mode==='ride'&&(!on.edge||m.edge===on.edge));
     let seat=0;while(riders.some(m=>m.seat===seat))seat++;
@@ -123,7 +123,7 @@ function platform(s,a,best){
   return best===before?best:Math.min(best,.06);
 }
 export function findLanding(s,a){
-  const {paths:edges,chain,pieces,wheels,rope}=s.track;
+  const {paths:edges,chain,pieces}=s.track;
   let best=Infinity;
   a.drop=null;
   best=platform(s,a,best);
@@ -143,7 +143,7 @@ export function findLanding(s,a){
   for(const e of edges){
     if(e.kind==='path'&&a.drop&&(a.drop===s.track.entry&&a.p.z<=s.layout.sill||a.drop===s.track.exit&&a.p.z>=s.layout.depth-s.layout.sill))continue;
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
-    else if(e.live&&!wheels&&!rope&&!s.track.stones&&!s.track.fan&&!s.track.winder)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
+    else if(e.live&&['frond','draw','ladder'].includes(e.kind))walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
   for(const p of chain&&!chain.closed?chain.pieces:[])walk({kind:'chain',on:p},.112,p.length,(u,t)=>perchPoint(t,tmp));
   for(const p of pieces)if(!p.slot)

@@ -1,9 +1,8 @@
 import { daylight } from './daylight.js';
-import { levels } from './levels.js';
 import { ease } from './layout.js';
 
 // Each crossing visits the next world. The first six show them all (Kas, 2027-01-01). Coming back finds
-// the neighbours that settled there. After the last crossing it all starts over.
+// the neighbours that settled there. The route continues after the written crossings.
 export const maps=[
   {name:'Lily Ocean'},
   {name:'Honeycomb Heights'},
@@ -13,7 +12,7 @@ export const maps=[
   {name:'Frostlight Lake'},
 ];
 export const mapFor=level=>level%maps.length;
-export const nextLevel=level=>(level+1)%levels.length;
+export const nextLevel=level=>level+1;
 
 export function landscape(){
   return {time:0,map:0,wind:0,light:daylight(),

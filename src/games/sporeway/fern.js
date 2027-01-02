@@ -86,7 +86,7 @@ export function unroll(s,dt){
   if(tick>f.tick)s.emit(tick===16?'flower':'rustle',f.lip);
   f.tick=tick;
   let weight=0;
-  for(const b of s.folk)if(b.mode==='walk'&&b.edge.live)weight+=b.spec.mass;
+  for(const b of s.folk)if(b.mode==='walk'&&(s.def.parts?b.edge===s.track.edges[0]:b.edge.live))weight+=b.spec.mass;
   f.load+=(Math.min(1.3,weight*.24)-f.load)*(1-Math.exp(-dt*6));
   curl(f);
   // It swings a little behind the leaf.

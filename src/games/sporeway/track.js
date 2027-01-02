@@ -1,7 +1,7 @@
-import { workingSpan,paths } from './approaches.js';
+import { workingSpan,paths,fit } from './approaches.js';
 import { V,clamp,ease } from './layout.js';
 import { sampleLink } from './links.js';
-import { kindOf,mount } from './spans.js';
+import { kindOf,mount,spans } from './spans.js';
 const steps=72;
 
 // Precompute an arc-length table. Rendering,
@@ -9,13 +9,20 @@ const steps=72;
 export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
+  const shared=level.parts&&fit(layout,level);
+  if(level.parts&&!shared){
+    // A pocket barely wider than a cup gets the first familiar gesture.
+    const part=level.parts[0],n=part.links?.length??1;
+    return graph(layout,{...part,nodes:Array.from({length:n+1},(_,i)=>[i/n,0]),
+      edges:Array.from({length:n},(_,i)=>[spans[kindOf(part)].edge,i,i+1])});
+  }
   const {x,y}=layout,{low:sill,high}=workingSpan(layout,level),span=high-sill;
   // A short crossing has no room for a ledge between two swings.
   if(level.vine&&span<.95)level={...level,nodes:[[0,0],[1,0]],edges:[['swing',0,1]]};
-  const nodes=level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
+  const nodes=shared?.nodes??level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
   // The cup needs the same room on a short crossing.
   if(level.scales)nodes[1].z=sill+Math.min(.224,span*.5);
-  const edges=level.edges.map(([kind,a,b],id)=>{
+  const edges=(shared?.edges??level.edges).map(([kind,a,b],id)=>{
     const start=nodes[a],end=nodes[b], center=start.clone().lerp(end,.5);
     const points=[],dist=[0];
     for(let i=0;i<=steps;i++){
@@ -38,7 +45,22 @@ export function graph(layout,level) {
   }
   for(const p of pieces){p.scale=p.restScale=1;p.focus=0;p.rest=p.rotation}
   const t=paths({nodes,edges,pieces,last:nodes.length-1},layout);
-  t.row=kindOf(level)?[mount(layout,level,t)]:[];
+  if(!shared)t.row=kindOf(level)?[mount(layout,level,t)]:[];
+  else{
+    let first=0;
+    t.row=level.parts.map(d=>{
+      const end=first+(d.links?.length??1);
+      const local={nodes:nodes.slice(first,end+1),edges:edges.slice(first,end),last:end,pieces,
+        lead:edges[first-1]??t.lead,trail:edges[end]??t.trail};
+      const part=mount(layout,d,local);
+      t[part.key]=part.state;
+      first=end;
+      return part;
+    });
+    if(t.fern&&t.vine)t.vine.arm=t.fern;
+    if(t.boat)t.boat.edge=t.row.at(-1).track.edges[0];
+    if(t.zip)t.zip.edge=t.row.at(-1).track.edges[0];
+  }
   return t;
 }
 
@@ -79,7 +101,7 @@ export function supported(e) {
 export function choose(sim,node){
   const t=sim.track;
   if(node===t.entry.b&&t.lead){
-    if(t.zip||t.scales||t.boat||t.vine||supported(t.edges[0]))return t.lead;
+    if(t.row[0]?.spec.carrier||supported(t.edges[0]))return t.lead;
     return;
   }
   return t.paths.find(e=>e.a===node&&supported(e));

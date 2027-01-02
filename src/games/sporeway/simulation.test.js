@@ -5,7 +5,10 @@ import { Box3,Group,Matrix4,Raycaster } from 'three';
 import { V,survey,turned,furnitureInGlass } from './layout.js';
 import { center,height,widthAt } from './berths.js';
 import { transition,mapFor,nextLevel,landscape } from './landscape.js';
-import { levels } from './levels.js';
+import { levels,crossing,pairs } from './levels.js';
+import { random } from './craft.js';
+import { fit } from './approaches.js';
+import { spans } from './spans.js';
 import { connect,disconnect,sample } from './track.js';
 import { simulation,advance,board,fall,start } from './simulation.js';
 import { travellers } from './travellers.js';
@@ -37,7 +40,7 @@ const buildLinksPart=(s,order)=>{
   for(const i of order){
     const p=c.pieces[i],open=component(c.pieces.find(q=>q.link.some(l=>l?.peg&&l===c.near))??p);
     const goal=c.near.link?(()=>{const q=open.at(-1);return q.x[q.flip?0:12].clone()})():c.near.p.clone();
-    carryEnd(s,p,p.flip?1:0,goal);run(s,3);
+    carryEnd(s,p,p.flip?1:0,goal);run(s,s.def.parts||s.explore?65:3);
   }
   return c;
 };
@@ -195,7 +198,20 @@ const flyAll=s=>{
     run(s,1);const f=z.list.find(f=>!f.away&&f.rest>.3);if(f)tug(s,f);
   }
 };
-const build=s=>{if(s.track.stones)return popAll(s);if(s.track.fan){openFan(s);assert.ok(s.track.fan.fixed);return}if(s.track.winder){crank(s,4);assert.ok(s.track.winder.fixed);return}if(s.track.zip)return flyAll(s);if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.rope)return buildRope(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+const solve={links:buildLinks,stones:popAll,fan:openFan,winder:s=>crank(s,4),zip:flyAll,fern:buildFern,
+  rope:buildRope,draw:buildDraw,boat:sailAll,wheels:turnAll,scales:liftAll,vine:swingAll};
+function buildRow(s,reverse=false){
+  const row=s.track.row;
+  for(const p of reverse?[...row].reverse():row){
+    if(p.spec.carrier&&reverse){
+      const at=p.spec.point(p.state);
+      run(s,3,[hand(at)]);run(s,4,[hand(at,true)]);run(s,12);
+    }else if(p.kind==='links'&&reverse)buildLinks(s,[2,1]);
+    else solve[p.kind](s);
+  }
+  if(reverse&&row.at(-1).spec.carrier)solve[row.at(-1).kind](s);
+}
+const build=s=>{if(s.track.row.length>1)return buildRow(s);if(s.track.stones)return popAll(s);if(s.track.fan){openFan(s);assert.ok(s.track.fan.fixed);return}if(s.track.winder){crank(s,4);assert.ok(s.track.winder.fixed);return}if(s.track.zip)return flyAll(s);if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.rope)return buildRope(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -316,8 +332,9 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
     for(const step of ['fold','wait','open','enter','close','next','ship'])assert(phases.has(step),step);
     assert.equal(s.phase,'ship');assert.equal(s.reveal,0);
   }
-  assert.equal(s.level,0);
-  assert.equal(world.map,0);
+  assert.equal(s.level,levels.length);
+  assert.deepEqual(s.def,crossing(levels.length));
+  assert.equal(world.map,levels.length%worlds);
   for(const [map,v] of world.villages.entries())
     assert.equal(v.count,levels.reduce((sum,l,i)=>sum+(i%worlds===map)*l.count,0));
 });
@@ -329,8 +346,8 @@ test('the first crossings show every valley and the ones after show every kind o
   assert.equal(new Set(levels.slice(0,worlds).map((_,i)=>mapFor(i))).size,worlds);
   // No design comes back before all of them were seen.
   const seen=new Set();let at=0;
-  do{seen.add(at);at=nextLevel(at)}while(!seen.has(at));
-  assert.equal(seen.size,levels.length);assert.equal(at,0);
+  while(at<levels.length){seen.add(at);at=nextLevel(at)}
+  assert.equal(seen.size,levels.length);assert.equal(at,levels.length);
 });
 test('a retired simulation stops moving and a fresh game owns independent state',()=>{
   const s=create();run(s,30);fall(s,s.folk[0]);s.phase='disposed';
@@ -784,7 +801,7 @@ test('high releases use the whole width of either ledge in every world',()=>{
 });
 
 test('drops from above find a finished crossing, skip gaps and recheck removed boards',()=>{
-  for(const [level,index,u] of [[0,0,.61],[14,0,.47],[18,0,.54]]){
+  for(const [level,index,u] of [[0,0,.61],[no('Short and Long'),0,.47],[no('The Great Migration'),0,.54]]){
     const s=create(level),a=s.folk[0],e=s.track.edges[index];
     s.folk.length=1;run(s,238);build(s);
     const from=top(a);run(s,5,[pinch(s,from)]);
@@ -1433,3 +1450,126 @@ for(const sign of [1,-1])for(const [level,def] of levels.entries()){
     assert.equal(s.arrived,def.count);
   });
 }
+
+test('every selectable pair fits its sockets, with bounded lengths and no repeat on resume',()=>{
+  const l=turned(survey(1.22,.75,V(.1,.2,1),{scanned:true,z1:3,floorY:-1.25}));
+  const seen=new Set();
+  let last;
+  for(let i=0;i<600;i++){
+    const d=crossing(i);
+    assert.deepEqual(d,crossing(i));
+    if(!d.row)continue;
+    assert.notEqual(d.row.join(),last);
+    assert.notEqual([...d.row].reverse().join(),last);
+    last=d.row.join();
+    if(i>=levels.length&&seen.size<pairs.length)assert.equal(!seen.has(last),(i-levels.length)%3===0,d.name);
+    if(seen.has(last))continue;
+    seen.add(last);
+    const {nodes}=fit(l,d);
+    let j=0;
+    for(const [k,name] of d.row.entries()){
+      const {min,max}=spans[name],from=nodes[j];j+=d.parts[k].links?.length??1;
+      const length=nodes[j].z-from.z;
+      assert(length>=min-1e-8&&length<=max+1e-8,d.name);
+    }
+  }
+  for(const pair of pairs)assert(seen.has(pair.join()),pair.join());
+});
+
+for(const sign of [-1,1])for(const small of [true,false]){
+  test(`one hand through the first 120, side ${sign}, small ${small}`,()=>{
+    for(let i=0;i<120;i++){
+      const l=turned(survey(1.22,.75,V(sign*.1,small?-.37:.35,1),{scanned:true,z1:small?1.33:3,floorY:-1.25}));
+      const s=docked(simulation(l,undefined,i)),t=s.track;
+      try{
+        s.explore=true;s.driver=player(s);
+        if(!i){
+          const p=t.pieces[0];
+          run(s,3,[hand(p.base)]);run(s,3,[hand(p.base,true)]);
+          for(let j=1;j<=30;j++)run(s,1,[hand(p.base.clone().lerp(p.design.center,j/30),true)]);
+          run(s,2,[hand(p.design.center)]);
+        }else if(t.row.length>1)buildRow(s,sign<0);
+        else build(s);
+        for(let j=0;j<1800&&s.phase==='crossing';j++){advance(s,.05);mend(s)}
+        assert.equal(s.arrived,s.def.count);
+      }catch(e){throw new Error(s.def.name+' seed '+i+' '+e.stack)}
+    }
+  });
+}
+
+test('seeded wandering hands, unfinished pulls, arbitrary drops and a minute away',()=>{
+  for(let seed=0;seed<120;seed++){
+    const dice=random(0x7131+seed*139),s=create(seed),l=s.layout;
+    try{
+      run(s,210);
+      for(let j=0;j<3;j++){
+        const people=s.folk.filter(a=>['walk','ride','perch','return','fall'].includes(a.mode)&&a.edge!==s.track.exit);
+        if(!people.length)break;
+        const a=people[Math.floor(dice()*people.length)],from=top(a);
+        const goal=V(l.x+.48*(dice()-.5),l.y+.12+.29*dice(),dice()*l.depth);
+        run(s,2,[pinch(s,from,false)]);run(s,4,[pinch(s,top(a))]);
+        movePinch(s,from,goal);
+        if(j!==1)run(s,1,[pinch(s,goal,false)]);
+        run(s,12);
+      }
+      const last=s.track.row.at(-1),p=last?.spec.point(last.state)??s.track.pieces[0]?.base;
+      if(p){
+        const from=p.clone(),to=from.clone().add(V(.06*dice(),.08*dice(),.09*dice()));
+        run(s,3,[hand(from)]);run(s,2,[hand(from,true)]);
+        for(let j=1;j<=15;j++)run(s,1,[hand(from.clone().lerp(to,j/15),true)]);
+      }
+      for(let j=0;j<900;j++)advance(s,1/15);
+      if(s.phase==='crossing')build(s);
+      for(let j=0;j<1800&&s.phase==='crossing';j++){advance(s,.05);mend(s)}
+      assert.equal(s.arrived,s.def.count);
+    }catch(e){throw new Error(s.def.name+' seed '+seed+' '+e.stack)}
+  }
+});
+
+test('the reserve is playable from a cold start, including the far control first',()=>{
+  const seen=new Set();
+  for(let i=0;i<300;i++){
+    const d=crossing(i);
+    if(!d.row||seen.has(d.row.join()))continue;
+    seen.add(d.row.join());
+    if(i<120)continue;
+    const l=turned(survey(1.22,.75,V(.1,.2,1),{scanned:true,z1:3,floorY:-1.25}));
+    const s=docked(simulation(l,undefined,i));
+    s.driver=player(s);
+    try{
+      buildRow(s,true);
+      for(let j=0;j<1800&&s.phase==='crossing';j++)advance(s,.05);
+      assert.equal(s.arrived,d.count);
+    }catch(e){throw new Error(d.name+' seed '+i+' '+e.stack)}
+  }
+  assert.equal(seen.size,pairs.length);
+});
+
+test('taking up slack helps the next part but leaves its lock to the player',()=>{
+  for(const name of ['The Towline','The Harbour Snail','The Nutcracker']){
+    const s=create(no(name)),t=s.track;
+    run(s,90);
+    if(t.boat)tow(s,t.boat.high);
+    solve[t.row[0].kind](s);
+    run(s,100);
+    if(t.boat){
+      assert.equal(t.boat.dock,-1,name);
+      assert(!t.row[1].track.edges[0].linked);
+    }
+    else{
+      const cap=t.stones.list[0];
+      assert(cap.up>.7&&!cap.fixed&&!t.edges.at(-1).linked);
+    }
+  }
+});
+
+test('a ferry can board at the joint without turning open water into a road',()=>{
+  const s=create(no('The Harbour Snail')),p=s.track.row[1];
+  run(s,100);
+  tow(s,p.state.high);run(s,60);
+  assert.equal(p.ready(),false);
+  tow(s,p.state.low);run(s,60);
+  assert.equal(p.ready(),true);
+  assert(!p.track.edges[0].linked);
+  assert(s.folk.every(a=>a.mode!=='ride'));
+});

@@ -50,7 +50,7 @@ const pose=`
       if(lantern)side=1.;
       float lift=side<0.?max(wave,arms):arms;
       vec2 pivot=vec2(side*12.,faceY-12.);
-      p.yz=turn(cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
+      p.yz=turn(wave<0.&&side<0.?wave:cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
       p.z+=tuck*7.+hold*11.;
       // Reach back over one shoulder to rest a hand on the latch.
@@ -195,7 +195,9 @@ export function travellers(root,uniforms){
     const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
-    const focus=a?.focus;
+    const pointing=s.track.guide===a&&s.track.point;
+    const focus=pointing||a?.focus;
+    if(pointing)yaw=Math.atan2(focus.x-p.x,focus.z-p.z);
     const puff=type==='puff',tall=type==='chanterelle';
     const sitting=!a.roam&&waiting&&(type==='brown'||idx%5===4&&a.wait>2);
     const test=hero?a.test:0;
@@ -238,7 +240,7 @@ export function travellers(root,uniforms){
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
+    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);

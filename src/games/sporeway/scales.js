@@ -86,7 +86,8 @@ export function weigh(s,dt){
   const at=Math.abs(w.speed)<.12?w.tilt>TILT*.96?1:w.tilt<-TILT*.96?-1:0:0;
   if(at===1&&w.at!==1&&riders.length){w.wave=0;s.emit('click',w.cups[0],3);for(const m of riders)m.wave=.5+.1*m.seat}
   w.at=at;
-  if(at<0&&w.pause<=0&&riders.length<w.seats){
+  w.boarding=at<0&&w.pause<=0&&riders.length<w.seats;
+  if(w.boarding){
     const m=nextUp(s);
     if(m){const taken=riders.map(r=>r.seat);let i=0;while(taken.includes(i))i++;hopIn(s,m,i);w.pause=.42;riders.push(m)}
   }

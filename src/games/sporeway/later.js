@@ -1,5 +1,6 @@
 import { BufferAttribute,BufferGeometry,Mesh } from 'three';
 import { paint,responsive } from './craft.js';
+import { skyMaterial,waterMaterial,livingMaterial,mirrorMaterial } from './ocean-light.js';
 import { hiveSky,hiveMaterial,hiveCanopy } from './hive-light.js';
 import { hollowSky,hollowMaterial,hollowPlants } from './hollow-light.js';
 import { meadowSky,meadowMaterial } from './meadow-light.js';
@@ -19,7 +20,9 @@ import { feather } from './plume.js';
 // stops for a moment at each new one. They stay until the game closes, so a
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
-export const later=(u,bridge=u)=>[
+export const later=(u,bridge=u,resuming=false)=>[
+  // A restored route can start outside Lily Ocean, before its first frame.
+  ...(resuming?[skyMaterial(u),waterMaterial(u),livingMaterial(u),mirrorMaterial(u),rimMaterial(livingMaterial(u))]:[]),
   paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
   hiveSky(u),hiveMaterial(u),hiveCanopy(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
