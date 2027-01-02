@@ -225,11 +225,20 @@ export function travellers(root,uniforms){
     // On a single rope they hold both arms out and teeter.
     const teeter=kind==='rope'&&mode==='walk'?ease(a.u*9)*ease((1-a.u)*9):0;
     if(teeter)acting.z=Math.max(acting.z,teeter*(1.5+.16*Math.sin(f*6.1)));
+    const crossing=mode==='walk'&&!a.wait;
+    const slip=crossing&&kind==='ice'?Math.sin(a.u*Math.PI)**2:0;
+    const skid=slip?slip*Math.sin(11*a.u):0;
+    const dance=crossing&&kind==='chimes'?Math.sin(a.u*s.track.chimes.keys.length*Math.PI):0;
+    if(slip)acting.z=1.62*slip;
+    if(dance)acting.z=1.4*Math.abs(dance);
+    if(crossing&&kind==='lantern')acting.w*=.86+.14*Math.cos(a.u*s.track.lantern.n*TAU);
     const pace=a?a.pace*TAU:f*4,run=a?((mode==='walk'||mode==='plank'||mode==='aboard'||carried||mode==='transfer'||mode==='done')?Math.min(1,a.speed/a.spec.speed*1.13):dangle?1:0):0;
     const turn=a&&!a.roam&&!carried&&!dangle&&!focus&&(lookUp||waiting && (idx%3===2||hero));
     const eyeAngle=Math.atan2(s.eye.x-p.x,s.eye.z-p.z)-yaw;
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
+    if(slip)dummy.position.x+=.016*skid;
+    if(dance)dummy.position.y+=.012*dance*dance;
     orientFeet(dummy,a,yaw);
     if(cling){
       // Turn about the hands on the rim, legs out on the wind.
@@ -241,7 +250,7 @@ export function travellers(root,uniforms){
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
     const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
-    const eye=focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
+    const eye=(a.thanksUntil>s.clock&&a.thanks)||focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
     const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
     const glance=eye?clamp(Math.atan2(Math.sin(aim),Math.cos(aim)),-.72,.72):
       hero?.055*Math.sin(f*1.24):waiting?.24*Math.sin(f*1.8):.07*Math.sin(f*2);
@@ -254,14 +263,14 @@ export function travellers(root,uniforms){
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(a.chat||0)+.48*(a.doze||0));
+    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(crossing&&kind==='lantern'?.39:0)+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);
     attr.gait.setXYZW(i,walking?a.spec.stride*mm:0,
       6*lifting+3*withdraw+probe*contact*mm,a.rare?0:Math.sin(idx*5.13),17*probe);
     const sit=caught?ease((.69-a.age)*5):sitting?1:a.sit||0;
-    attr.balance.setXYZW(i,f,sit,glance,tilt+(a.chat||0));
+    attr.balance.setXYZW(i,f,sit,glance,tilt+(a.chat||0)+skid*.68+.34*dance);
     attr.costume.setXYZW(i,pack,tall?47:puff?34.71:39,tall?9:puff?4:5.4,puff?1.7:0);
     const inflate=puff?Math.max(acting.x,acting.w-1,0):0;
     // Reuse the motion state for lanterns, independent of luggage.

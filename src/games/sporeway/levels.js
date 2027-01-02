@@ -6,8 +6,8 @@ import { random } from './craft.js';
 // `wheels` turn on the spot (wheels.js), a `vine` swings (vine.js) and `links`
 // snap together in any order (links.js).
 // `trouble` is what goes wrong on the way over (incidents.js).
-// Every kind of crossing comes once before any comes back, so a short visit
-// sees them all (Kas, 2027-01-01). The others are new designs of those kinds.
+// The original introductions run up to The Flower Wheel. Space out
+// discoveries beyond it, with a solo before each new combination.
 const solos=[
   ['The Fallen Log','red',[[0,0],[1,0]],[['log',0,1]]],
   ['The Rope Walk','red puff red',[[0,0],[1/3,0],[2/3,0],[1,0]],
@@ -17,14 +17,15 @@ const solos=[
   ['The Curled Fern','red puff chanterelle',[[0,0],[1,0]],[['frond',0,1]],{fern:true,trouble:'dragonfly'}],
   ['The Leaf Lift','red chanterelle puff',[[0,0],[1,0]],[['zip',0,1]],{zip:true,count:9}],
   ['The Long Rope','red chanterelle puff',[[0,0],[1,0]],[['rope',0,1]],{rope:true}],
-  ['The Peacock Fan','red chanterelle parasol',[[0,0],[1,0]],[['fan',0,1]],{fan:true,trouble:'hail'}],
+  ['The Peacock Fan','red chanterelle parasol',[[0,0],[1,0]],[['fan',0,1]],{fan:true}],
   ['Lilies and a Helping Hand','red puff red chanterelle',[[0,0],[.44,0],[.56,0],[1,0]],
     [['petals',0,1],['hand',1,2],['petals',2,3]],{wheels:{looks:['lily','lily']}}],
   ['The Snail Winder','red puff brown',[[0,0],[1,0]],[['mat',0,1]],{winder:true}],
-  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true,trouble:'beetle'}],
+  ['The Drawbridge','red chanterelle puff',[[0,0],[1,0]],[['draw',0,1]],{draw:true}],
   ['The Shell Ferry','red parasol puff',[[0,0],[1,0]],[['ferry',0,1]],{boat:true,count:9}],
   ['The Walnut Cradle','red puff chanterelle red',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'walnut'},count:9}],
-  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']},trouble:'frog'}],
+  ['The Flower Wheel','brown red puff',[[0,0],[1,0]],[['petals',0,1]],{wheels:{looks:['daisy','daisy','daisy']}}],
+  ['The Concertina Lantern','glow red puff',[[0,0],[1,0]],[['lantern',0,1]],{lantern:true,count:7}],
   // Six units wide. Three, two and one fit exactly. Another two hangs slack.
   ['Short and Long','red chanterelle red',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
@@ -33,26 +34,29 @@ const solos=[
     {wheels:{looks:['starfish','starfish','starfish']}}],
   ['The Vine Swing','glow red puff',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'pod'},count:9}],
   ['The Pine Cone Turn','brown red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['cone','cone','cone']},trouble:'acorn'}],
+    {wheels:{looks:['cone','cone','cone']}}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],trouble:'dragonfly',count:20}],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],count:20}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['toadstool','toadstool','toadstool']},trouble:'slip'}],
+    {wheels:{looks:['toadstool','toadstool','toadstool']}}],
+  ['The Ice Path','puff chanterelle ink',[[0,0],[1,0]],[['ice',0,1]],{ice:true,count:7}],
   ['The Two Bells','ink glow',[[0,0],[.42,0],[.58,0],[1,0]],
     [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},count:6}],
   ['The Moth Garden','glow puff parasol',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['moth','moth','moth'],geared:true}}],
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log'],trouble:'rain'}],
+    [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['poppy','poppy','poppy'],geared:true},trouble:'wind'}],
+    {wheels:{looks:['poppy','poppy','poppy'],geared:true}}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
+  // Keep The Honeycomb Walk on the lighter Frostlight Lake harbour.
+  ['The Singing Planks','brown red glow',[[0,0],[1,0]],[['chimes',0,1]],{chimes:true,count:7}],
   ['The Honeycomb Walk','brown chanterelle red',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['comb','comb','comb']}}],
   // Seven units to choose from for a gap of six.
   ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
-    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6,trouble:'dragonfly'}],
+    {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6}],
   ['The Rolling Logs','glow brown chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['log','log','log'],roll:true}}],
   ['The Crystal Slices','ink glow red',[[0,0],[1,0]],[['petals',0,1]],
@@ -81,17 +85,28 @@ const interludes=[
   ['The Two Bells','A Basket of Stars','links wheels','starfish'],
   ['The Moth Garden','Moonrise','stones fan'],
   ['The Blue Poppies','The Garden Gate','wheels draw','poppy'],
-  ['The Honeycomb Walk','Honey on the Breeze','wheels vine','puff'],
+  ['The Singing Planks','Honey on the Breeze','wheels vine','puff'],
   ['The Crystal Slices','The Lantern Chain','fern rope'],
+  ['Moon Garden','Moonlit Toadstools','lantern stones'],
+  ['Riding the Breeze','The First Thaw','ice fern'],
+  ['A Thousand Wishes','The Dancing Garden','chimes wheels','daisy'],
 ];
 const petals=['daisy','lily','comb','moth','poppy','starfish','cone','geode','toadstool'];
 const pods=['walnut','puff','pod','bell'];
 const paths=['cane','rope','shell','bloom','log'];
+// Keep the first combinations deliberate. The second piece can always
+// be worked first and no second grip is needed to keep the first open.
+const partners={
+  lantern:{look:'moon',with:['stones','boat','wheels']},
+  ice:{look:'iris',with:['fern','stones','fan']},
+  chimes:{look:'plum',with:['wheels','fern','fan']},
+};
 const colours=[0xd6402c,0xffaa24,0x8056da,0x27bda9,0x408cdc,0xef6389];
 function together(name,row,seed,look){
   const rand=random(seed+3741),pick=a=>a[Math.floor(rand()*a.length)];
   const cast=Array.from({length:3},()=>pick(Object.keys(species)));
   const parts=row.map(kind=>{
+    if(partners[kind])return {[kind]:seed%2||seed<interludes.length?partners[kind].look:true};
     if(kind==='links')return {links:[0,1,2].map(i=>paths[(seed+i)%paths.length]),units:2};
     if(kind==='wheels')return {wheels:{looks:[petals.includes(look)?look:pick(petals)]}};
     if(kind==='vine')return {vine:{look:pods.includes(look)?look:pick(pods)}};
@@ -114,7 +129,8 @@ export const levels=solos.flatMap(d=>{
 const shareable=Object.keys(spans).filter(k=>k!=='scales');
 const builders=shareable.filter(k=>!spans[k].carrier);
 export const pairs=builders.flatMap(first=>shareable
-  .filter(last=>last!==first&&last!=='links'&&spans[first].min+spans[last].min<=.83&&
+  .filter(last=>!partners[last]&&(!partners[first]||partners[first].with.includes(last))&&
+    last!==first&&last!=='links'&&spans[first].min+spans[last].min<=.83&&
     !(first==='links'&&(last==='draw'||spans[last].carrier)))
   .map(last=>[first,last]));
 const recent=levels.filter(d=>d.row).map(d=>d.row);
@@ -129,6 +145,7 @@ function nextPair(){
 // Once the reserve is exhausted the oldest-first queue is periodic.
 // Bound both the cost of a deep resume and the memory held between rooms.
 while(unseen.length)nextPair();
+export const repeatFrom=levels.length+order.length;
 export function crossing(index){
   if(index<levels.length)return levels[index];
   const i=index-levels.length,row=order[i]??recent[(i-order.length)%recent.length];

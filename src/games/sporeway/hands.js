@@ -26,6 +26,7 @@ export function read(h,hands,touches,z,dt,depth=0){
     if(h.lost>.14) h.grip=h.open=false;
     return;
   }
+  h.controller=!input.hand;
   const s=input.shape,p=s?.palm??input;
   point(h.p,p);
   h.jumped=h.lost<=.14 && h.p.distanceTo(h.prev)>.32;

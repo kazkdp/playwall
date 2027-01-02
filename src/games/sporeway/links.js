@@ -15,12 +15,12 @@ const at=(p,j)=>p.x[p.flip?last-j:j];
 
 // `kinds` lists [look, units]. `units` is the exact length of the gap. One unit
 // more still reaches and hangs like a hammock.
-export function chain(layout,start,end,kinds,units=kinds.length){
+export function chain(layout,start,end,kinds,units=kinds.length,rack=.097){
   const {floor,stageX,y,depth,sign}=layout;
   const pitch=Math.min(.24,depth*.19);
   const pieces=kinds.map((entry,i)=>{
     const [kind,size]=[].concat(entry,1),piece=(end.z-start.z)*size/units;
-    const base=V(stageX,Math.max(floor+.15,y-.225),depth/2+.097+(i-(kinds.length-1)/2)*pitch);
+    const base=V(stageX,Math.max(floor+.15,y-.225),depth/2+rack+(i-(kinds.length-1)/2)*pitch);
     // Draped across its own stump, both ends hanging.
     const rest=Array.from({length:NODES},(_,j)=>{
       const s=(j/last-.5)*piece,over=Math.max(0,Math.abs(s)-.07);

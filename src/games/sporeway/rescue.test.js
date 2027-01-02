@@ -193,8 +193,8 @@ test('raindrops carry some off, a poke bursts them, a flat hand is a roof',()=>{
   until(s,()=>e.mode==='gone',4,()=>[hand(roof.clone())]);assert.ok(!t.lost.includes(b));
 });
 test('a lock springs open, the riders go round with it, and the player closes it again',()=>{
-  const at=levels.findIndex(d=>d.trouble==='slip');
-  const s=simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},at),t=s.trouble;
+  const at=levels.findIndex(d=>d.name==='The Toadstool Turn');
+  const s=simulation(survey(1.22,.75,V(0,.2,.97),{scanned:true,z1:3,floorY:-1.25}),()=>{},at),t=s.trouble=trouble({trouble:'slip'});
   while(s.clock<1)advance(s,1/45);
   const close=()=>{for(const f of s.track.wheels.list){f.angle=f.goal;f.speed=0;f.fixed=true}};close();
   for(let n=1;n<=2;n++){

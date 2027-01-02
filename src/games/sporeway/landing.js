@@ -19,7 +19,10 @@ export function place(e,u,out){
   const held=e.temporary;
   if(held && !e.piece) onBoard(out.sub(e.center),held);
   const w=e.sway;
-  if(w?.x)out.x+=w.x*Math.sin(Math.PI*clamp((out.z-w.z0)/w.span,0,1));
+  if(w?.x||w?.y){
+    const bend=Math.sin(Math.PI*clamp((out.z-w.z0)/w.span,0,1));
+    out.x+=w.x*bend;out.y+=w.y*bend;
+  }
   return out;
 }
 const onBoard=(p,{scale,tilt,rotation,pos})=>p.multiplyScalar(scale).applyEuler(turn.set(tilt,rotation,0,'YXZ')).add(pos);
@@ -143,7 +146,7 @@ export function findLanding(s,a){
   for(const e of edges){
     if(e.kind==='path'&&a.drop&&(a.drop===s.track.entry&&a.p.z<=s.layout.sill||a.drop===s.track.exit&&a.p.z>=s.layout.depth-s.layout.sill))continue;
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
-    else if(e.live&&['frond','draw','ladder'].includes(e.kind))walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
+    else if(e.live&&['frond','draw','ladder','lantern','ice','chimes'].includes(e.kind))walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
   for(const p of chain&&!chain.closed?chain.pieces:[])walk({kind:'chain',on:p},.112,p.length,(u,t)=>perchPoint(t,tmp));
   for(const p of pieces)if(!p.slot)

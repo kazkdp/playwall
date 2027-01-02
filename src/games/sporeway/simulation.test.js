@@ -198,7 +198,30 @@ const flyAll=s=>{
     run(s,1);const f=z.list.find(f=>!f.away&&f.rest>.3);if(f)tug(s,f);
   }
 };
-const solve={links:buildLinks,stones:popAll,fan:openFan,winder:s=>crank(s,4),zip:flyAll,fern:buildFern,
+function light(s){
+  while(s.clock<1.2)run(s,1);
+  const f=s.track.lantern,from=f.ring.clone();
+  run(s,2,[hand(from)]);run(s,2,[hand(from,true)]);
+  for(let j=1;j<=35;j++)run(s,1,[hand(from.clone().lerp(V(from.x,from.y,f.end.z),j/35),true)]);
+  run(s,2,[hand(f.ring)]);
+}
+function clearIce(s){
+  while(s.clock<1.2)run(s,1);
+  const f=s.track.ice;
+  for(let j=0;j<=48;j++){
+    const p=f.start.clone().lerp(f.end,j/48).add(V(0,.03,0));
+    run(s,1,[hand(p,false,'left',V(0,-1,0))]);
+  }
+}
+function playKeys(s){
+  while(s.clock<1.2)run(s,1);
+  for(const key of s.track.chimes.keys)if(!key.set){
+    const p=key.p.clone();
+    run(s,2,[hand(p.clone().add(V(0,.11,0)))]);
+    run(s,2,[hand(p,false,'left',V(0,-1,0))]);
+  }
+}
+const solve={lantern:light,ice:clearIce,chimes:playKeys,links:buildLinks,stones:popAll,fan:openFan,winder:s=>crank(s,4),zip:flyAll,fern:buildFern,
   rope:buildRope,draw:buildDraw,boat:sailAll,wheels:turnAll,scales:liftAll,vine:swingAll};
 function buildRow(s,reverse=false){
   const row=s.track.row;
@@ -211,7 +234,18 @@ function buildRow(s,reverse=false){
   }
   if(reverse&&row.at(-1).spec.carrier)solve[row.at(-1).kind](s);
 }
-const build=s=>{if(s.track.row.length>1)return buildRow(s);if(s.track.stones)return popAll(s);if(s.track.fan){openFan(s);assert.ok(s.track.fan.fixed);return}if(s.track.winder){crank(s,4);assert.ok(s.track.winder.fixed);return}if(s.track.zip)return flyAll(s);if(s.track.chain)return buildLinks(s);if(s.track.fern)return buildFern(s);if(s.track.rope)return buildRope(s);if(s.track.draw)return buildDraw(s);if(s.track.boat)return sailAll(s);if(s.track.wheels)return turnAll(s);if(s.track.scales)return liftAll(s);if(s.track.vine)return swingAll(s);for(const p of s.track.pieces)assert.ok(connect(p,p.design))};
+const build=s=>{
+  const t=s.track;
+  if(t.row.length>1)return buildRow(s);
+  if(!t.row.length){
+    for(const p of t.pieces)assert.ok(connect(p,p.design));
+    return;
+  }
+  const result=solve[t.row[0].kind](s);
+  if(t.fan)assert.ok(t.fan.fixed);
+  if(t.winder)assert.ok(t.winder.fixed);
+  return result;
+};
 const hand=(p,active=false,id='left',normal=V(0,1,0))=>({id,...p,active,hand:true,
   shape:{palm:p,normal,curl:0,wrist:V(p.x,p.y,p.z-.07)}});
 test('canyon fits known space, short users, default space and furniture in rotated stage',()=>{
@@ -336,9 +370,17 @@ test('all authored crossings, assisted gap and replay arrangements can finish',(
   assert.equal(world.map,levels.length%worlds);
   assert.equal(world.villages.reduce((n,v)=>n+v.count,0),levels.reduce((n,l)=>n+l.count,0)-old);
 });
-test('the first crossings show every valley and the ones after show every kind of crossing',()=>{
+test('the first crossings show every valley and original kind before the later discoveries',()=>{
   const kind=l=>['stones','fan','winder','zip','links','fern','rope','wheels','draw','boat','vine','scales'].find(k=>l[k])??'log';
   const all=new Set(levels.map(kind));
+  let last=-1;
+  for(const key of ['lantern','ice','chimes']){
+    const intro=levels.findIndex(d=>d[key]);
+    assert(intro>last&&intro>no('The Flower Wheel'));
+    assert(levels.findIndex(d=>d.row?.includes(key))>intro);
+    assert.equal(pairs.filter(row=>row.includes(key)).length,3);
+    last=intro;
+  }
   assert.equal(new Set(levels.slice(0,all.size).map(kind)).size,all.size);
   const worlds=landscape().villages.length;
   assert.equal(new Set(levels.slice(0,worlds).map((_,i)=>mapFor(i))).size,worlds);
@@ -1615,4 +1657,127 @@ test('a ferry can board at the joint without turning open water into a road',()=
   assert.equal(p.ready(),true);
   assert(!p.track.edges[0].linked);
   assert(s.folk.every(a=>a.mode!=='ride'));
+});
+
+// Exercise the real build gestures above, including every unique two-part
+// walk in the reserve. No hand ever rebuilds a lock in the unattended pass.
+test('every guest on every walking mechanism, with help, a misplaced hand or no hand',async()=>{
+  const {kinds,trouble}=await import('./incidents.js');
+  const {walking}=await import('./visits.js');
+  const covered=new Set(),failures=[];
+  for(let i=0;i<300;i++){
+    const d=crossing(i),key=d.row?.join()??d.edges.map(e=>e[0]).join()+(d.wheels?.roll?' roll':'');
+    if(!walking(d)||covered.has(key))continue;
+    covered.add(key);
+    for(const [kind,guest] of Object.entries(kinds)){
+      if(guest.fits&&!guest.fits(d))continue;
+      for(const how of ['alone','wrong','help']){
+        const s=create(i),l=s.layout;
+        s.trouble=null;build(s);
+        const t=s.trouble=trouble({trouble:kind});
+        let seen=false;
+        for(let frame=0;frame<2250&&s.phase==='crossing';frame++){
+          let input=[];
+          if(t.mode!=='wait'&&t.mode!=='done'){
+            seen=true;
+            if(how==='wrong'&&t.time<1)input=[hand(V(l.x-.32,l.y-.21,l.depth/2))];
+            if(how==='help'){
+              if(t.mode==='loose'&&t.time>2){turnAll(s);continue}
+              const a=t.victim??s.folk.find(a=>a.mode==='walk'&&a.edge.a>=0);
+              const p=t.items?.find(q=>q.scale>.1)?.p??t.p;
+              if(kind==='wind')input=[hand(V(l.x-.14*t.dir,l.y+.03,l.depth/2),false,'left',V(t.dir,0,0))];
+              else if(kind==='beetle'&&t.mode==='march')input=[hand(t.p.clone().add(V(0,.04,-.09)))];
+              else if(kind==='frog'&&a&&t.mouth)input=[hand(a.p.clone().lerp(t.mouth,.45))];
+              else if(['dragonfly','rain','hail'].includes(kind)&&a)input=[hand(a.p.clone().add(V(0,.15,0)))];
+              else if(p)input=[hand(p.clone().add(V(0,kind==='jellyfish'?-.04:.032,0)))];
+            }
+          }
+          advance(s,.05,input);
+        }
+        if(!seen||s.arrived!==d.count)failures.push([d.name,kind,how,seen?t.mode:'missed',s.arrived].join(' '));
+      }
+    }
+  }
+  assert.deepEqual(failures,[]);
+});
+
+test('the loose braid leaves the first sunken cap free to grip on either side',()=>{
+  const seed=Array.from({length:300},(_,i)=>i).find(i=>crossing(i).row?.join()==='links,stones');
+  for(const sign of [-1,1]){
+    const l=turned(survey(1.22,.75,V(sign*.1,.2,1),{scanned:true,z1:3,floorY:-1.25}));
+    const s=docked(simulation(l,undefined,seed));
+    s.driver=player(s);run(s,60);
+    pullUp(s,s.track.stones.list[0]);
+    assert(s.track.chain.pieces.every(p=>p.home&&!p.held));
+  }
+});
+
+test('release, missing hands, stationary contact and the final fold, wipe and tap',()=>{
+  for(const name of ['The Concertina Lantern','The Ice Path','The Singing Planks']){
+    const sounds=[],s=create(no(name),event=>sounds.push(event)),t=s.track;
+    const f=t.row[0].state;
+    const touch=(p,on=false,n=2)=>run(s,n,[hand(p,on,'left',V(0,-1,0))]);
+    const p=t.row[0].spec.point(f).clone();
+    touch(p,false,90);
+    const state=()=>t.lantern?f.open:f.left;
+    assert.equal(state(),t.lantern?0:(f.keys??f.floes).length);
+    if(t.lantern){
+      touch(p,true);touch(p.clone().add(V(0,0,.18)),true);
+      run(s,3);touch(f.ring.clone().setZ(f.end.z),true);
+      assert(f.open>0&&f.open<.5);
+    }else if(t.ice){
+      touch(p.clone().add(V(0,0,.12)));
+      assert(f.left&&f.left<f.floes.length);
+    }else{
+      touch(p.clone().add(V(0,.07,0)));touch(p);
+      assert.equal(f.left,f.keys.length-1);
+    }
+    const was=state();
+    for(let i=0;i<900;i++)advance(s,1/15);
+    assert.equal(state(),was);assert(!t.edges[0].linked);
+    build(s);
+    assert(t.edges[0].linked);
+    assert(sounds.includes(t.lantern?'pleat':t.ice?'frost':'mallet'));
+  }
+});
+
+test('every lantern, ice and chime route at both ends of its fit, with one hand after a detour',()=>{
+  const seen=new Set();
+  for(let trip=0;trip<300;trip++){
+    const d=crossing(trip),key=d.row?.join()??d.name,part=d.parts?.[0]??d;
+    if(seen.has(key)||!(part.lantern||part.ice||part.chimes))continue;
+    seen.add(key);
+    // The small scan leaves the combined minimum plus a millimetre.
+    // A single piece gets the shortest unobstructed pocket instead.
+    const min=d.row?.reduce((sum,k)=>sum+spans[k].min,0)??.54*.72;
+    for(const small of [true,false])for(const sign of [-1,1]){
+      const seed=trip*4+Number(small)*2+Number(sign>0),rand=random(seed);
+      const room={floorY:-1.25,scanned:true,z1:small?.48+(min+.001)*.86/.72:3};
+      const l=turned(survey(1.22,.75,V(sign*.1,small?-.37:.35,1),room));
+      const s=docked(simulation(l,undefined,trip)),t=s.track;
+      try{
+        assert.equal(t.row.length,d.row?.length??1);
+        run(s,135);
+        // Take a passenger to an arbitrary patch, sometimes losing the hand.
+        const crowd=s.folk.filter(a=>a.mode==='walk'),a=crowd[Math.floor(rand()*crowd.length)];
+        const glass=p=>V(-p.x,p.y,l.depth-p.z);
+        const from=glass(top(a)),to=glass(V(s.layout.x+(rand()-.5)*.4,l.y+rand()*.32,rand()*l.depth));
+        run(s,2,[pinch(s,from,false)]);run(s,3,[pinch(s,glass(top(a)))]);
+        movePinch(s,from,to);
+        if(rand()<.5)run(s,1,[pinch(s,to,false)]);
+        run(s,10);
+        const next=t.row[0],p=next.spec.point(next.state)?.clone();
+        if(p){
+          run(s,3,[hand(glass(p),true)]);
+          p.z+=rand()*.15;run(s,3,[hand(glass(p),true)]);
+        }
+        for(let i=0;i<900;i++)advance(s,1/15);
+        s.driver=player(s);
+        if(s.phase==='crossing')buildRow(s,sign<0);
+        for(let i=0;i<1800&&s.phase==='crossing';i++)advance(s,.05);
+        assert.equal(s.arrived,d.count);
+      }catch(e){throw new Error(d.name+' seed '+seed+' '+e.stack)}
+    }
+  }
+  assert.equal(seen.size,12);
 });

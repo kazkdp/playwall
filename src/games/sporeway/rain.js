@@ -1,4 +1,4 @@
-import { DoubleSide,NormalBlending,ShaderMaterial,Vector4 } from 'three';
+import { FrontSide,InstancedMesh,Object3D,NormalBlending,ShaderMaterial,Vector4 } from 'three';
 import { Clay,TAU } from './craft.js';
 import { V,clamp,ease } from './layout.js';
 import { roofed } from './dragonfly.js';
@@ -8,7 +8,7 @@ import { busy,float,leave,onBridge,turnTo } from './trouble.js';
 // For somebody two inches tall a raindrop is as big as a beach ball. The fat
 // ones swallow whoever they land on and wobble off with them through the
 // room. Poke one and it bursts. A flat hand overhead keeps the next one off.
-const COUNT=5,R=.053,OUT=3;
+const COUNT=3,R=.053,OUT=3;
 const at=V(),to=V(),q=V();
 const touch=(s,d,r)=>s.palms.find(h=>h.seen&&(h.p.distanceTo(d.p)<r||h.contact&&h.contact.distanceTo(d.p)<r));
 function burst(s,t,d){
@@ -26,7 +26,7 @@ export const rain={
     if(t.mode==='wait'){
       if(!busy(s))return;
       t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.clear=true;t.wet=0;t.count=0;t.next=1.1;t.splash={p:V(),age:9,size:1};
-      t.drops=Array.from({length:4},()=>({p:V(),vel:V(),goal:V(),mode:'gone',r:R,a:null,age:0,wobble:0,kick:0}));
+      t.drops=Array.from({length:OUT},()=>({p:V(),vel:V(),goal:V(),mode:'gone',r:R,a:null,age:0,wobble:0,kick:0}));
       t.p=V(l.x,l.y+.8,l.depth/2);turnTo(t,'rain');s.emit('patter',t.p);
       for(const a of onBridge(s,0))if(a.id%2)react(a,'duck',s.clock,1.2,.07*(a.id%5));
       return;
@@ -90,17 +90,20 @@ export const rain={
   },
 };
 
-const water=(u,own,motion,blending=NormalBlending)=>new ShaderMaterial({uniforms:{...u,...own},vertexColors:true,transparent:true,depthWrite:false,side:DoubleSide,blending,
-  vertexShader:`attribute float part;uniform float clock,wob,kick,tall,age,size,wet;uniform vec4 room;varying vec3 nrm,see,at;varying float fade;
+const water=(u,own,motion,blending=NormalBlending)=>new ShaderMaterial({uniforms:{...u,...own},vertexColors:true,transparent:true,depthWrite:false,side:FrontSide,blending,
+  vertexShader:`attribute float part;uniform float clock,age,size,wet;uniform vec4 wobble[3];uniform vec4 room;varying vec3 nrm,see,at;varying float fade;
   float rnd(float a){return fract(sin(a*127.1)*43758.5);}
   void main(){
     vec3 p=position,n=normal;fade=1.;at=position;
     ${motion}
+    #ifdef USE_INSTANCING
+      p=(instanceMatrix*vec4(p,1.)).xyz;
+    #endif
     vec4 mv=modelViewMatrix*vec4(p,1.);see=-mv.xyz;nrm=normalMatrix*n;gl_Position=projectionMatrix*mv;
   }`,
   fragmentShader:`precision highp float;uniform float night,clock;uniform vec4 sunPath;varying vec3 nrm,see,at;varying float fade;
   void main(){
-    vec3 n=normalize(nrm),v=normalize(see);if(!gl_FrontFacing)discard;
+    vec3 n=normalize(nrm),v=normalize(see);
     float facing=clamp(dot(n,v),0.,1.),rim=pow(1.-facing,2.4);
     vec3 w=(vec4(n,0.)*viewMatrix).xyz,r=(vec4(reflect(-v,n),0.)*viewMatrix).xyz,sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
     // Water is bright where the light leaves it, opposite the sun.
@@ -115,19 +118,19 @@ const water=(u,own,motion,blending=NormalBlending)=>new ShaderMaterial({uniforms
     #include <colorspace_fragment>
   }`});
 export function downpour(root,u){
-  const ball=new Clay();ball.grid(44,28,(a,v)=>{const e=a*TAU,b=v*Math.PI;ball.vertex(Math.sin(b)*Math.sin(e),-Math.cos(b),Math.sin(b)*Math.cos(e),0xffffff,1)});
+  const ball=new Clay();ball.grid(32,21,(a,v)=>{const e=a*TAU,b=v*Math.PI;ball.vertex(Math.sin(b)*Math.sin(e),-Math.cos(b),Math.sin(b)*Math.cos(e),0xffffff,1)});
   const shape=`
     // A drop that quivers, longer when it falls.
+    vec3 jig=wobble[gl_InstanceID].xyz;float wob=jig.x,kick=jig.y,tall=jig.z;
     float w=kick*.20+.035;
     vec3 k=vec3(1.+w*sin(wob),1.-w*sin(wob)+tall,1.+w*sin(wob+.6));
     float ripple=1.+w*.35*sin(p.y*5.+wob*1.7)*sin(atan(p.x,p.z)*3.+wob);
     p*=k*ripple;n=normalize(n/k);
     p.y+=tall*.55*smoothstep(.2,1.,position.y);p.xz*=1.-tall*.9*smoothstep(.2,1.,position.y);
   `;
-  const drops=Array.from({length:4},()=>{
-    const own={wob:{value:0},kick:{value:0},tall:{value:0}},mesh=ball.mesh(root,water(u,own,shape));
-    mesh.renderOrder=999;mesh.visible=false;return {mesh,own};
-  });
+  const wobble={value:Array.from({length:OUT},()=>new Vector4())},o=new Object3D();
+  const drops=new InstancedMesh(ball.geometry(),water(u,{wobble},shape),OUT);
+  drops.frustumCulled=false;drops.renderOrder=999;drops.visible=false;root.add(drops);
   // Splashes and the light rain are beads moved by the shader alone.
   const bead=(g,r)=>g.bean(0,0,0,r,r,r,0xffffff,8,6,0);
   const fling=new Clay();for(let i=0;i<30;i++){fling.tag=i;bead(fling,.0035+.0065*((i*.618)%1)**2)}
@@ -145,18 +148,21 @@ export function downpour(root,u){
     fade=smoothstep(0.,.08,k)*smoothstep(1.,.96,k);
   `));
   for(const o of [spray,drizzle]){o.frustumCulled=false;o.renderOrder=999;o.visible=false}
-  const hide=()=>{for(const d of drops)d.mesh.visible=false;spray.visible=drizzle.visible=false};
+  const hide=()=>{drops.visible=false;spray.visible=drizzle.visible=false};
   return s=>{
     const t=s.trouble,l=s.layout;
     if(t?.kind!=='rain'||!t.drops||t.mode==='done'||s.phase==='celebrate')return hide();
     drizzle.visible=t.wet>.03;drizzle.position.set(l.x,l.y,l.depth/2);fall.wet.value=t.wet;
     fall.room.value.set(l.y,.85,l.y-l.floor,l.span*.9);
     spray.visible=t.splash.age<.75;spray.position.copy(t.splash.p);splash.age.value=t.splash.age;splash.size.value=t.splash.size;
-    t.drops.forEach((d,i)=>{
-      const {mesh,own}=drops[i];mesh.visible=d.mode!=='gone';if(!mesh.visible)return;
-      mesh.position.copy(d.p);mesh.scale.setScalar(d.r*(d.mode==='hang'?ease(d.age/.9):1)||.001);
-      own.wob.value=d.wobble;own.kick.value=d.kick+(d.mode==='hang'?.3:0);
-      own.tall.value+=((d.mode==='drop'?clamp(-d.vel.y*.34,0,.3):d.mode==='hang'?.16:0)-own.tall.value)*.2;
-    });
+    drops.count=0;
+    for(const d of t.drops){
+      if(d.mode==='gone')continue;
+      o.position.copy(d.p);o.scale.setScalar(d.r*(d.mode==='hang'?ease(d.age/.9):1)||.001);
+      d.tall=(d.tall??0)*.8+.2*(d.mode==='drop'?clamp(-d.vel.y*.34,0,.3):d.mode==='hang'?.16:0);
+      wobble.value[drops.count].set(d.wobble,d.kick+(d.mode==='hang'?.3:0),d.tall,0);
+      o.updateMatrix();drops.setMatrixAt(drops.count++,o.matrix);
+    }
+    drops.visible=drops.count>0;drops.instanceMatrix.needsUpdate=true;
   };
 }
