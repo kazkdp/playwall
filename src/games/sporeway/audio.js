@@ -5,6 +5,7 @@ import { ease } from './layout.js';
 // Render each transient once. The only one-shot nodes are the buffer
 // sources themselves. Pan in the headset frame: kit has its own context.
 const sounds={
+  pleat:[.108,512,.7,.29,.17,2],frost:[.21,1850,.47,.79,.135,1],mallet:[.68,392,1,.025,.19,2],
   pluck:[.155,392,2.24,.085,.19,2],skid:[.164,1041,.23,.41,.14,1],
   bop:[.098,364,.39,.17,.16,0],
   moss:[.065,305,.62,.72,.075,0],step:[.079,617,.47,.28,.095,0],
@@ -37,7 +38,7 @@ const sounds={
 };
 function sound(ctx,name,[duration,base,ratio,noise]){
   const sr=24000,buf=ctx.createBuffer(1,sr*duration,sr),d=buf.getChannelData(0);
-  const wooden=/^(snap|clack|lock|test|timber|step)$/.test(name);
+  const wooden=/^(pleat|mallet|snap|clack|lock|test|timber|step)$/.test(name);
   const voice=/hello|surprise|shoo|call|cheer|insect/.test(name);
   let angle=0,low=0,high=0;
   for(let i=0;i<d.length;i++){
@@ -143,7 +144,7 @@ export function audio(output){
     }
     if(!slot)return;
     if(slot.src){slot.src.stop();slot.src.disconnect()}
-    const rate=name==='visitor'?.67+.068*type:name==='bell'?1:name==='note'?mul:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
+    const rate=name==='mallet'?tune[type%4]*(type<4?.75:1.5):name==='visitor'?.67+.068*type:name==='bell'?1:name==='note'?mul:(type==='puff'?1.37:type==='chanterelle'?1.09:type==='brown'?.68:type==='parasol'?1.18:type==='ink'?.86:type==='glow'?1.29:1)*(.9+Math.random()*.2)*mul;
     slot.until=now+delay+duration/rate;slot.rank=rank;
     slot.point.copy(point);move(slot.pan,point);slot.gain.gain.value=vol;
     const src=ctx.createBufferSource();slot.src=src;
