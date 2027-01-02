@@ -4,8 +4,8 @@ import { V,clamp,ease } from './layout.js';
 import { react } from './reactions.js';
 import { busy,onBridge,hang,float,sheltered,turnTo } from './trouble.js';
 
-// A storm blows across the room from the player's side: first a few leaves,
-// then two hard gusts. Some are left hanging from the far rim, face to the
+// A storm blows across the room towards the player: first a few leaves,
+// then two hard gusts. Some are left hanging from the near rim, face to the
 // player, some float off. A hand held up beside the bridge is a windbreak.
 const RISE=2.7,BLOW=6.8,gusts=[.55,3.9];
 const swell=x=>ease(x/.5)*ease((2.3-x)/.9);
@@ -32,8 +32,8 @@ export const wind={
     const l=s.layout;
     if(t.mode==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.queue=[];t.gone=0;t.blown=0;
-      turnTo(t,'rise');s.emit('gust',V(l.x,l.y+.1,l.depth/2));
+      t.p=V(l.x-t.dir*.74,l.y+.18,l.depth/2);t.queue=[];t.gone=0;t.blown=0;
+      turnTo(t,'rise');s.emit('gust',t.p);
       for(const a of onBridge(s,0))react(a,'brake',s.clock,.8,.5+.13*(a.id%5));
     }
     t.force=strength(t);
@@ -55,7 +55,7 @@ export const wind={
     if(t.mode==='rise'&&t.time>RISE)turnTo(t,'blow');
     else if(t.mode==='blow'){
       while(t.gone<gusts.length&&t.time>gusts[t.gone]){
-        pluck(s,t,t.gone++);s.emit('gust',V(l.x,l.y+.1,l.depth/2));
+        pluck(s,t,t.gone++);s.emit('gust',t.p);
       }
       for(const q of t.queue)if(!q.done&&t.time>q.at){
         q.done=true;

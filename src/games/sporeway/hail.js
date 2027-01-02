@@ -15,7 +15,7 @@ export const hail={
     const l=s.layout;
     if(t.mode==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.next=.5;t.n=0;t.hits=0;t.hung=0;t.p=V(l.x,l.y+.7,l.depth/2);
+      t.next=.5;t.n=0;t.hits=0;t.hung=0;t.p=V(l.x-t.dir*.24,l.y+.7,l.depth/2);
       t.ice=Array.from({length:COUNT},(_,i)=>({p:V(),vel:V(),r:.011+.008*((i*.618)%1),live:0,age:0,rest:0,spin:0,axis:i*2.4}));
       turnTo(t,'fall');s.emit('gust',t.p);return;
     }
@@ -34,7 +34,7 @@ export const hail={
         const folk=onBridge(s,-.05),a=t.n%5<3&&folk.length?folk[(t.n*7)%folk.length]:null;
         const r=x=>{const v=Math.sin(x*127.1)*43758.5;return v-Math.floor(v)};
         q.p.set(a?a.p.x+.03*(r(t.n)-.5):l.x+.5*(r(t.n)-.5),l.y+.95,a?a.p.z+.04*(r(t.n+9)-.5):l.sill+l.span*r(t.n+5));
-        q.vel.set(0,-.5,0);q.live=1;q.age=0;q.rest=0;q.hit=false;
+        q.p.x-=t.dir*.21;q.vel.set(t.dir*.24,-.5,0);q.live=1;q.age=0;q.rest=0;q.hit=false;
       }
     }
     let falling=0;

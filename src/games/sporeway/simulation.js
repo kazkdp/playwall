@@ -28,8 +28,7 @@ function actor(id,type,entry){
 // The next graph can be built before the next ship, without advancing
 // the village clock or touching either hand.
 export function prepare(s,index){
-  const l=s.survey,flip=l.turned&&l.mirror&&index%2?-1:1;
-  const layout={...l,trip:index,x:l.x*flip,stageX:l.stageX*flip,sign:l.sign*flip};
+  const layout={...s.survey,trip:index};
   layout.dock=shape(layout);
   const def=crossing(index),track=graph(layout,def);
   track.gap=track.edges.find(edge=>edge.kind==='hand');
@@ -83,7 +82,13 @@ function land(s,a,e,u){
   if(e===s.track.entry&&a.mode==='return')s.shuffled=true;
   a.edge=e;a.u=u;a.hand=null;a.lock=.46;a.squash=.7*a.spec.mass;
   a.deployed=false;a.jam=false;a.lean=0;
-  mode(a,'walk');react(a,'balance',s.clock,.46);s.emit('land',a.p,a.type);
+  mode(a,'walk');
+  // Hand drops can land level with a waiting pair. Rejoin by way of
+  // a reserved side seat instead of squeezing into the same queue slot.
+  if(e===s.track.entry&&s.shuffled&&s.folk.some(b=>b!==a&&b.mode==='walk'&&b.edge===e)){
+    a.roam=true;a.inset=0;
+  }
+  react(a,'balance',s.clock,.46);s.emit('land',a.p,a.type);
 }
 function clearPalm(s,a,h,x,z){
   for(const b of s.folk)if(b!==a&&b.hand===h&&(b.px-x)**2+(b.pz-z)**2<.00384)return false;
@@ -553,6 +558,12 @@ function tick(s,dt){
   if(s.clock>s.nextHint){
     s.nextHint+=5;
     for(const p of s.track.chain?.pieces??s.track.pieces) if(p.home){s.emit('rustle',p.pos);s.folk[0].wave=1;break}
+  }
+  for(const stand of s.track.stands){
+    if(stand.seated()){
+      if(stand.up===1)s.emit('rustle',stand.on);
+      stand.up=Math.max(0,stand.up-dt*2);
+    }else stand.up=Math.min(1,stand.up+dt*6);
   }
   mechanisms(s,dt);
   trip(s,dt,fall);

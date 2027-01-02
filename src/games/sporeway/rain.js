@@ -3,7 +3,7 @@ import { Clay,TAU } from './craft.js';
 import { V,clamp,ease } from './layout.js';
 import { roofed } from './dragonfly.js';
 import { react } from './reactions.js';
-import { busy,float,leave,onBridge,turnTo } from './trouble.js';
+import { reachable,busy,float,leave,onBridge,turnTo } from './trouble.js';
 
 // For somebody two inches tall a raindrop is as big as a beach ball. The fat
 // ones swallow whoever they land on and wobble off with them through the
@@ -25,9 +25,9 @@ export const rain={
     const l=s.layout;
     if(t.mode==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.clear=true;t.wet=0;t.count=0;t.next=1.1;t.splash={p:V(),age:9,size:1};
+      t.clear=true;t.wet=0;t.count=0;t.next=1.1;t.splash={p:V(),age:9,size:1};
       t.drops=Array.from({length:OUT},()=>({p:V(),vel:V(),goal:V(),mode:'gone',r:R,a:null,age:0,wobble:0,kick:0}));
-      t.p=V(l.x,l.y+.8,l.depth/2);turnTo(t,'rain');s.emit('patter',t.p);
+      t.p=V(l.x-t.dir*.24,l.y+.8,l.depth/2);turnTo(t,'rain');s.emit('patter',t.p);
       for(const a of onBridge(s,0))if(a.id%2)react(a,'duck',s.clock,1.2,.07*(a.id%5));
       return;
     }
@@ -44,7 +44,7 @@ export const rain={
       if(a&&d){
         t.next=t.time+2.1;t.count++;
         Object.assign(d,{mode:'hang',age:0,a,r:R*(.94+.06*(t.count%3)),wobble:0,kick:0});
-        d.p.set(a.p.x,l.y+.72,a.p.z);d.vel.set(0,0,0);s.emit('drip',d.p);
+        d.p.set(a.p.x-t.dir*.24,l.y+.72,a.p.z);d.vel.set(0,0,0);s.emit('drip',d.p);
       }else t.next=t.time+.4;
     }
     for(const d of t.drops){
@@ -65,7 +65,7 @@ export const rain={
         if(roof&&roof.p.distanceTo(d.p)<d.r+.06){roof.buzz?.(.3,60);d.a=null;burst(s,t,d);if(a)a.cheerAt=s.clock+.25;continue}
         if(a&&a.mode==='walk'&&d.p.y<a.p.y+a.cap*.5+.02){
           leave(s,a,'taken');d.mode='carry';d.age=0;d.kick=1;d.vel.set(t.dir*.10,.30,.06*Math.sin(a.id*2));s.emit('gloop',d.p);
-          d.goal.set(l.x+t.dir*(.13+.05*(a.id%3)),Math.min(l.y+.24,s.eye.y-.17)+.05*(a.id%2),clamp(a.p.z+.12*Math.sin(a.id*2.3),l.sill+.14,l.depth-l.sill-.14));
+          d.goal.set(l.x+t.dir*(.16+.05*(a.id%3)),Math.min(l.y+.24,s.eye.y-.17)+.05*(a.id%2),clamp(a.p.z+.12*Math.sin(a.id*2.3),l.sill+.14,l.depth-l.sill-.14));
         }else if(d.p.y<(a?l.y-.05:l.floor+d.r)){d.a=null;burst(s,t,d)}
         continue;
       }
@@ -79,6 +79,7 @@ export const rain={
         const r=p===s.eye?.5:.15,w=d.p.distanceTo(p);if(w<r&&w>1e-4)to.addScaledVector(q.subVectors(d.p,p),(r-w)*18/w);
       }
       d.vel.addScaledVector(to,dt).clampLength(0,.6);d.p.addScaledVector(d.vel,dt);
+      if(!home)reachable(s,d.p,.56,Math.min(.105,d.age*.32));
       a.age+=dt;a.yaw+=dt*.9;a.roll=.5*Math.sin(d.age*1.3+a.id);a.p.copy(d.p);a.p.y-=a.cap*.5-.004*Math.sin(d.age*3);
       if(Math.floor(d.age/3.3)!==Math.floor((d.age-dt)/3.3)){a.wave=.9;s.emit('hello',a.p,a.type);d.kick=Math.max(d.kick,.35)}
       const h=d.age>.5&&touch(s,d,d.r+.016);

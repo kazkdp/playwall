@@ -6,7 +6,8 @@ import { landscape } from './landscape.js';
 // In Node the address comes from the browser passed to resume().
 const testing=globalThis.location?.search!==''&&(await import('../../testing.js')).TESTING;
 const key='sporeway',version=1;
-const smallest=Math.min(...levels.map(l=>l.count)),largest=Math.max(...levels.map(l=>l.count));
+// Version 1 includes the original Great Migration, with ids 0 through 19.
+const smallest=Math.min(...levels.map(l=>l.count)),largest=20;
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
 
 // Only values needed to dress the neighbours. No poses, wall or clock.

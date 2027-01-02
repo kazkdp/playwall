@@ -36,7 +36,7 @@ const solos=[
   ['The Pine Cone Turn','brown red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['cone','cone','cone']}}],
   ['The Great Migration','red parasol ink glow brown puff chanterelle',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
-    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log'],count:20}],
+    [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],{links:['log','bloom','bloom','log']}],
   ['The Toadstool Turn','puff glow red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['toadstool','toadstool','toadstool']}}],
   ['The Ice Path','puff chanterelle ink',[[0,0],[1,0]],[['ice',0,1]],{ice:true,count:7}],
@@ -62,7 +62,7 @@ const solos=[
   ['The Crystal Slices','ink glow red',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['geode','geode','geode']}}],
   ['A Thousand Wishes','red parasol ink puff glow chanterelle brown',[[0,0],[1,0]],[['petals',0,1]],
-    {wheels:{looks:['daisy','geode','lily','comb','moth']},count:16}],
+    {wheels:{looks:['daisy','geode','lily','comb','moth']}}],
 ].map(([name,cast,nodes,edges,rules],solo)=>({name,solo,cast:cast.split(' '),nodes,edges,count:12,...rules}));
 export const species={
   red:{speed:.238,mass:1,stride:.052}, brown:{speed:.177,mass:2.3,stride:.044},
