@@ -4,17 +4,21 @@ import { compatible,connect,disconnect } from './track.js';
 const scratch=V(),delta=V(),up=V(0,1,0),across=V(1,0,0),local=V();
 export function palms(){
   return ['left','right'].map((id,i)=>({id,bit:1<<i,p:V(),prev:V(),n:V(0,1,0),prevN:V(0,1,0),
-    tip:V(),pinch:V(),passenger:null,forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
+    tip:V(),wrist:V(),pinch:V(),passenger:null,forward:V(),side:V(),velocity:V(),acc:V(),offset:V(),origin:V(),target:V(),
     lost:1,open:false,grip:false,press:false,held:null,seen:false,locked:false,contact:null}));
 }
 
 // PlaySystem already measures grip, primary select and hand joints in the
 // stage frame. The palm frame has its long axis from wrist to fingertips.
-export function read(h,hands,touches,z,dt){
+export function read(h,hands,touches,z,dt,depth=0){
+  const sign=depth?-1:1;
+  const point=(out,p)=>out.set(sign*p.x,p.y,depth+sign*((p.z??p.d)-z));
   let input,tip;
   for(const v of hands) if(v.id===h.id && (!v.hand || v.shape)) input=v;
   for(const v of touches) if(v.id===h.id) tip=v;
   h.prev.copy(h.p);h.prevN.copy(h.n);
+  h.hasTip=!!tip;
+  if(tip)point(h.tip,tip);
   h.seen=!!input;
   if(!input){
     h.press=false;h.lost+=dt;
@@ -23,7 +27,7 @@ export function read(h,hands,touches,z,dt){
     return;
   }
   const s=input.shape,p=s?.palm??input;
-  h.p.set(p.x,p.y,p.z-z);
+  point(h.p,p);
   h.jumped=h.lost<=.14 && h.p.distanceTo(h.prev)>.32;
   const resumed=h.lost>0 && h.lost<=.14;
   const reset=h.lost>0||h.jumped;
@@ -36,15 +40,15 @@ export function read(h,hands,touches,z,dt){
   h.acc.subVectors(v,h.velocity).multiplyScalar(1/Math.max(dt,.005)).clampLength(0,6);
   h.velocity.lerp(v,.55);
   h.lost=0;
-  h.n.copy(s?.normal??up).normalize();
+  h.n.copy(s?.normal??up).normalize();h.n.x*=sign;h.n.z*=sign;
   if(reset) h.prevN.copy(h.n);
-  if(tip) h.tip.set(tip.x,tip.y,tip.d-z);
-  else h.tip.copy(h.p).addScaledVector(h.n,.035);
+  if(!tip) h.tip.copy(h.p).addScaledVector(h.n,.035);
   // PlaySystem supplies the midpoint of the thumb and index joints.
   // The controller fallback uses its grip centre rather than the far ray.
-  if(s?.tip) h.pinch.set(s.tip.x,s.tip.y,s.tip.z-z);
+  if(s?.tip) point(h.pinch,s.tip);
   else h.pinch.copy(h.p);
-  if(s?.wrist) h.forward.set(p.x-s.wrist.x,p.y-s.wrist.y,p.z-s.wrist.z);
+  point(h.wrist,s?.wrist??p);
+  if(s?.wrist) h.forward.subVectors(h.p,h.wrist);
   else h.forward.subVectors(h.tip,h.p);
   h.forward.addScaledVector(h.n,-h.forward.dot(h.n));
   if(h.forward.lengthSq()<.0001) h.forward.set(0,0,1);

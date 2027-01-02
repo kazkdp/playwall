@@ -12,7 +12,8 @@ const tmp=V(),next=V(),spot=V(),turn=new Euler();
 const middle=-.116,half=.225;
 // A path, as the feet see it, also while a hand still holds the piece.
 export function place(e,u,out){
-  if(e.kind==='entry'||e.kind==='exit') return out.lerpVectors(e.start,e.end,u);
+  if(e.kind==='entry')return e.at(u,out);
+  if(e.kind==='exit') return out.lerpVectors(e.start,e.end,u);
   sample(e,u,out);
   const held=e.temporary;
   if(held && !e.piece) onBoard(out.sub(e.center),held);
@@ -97,14 +98,12 @@ function consider(s,a,e,u,p,best,reach=.069){
 }
 function platform(s,a,best){
   const {entry,exit}=s.track,l=s.layout,home=a.p.z>l.depth*.5,e=home?exit:entry;
-  // The ledge reaches farther towards the middle of the room than to the
-  // outer rail. Both banks mirror with the surveyed lane.
   const side=(a.p.x-l.x)*l.sign,z=home?l.depth-a.p.z:a.p.z;
-  const front=x=>l.sill-Math.min(.055,l.sill*.6)*ease((Math.abs(x)-.064)/.233);
-  // A foot over the rim still counts, and is set down just inside it.
-  if(Math.abs(side-middle)>half+.075 || z<-.35 || z>front(side)+.045)return best;
+  const rear=home?.012:l.sill-l.roomLength+.024;
+  const lo=home?s.leftRim:middle-half,hi=home?s.rightRim:middle+half;
+  if(side<lo-.075||side>hi+.075||z<rear-(home?.35:.065)||z>l.sill+.045)return best;
   const put=(x,d)=>{
-    const t=clamp(x,middle-half,middle+half-.012),depth=clamp(d,.012,Math.max(.013,front(t)-.008));
+    const t=clamp(x,lo+.012,hi-.012),depth=clamp(d,rear,l.sill-.008);
     return spot.set(l.x+l.sign*t,l.y,home?l.depth-depth:depth);
   };
   put(side,z);
@@ -114,7 +113,8 @@ function platform(s,a,best){
     if(i===89)put(side,z);
   }
   // Being moved over on the ledge is no reason to miss it.
-  const u=(spot.z-e.start.z)/e.length,before=best;
+  const u=home?(spot.z-e.start.z)/e.length:1-Math.min(e.straight,e.end.z-spot.z)/e.length,before=best;
+  if(!home)spot.z=Math.max(spot.z,e.end.z-e.straight);
   best=consider(s,a,e,u,spot,best,.11);
   return best===before?best:Math.min(best,.06);
 }

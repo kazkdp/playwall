@@ -13,7 +13,7 @@ export function react(a,gag,time,duration,delay=0){
 export function alarm(s,p){
   // Give the first runner a clear lane. The next can double back once
   // the one behind freezes. With a packed queue the order matters.
-  const crowd=s.folk.filter(a=>a.mode==='walk'&&a.p.z>-.18&&a.edge!==s.track.exit);
+  const crowd=s.folk.filter(a=>a.mode==='walk'&&a.edge!==s.track.exit&&a.p.z<s.track.exit.start.z-.20);
   crowd.sort((a,b)=>b.p.z-a.p.z);
   const first=Math.floor(s.world.time*7);
   for(const [i,a] of crowd.entries()){

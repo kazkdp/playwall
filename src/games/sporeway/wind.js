@@ -60,7 +60,7 @@ export const wind={
       for(const q of t.queue)if(!q.done&&t.time>q.at){
         q.done=true;
         // Time to put a hand there still counts.
-        if(q.a.mode!=='walk'||sheltered(s,q.a.p,t.dir))continue;
+        if(q.a.mode!=='walk'||q.a.edge===s.track.exit||sheltered(s,q.a.p,t.dir))continue;
         if(q.hanging)hang(s,q.a,t.dir);
         else float(s,q.a,t.dir*.42,.46,.16*Math.sin(q.a.seed*3));
       }
