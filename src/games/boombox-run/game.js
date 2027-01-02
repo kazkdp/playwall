@@ -58,7 +58,7 @@ export default {
     function interrupt(){
       tracked=false;
       sound.pause();state.paused=sound.clock.paused;
-      action.interrupt();swimming.clear();deep.interrupt();
+      action.interrupt();swimming.clear(true);deep.interrupt();
       mask.tick(false);
       for(const tip of tips)sample(tip,null,0);
       for(const h of hands){sample(h,null,0);}
@@ -177,7 +177,7 @@ export default {
       const b=running?plan.beat(seconds):replay?END:-1;
       const scene=running?plan.at(seconds):null;
       if(input.scene!==scene){
-        if(scene)swimming.clear();
+        if(scene)swimming.clear(true);
         input.scene=scene;
       }
       state.beat=b;state.time=seconds;state.finalHit=finalHit;

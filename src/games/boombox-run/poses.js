@@ -1,5 +1,5 @@
 import { Euler, Vector3, Quaternion } from 'three';
-import {cueAt,hold,ramp,clamp,smooth,END,chorusBeat,turnOut,turnHome,accents} from './chart.js';
+import {cueAt,hold,ramp,clamp,smooth,END,chorusBeat,turns,accents} from './chart.js';
 
 import {coaching} from './route.js';
 
@@ -43,21 +43,21 @@ export function pose(bop,b,t,input){
   const wiggle=hold(b,71,72,87,88);
   const circles=hold(b,255,256,271,272);
   const wave=hold(b,488,490,500,503);
-  const trapped=hold(b,388,393,415,417)*(1-(input.freed??0));
-  const show=hold(b,108,109,110,111);
+  const trapped=hold(b,420,425,447,449)*(1-(input.freed??0));
+  const show=hold(b,107,109,110,111);
   const playing=Math.max(hold(b,120,122,131,134),hold(b,168,170,179,182));
   const pulling=phrase>=0?hold(phrase,0,.32,3.8,4.2):hold(b,8,9,15,16);
   const glide=phrase>=0?hold(phrase,3.7,4.35,7.3,9.5):hold(b,15,16,21,23);
   const glance=act?act.look+act.turn:hold(b,311,312,313,314.7);
   const giggle=delight+(act?.joy??0);
   const chuckle=giggle*sin(t*19);
-  const chase=b>=308;
-  const away=chase?[310,314]:turnOut,home=chase?[389,392]:turnHome;
+  const second=b>=turns[2][0];
+  const away=turns[second?2:0],home=turns[second?3:1];
   const turn=ramp(b,...away)-ramp(b,...home);
   const social=1-turn;
   const cheer=act?act.joy:hold(b,517,519,520,521);
   const both=Math.max(pulling,circles);
-  const tiny=hold(b,364,365,368,370);
+  const tiny=hold(b,396,397,400,402);
   const previewPaddle=hold(b,316,317,319,320);
   const swim=act?act.swim:Math.max(both,previewPaddle);
   const stroke=act?act.stroke:phrase>=0?phrase*pi:b<24?(b-8)*pi/2:(b-256)*pi/3;
@@ -110,7 +110,6 @@ export function pose(bop,b,t,input){
   body.rotation.x+=.76*duck+.14*impact;
   body.rotation.z-=.57*sway*(1-2*turn);
   head.rotation.x-=.33*duck;
-  head.rotation.z+=.23*hold(b,290,291,293,294)*sin(5*b);
   head.rotation.y+=star*.49;
 
   head.rotation.x+=.19*impact-.09*joy;
@@ -163,7 +162,7 @@ export function pose(bop,b,t,input){
     x+=fins*(173+28*cos(b*1.6+s))+shoulders*21;
     y+=shoulders*24+fins*(156+56*sin(b*1.6+s));
     z+=fins*(91+42*cos(b*1.6+s));
-    x+=(71-x)*glide+pop*93+38*wiggle*sin(3*b+s)+65*trapped;
+    x+=(71+turn*87-x)*glide+pop*93+38*wiggle*sin(3*b+s)+65*trapped;
     y+=(87-y)*glide+pop*161+wiggle*106+trapped*(128+32*sin(5*b+s));
     z+=(249-z)*glide+pop*142+95*trapped;
     y+=tiny*(91+18*sin(5*b+s))+wave*(180+52*sin(4*b+s));
@@ -188,9 +187,9 @@ export function pose(bop,b,t,input){
         x+=signal*(earTarget.x-x);y+=signal*(earTarget.y-y);z+=signal*(earTarget.z-z);
       }
     }
-    const catchStar=Math.max(0,s*catchSide)*(1-turn);
+    const catchStar=Math.max(0,s*catchSide*(1-2*turn));
     const lesson=Math.max(shield,s>0?star:0,catchStar);
-    x+=(223-x)*lesson;
+    x+=(255-x)*lesson;
     y+=(149-y)*lesson;
     z+=(174-z)*lesson;
     y+=duck*36;

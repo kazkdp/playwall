@@ -1,29 +1,29 @@
 import {Vector3} from '@iwsdk/core';
 import {props} from './props.js';
 import {hold,ramp} from './chart.js';
-import {lessons,stars,ink,gates,ride,flight,touched,reachGate,gateCheck} from './route.js';
+import {lessons,stars,ink,gates,ride,flight,touched,crossingFish,gateCheck} from './route.js';
 
-export function voyage(root,pane,sound,spray){
+export function voyage(root,pane,sound,spray,swimmers){
   const {make,pirateAt,pirate}=props(root,pane);
-  const first=make('star'),example=make('ink'),plank=make('beam'),hat=make('bucket');
+  const first=make('star'),example=make('ink');
   const prizes=Array.from({length:8},()=>make('star'));
-  const hoops=Array.from({length:4},()=>make('hoop'));
-  const banks=Array.from({length:4},()=>({reef:make('reef'),wreck:make('ribs')}));
-  const beam=make('beam'),buoy=make('buoy');
+  const hoops=Array.from({length:2},()=>make('hoop'));
+  const banks=Array.from({length:3},()=>make('reef'));
+  const snapper=swimmers[3],tang=swimmers[0];
   const power=ride(),checks=gates.map(()=>({}));
   const pool=Array.from({length:4},()=>({
     star:make('star'),ink:make('ink'),prev:new Vector3(),origin:new Vector3(),impact:new Vector3(),
   }));
-  const all=[first,example,plank,hat,beam,buoy,pirate,...prizes,...hoops,...banks.flatMap(p=>[p.reef,p.wreck]),
+  const all=[first,example,pirate,...prizes,...hoops,...banks,
     ...pool.flatMap(p=>[p.star,p.ink])];
-  const hand=new Vector3(),centre=new Vector3(),spark=new Vector3();
-  let last=-10,distance=0,rebound=-10,fire=-10;
+  const hand=new Vector3(),spark=new Vector3();
+  let last=-10,rebound=-10,fire=-10;
   function interrupt(){
     power.reset();last=-10;
     for(const c of checks)c.x=c.y=null;
   }
   function reset(){
-    interrupt();distance=0;rebound=fire=-10;
+    interrupt();rebound=fire=-10;
     for(const m of all)m.visible=false;
     for(const q of pool)q.event=null;
     for(const c of checks)Object.assign(c,{hit:false,x:null,y:null});
@@ -38,23 +38,16 @@ export function voyage(root,pane,sound,spray){
     const d=lessons.star;
     if(b>=d.start&&b<d.end){
       const k=ramp(b,d.start,d.hit);
-      show(first,.092*hold(b,d.start,d.start+1,d.hit,d.end),a.x+.38,a.y+.61*a.scale,a.z+.11);
+      show(first,.092*hold(b,d.start,d.start+1,d.hit,d.end),a.x-.38,a.y+.52*a.scale,a.z+.11);
       first.position.lerp(hand,k);first.rotation.z=.35*Math.sin(b*2);
-      if(last<d.hit&&b>=d.hit){spray.toss(hand,17,.073);sound.pop(3,1);}
+      if(last<d.hit&&b>=d.hit){spray.toss(hand,17,.073);sound.pop(3,-1);}
     }
     const g=lessons.duck;
     if(b>=g.start&&b<g.end){
-      const k=ramp(b,g.start,g.hit+1);
-      show(plank,.55*hold(b,g.start,g.start+1,g.hit+.5,g.end),a.x,a.y+.393*a.scale,Math.min(eye.z-.31,a.z-.56+.83*k));
-      plank.material.uniforms.lit.value=ramp(b,g.hit-.4,g.hit);
-    }
-    // A bucket comes loose on the second pass and wobbles off his helmet.
-    if(b>=289&&b<295){
-      hero.head.localToWorld(centre.set(0,121,0)).applyMatrix4(pane.inverseGlass.value);
-      const off=ramp(b,292,295);
-      show(hat,a.scale*hold(b,289,290,294,295),centre.x-.48*off,
-        centre.y+.44*(1-ramp(b,289,290.8))+.1*off,centre.z);
-      hat.rotation.z=.21*Math.sin(6*b)+4*off;
+      const k=ramp(b,g.start,g.end);
+      show(snapper,1.48*hold(b,g.start,g.start+1,g.hit+1,g.end),
+        a.x+(k-.5)*.91,a.y+.426*a.scale,Math.min(eye.z-.51,a.z+.04));
+      snapper.rotation.set(0,-.18,.075*Math.sin(b*2));
     }
     const s=lessons.block;
     if(b>=s.start&&b<s.end){
@@ -68,17 +61,18 @@ export function voyage(root,pane,sound,spray){
     const {current}=input;
     const ride=power.tick(b,input.hands,eye,fit.depth,dt,input.stroke);
     state.ride=ride;
-    const wreck=hold(b,269,273,310,317);
-    const motion=ride?1:Math.max(wreck,.74*hold(b,54,56,100,104),hold(b,317,321,348,352),hold(b,488,490,502,504));
-    const zoom=ride?hold(ride.u,3.6,4.6,7.4,9):0;
     const fast=ride?.start===504;
-    const speed=.62+current.energy*.7+zoom*(ride?.boost?2.5:1.12)+(fast?1:0);
-    distance+=dt*speed*motion;
-    for(let i=0;i<banks.length;i++){
-      const z=(distance+i*1.55)%6.2-6.2;
-      const span=motion*hold(z,-6.2,-5.4,-1.1,-.36);
-      const m=wreck?banks[i].wreck:banks[i].reef;
-      show(m,span,.1*Math.sin(z+distance*.25),-.12,z);
+    const motion=input.paddling&&(b<320||b>=456);
+    const glide=ride?hold(ride.u,3.6,4.6,7.4,9):0;
+    input.swimming.advance(dt,input.paddling,glide*(ride?.boost?1:.28),fast);
+    if(motion)for(let i=0;i<banks.length;i++){
+      // Give each outcrop its own depth. Slide to the periphery on
+      // approach instead of shrinking objects into the centre lane.
+      const z=(current.travel+i*2.35)%7.05-7.05;
+      const m=banks[i],k=hold(z,-7.05,-6.1,-1.3,-.45);
+      show(m,k,.08*Math.sin(z+i),-.19,z);
+      m.scale.x=k*(1.14+.32*ramp(z,-3,-.45));
+      m.scale.y*=.77+.13*Math.cos(i*3);
     }
     if(!ride)return;
     const {u,boost,mask,fire}=ride;
@@ -98,8 +92,8 @@ export function voyage(root,pane,sound,spray){
       }
     }
     for(let i=0;i<hoops.length;i++){
-      const m=hoops[i],t=u-(fast?.68:1.2)*i;
-      const a=ramp(t,2.1,6.85);
+      const m=hoops[i],t=u-(fast?1.3:2.1)*i;
+      const a=ramp(t,2.1,7.6-1.55*current.energy);
       const scale=hold(t,0,1.7,5.97,7.2);
       if(!scale)continue;
       const z=Math.min(eye.z-.48,-2.75+(base.z+2.26)*a);
@@ -112,18 +106,20 @@ export function voyage(root,pane,sound,spray){
   function obstacles(b,dt,base,eye,state,input){
     for(let i=0;i<gates.length;i++){
       const g=gates[i],c=checks[i];
-      if(b<g.at-5||b>=g.at+1.15)continue;
-      const m=g.side?buoy:beam;
-      const {x,y,z,scale}=reachGate(g,b,eye,base);
-      show(m,scale,x,g.side?y-.18:y,z);
-      m.rotation.z=g.side?g.side*.37*Math.sin((b-g.at)*1.33):.033*Math.sin(b);
+      if(b<g.at-5||b>=g.at+2.05)continue;
+      const m=g.side?tang:snapper;
+      const {x,y,z,length,yaw}=crossingFish(g,b,eye,base);
+      show(m,length/.206,x,y,z);
+      m.rotation.set(.05*Math.sin(3*b),yaw,.06*Math.sin(2*b),'YZX');
+      state.fish=m.position;
+      sound.wash(m.position);
       if(!c.hit&&gateCheck(c,g,b,eye,dt)){
         c.hit=true;
         if(g.side)state.dodges++;else state.ducks++;
         input.reply=1;sound.cleared(g.side||0);
         spray.toss(m.position,24,.19);
       }
-      m.material.uniforms.lit.value=Number(c.hit);
+      if(c.hit)spray.trail(m.position,state.time);
       state.gate=g;
     }
   }

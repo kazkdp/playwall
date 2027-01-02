@@ -41,7 +41,7 @@ export function aperture(root,w,h){
 // Shallow turquoise overhead, tapering into deep blue in the ravine. The
 // ceiling and rolling sand are world surfaces with independent parallax.
 const light=`
-  uniform float time,journey,deep;
+  uniform float time,journey,deep,travel;
   float lace(vec2 p){
     p+=.41*vec2(sin(1.6*p.y+time*.61),cos(1.7*p.x-time*.48));
     vec2 q=vec2(1.2*p.x+.82*p.y,1.31*p.y-.73*p.x);
@@ -50,9 +50,9 @@ const light=`
     return .036/(.048+k*k)+.027/(.045+l*l);
   }
 `;
-function water(root,time,h,journey,deep){
+function water(root,time,h,journey,deep,travel){
   mesh(root,new PlaneGeometry(110,80),new ShaderMaterial({
-    ...stencil,uniforms:{time,journey,deep},
+    ...stencil,uniforms:{time,journey,deep,travel},
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -83,7 +83,7 @@ function water(root,time,h,journey,deep){
 
   const ground=new PlaneGeometry(32,12,72,36).rotateX(-Math.PI/2).translate(0,0,-6);
   mesh(root,ground,new ShaderMaterial({
-    ...stencil,uniforms:{time,journey,deep},
+    ...stencil,uniforms:{time,journey,deep,travel},
     vertexShader:`
       varying vec3 q;
       void main(){
@@ -98,11 +98,12 @@ function water(root,time,h,journey,deep){
       varying vec3 q;
       ${light}
       void main(){
-        float ripple=sin(47.*q.z+sin(q.x*6.)+4.*sin(2.3*q.x+q.z));
+        float bed=q.z-travel;
+        float ripple=sin(37.*bed+sin(q.x*6.)+4.*sin(2.3*q.x+bed));
         float beds=smoothstep(.23,.91,abs(q.x+.22*sin(q.z*2.))+.14*q.z);
-        float caustics=lace(q.xz*4.);
+        float caustics=lace(vec2(q.x,bed)*4.);
         vec3 sand=mix(vec3(.88,.76,.41),vec3(.14,.55,.54),beds);
-        sand*=.82+.074*ripple+.065*sin(3.*q.x+6.*q.z);
+        sand*=.82+.074*ripple+.065*sin(3.*q.x+6.*bed);
         sand*=1.-.54*deep;
         sand+=vec3(.27,.39,.32)*caustics;
         sand*=1.-.40*smoothstep(.12,.48,abs(q.x)+q.z*.24);
@@ -117,7 +118,8 @@ function water(root,time,h,journey,deep){
 
 export function reef(root,w,h,time){
   const journey={value:0},deep={value:0};
-  water(root,time,h,journey,deep);
+  const travel={value:0};
+  water(root,time,h,journey,deep,travel);
   const passage={value:0},glow={value:new Vector2()},drive={value:0};
   garden(root,time,w,h,journey,passage,glow,drive);
   const life=lagoon(root,time,w,h);
@@ -127,7 +129,7 @@ export function reef(root,w,h,time){
     const returnToSun=ramp(b,...sunrise);
     const ravine=sink*(1-returnToSun);
     const chase=hold(b,316,326,355,362);
-    const calm=hold(b,357,363,386,395);
+    const calm=hold(b,389,395,418,427);
     const phrase=chorusBeat(b);
     const bloom=hold(phrase,3.6,4.8,8,13);
     const release=hold(b,449,454,456,459)+hold(b,504,507,511,518);
@@ -142,8 +144,9 @@ export function reef(root,w,h,time){
       glow.value.setComponent(i,.16*finale+.46*bloom+.59*release+.38*sparks+
         demo*(i?1-wave:wave)*.42+wake*(.34+.95*lifeLight+.21*finale));
     }
-    drive.value=bloom*(.74+.26*current.energy)+chase;
-    journey.value=(swim+.93*ravine+.12*drive.value*Math.sin(.38*b+current.travel))*(1-returnToSun);
+    travel.value=current.travel*.52;
+    drive.value=.42*bloom+.32*chase+.57*current.energy;
+    journey.value=(swim+.93*ravine)*(1-returnToSun);
     deep.value=ravine*1.33-.38*chase+.15*calm;
     passage.value=ravine+.24*hold(b,112,114,187,192);
     life(t,b,run,current);

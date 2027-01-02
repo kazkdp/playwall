@@ -26,19 +26,3 @@ export function pops(ctx){
     return buffer;
   });
 }
-
-// A short phrase follows the player's rhythm. A pair shares a single arrival
-// beat, so the second hand can finish the chord even a little late.
-export function melody(){
-  let last=-Infinity,step=0;
-  const played=new Set();
-  return {
-    reset(){last=-Infinity;played.clear();step=0;},
-    hit(b,event){
-      const duet=played.has(event.arrival);
-      step=b-last>4.5?0:(step+1)%6;
-      last=b;played.add(event.arrival);
-      return duet?7:step;
-    },
-  };
-}

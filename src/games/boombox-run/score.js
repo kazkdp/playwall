@@ -158,8 +158,8 @@ export function bubbleAt(p,e,b,base,eye,fit){
   // into reach. They burst in place, even if the player only watches.
   const travel=e.rescue?4:e.settle-e.start,u=clamp(1+(b-e.settle)/travel);
   const late=e.rescue?0:Math.max(0,b-e.until);
-  // Glide through a broad time window, then accelerate past the shoulder.
-  const drift=.21*late+.93*Math.max(0,late-1.2)**1.27;
+  // A missed bubble lifts as its film fades, leaving the next lane free.
+  const drift=.51*late;
   const side=e.side||-1;
   const reach=e.reach*(fit?.depth??1);
   const lane=e.lane*((side<0?fit?.left:fit?.right)??1);

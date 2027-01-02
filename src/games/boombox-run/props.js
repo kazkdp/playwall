@@ -1,4 +1,4 @@
-import {ShaderMaterial, CylinderGeometry} from '@iwsdk/core';
+import {ShaderMaterial} from '@iwsdk/core';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {finish,oval,painted,rounded,disc,ring,tau,mesh,group} from './toys.js';
 import {crossingVertex,crossingFragment} from './bay.js';
@@ -60,47 +60,12 @@ function claw(p){
   for(const s of [-1,1])paint(p,oval(.034,.057,.045),0xff6751,.043*s,.063,0,-s*.55);
   paint(p,oval(.013,.021,.008,8),white,-.04,.021,.053,-.44);
 }
-function beam(p){
-  paint(p,rounded(1.52,.12,.096,.026),0x853945);
-  paint(p,rounded(1.5,.074,.014,.006),0xd37739,0,.006,.047);
-  for(const s of [-1,1]){
-    for(let k=0;k<3;k++)paint(p,rounded(.027,.139,.11,.01),0xffcb79,s*(.575+.036*k));
-    for(let j=0;j<3;j++)paint(p,rounded(.079,.025,.012,.006),0xfff28e,s*.026,.036-j*.033,.057,s*.56);
-    paint(p,disc(.016,.01,10),0x552941,s*.47,0,.057);
-  }
-}
-function buoy(p){
-  paint(p,oval(.144,.172,.144),pink);
-  paint(p,new CylinderGeometry(.143,.143,.068,18),white);
-  paint(p,ring(.14,.013).rotateX(Math.PI/2),gold,0,.046);
-  paint(p,ring(.14,.013).rotateX(Math.PI/2),gold,0,-.046);
-  paint(p,ring(.036,.012),amber,0,.18);
-  paint(p,new CylinderGeometry(.009,.009,.96,8),0xe4ac60,0,.69);
-}
-function bucket(p){
-  paint(p,new CylinderGeometry(.114,.147,.174,20),0x51cceb);
-  paint(p,ring(.144,.011).rotateX(Math.PI/2),white,0,-.08);
-  paint(p,ring(.117,.007).rotateX(Math.PI/2),0x0b4995,0,.084);
-  paint(p,ring(.149,.006),0xffc344,0,-.024);
-  paint(p,disc(.039,.008),navy,0,0,.134);
-  paint(p,disc(.026,.01),gold,0,0,.138);
-}
 function hoop(p){
   paint(p,ring(1,.027,48),0x46fcfe);
   paint(p,ring(1.078,.012,48),0x98fbff);
   for(let i=0;i<16;i++){
     const a=tau*i/16;
     paint(p,oval(.05,.05,.05,8),i%4?white:gold,Math.sin(a),Math.cos(a));
-  }
-}
-function ribs(p){
-  for(const s of [-1,1]){
-    paint(p,rounded(.142,1.6,.18,.031),0x71303a,s*.84,-.23,0,-s*.17);
-    for(let j=0;j<4;j++)paint(p,rounded(.063,.129,1.38,.014),j%2?0xb05c43:0x924344,s*(.81-.022*j),-.44+j*.14,-.56);
-    paint(p,ring(.1,.021),amber,s*.77,-.172,.104);
-    paint(p,disc(.095,.015),0x16d5cb,s*.77,-.172,.097);
-    for(const k of [-1,1])paint(p,rounded(.16,.031,.204,.011),0xffcd75,s*.87,.11+.04*k);
-    paint(p,rounded(.49,.086,.094,.015),0xa25c3e,s*.719,.41,0,-s*.65);
   }
 }
 function reef(p){
@@ -120,8 +85,7 @@ export function props(root,pane){
     const p=[];build(p);kit[name]=mergeGeometries(p);
   }
   shape('star',star);shape('ink',ink);shape('crab',crab);shape('claw',claw);
-  shape('beam',beam);shape('buoy',buoy);shape('bucket',bucket);
-  shape('hoop',hoop);shape('ribs',ribs);shape('reef',reef);
+  shape('hoop',hoop);shape('reef',reef);
   function make(name,parent=root){
     const m=mesh(parent,kit[name],new ShaderMaterial({
       vertexColors:true,uniforms:{...pane,lit:{value:0}},
@@ -155,7 +119,7 @@ export function props(root,pane){
   pirate.visible=false;shell.visible=true;
   for(const c of claws)c.visible=true;
   function pirateAt(b,hit,fire){
-    const k=hold(b,423,425,455,456)+hold(b,495,497,501,503);
+    const k=hold(b,359,361,391,392);
     pirate.visible=k>0;
     if(!k)return;
     pirate.position.set(.31*Math.sin(.49*b),.073+.054*Math.sin(1.6*b),-.38);

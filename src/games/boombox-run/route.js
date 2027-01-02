@@ -1,17 +1,17 @@
 // All appointments in game beats. Teach with a miniature prop at Bop's
 // scale before sending a full-size one towards the player.
 import {clamp,hold,ramp} from './chart.js';
-import {contact,leaned,tryPop} from './score.js';
+import {contact,leaned,tryPop,fishRadius,HEAD_GAP} from './score.js';
 
 export const lessons={
   star:{start:49,hit:53,end:55},
   duck:{start:272,hit:276,end:279},
-  block:{start:424,hit:429,end:431},
+  block:{start:360,hit:365,end:367},
 };
 export const glides=[24,40,136,152,224,240,456,472,504];
 export const gates=[
-  {at:284},{at:290},{at:300,side:1},{at:308},
-  {at:331,side:-1},{at:342,side:1},{at:484},
+  {at:284,side:0},{at:292,side:0},{at:300,side:1},{at:308,side:0},
+  {at:331,side:-1},{at:342,side:1},{at:484,side:0},
 ];
 export const stars=[];
 function trail(start,spacing,points){
@@ -32,7 +32,7 @@ trail(294,2,[[.26,.2],[-.16,.27]]);
 trail(313,2,[[-.2,.28],[.19,.21]]);
 trail(489,2.4,sweep.slice(1));
 stars.sort((a,b)=>a.at-b.at);
-export const ink=[434,438,442,446,450,454,500].map((at,i)=>({
+export const ink=[370,373.33,376.67,380,383.33,386.67,390].map((at,i)=>({
   at,side:i%2?1:-1,lane:(i%2?1:-1)*(i===4?.13:.205),drop:i===2||i===5?.24:.151,radius:.085,
 }));
 
@@ -45,7 +45,7 @@ export function coaching(b){
     if(g.side)sway-=g.side*demo;
     else duck=Math.max(duck,demo);
   }
-  let shield=hold(b,425,427.6,429,431);
+  let shield=hold(b,361,363.6,365,367);
   for(const shot of ink)shield=Math.max(shield,hold(b,shot.at-3,shot.at-2,shot.at+.15,shot.at+1.2));
   let catchSide=0;
   // Leave the flaps, wiggles and sung circles intact. For the other
@@ -115,9 +115,22 @@ export function ride(){
   return {reset,tick};
 }
 
-export function reachGate(g,b,eye,base){
-  const t=clamp((b-g.at+5)/5),over=ramp(b,g.at-.65,g.at+1.15);
-  return {x:base.x*t+(g.side||0)*(.30+.18*Math.sin(5*t+.9)+.22*over),
-    y:base.y*t+.07-.1*t+.45*over,
-    z:Math.min(eye.z-.52,-2.5+(base.z+1.97)*t),scale:ramp(t,0,.23)*(1-over)};
+// A red snapper presents its flank above Bop, then a full-sized one
+// crosses the child's lane. Even a missed dip clears the moving headset.
+// The blue tang keeps to one shoulder, cueing a lean instead.
+export function crossingFish(g,b,eye,base){
+  const t=b-g.at,side=g.side||1,under=!g.side;
+  const u=clamp((t+5)/5),out=ramp(t,-.86,1.5);
+  const length=(under?.66:.48)*hold(t,-5,-3.7,1.24,2.05);
+  const z=-2.6+(base.z+1.76)*u+out*1.62;
+  const x=base.x*u+side*(under?.48*(u-1)+.42*out:.37+.26*out);
+  const y=(base.y+(under?.03:-.18))*u+(under?.73:.03)*out+.036*Math.sin(6*u);
+  const gap=HEAD_GAP+fishRadius(length);
+  const along=(under?x-eye.x:y-eye.y)**2+(z-eye.z)**2;
+  const residual=gap*gap-along;
+  const clearance=Math.sqrt(.5*(residual+Math.hypot(residual,.018)));
+  const move=ramp(residual,-.15,0);
+  return {x:under?x:x+side*Math.max(0,clearance-side*(x-eye.x))*move,
+    y:under?y+Math.max(0,clearance-y+eye.y)*move:y,z,length,
+    yaw:under?-.97+.83*u:-1.57+side*(.47-.32*u)};
 }

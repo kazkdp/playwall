@@ -3,7 +3,6 @@ import {
   PlaneGeometry, IcosahedronGeometry, BoxGeometry, CylinderGeometry,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ramp } from './chart.js';
 import { mesh, painted, oval, stencil, finish, lathe } from './toys.js';
 
 // One vertex-painted reef. The bend attribute lets just the kelp
@@ -148,68 +147,28 @@ export function garden(root,time,w,h,journey,passage,glow,drive){
     rock(x+side*.28*k,y-.74*k,z-.14*k,1.04*k,1.02*k,.71*k,0x143554);
     rock(x,y-.32*k,z,.79*k,.59*k,.64*k,0x146171);
     rock(x-side*.42*k,y-.57*k,z+.28*k,.47*k,.33*k,.41*k,0x137976);
-    for(let j=0;j<8;j++){
-      const a=j/7;
+    for(let j=0;j<4;j++){
+      const a=j/3;
       leaf(x+side*(a-.39)*k,y-.01*k,z-.24*k,(.51+random()*1.06)*k,
         [0x089c95,0x17b89b,0x43c789,0x137f94][j%4],side*(.5-.97*a));
     }
-    if(species==='fan'||species==='shelf'){
-      staghorn(x-side*.19*k,y,z+.24*k,k*(species==='fan'?1.07:.68),species==='fan'?0xff5264:0xff9756);
-      for(let j=0;j<6;j++)plate(x-side*(.41+.09*random())*k,y+k*(.13-.117*j),z+.46*k,
+    if(species==='shelf'){
+      staghorn(x-side*.19*k,y,z+.24*k,k*.76,0xff9756);
+      for(let j=0;j<3;j++)plate(x-side*(.41+.09*random())*k,y+k*(.13-.117*j),z+.46*k,
         k*(.21+random()*.29),side*(.10-random()*.39),j%2?0xfb636b:0xff9233);
     }else{
-      for(let j=0;j<7;j++){
-        const a=j/6;
+      for(let j=0;j<4;j++){
+        const a=j/3;
         sponge(x+side*(a-.51)*k,y-.07*k,z+.25*k,k*(.45+.78*random()),j%2?0xf44964:0xff823a);
       }
     }
-    if(depth>2)return;
-    const xx=x-side*.36*k,yy=y-.27*k,zz=z+.59*k;
-    for(let j=-6;j<=6;j++){
-      const r=k*(.15+random()*.25),a=j*.21;
-      part(oval(k*.04,r,k*.039,6),0x6a43c3,xx,yy,zz,a);
-      part(oval(.048*k,.048*k,.048*k,6),j%2?0x45ffe4:0xffcb97,xx-r*Math.sin(a),yy+r*Math.cos(a),zz);
-    }
   }
-  outcrop(-1,.51,.03,.045,.35,'sponge');
-  outcrop(-1,1.43,.57,.29,.51,'fan');
-  outcrop(-1,2.94,.94,.14,.93,'shelf');
-  outcrop(1,.72,.13,.24,.49,'shelf');
-  outcrop(1,1.98,.81,.09,.62,'sponge');
-  outcrop(1,3.15,2.15,.38,.79,'sponge');
-  // A few small curls at the edge of the upper-left canopy.
-  for(let i=0;i<9;i++){
-    const x=-.51*w-i*.09;
-    rock(x,h*.90,-1.15,.22,.19,.27,0x125775);
-    leaf(x,h*.82,-1.09,.15+.29*random(),i%2?0x1bbe9a:0x098e83,3.3+.33*random());
-  }
-  // Crevice in the right shelf. A tiny hermit crab peers out behind the lip.
-  const cx=.395*w,cy=-h*.51+.13*unit,cz=-.36;
-  part(oval(.061,.044,.045,10),0xe65032,cx,cy,cz);
-  part(oval(.044,.057,.052,10),0xf5a349,cx+.024,cy+.024,cz-.034);
-  for(const s of [-1,1]){
-    part(oval(.024,.023,.025,8),0xfe6347,cx+s*.071,cy-.007,cz+.02);
-    part(oval(.013,.027,.013,8),0xffc561,cx+s*.021,cy+.037,cz+.019);
-    part(oval(.012,.015,.013,8),0x101e41,cx+s*.021,cy+.053,cz+.027);
-    part(oval(.004,.004,.004,6),0xffffff,cx+s*.02,cy+.061,cz+.036);
-  }
-  // Five-armed sea stars and small banks of tumbled stones on the sand.
-  const sand=(x,z)=>-h*.52-.04+.049*z+.049*Math.sin(4*x+3*z)+.029*Math.cos(5*z+1.6*x)
-    +.12*ramp(Math.abs(x+.22*Math.sin(2*z)),.2,1);
-  for(const s of [-1,1]){
-    for(let j=0;j<12;j++){
-      const z=-.48-2.15*random(),x=s*(.32*w-.35*z+.21*(random()-.5));
-      const radius=.018+.055*random();
-      part(oval(radius,.59*radius,.78*radius,6),j%2?0x2f949a:0x75bcad,x,sand(x,z),z);
-    }
-    const x=s*.29*w,z=s>0?-.90:-.51,y=sand(x,z)+.021;
-    for(let j=0;j<5;j++){
-      const a=j*Math.PI*.4;
-      const arm=oval(.025,.019,.064,8).rotateY(a).rotateX(.39);
-      part(arm,0xff6636,x+.049*Math.sin(a),y-.019*Math.cos(a),z+.045*Math.cos(a));
-      part(oval(.009,.007,.01,6),0xffdf63,x+.038*Math.sin(a),y+.016-.014*Math.cos(a),z+.035*Math.cos(a));
-    }
-  }
+  // Keep warm colour at the edges. Leave the centre of the sand and
+  // the entire upper opening available for moving targets.
+  outcrop(-1,.68,.15,.04,.32,'sponge');
+  outcrop(-1,2.94,1.33,.07,.68,'shelf');
+  outcrop(1,.94,.29,.09,.4,'shelf');
+  outcrop(1,3.15,2.22,.25,.68,'sponge');
   const geo=mergeGeometries(pieces);
   mesh(root,geo,new ShaderMaterial({
     side:DoubleSide,vertexColors:true,...stencil,uniforms:{time,journey,passage,glow,drive},
@@ -243,11 +202,11 @@ export function garden(root,time,w,h,journey,passage,glow,drive){
         float shaft=.5+.5*sin(3.*p.x-1.3*p.y+time*.21);
         base*=.79+.22*shaft+.086*sin(4.*p.x+3.*p.z);
         float fog=depth*.75;
-        if(layer>1.5)fog=mix(.98,.40,smoothstep(.48,1.66,journey));
+        if(layer>1.5)fog=mix(.98,.76,smoothstep(.48,1.66,journey));
         tint=mix(base,haze,fog)*mix(vec3(1.),vec3(.17,.36,.61),passage);
         float pulse=mix(glow.x,glow.y,smoothstep(-.23,.23,p.x));
         float tip=smoothstep(.35,.92,max(color.r,color.g));
-        tint+=tip*(pulse+.19*passage)*mix(vec3(.19,1.,.79),vec3(1.,.17,.52),color.r)
+        tint+=tip*(.47*pulse+.12*passage)*mix(vec3(.19,1.,.79),vec3(1.,.17,.52),color.r)
           *(.66+.34*sin(9.*p.y-7.*time+5.*p.x));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,

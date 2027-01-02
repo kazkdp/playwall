@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3,Group,Euler} from 'three';
-import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,sections,cueAt,directions,END,chorusBeat,turnOut,turnHome,canSpeak} from './chart.js';
+import {ramp,tempo,beatMap,bubbles,fish,calls,events,phraseAt,sections,cueAt,directions,END,chorusBeat,turns,canSpeak} from './chart.js';
 import {transport,watchVisibility} from './transport.js';
 import {pose} from './poses.js';
-import {pops,melody} from './groove.js';
+import {pops} from './groove.js';
 import {fishSpine,fishGirth,fishTurn,highFive,tracker,sample,contact,leaned,placement,fishAt,bubbleAt,fishLength,fishRadius,HEAD_GAP,reachProfile,offerPalm,salute,greet,tryPop} from './score.js';
 
 const base={x:0,y:.12,z:1.6};
@@ -17,7 +17,7 @@ test('132 bars, sixteen sections, warning and response time before each pass',()
   assert.equal(tempo.seconds(END),264);
   assert.deepEqual(sections.map(s=>s.beat),[0,24,56,104,136,168,184,224,272,288,320,360,392,424,456,520]);
   assert.deepEqual(sections.map(s=>phraseAt(s.beat).section),
-    ['intro','chorus1','swim','bubbles','current','stream','fish','chorus2','wreck','deep','shark','whale','combination','crab','finalchorus','finale']);
+    ['intro','chorus1','swim','bubbles','current','stream','fish','chorus2','crossing','deep','shark','crab','whale','combination','finalchorus','finale']);
   for(let i=1;i<events.length;i++)assert.ok(events[i].start>=events[i-1].start);
   for(const e of fish){
     assert.ok(e.start<e.warn&&e.end<=END);
@@ -56,7 +56,7 @@ test('interactive pop buffers are finite, bounded and independent of any backing
     assert.ok(data.some(x=>Math.abs(x)>.15));
   }
 });
-test('reachable targets launch inside before arrival, clear the eyes, and drift past misses',()=>{
+test('reachable targets launch inside before arrival, clear the eyes, and lift away on misses',()=>{
   assert.equal(bubbles[0].start,88);near(bubbles[0].settle,112);
   for(const e of bubbles){
     assert.ok(e.start>=0&&e.start<e.arrival&&e.end<END);
@@ -64,7 +64,7 @@ test('reachable targets launch inside before arrival, clear the eyes, and drift 
     const p=bubbleAt({},e,e.arrival,base,base);
     near(p.z,base.z-e.reach,e.free?.01:1e-6);near(p.x,e.lane);near(p.y,base.y-e.drop,e.free?.01:1e-6);
     const end=bubbleAt({},e,e.end,base,base);
-    if(e.rescue)near(end.z,p.z,.02);else assert.ok(end.z>base.z&&end.y>p.y);
+    if(e.rescue)near(end.z,p.z,.02);else assert.ok(end.z>p.z&&end.y>p.y);
     for(let b=e.arrival;b<e.end;b+=.025){
       bubbleAt(p,e,b,base,base);
       assert.ok(Math.hypot(p.x,p.y-base.y,p.z-base.z)>=e.radius+.21-1e-5);
@@ -217,7 +217,7 @@ test('released music covers all 132 bars and voice lines fit the cue windows',()
   }
   near(duration('swim-swim-zoom'),tempo.duration);
   near(duration('bop-zoom'),27);
-  assert.equal(calls.find(c=>c.start===370).voice,'freeze');
+  assert.equal(calls.find(c=>c.start===402).voice,'freeze');
   assert.equal(calls.at(-1).voice,'five');
   assert.deepEqual(calls.map(c=>c.voice),['watch','friend','fish','phew','whisper','freeze','help','five']);
   for(const c of calls){
@@ -230,15 +230,12 @@ test('released music covers all 132 bars and voice lines fit the cue windows',()
     assert.ok(gap>=calls[k-1].duration);
   }
 });
-test('a two-hand chord survives out-of-order pops, and replay resets the phrase',()=>{
-  const tune=melody(),pair=bubbles.filter(e=>e.pattern==='wall'&&e.arrival===120.5);
-  assert.equal(tune.hit(70,bubbles[0]),0);
-  assert.equal(tune.hit(74,bubbles[3]),1);
-  assert.equal(tune.hit(87,pair[1]),0);
-  tune.hit(87.1,bubbles[6]);
-  assert.equal(tune.hit(87.4,pair[0]),7);
-  tune.reset();
-  assert.equal(tune.hit(87,pair[0]),0);
+test('the crab gets the instrumental immediately after the shark, before the freeze',()=>{
+  const shark=sections.find(s=>s.name==='shark'),crab=sections.find(s=>s.name==='crab');
+  assert.equal(crab.beat,shark.until);
+  assert.equal(crab.until,sections.find(s=>s.name==='whale').beat);
+  assert.ok(ink.every(e=>e.at-3>=crab.beat&&e.at+1.25<crab.until));
+  assert.ok(canSpeak(crab.beat,crab.end-crab.start));
 });
 test('fish warning leads four leans without competing bubble targets',()=>{
   assert.deepEqual(fish.map(f=>f.arrival/2),[98,102,106,107,110]);
@@ -363,10 +360,10 @@ test('soles stay planted during the opening, swim, demonstration and dodge. Turn
       assert.ok(pos.y>=-1e-7&&pos.y*1.332<=26);
       near(foot.rotation.x,0);
       if(pos.y<1e-6)grounded++;
-      if(b>=turnOut[1]&&b<=turnHome[0]||b>=314&&b<=389){near(pos.x,-s*46);near(pos.z,0);}
+      if(b>=23&&b<=421||b>=456&&b<=516){near(pos.x,-s*46);near(pos.z,0);}
     }
     assert.ok(grounded>0);
-    if(b<=turnOut[0]||b>=turnOut[1]&&b<=turnHome[0]||b>=turnHome[1]&&b<=310||b>=314&&b<=389||b>=392)assert.equal(grounded,2);
+    if(!turns.some(([a,z])=>b>a&&b<z))assert.equal(grounded,2);
   }
 });
 test('reach adapts to eye height and short or narrow rooms without overhead or floor targets',()=>{
@@ -682,7 +679,7 @@ test('fingertip and palm contacts use separate swept radii and share the latch',
 test('Bop holds his freeze between the signal and slip, even with tracking noise',()=>{
   const d=rig(),v=new Vector3();
   function capture(local){
-    pose(d,360+local,180+local/2,{act:direction('whale',local),yaw:.24*Math.sin(local),pitch:.36});
+    pose(d,392+local,196+local/2,{act:direction('whale',local),yaw:.24*Math.sin(local),pitch:.36});
     return [d.body,d.head,...d.sides.map(a=>a.hand)].flatMap(o=>[...o.getWorldPosition(v).toArray(),...o.getWorldDirection(v).toArray()]);
   }
   const held=capture(13);
@@ -705,14 +702,19 @@ test('reversed and forward swept segments can burst several films in one frame',
   }
 });
 
-test('eight free targets are simultaneously reachable and can be taken in arbitrary order',()=>{
-  for(const key of ['wall','sneeze','stream']){
+test('each bubble gets its own launch, late reach and clear exit',()=>{
+  for(const key of ['wall','stream','sneeze']){
     const group=bubbles.filter(e=>e.pattern===key);
     assert.equal(group.length,8);
-    for(const s of [-1,1])assert.equal(group.filter(e=>e.side===s).length,4);
     const h=tracker();
-    for(const [i,k] of [6,4,5,7,1,2,0,3].entries()){
-      const e=group[k],b=e.settle+i*1.09;
+    for(const [i,e] of group.entries()){
+      if(i){
+        const prev=group[i-1];
+        near(e.start-prev.start,2);near(e.settle-prev.settle,2);
+        assert.notEqual(e.side,prev.side);
+        assert.ok(e.settle>prev.until);
+      }
+      const b=e.arrival+1;
       const p=bubbleAt({},e,b,base,base,reachProfile(base,room));
       assert.ok(b<e.until&&p.z>0);
       sample(h,{...p,z:p.z+.12},.02,0,.12);sample(h,p,.02,0,.12);
@@ -738,17 +740,20 @@ test('yellow follower clears the first fish from the reef through both shoulder 
   }
 });
 
-test('three free groups have broad play windows and eight distinct slots each',()=>{
+test('popping each target immediately still leaves a full round of activity',()=>{
   assert.equal(bubbles.length,26);
-  for(const start of [60,84,197]){
-    const active=bubbles.filter(e=>e.settle===start*2);
+  for(const t of [60,84,212.5]){
+    const active=bubbles.filter(e=>!e.rescue&&e.settle>=t*2&&e.settle<(t+8)*2);
     assert.equal(active.length,8);
-    assert.ok(active.every(e=>e.until-e.settle>=10));
-    assert.equal(new Set(active.map(e=>e.lane+','+e.drop)).size,8);
+    near(active.at(-1).arrival-active[0].arrival,14);
+    for(let b=t*2;b<(t+7)*2;b+=.05){
+      assert.ok(active.filter(e=>e.start<=b&&b<=e.until).length<=2);
+      assert.ok(active.some(e=>b>=e.start&&b<=e.arrival));
+    }
   }
 });
 
-import {stars,ink,gates,lessons,gateCheck,flight,touched,reachGate,ride,glides} from './route.js';
+import {stars,ink,gates,lessons,gateCheck,flight,touched,crossingFish,ride,glides} from './route.js';
 
 test('Bop models each new response before the first approach',()=>{
   const d=rig(),v=new Vector3();
@@ -771,7 +776,7 @@ test('Bop models each new response before the first approach',()=>{
   assert.ok(d.head.getWorldPosition(v).x*fish[0].side<-90);
 });
 
-test('ship and chase recognise short sustained movements, ignore jitter, lost reference and the wrong side',()=>{
+test('crossing and chase recognise short sustained movements, ignore jitter, lost reference and the wrong side',()=>{
   for(const g of gates){
     for(const amplitude of [.003,.072,-.15]){
       const run={};
@@ -783,7 +788,8 @@ test('ship and chase recognise short sustained movements, ignore jitter, lost re
           else p.y-=amplitude;
         }
         hit||=gateCheck(run,g,b,p,1/72);
-        assert.ok(reachGate(g,b,p,base).z<=p.z-.52);
+        const f=crossingFish(g,b,p,base);
+        assert.ok(Math.hypot(f.x-p.x,f.y-p.y,f.z-p.z)>=HEAD_GAP+fishRadius(f.length));
       }
       assert.equal(hit,amplitude===.072);
     }
@@ -836,7 +842,55 @@ test('one-handed glide boosts once after a pull, never for passive contact or ac
 
 test('every active lane is clear of the freeze and both spoken rescue prompts',()=>{
   for(const c of calls.filter(c=>['freeze','friend','help'].includes(c.voice))){
-    const until=c.voice==='freeze'?388:c.start+c.duration*2;
+    const until=c.voice==='freeze'?420:c.start+c.duration*2;
     for(const e of [...stars,...ink,...gates])assert.ok(e.at+1.25<c.start||e.at-3>until);
+  }
+});
+
+test('the swimmer faces the course, turns to ask for help and comes home for the high-five',()=>{
+  const d=rig(),v=new Vector3();
+  for(const b of [-1,9,24,52,108,122,189,237,276,320,365,396,430,448,462,509,520,528]){
+    pose(d,b,b/2,{});
+    const forward=b>=23&&b<=421||b>=456&&b<=516;
+    near(d.base.getWorldDirection(v).z,forward?-1:1);
+  }
+});
+
+test('faster light strokes move the reef farther at the same song time, and rest lets it coast',()=>{
+  function distance(hz,cadence){
+    const swim=currents(),hand=tracker();
+    for(let i=0;i<6*hz;i++){
+      const t=i/hz;
+      sample(hand,{x:.15,y:-.14,z:1+.12*Math.sin(t*cadence*2*Math.PI)},1/hz,0,0);
+      swim.tick([hand],t*2,t,1/hz);
+      swim.advance(1/hz,true,0,false);
+    }
+    const {speed,travel}=swim.flow;
+    assert.ok(speed>=.26&&speed<2.8);
+    for(let i=0;i<2*hz;i++){swim.coast(1/hz);swim.advance(1/hz,false,0,false);}
+    assert.ok(swim.flow.speed<.01);
+    const stopped=swim.flow.travel;
+    swim.clear(true);near(swim.flow.travel,stopped);
+    swim.clear();near(swim.flow.travel,0);
+    return travel;
+  }
+  for(const hz of [60,72,90]){
+    const idle=distance(hz,0),slow=distance(hz,.5),quick=distance(hz,1.3);
+    assert.ok(slow>1.5*idle&&quick>2*slow);
+    near(quick,distance(90,1.3),.4);
+  }
+});
+
+test('a crossing fish clears the full moving head even if the player ignores Bop',()=>{
+  for(const z of [.55,.9,1.6,2.5])for(const g of gates){
+    const origin={...base,z};
+    for(let t=-5;t<2.05;t+=.023){
+      for(const dy of [-.2,0,.16]){
+        const eye={x:.22*Math.cos(3*t),y:base.y+dy,z:z+.21*Math.sin(t*2)};
+        const f=crossingFish(g,g.at+t,eye,origin);
+        assert.ok(Math.hypot(f.x-eye.x,f.y-eye.y,f.z-eye.z)>=HEAD_GAP+fishRadius(f.length)-1e-6);
+        if(!g.side&&Math.abs(f.z-eye.z)<.25)assert.ok(f.y>eye.y);
+      }
+    }
   }
 });

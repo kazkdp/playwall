@@ -37,7 +37,7 @@ function pearls(parent,pane){
   const m=new Object3D();
   return (b,eye,nose,whale,tunnel=false)=>{
     if(tunnel){
-      for(let i=0;i<80;i++){
+      for(let i=0;i<32;i++){
         const u=(b*.29+(i%8)*.125)%1,a=i*2.4+.19*b;
         const radius=.47+.33*u;
         m.position.set(Math.cos(a)*radius+eye.x*u,Math.sin(a)*radius+(eye.y-.15)*u,
@@ -45,7 +45,7 @@ function pearls(parent,pane){
         m.scale.setScalar((.035+.038*(i%3))*Math.sin(u*Math.PI)*hold(b,0,1,6,8));
         m.updateMatrix();pool.setMatrixAt(i,m.matrix);
       }
-      pool.visible=true;pool.count=80;pool.instanceMatrix.needsUpdate=true;
+      pool.visible=true;pool.count=32;pool.instanceMatrix.needsUpdate=true;
       return;
     }
     if(b<0){pool.visible=false;return;}
@@ -62,7 +62,7 @@ function pearls(parent,pane){
         m.updateMatrix();pool.setMatrixAt(count++,m.matrix);
       }
     }
-    for(let i=0;i<(whale?80:38);i++){
+    for(let i=0;i<(whale?24:16);i++){
       const a=i*2.4;
       const sleepy=i<10&&whale&&b>6&&b<13;
       const t=sleepy?((b-6)*.28+.19*i)%1:(b-spray-(i%8)*.113)/4.32;
@@ -118,7 +118,7 @@ function channel(parent){
   return (b,current)=>{
     if(b<0){walls.visible=false;return;}
     const close=ramp(b,26,32)*(1-ramp(b,36,40));
-    const drive=.76*(b-6)+current.travel;
+    const drive=current.travel;
     const join=hold(b,26,29,36,40);
     const progress=hold(b,3,8,32,36);
     let count=0;
@@ -162,16 +162,16 @@ export function deepWater(level,pane,w,h,sound){
     const fin=name==='deep'&&local>=28;
     const chase=name==='shark',quiet=name==='whale';
     const retreat=name==='combination'&&local<11.9;
-    const party=name==='finalchorus'||name==='finale'||name==='crab'&&local>27;
+    const party=name==='finalchorus'||name==='finale'||name==='combination'&&local>29;
     const b=fin?local-32:retreat?local+32:local;
     state.moved=quiet&&freeze.tick(b,eye,input.hands,dt);
     const act=chase||quiet||retreat?direction(chase?'shark':'whale',b,state.moved,weights):null;
-    shark.root.visible=fin||chase||quiet&&b<.8;
+    shark.root.visible=fin||chase||name==='crab'&&b<.8;
     whale.root.visible=quiet||retreat||party;
     if(!quiet)freeze.reset();
     ring(null);
     if(shark.root.visible){
-      const k=quiet?b+40:b;
+      const k=chase||fin?b:b+40;
       progress=pursuit(progress,input.current.energy,dt);
       sharkPath(position,k,progress);
       rocks(k,input.current);
