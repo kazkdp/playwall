@@ -15,7 +15,9 @@ export function fern(layout,start,end){
   curl(f);
   return f;
 }
-export const unrolled=f=>f.length*(.1+.9*f.shown);
+// Keep the curl beyond the waiting scout’s cap, even in a short pair.
+const stem=f=>Math.max(.056,f.length*.1);
+export const unrolled=f=>stem(f)+(f.length-stem(f))*f.shown;
 // Walk along the stem. Past the unrolled part, the bend tightens into a coil.
 function curl(f){
   const u=unrolled(f),d=f.length/steps,n=steps/last;
@@ -48,7 +50,7 @@ const hum=(f,h)=>{
 // Where the acorn hangs from the tip, before it drops into its dish.
 const dangle=(f,out)=>out.copy(f.x[last]).add(a.set(f.side*(.046+.026*f.shown),-.012+.05*ease(f.shown*6-5),.02*f.shown));
 export function unroll(s,dt){
-  const f=s.track.fern,c=f.acorn,span=f.length*.9;
+  const f=s.track.fern,c=f.acorn,span=f.length-stem(f);
   f.wave+=dt;
   let drive=0,touched=false,near=0;
   for(const h of s.palms){

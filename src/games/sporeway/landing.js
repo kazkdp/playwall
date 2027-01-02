@@ -125,7 +125,7 @@ function platform(s,a,best){
   return best===before?best:Math.min(best,.06);
 }
 export function findLanding(s,a){
-  const {paths:edges,chain,pieces}=s.track;
+  const {edges,chain,pieces}=s.track;
   let best=Infinity;
   a.drop=null;
   best=platform(s,a,best);
@@ -143,7 +143,7 @@ export function findLanding(s,a){
     }
   };
   for(const e of edges){
-    if(e.kind==='path'&&a.drop&&(a.drop===s.track.entry&&a.p.z<=s.layout.sill||a.drop===s.track.exit&&a.p.z>=s.layout.depth-s.layout.sill))continue;
+
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
     else if(e.live&&['frond','draw','ladder','lantern','ice','chimes','arch','prism','dew'].includes(e.kind))walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }

@@ -121,7 +121,7 @@ function together(name,row,seed,look){
     if(kind==='vine')return {vine:{look:pods.includes(look)?look:pick(pods)}};
     return {[kind]:true};
   });
-  return {name,parts,row,cast,count:5+Math.floor(rand()*3),colour:pick(colours),rise:(rand()-.5)*.12};
+  return {name,parts,row,cast,count:5+Math.floor(rand()*3),colour:pick(colours)};
 }
 export const levels=solos.flatMap(d=>{
   const i=interludes.findIndex(([after])=>d.name===after);

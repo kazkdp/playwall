@@ -159,7 +159,11 @@ function join(s,q){
   rebase(s,parts);
   for(const h of s.palms)if(h.held&&parts.includes(h.held))h.buzz?.(.6,48);
   s.emit('click',p,c.clicks++);
-  if(bottom(parts)&&top(parts)){c.joined=true;s.emit('lean',c.cord.pos)}
+  if(bottom(parts)&&top(parts)){
+    c.joined=true;s.emit('lean',c.cord.pos);
+    // Release the seated ends. Pulling one back off needs a fresh grip.
+    for(const h of s.palms)if(parts.includes(h.held))drop(h);
+  }
 }
 // The cord is all the way out, so the bridge is as tight as it gets.
 function tighten(s){
@@ -338,7 +342,7 @@ export function link(s,dt){
   let ends=sockets(c);
   for(const h of s.palms){
     if(h.held===c.cord)continue;
-    if(h.press&&!h.held&&!h.passenger&&!h.locked)grab(s,c,h);
+    if(!c.closed&&h.press&&!h.held&&!h.passenger&&!h.locked)grab(s,c,h);
     if(!h.held)continue;
     const p=h.held;
     if(p.recover){p.recover=false;rebase(s,component(p))}
@@ -399,8 +403,16 @@ export function link(s,dt){
   for(const q of ends){
     // Shorter spans can swing a free tail past a socket during pickup.
     // While carrying one loose piece by its tip, offer that tip first.
-    if(!q.from.link[0]&&!q.from.link[1]&&q.to.peg&&
-      s.palms.some(h=>h.held===q.from&&Math.abs(h.node-q.end*last)>last*.72))continue;
+    if(s.palms.some(h=>{
+      const p=h.held;
+      if(!p?.link||p.link[0]||p.link[1])return false;
+      const from=p===q.from;
+      if(!from&&p!==q.to.p)return false;
+      const node=(from?q.end:q.to.end)*last;
+      if(Math.abs(h.node-node)>last*.72)return true;
+      const target=from?socketPoint(q.to):tip(q.from,q.end);
+      return Math.abs(h.node-node)<=2&&h.contact.distanceTo(target)>.075;
+    }))continue;
     const d=tip(q.from,q.end).distanceTo(socketPoint(q.to));
     if(d<near){near=d;best=q}
   }

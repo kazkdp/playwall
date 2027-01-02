@@ -11,10 +11,9 @@ const at=V();
 function phase(s,name){s.phase=name;s.elapsed=0}
 
 export function docksFor(l,track){
-  track.entry=entry(l,track.lead?.start??track.nodes[0]);
-  if(track.lead)track.entry.b=track.lead.a;
-  const start=track.trail?.end??track.nodes.at(-1),length=l.sill;
-  track.exit={kind:'exit',a:track.trail?.b??track.last,b:-2,start,end:V(l.x,l.y,l.depth),length};
+  track.entry=entry(l,track.nodes[0]);
+  const start=track.nodes.at(-1),length=l.sill;
+  track.exit={kind:'exit',a:track.last,b:-2,start,end:V(l.x,l.y,l.depth),length};
 }
 
 export function embark(s){
