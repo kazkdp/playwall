@@ -1,6 +1,8 @@
+import { Mesh } from 'three';
 // The room furniture of the Lily Ocean. All detail, even underneath, is
 // part of the same indexed surface per object. Metres from each socket.
 import { Clay,TAU,group,paint } from './craft.js';
+import { widthAt,center,height } from './berths.js';
 import { film } from './film.js';
 import { V,ease } from './layout.js';
 import { blend,GREEN,BRASS,PETAL,LAMP,CUT } from './joinery.js';
@@ -12,6 +14,38 @@ const {sin,cos,abs,PI}=Math;
 
 // A continuous rolled edge, from a level, veined pad round to its fluted
 // belly. Only the tendrils and dew move. Never displace the walking lane.
+function island(l){
+  const g=new Clay();
+  // The rim curls over into the underside, with a rib down the keel.
+  const section=[[-1,-.006,0xe58545],[-1,0,0xfacd5d],[-.94,0,0xa8d95a],[-.48,0,0x61b875],
+    [0,0,0x93c965],[.48,0,0x61b875],[.94,0,0xa8d95a],[1,0,0xfacd5d],[1,-.006,0xe58545],
+    [.94,-.016,0x812340],[.33,-.033,0xbc4562],[0,-.042,0xffac50],[-.33,-.033,0xbc4562],[-.94,-.016,0x812340]];
+  const rows=[0,0,.025,.05,.075,.1,.13,.15,.175,.2,.225,.25,.275,.3,.325,.34,.35,.375,.4,.4];
+  g.grid(section.length,rows.length-1,(u,v,i,j)=>{
+    const [x,y,color]=section[i],d=rows[j],end=!j||j===rows.length-1;
+    g.tag=y<-.012?23:y<0||abs(x)===1?22:21;
+    g.vertex(center(l,d)-l.x+(end?0:x*widthAt(l.dock,d)),height(l,d)-l.y+(end?-.009:y),
+      .2-d,color,.91+.09*cos(48*d));
+  });
+  return g.geometry();
+}
+function padMaterial(u){
+  return paint(u,'','if(part==24.)p.y+=.0025*sin(clock*1.7+position.z*24.);',`
+    float kind=floor(id+.5),day=1.-.6*night;
+    vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
+    if(kind==21.){
+      float a=abs(local.x)*36.+sin(local.z*18.)*.6;
+      float vein=sin(2.7*a+local.z*68.);
+      float mid=exp(-abs(local.x)*260.);
+      float wear=hash(floor(local.xz*610.));
+      c*=.98+.055*vein+.035*sin(a*8.+local.z*210.);
+      c+=vec3(.32,.19,.05)*(mid+.15*pow(max(0.,vein),12.)+.4*step(.973,wear)*day);
+      c+=vec3(.04,.09,.09)*pow(max(0.,dot(normalize(n+vec3(.1*vein,0.,.08*cos(a))),sun)),8.);
+    }else if(kind==10.)c=pigment*(1.+.5*night);
+    else if(kind==22.)c+=pigment*.30;
+    else if(kind==23.)c+=pigment*(.3+.24*pow(.5+.5*sin(local.z*82.+abs(local.x)*33.),3.));
+  `);
+}
 function pad(parent,u,{width,depth}){
   const g=new Clay(),X=width/2,Z=depth/2,r=Math.min(X*.34,Z*.49);
   const outline=(a,k,y)=>{
@@ -39,21 +73,7 @@ function pad(parent,u,{width,depth}){
     for(let i=0;i<3;i++)blade(g,V(x,-.019,z),side*(1+i*.48),.039+.014*i,.012,0x58ac74,{rise:.13,fall:.65,tag:24});
     g.tag=LAMP;g.bean(x,-.027,z,.007,.012,.007,0xffbd42,6,4);
   }
-  const mat=paint(u,'','if(part==24.)p.y+=.0025*sin(clock*1.7+position.z*24.);',`
-    float kind=floor(id+.5),day=1.-.6*night;
-    vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
-    if(kind==21.){
-      float a=abs(local.x)*36.+sin(local.z*18.)*.6;
-      float vein=sin(2.7*a+local.z*68.);
-      float mid=exp(-abs(local.x)*260.);
-      float wear=hash(floor(local.xz*610.));
-      c*=.98+.055*vein+.035*sin(a*8.+local.z*210.);
-      c+=vec3(.32,.19,.05)*(mid+.15*pow(max(0.,vein),12.)+.4*step(.973,wear)*day);
-      c+=vec3(.04,.09,.09)*pow(max(0.,dot(normalize(n+vec3(.1*vein,0.,.08*cos(a))),sun)),8.);
-    }else if(kind==10.)c=pigment*(1.+.5*night);
-    else if(kind==22.)c+=pigment*.30;
-    else if(kind==23.)c+=pigment*(.3+.24*pow(.5+.5*sin(local.z*82.+abs(local.x)*33.),3.));
-  `);
+  const mat=padMaterial(u);
   return g.mesh(parent,mat);
 }
 
@@ -153,6 +173,9 @@ function ship(parent,u){
   // Lower the rail at the gangway, on either tack.
   for(let i=0;i<g.parts.length;i++)if(!g.parts[i]&&abs(g.pos[i*3+2]+.09)<.055&&g.pos[i*3+1]>.001)
     g.pos[i*3+1]*=.08;
+  // Curl the last few centimetres back over the stern. The gangway
+  // stays centred on the hatch even with only 48 cm behind the joint.
+  for(let j=2;j<g.pos.length;j+=3)if(g.pos[j]<-.18)g.pos[j]=-.18+.69*(g.pos[j]+.18);
   const fog={value:0},gang={value:V()};
   const mat=paint({...u,fog,gang},'uniform vec3 gang;',
     `if(part==11.)p.x*=gang.x;
@@ -194,9 +217,17 @@ export function harbour(root,u){
   return s=>{
     const l=s.layout,next=styles[s.world.map];
     if(!style){
-      style=next;room=style.pad(stage,u,s.roomLeaf);room.name='Room dock';
+      style=next;
       sail=style.ship(stage,u);latch=style.door(stage,u);
       wall=style.pad(stage,u,s.wallLeaf);wall.name='Wall dock';
+    }
+    if(room?.userData.dock!==l.dock){
+      if(!room){
+        room=new Mesh(island(l),padMaterial(u));room.name='Room dock';stage.add(room);
+      }else{
+        room.geometry.dispose();room.geometry=island(l);
+      }
+      room.userData.dock=l.dock;
     }
     room.position.set(l.x,l.y,l.sill-l.roomLength*.5);
     room.scale.setScalar(s.fold);room.visible=s.fold>0;

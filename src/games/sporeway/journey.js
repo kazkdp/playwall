@@ -197,8 +197,8 @@ function home(s,dt){
       at.set(close?q.foot.x:l.x+lane,l.y,aisle+(close?.091:0));
       if(q.wing<0||walkTo(s,a,at,q.speed,dt))q.stage++;
     }else{
-      at.set(l.x+lane,l.y,l.depth+.395);
-      if(walkTo(s,a,at,q.speed,dt)){
+      at.set(l.x+lane,l.y,l.depth+(s.deep?.91:.395));
+      if(walkTo(s,a,at,s.deep&&a.p.z>l.depth+.18?.89:q.speed,dt)){
         a.inside=true;
         const resident=s.world.villages[s.world.map].residents[i];
         if(resident?.ready===Infinity)resident.ready=s.world.time;

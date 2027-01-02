@@ -11,7 +11,7 @@ import { plants,hollowStalk,budHome,budDoor,ladybird,perch,pollen,deck,foothold,
 // Dandelion Meadow. Clocks as big as houses stand against a low sun, over a
 // valley that is silver with down to the skyline. The plants grow up from
 // the real floor and the path runs through at the height of their heads.
-// The travellers leave through a hollow stalk and go home into a great bud,
+// The travellers go home into a hollow stalk or a great bud,
 // which opens a little further for everyone who gets there.
 // Yields between small parts, see woodland.js.
 export function* dandelionMeadow(stage,interior,l,home,u,mask,test){
@@ -68,7 +68,7 @@ export function* dandelionMeadow(stage,interior,l,home,u,mask,test){
       const yaw=float(time,at);
       uniforms.rider.value.set(at.x,at.y,at.z,yaw);
       hinge.rotation.y=1.54*ease(s.door*2);
-    }else flights(s,season%18);
+    }else flights(s,s.reveal===1?season%18:0);
     uniforms.ease.value=+(quality<=.51);
     world.geometry.setDrawRange(0,quality>.66?world.geometry.index.count:quality>.51?most:essential);
   };

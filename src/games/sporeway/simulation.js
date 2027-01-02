@@ -16,7 +16,7 @@ import { glide } from './zip.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather } from './landscape.js';
-import { clear,mingle,vacate } from './berths.js';
+import { clear,mingle,vacate,center,shape,height } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
 import { trouble,trip,claim,saved } from './incidents.js';
@@ -39,6 +39,14 @@ function actor(id,type,entry){
     inset:0,released:false,px:0,pz:0,balance:0,test:0,seed:id*2.399,lock:0,wave:0,failures:0};
 }
 export function start(s,index){
+  if(!index&&s.level===levels.length-1)s.lap++;
+  const trip=s.lap*levels.length+index;
+  s.view=trip%12;
+  s.deep=s.view>=6;
+  const l=s.layout;
+  const flip=l.turned&&l.mirror&&s.level!==undefined&&index===nextLevel(s.level)?-1:1;
+  s.layout={...l,trip,x:l.x*flip,stageX:l.stageX*flip,sign:l.sign*flip};
+  s.layout.dock=shape(s.layout);
   if(s.world.map!==mapFor(index)||!index&&s.level){
     s.world.map=mapFor(index);
     const village=s.world.villages[s.world.map];
@@ -58,7 +66,7 @@ export function start(s,index){
   for(const h of s.palms) h.held=h.passenger=null;
 }
 export function simulation(layout,emit=()=>{},index=0){
-  const s={layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
+  const s={lap:0,layout,emit,world:landscape(),palms:palms(),eye:layout.eye.clone(),residue:0};
   start(s,index);
   return s;
 }
@@ -144,7 +152,7 @@ function touchDown(s,a){
   mode(a,'transfer');a.released=true;a.lock=.22;
   if(isPath(to)){
     a.edge=to;a.u=a.dropU;
-    if(to===s.track.entry||to===s.track.exit)a.inset=a.mark.x-s.layout.x;
+    if(to===s.track.entry||to===s.track.exit)a.inset=a.mark.x-(to===s.track.entry?center(s.layout,s.layout.sill-a.mark.z):s.layout.x);
     a.hover=!free(s,a,a.mark);
   }else a.spot=to;
   return true;
@@ -316,7 +324,11 @@ function wait(s,a,dt){
 const aside=new Set(['done','aboard','palm','pinch','perch','hang','float','taken']);
 function walk(s,a,dt){
   const e=a.edge;
-  if(a.roam){mingle(s,a,dt);return}
+  if(a.roam){
+    mingle(s,a,dt);
+    a.p.y=height(s.layout,s.layout.sill-a.p.z);
+    return;
+  }
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
   if(e===s.track.exit){if(a.age>.03)safe(s,a);return}
   // Touch down where the fingers opened on a broad ledge, then walk
@@ -329,7 +341,7 @@ function walk(s,a,dt){
     // Whoever is nearer the lane goes first, or two side by side would wait
     // for each other for ever.
     if(s.folk.some(b=>b!==a && b.mode==='walk' && b.p.distanceToSquared(target)<.005 &&
-      ((b.roam?Math.abs(b.p.x-s.layout.x):Math.abs(b.inset))-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
+      ((b.roam?Math.abs(b.p.x-center(s.layout,s.layout.sill-b.p.z)):Math.abs(b.inset))-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
     a.inset+=step;a.p.copy(target);a.speed=a.spec.speed;
     a.pace+=Math.abs(step)/a.spec.stride;
     return;
@@ -407,7 +419,10 @@ function walk(s,a,dt){
   const step=back&&!jam?-Math.min(Math.max(0,behind-.004),speed*dt):
     blocked?0:Math.min(Math.max(0,room),a.speed*dt);
   if(back)a.speed=Math.abs(step)/dt;
-  const u=Math.min(1,a.u+step/e.length);
+  // Finish the last stride on the socket itself. A fractional remainder
+  // must not count as a landing a few microns outside the wall leaf.
+  const progress=a.u+step/e.length;
+  const u=progress>=.99999?1:progress;
   if((next===s.track.exit&&left<.09||e===s.track.entry)&&!clear(s,a,place(e,u,target))){
     a.speed=0;return;
   }
@@ -426,7 +441,7 @@ function walk(s,a,dt){
     a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*16);
     a.slope=clamp(ahead.y/ahead.length(),-.72,.72);
   }
-  if(a.u<.99999 || blocked) return;
+  if(a.u<1 || blocked) return;
   if(next){
     a.edge=next;a.u=0;a.wait=0;
   }

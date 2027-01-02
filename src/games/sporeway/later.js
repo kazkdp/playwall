@@ -20,7 +20,7 @@ import { feather } from './plume.js';
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
-  paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
+  paint(u),paint(bridge),ropework(bridge),ropework(bridge,{},undefined,'',KNOTS),leafy(bridge),varnish(bridge),
   hiveSky(u),hiveMaterial(u),responsive(bridge,lacquer).mat,finish(bridge).mat,feather(bridge).mat,
   hollowSky(u),hollowMaterial(u),hollowPlants(u),
   meadowSky(u),meadowMaterial(u),
@@ -32,6 +32,8 @@ export const later=(u,bridge=u)=>[
 // one the wall would ready. They wait on a bare point that never shows.
 export function laterClocks(root,u){
   const bare=new BufferGeometry().setAttribute('position',new BufferAttribute(new Float32Array(3),3));
-  const waiting=new Mesh(bare,clock(u,{},false));
-  waiting.visible=false;root.add(waiting);
+  for(const room of [false,true]){
+    const waiting=new Mesh(bare,clock(u,{},room));
+    waiting.visible=false;root.add(waiting);
+  }
 }

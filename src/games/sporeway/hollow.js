@@ -44,8 +44,8 @@ function* sky(bank,material){
 }
 
 // Bluebell Hollow. A moonlit valley full of bluebells, from flowers the size
-// of a hand to bells as big as houses. The travellers walk out of a bell
-// that has bowed to the ground and go home into the glowing bulb of another.
+// of a hand to bells as big as houses. The travellers go home into a fallen
+// bell or the glowing bulb of another.
 // The glass also cuts through the turf: under the flowers lies a burrow.
 // Yields between small parts, see woodland.js.
 export function* bluebellHollow(stage,interior,l,home,u,mask,test){
