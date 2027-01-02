@@ -16,9 +16,10 @@ import { glide } from './zip.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather } from './landscape.js';
+import { clear,mingle,vacate } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
-import { trouble,trip,claim } from './incidents.js';
+import { trouble,trip,claim,saved } from './incidents.js';
 import { adrift } from './trouble.js';
 import { findLanding,free,isPath,perchPoint,place } from './landing.js';
 
@@ -49,7 +50,7 @@ export function start(s,index){
   docksFor(s.layout,track);
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],track.entry));
   track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
-  for(const e of track.edges)e.sway=track.sway;
+  for(const e of track.paths)e.sway=track.sway;
   Object.assign(s,{def,level:index,track,folk,trouble:trouble(def),clock:0,arrived:0,
     cheer:0,nextHint:7,door:0});
   embark(s);
@@ -61,7 +62,7 @@ export function simulation(layout,emit=()=>{},index=0){
   start(s,index);
   return s;
 }
-function mode(a,name){a.spot=null;a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
+function mode(a,name){if(a.roam)vacate(a);a.spot=null;a.mode=name;a.age=0;a.wait=0;a.hover=false;a.released=false;if(name!=='walk')a.inset=0}
 export function fall(s,a){
   a.push=a.drop=a.focus=a.gag=null;a.jam=false;a.lean=a.slope=0;
   mode(a,'fall');a.from.copy(a.p);a.lock=.04;a.speed=0;a.hand=null;a.failures++;
@@ -110,7 +111,7 @@ function pick(s,h){
   if(!h.seen||!h.press||h.locked||h.held||h.passenger)return;
   let chosen,best=.055**2;
   for(const a of s.folk){
-    if(a.mode==='done'||a.mode==='aboard'||a.mode==='hop'||a.p.z>s.layout.depth)continue;
+    if(a.mode==='done'||a.mode==='aboard'||a.mode==='plank'||a.p.z>s.layout.depth)continue;
     if(a.hand===h || a.edge===s.track.exit && a.mode==='walk')continue;
     tmp.copy(a.p);tmp.y+=a.cap;
     const distance=tmp.distanceToSquared(h.pinch);
@@ -191,8 +192,8 @@ function approach(s,a,goal,dt){
 function stepOff(s,a,dt){
   let edge,u,best=.181;
   const {track}=s;
-  for(let i=-1;i<track.edges.length;i++){
-    const e=i<0?track.exit:track.edges[i];
+  for(let i=-1;i<track.paths.length;i++){
+    const e=i<0?track.exit:track.paths[i];
     if(e.gap||e.kind!=='exit'&&!supported(e)) continue;
     for(let k=0;k<=24;k++){
       const t=k/24;
@@ -315,6 +316,7 @@ function wait(s,a,dt){
 const aside=new Set(['done','aboard','palm','pinch','perch','hang','float','taken']);
 function walk(s,a,dt){
   const e=a.edge;
+  if(a.roam){mingle(s,a,dt);return}
   if(e.a>=0 && e!==s.track.exit && !supported(e)){fall(s,a);return}
   if(e===s.track.exit){if(a.age>.03)safe(s,a);return}
   // Touch down where the fingers opened on a broad ledge, then walk
@@ -327,21 +329,22 @@ function walk(s,a,dt){
     // Whoever is nearer the lane goes first, or two side by side would wait
     // for each other for ever.
     if(s.folk.some(b=>b!==a && b.mode==='walk' && b.p.distanceToSquared(target)<.005 &&
-      (Math.abs(b.inset)-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
+      ((b.roam?Math.abs(b.p.x-s.layout.x):Math.abs(b.inset))-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
     a.inset+=step;a.p.copy(target);a.speed=a.spec.speed;
     a.pace+=Math.abs(step)/a.spec.stride;
     return;
   }
   const left=(1-a.u)*e.length;
-  const next=e.b===s.track.last?s.track.exit:choose(s,e.b);
+  const next=e.b===s.track.exit.a?s.track.exit:choose(s,e.b);
   let speed=a.spec.speed*(1+.072*Math.sin(a.seed));
+  if(e.kind==='path')speed*=1.55;
   if(e.kind==='entry' && a.id%4===2) speed*=1.18;
   let room=left,behind=a.u*e.length,leader=null;
   // Reserve space across a seam too.
   for(const b of s.folk) if(b!==a && !aside.has(b.mode)){
     const sep=e===s.track.entry?.089:a.type==='parasol'||b.type==='parasol'?.086:.077;
     // A walker already under a descending passenger has right of way.
-    if(b.inset || b.hover)continue;
+    if(b.inset || b.hover || b.roam)continue;
     let gap=Infinity;
     if(b.edge===e){
       if(b.u>a.u || b.u===a.u && b.id<a.id)gap=(b.u-a.u)*e.length-sep;
@@ -404,7 +407,11 @@ function walk(s,a,dt){
   const step=back&&!jam?-Math.min(Math.max(0,behind-.004),speed*dt):
     blocked?0:Math.min(Math.max(0,room),a.speed*dt);
   if(back)a.speed=Math.abs(step)/dt;
-  a.u=Math.min(1,a.u+step/e.length);
+  const u=Math.min(1,a.u+step/e.length);
+  if((next===s.track.exit&&left<.09||e===s.track.entry)&&!clear(s,a,place(e,u,target))){
+    a.speed=0;return;
+  }
+  a.u=u;
   const beat=Math.floor(a.pace*2);
   a.pace+=Math.abs(step)/a.spec.stride;
   if(beat!==Math.floor(a.pace*2))
@@ -425,7 +432,7 @@ function walk(s,a,dt){
   }
 }
 function updateActor(s,a,dt){
-  if(a.mode==='aboard'||a.mode==='hop'||a.mode==='done'||a.mode==='taken'||a.mode==='pinch'||a.mode==='ride') return;
+  if(a.mode==='aboard'||a.mode==='plank'||a.mode==='done'||a.mode==='taken'||a.mode==='pinch'||a.mode==='ride') return;
   if(a.cheerAt && s.clock>=a.cheerAt){
     a.cheerAt=0;a.notice=s.clock;if(a.id%3===1||s.level)a.wave=.49+.11*Math.sin(a.seed);
   }
@@ -446,6 +453,14 @@ function updateActor(s,a,dt){
       }
       if(!r && a.edge.a>=0 && a.edge!==s.track.exit && !supported(a.edge)){fall(s,a);break}
       place(a.edge,a.u,target);
+      if(r&&a.edge===s.track.entry&&!free(s,a,target)){
+        // Two passengers can fall off the same palm. Bring them back to
+        // separate patches on the short leaf.
+        for(let i=1;i<=5;i++){
+          a.edge.at(i/5,target);
+          if(free(s,a,target)){a.u=i/5;break}
+        }
+      }
       target.x+=a.inset;
       // Keep the rear foot on the moving palm through toe-off. Once
       // airborne, withdrawing that hand cannot drag the traveller back.
@@ -488,7 +503,7 @@ function updateActor(s,a,dt){
   for(const h of s.palms){
     // A waiting traveller can hop sideways onto a deliberately offered
     // palm. A pass over a moving line should never sweep up the queue.
-    if(catches(h,a.prev,a.p) || h.open && h.seen && (a.mode==='perch' || a.mode==='hang' || a.mode==='float' || a.mode==='walk' && a.wait>.17) &&
+    if(catches(h,a.prev,a.p) || h.open && h.seen && (a.mode==='perch' || a.mode==='hang' || a.mode==='float' || a.mode==='walk' && !a.roam && a.wait>.17) &&
       h.p.distanceTo(a.p)<.134 && h.p.y<a.p.y+.025 && h.p.y>a.p.y-.082 &&
       h.p.z>a.p.z-.018 && h.velocity.lengthSq()<.12){
       if(board(s,a,h)) break;
@@ -517,6 +532,7 @@ function tick(s,dt){
   mechanisms(s,dt);
   trip(s,dt,fall);
   for(const a of s.folk) updateActor(s,a,dt);
+  saved(s);
 }
 export function advance(s,dt,hands=empty,touches=empty){
   if(s.phase==='disposed') return;
@@ -526,5 +542,7 @@ export function advance(s,dt,hands=empty,touches=empty){
   while(s.residue>=1/90){
     tick(s,1/90);s.residue-=1/90;
     for(const h of s.palms) {h.press=false;h.prev.copy(h.p);h.prevN.copy(h.n)}
+    // Present the fully closed door once, even on a multi-tick frame.
+    if(s.phase==='next')break;
   }
 }

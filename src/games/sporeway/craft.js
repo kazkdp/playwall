@@ -151,7 +151,7 @@ export function responsive(u,skin,glow=0,extra='',header='',motion=''){
 
 // One shader family for painted timber, fabric and velvet. Directional
 // lighting stays in model space so both groves have their own warm key.
-export function paint(uniforms,header='',motion='',surface='',options={},fragmentHeader=''){
+export function paint(uniforms,header='',motion='',surface='',options={},fragmentHeader='',vertexLight=''){
   return new ShaderMaterial({uniforms,vertexColors:true,side:DoubleSide,
     vertexShader:`
     precision highp float;
@@ -178,6 +178,7 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
       w.xyz+=swayPush*sin(3.14159265*clamp(dot(w.xyz,swayLine.xyz)+swayLine.w,0.,1.))*clamp((w.y-swayFoot.x)*swayFoot.y,0.,1.2);
       vec4 mv=viewMatrix*w;`:'vec4 mv=modelViewMatrix*obj;'}
       viewDir=-mv.xyz;
+      ${vertexLight}
       gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`
@@ -192,13 +193,13 @@ export function paint(uniforms,header='',motion='',surface='',options={},fragmen
       v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
     }
     void main(){
-      vec3 n=normalize(norm),v=normalize(viewDir);
+      ${vertexLight?'vec3 c=pigment;':`vec3 n=normalize(norm),v=normalize(viewDir);
       float key=max(0.,dot(n,normalize(vec3(-.32+sunPath.x*.63,.55+sunPath.y*.53,.38))));
       vec3 light=mix(vec3(.42,.42,.48),vec3(.72,.76,.79),.5+.5*n.y)+key*vec3(.62,.51,.37);
       light*=mix(vec3(1.),vec3(1.19,.91,.71),harvest*(.35+.65*key));
       vec3 c=pigment*light*mix(vec3(1.),vec3(.47,.64,.86),night);
       float rim=pow(1.-abs(dot(normalize(mat3(viewMatrix)*n),v)),3.);
-      c+=.082*rim*vec3(1.,.91,.7);
+      c+=.082*rim*vec3(1.,.91,.7);`}
       ${surface}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>

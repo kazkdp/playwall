@@ -16,7 +16,7 @@ import { popups } from './popups.js';
 import { plume } from './plume.js';
 import { snail } from './snail.js';
 import { lift } from './lift.js';
-import { finish } from './joinery.js';
+import { carved } from './joinery.js';
 import { blade,stump } from './parts.js';
 import { trunk } from './trunk.js';
 
@@ -35,7 +35,7 @@ export function construction(root,u){
     links=(puzzles.find(([key])=>track[key])?.[1]??trunk)(stage,s,u);banks=docks(stage,s,u);
     const l=s.layout;
     // Everything loose waits on a stump. Those of one height share a model.
-    const bark=finish(steady(u)).mat,cut=new Map(),stand=(p,r,rest)=>{
+    const bark=carved(steady(u)).mat,cut=new Map(),stand=(p,r,rest)=>{
       const h=p.y-l.floor-rest;if(h<.05)return;
       const seed=cut.size%3,key=`${h.toFixed(3)},${r},${seed}`;
       if(!cut.has(key))cut.set(key,stump(h,r,seed).geometry());

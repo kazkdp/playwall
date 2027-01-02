@@ -1,5 +1,5 @@
 import { V,clamp,ease } from './layout.js';
-import { TAU,responsive } from './craft.js';
+import { TAU,responsive,paint } from './craft.js';
 import { WIDE,crest } from './wheels.js';
 
 // Everything the turning and swinging crossings are made of: one surface
@@ -143,14 +143,14 @@ export function tuft(g,x,y,z,rand,size=1,greens=[0x6f9a34,0x8fb544,0x54822f]){
   g.tag=GREEN;
   for(let i=0;i<15;i++){
     const a=i*2.4,r=(.03+.055*Math.sqrt(i/15))*size,k=(.03-.014*i/15)*(.8+.5*rand())*size;
-    g.bean(x+r*Math.sin(a),y+.004,z+r*Math.cos(a),k*1.2,k*.72,k*1.2,greens[i%3],10,6,.16);
+    g.bean(x+r*Math.sin(a),y+.004,z+r*Math.cos(a),k*1.2,k*.72,k*1.2,greens[i%3],6,4,.16);
   }
   for(let i=0;i<20;i++){
     const a=i*2.4+rand(),r=(.035+.06*rand())*size;
     g.leaf(x+r*Math.sin(a),y,z+r*Math.cos(a),a,.035+.03*rand(),.0042,.07+.08*rand(),greens[(i+1)%3]);
   }
   g.tag=BARK;
-  for(let i=0;i<5;i++){const a=i*1.9+.6,r=.11*size;g.bean(x+r*Math.sin(a),y+.006,z+r*Math.cos(a),.015+.01*rand(),.011,.013+.006*rand(),0x8b8378,9,6,.1)}
+  for(let i=0;i<5;i++){const a=i*1.9+.6,r=.11*size;g.bean(x+r*Math.sin(a),y+.006,z+r*Math.cos(a),.015+.01*rand(),.011,.013+.006*rand(),0x8b8378,6,4,.1)}
 }
 export function ring(g,p,r,thick,col,n=18,flat=true){
   const points=[];
@@ -168,4 +168,47 @@ export function winding(points,radius,i0,i1,turns,lift,n=90,phase=0){
     out.push(points[j].clone().lerp(points[j+1],f-j).addScaledVector(side,r*Math.cos(q)).addScaledVector(a,r*Math.sin(q)));
   }
   return out;
+}
+
+// For the densely modelled cups, frame, perches and joints, shade the
+// carved relief at its vertices. Keep grain and end rings at pixel scale.
+export function carved(u){
+  const focus={value:0},wave={value:9};
+  const light=`
+    vec3 sun=normalize(vec3(-.32+sunPath.x*.63,.62+sunPath.y*.53,.38));
+    vec3 v=normalize(viewDir),nv=mat3(viewMatrix)*norm;
+    float key=max(0.,dot(norm,sun));
+    float edge=1.-min(1.,abs(dot(nv,v))),day=1.-.6*night;
+    float spark=max(0.,dot(reflect(-v,nv),mat3(viewMatrix)*sun));
+    vec3 lit=mix(vec3(.42,.42,.48),vec3(.72,.76,.79),.5+.5*norm.y);
+    lit+=key*vec3(.62,.51,.37);
+    lit*=mix(vec3(1.),vec3(1.19,.91,.71),harvest*(.35+.65*key));
+    pigment*=lit*mix(vec3(1.),vec3(.47,.64,.86),night);
+    pigment+=.082*edge*edge*edge*vec3(1.,.91,.7);
+    if(part==4.||part==1.)pigment+=color*(.07+.3*max(0.,-dot(norm,sun)))*day;
+    if(part==12.||part==7.||part==5.){
+      pigment+=vec3(1.,.91,.73)*(.78*pow(spark,28.)*day+.17*edge*edge);
+      if(part==12.)pigment*=.69+.34*edge;
+    }
+    if(part==10.)pigment=color*(.9+.45*night);
+    pigment+=focus*(.26*color+vec3(.62,.4,.14)*edge*edge*.5);
+    if(wave<2.){
+      float d=length(local.xz)-wave*.62;
+      pigment+=vec3(1.,.72,.2)*.75*exp(-d*d*900.-wave*1.9);
+    }
+  `;
+  const grain=`
+    if(id==6.||id==14.){
+      float fibre=sin(local.x*310.+3.*sin(local.z*41.+local.y*23.));
+      c*=.93+.14*hash(floor(local.xy*900.)+floor(local.zx*900.))+.09*fibre;
+    }else if(id==8.){
+      float x=local.x+.83*local.y;
+      c*=.96+.10*sin(x*640.+2.6*sin(local.z*19.)+1.7*sin(local.z*47.+x*90.));
+    }else if(id==13.){
+      float a=atan(local.x,local.z);
+      float r=length(local.xz)*(1.+.045*sin(a*3.+.7)+.025*sin(a*5.+2.));
+      c*=1.02-.2*smoothstep(.1,.95,sin(r*1000.+1.6*sin(r*210.)+.5*sin(a*9.)))*(1.-smoothstep(.0012,.004,fwidth(r)));
+    }
+  `;
+  return {focus,wave,mat:paint({...u,focus,wave},'uniform float focus,wave;','',grain,{},'',light)};
 }

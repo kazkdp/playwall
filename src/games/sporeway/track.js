@@ -1,3 +1,4 @@
+import { workingSpan,paths } from './approaches.js';
 import { V,clamp,ease } from './layout.js';
 import { chain,sampleLink } from './links.js';
 import { fern,sampleFern } from './fern.js';
@@ -21,7 +22,7 @@ const own=new Set(['link','frond','draw','ferry','petals','swing','ledge','rope'
 export const tapTime=.52,testEnd=.88,tapDepth=.003;
 export const readyTime=level=>level===0?4.24:1.05;
 export function graph(layout,level) {
-  const {x,y,span,sill}=layout;
+  const {x,y}=layout,{low:sill,high}=workingSpan(layout,level),span=high-sill;
   // A short crossing has no room for a ledge between two swings.
   if(level.vine&&span<.95)level={...level,nodes:[[0,0],[1,0]],edges:[['swing',0,1]]};
   const nodes=level.nodes.map(([t,h])=>V(x,y+h,sill+t*span));
@@ -67,9 +68,9 @@ export function graph(layout,level) {
   const parts=kind=>edges.filter(e=>e.kind===kind).map(edge=>({edge,start:edge.start,end:edge.end}));
   const turning=level.wheels&&wheels(layout,parts('petals'),level.wheels);
   for(const part of turning?.parts??[])part.edge.live=(u,out)=>samplePetals(part,u,out);
-  return {nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vines(layout,parts('swing'),level.vine),
+  return paths({nodes,edges,pieces,last:nodes.length-1,vine:level.vine&&vines(layout,parts('swing'),level.vine),
     scales:weights,wheels:turning,fern:frond,rope:line,draw,stones:caps,fan:ribs,winder:mat,zip:level.zip&&zipline(layout,nodes[0],nodes.at(-1)),boat:level.boat&&boat(layout,nodes[0],nodes.at(-1)),
-    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)};
+    chain:level.links&&chain(layout,nodes[0],nodes.at(-1),level.links,level.units)},layout);
 }
 
 // The vertex shader flexes along local Z.
@@ -107,10 +108,15 @@ export function supported(e) {
   return e.linked || e.piece || e.temporary || e.assist;
 }
 export function choose(sim,node){
-  return sim.track.edges.find(e=>e.a===node&&supported(e));
+  const t=sim.track;
+  if(node===t.entry.b&&t.lead){
+    if(t.zip||t.scales||t.boat||t.vine||supported(t.edges[0]))return t.lead;
+    return;
+  }
+  return t.paths.find(e=>e.a===node&&supported(e));
 }
 export function mechanisms(sim,dt){
-  for(const e of sim.track.edges){
+  for(const e of sim.track.paths){
     let weight=0;
     for(const a of sim.folk)if(a.edge===e&&a.mode==='walk')weight+=a.spec.mass;
     e.load+=(Math.min(1.5,weight*.38)-e.load)*dt*9;

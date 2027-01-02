@@ -85,7 +85,7 @@ export function sheltered(s,p,dir){
 }
 // The path under a place on the crossing, and which way it slopes.
 export function ground(s,z,out){
-  const e=s.track.edges.find(e=>supported(e)&&z>=e.start.z-.001&&z<=e.end.z+.001);
+  const e=s.track.paths.find(e=>supported(e)&&z>=e.start.z-.001&&z<=e.end.z+.001);
   if(!e)return null;
   let a=0,b=1;
   for(let i=0;i<9;i++){const m=(a+b)/2;if(place(e,m,out).z<z)a=m;else b=m}

@@ -47,7 +47,7 @@ const near=(f,h)=>{
   return Math.min(c.distanceTo(f.knob)-.02,hull,cord);
 };
 // Whoever stands right at the lip goes next.
-export function nextUp(s,edge=s.track.entry){
+export function nextUp(s,edge=s.track.lead??s.track.entry){
   let first=null;
   for(const m of s.folk)if(m.mode==='walk'&&m.edge===edge&&!m.inset&&(1-m.u)*m.edge.length<.012&&(!first||m.u>first.u))first=m;
   return first;
@@ -139,7 +139,7 @@ export function sail(s,dt){
   if(dock>0&&f.pause<=0){
     // Off at the front, one at a time, when the bank is clear.
     const m=aboard.sort((x,y)=>x.seat-y.seat)[0];
-    if(m&&hopOut(s,m,s.track.exit))f.pause=.34;
+    if(m&&hopOut(s,m,s.track.trail??s.track.exit))f.pause=.34;
   }
   for(const m of aboard)if(m.mode==='ride'){
     if(ride(s,m,seat(f,0,-HANG+.002,spot(f,m.seat),b),dt))f.spin+=.35*(m.seat-1||.4);
@@ -151,7 +151,7 @@ export function sail(s,dt){
 // Which way a helpful tug would go: 1 across, -1 back, 0 wait.
 export function advice(s){
   const f=s.track.boat,aboard=s.folk.filter(m=>m.mode==='ride').length;
-  const waiting=s.folk.some(m=>m.mode==='walk'&&m.edge===s.track.entry);
+  const waiting=s.folk.some(m=>m.mode==='walk'&&(m.edge===s.track.entry||m.edge===s.track.lead));
   if(f.dock>0&&aboard)return 0;
   if(f.dock<0&&waiting&&aboard<f.seats)return 0;
   return aboard?1:waiting?-1:0;

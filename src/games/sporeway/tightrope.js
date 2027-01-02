@@ -65,6 +65,7 @@ export function tightrope(parent,s,u){
   // The saddle where the rope crosses the far lip, and the bollard.
   const foot=V(l.post.x,l.end.y,l.post.z),to=finish(u),post=new Clay();
   still.tag=CUT;still.cord([V(l.far.x-.030,l.far.y-.008,l.far.z+.004),V(l.far.x,l.far.y-.0125,l.far.z+.004),V(l.far.x+.030,l.far.y-.008,l.far.z+.004)],[.0095,.0085,.0095],0xe0a661,14);
+  still.tag=CUT;still.cord([V(l.end.x,l.end.y-.016,l.end.z+.03),foot.clone().setY(l.end.y-.018)],.022,0xd69752,10);
   bollard(post,foot);const peg=post.mesh(root,to.mat),rest=still.mesh(root,plain.mat);
   const axes=new Matrix4(),x=V(),y=V(),z=V();
   return k=>{
