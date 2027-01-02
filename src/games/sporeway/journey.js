@@ -2,93 +2,53 @@
 // The crossing clock starts on the scout's first landing.
 import { V,clamp,ease } from './layout.js';
 import { arrive } from './landscape.js';
-import { berths,queue } from './berths.js';
+import { random } from './craft.js';
+import { entry,leaf,picnic,gathering,look,walkTo,vacate } from './berths.js';
+import { ship,sail } from './ship.js';
 
-const IN=2.9,HOP=.49,OUT=2.2,FOLD=.52,RIPPLE=1.2;
+const FOLD=.52,RIPPLE=1.2;
 const at=V();
 function phase(s,name){s.phase=name;s.elapsed=0}
 
 export function docksFor(l,track){
-  track.entry=queue(l,track.nodes[0]);
-  const start=track.nodes.at(-1),length=l.sill;
-  track.exit={kind:'exit',a:track.last,b:-2,start,end:V(l.x,l.y,l.depth),length};
+  track.entry=entry(l,track.lead?.start??track.nodes[0]);
+  if(track.lead)track.entry.b=track.lead.a;
+  const start=track.trail?.end??track.nodes.at(-1),length=l.sill;
+  track.exit={kind:'exit',a:track.trail?.b??track.last,b:-2,start,end:V(l.x,l.y,l.depth),length};
 }
 
 export function embark(s){
   const l=s.layout;
   phase(s,'ship');
-  s.places=berths(l,s.folk.length);
-  const across=s.places.map(p=>(p.x-l.x)*l.sign);
-  s.leftRim=Math.min(-.341,...across)-.052;
-  s.rightRim=Math.max(.074,...across)+.052;
+  s.seed=(s.seed??1729)+7919+s.level*73;
+  const rand=random(s.seed);
+  s.roomLeaf=leaf(l,false);s.wallLeaf=leaf(l,true);
+  s.picnic=picnic(s,rand);
+  s.sites=gathering(s);
+  s.places=s.sites.map(q=>q.p);
   s.origin=V(l.x,l.y+.083,l.depth-.032);
-  s.reveal=0;s.fold=1;
-  s.ship={p:V(),time:0,yaw:0,scale:0,leaving:0,next:IN};
-  voyage(s,0);
+  s.reveal=0;s.fold=1;s.rippleAt=-10;s.ripplePoint=V();
+  ship(s,rand);
 }
 
-// The outside rail of the dock is on the side away from the player.
-// Keep the entire rotated hull and sail beyond a separating plane, even
-// after a recentre or when the player walks round the back.
-function voyage(s,dt){
-  const f=s.ship,l=s.layout,side=l.sign,e=s.track.entry;
-  f.time+=dt;
-  if(f.leaving)f.leaving+=dt;
-  const t=f.leaving?ease(f.leaving/OUT):ease(1-f.time/IN);
-  f.yaw=side*(f.leaving?1:-1)*t*1.15;
-  const c=Math.cos(f.yaw),n=Math.sin(f.yaw);
-  const reach=.33*c+.56*Math.abs(n);
-  const offset=Math.max(.36+1.38*t,reach+.11,side*(s.eye.x-l.x)+.505+reach);
-  f.p.set(l.x+side*offset,l.y+.25*t+.009*Math.sin(3*f.time),
-    l.sill-l.roomLength*.5+(f.leaving?1:-1)*.53*Math.sin(t*2.5));
-  f.scale=ease((1-t)*6);
-  if(f.leaving)return;
-  let waiting=false,tail=.012;
-  for(const a of s.folk){
-    if(a.edge===e&&(a.mode==='walk'||a.mode==='hop'||a.mode==='transfer'))
-      tail=Math.max(tail,(1-a.u)*e.length+.094);
-  }
-  for(const a of s.folk){
-    if(a.mode==='aboard'){
-      const x=(a.id%2?1:-1)*.051,z=.346-.077*Math.floor(a.id/2);
-      a.p.set(x*c+z*n,0,z*c-x*n).multiplyScalar(f.scale).add(f.p);
-      a.yaw=f.yaw-side*.54;
-      const d=a.id?tail:Math.min(e.straight-.01,.39);
-      if(f.time>=f.next&&d<=e.length){
-        // Leave those still without a place on board. Recheck every step,
-        // including when a palm has put somebody back into the queue.
-        e.at(1-d/e.length,at);
-        if(!s.folk.some(b=>b.mode==='walk'&&b.p.distanceToSquared(at)<.007)){
-          a.mode='hop';a.from.copy(a.p);a.age=0;a.u=1-d/e.length;
-          f.next=f.time+.145;
-        }
-      }
-    }
-    if(a.mode==='hop'){
-      a.age+=dt;
-      const u=clamp(a.age/HOP,0,1);
-      a.p.lerpVectors(a.from,e.at(a.u,at),ease(u));
-      a.p.y+=.14*Math.sin(Math.PI*u);
-      a.yaw=-side*1.5*(1-u);
-      if(u===1){
-        a.mode='walk';a.squash=.62;a.age=0;
-        s.emit('land',a.p,a.type);
-        if(s.phase==='ship')phase(s,'crossing');
-      }
-    }
-    if(a.mode==='aboard'||a.mode==='hop')waiting=true;
-  }
-  if(!waiting)f.leaving=dt;
-}
-
-// Reaching the last ledge is permanent. The line is immediately free for
-// the next walker, even while this one is bounding sideways to their place.
 export function safe(s,a){
   a.berth=s.arrived++;
   a.mode='done';a.enteredAt=s.world.time;a.from.copy(a.p);
   a.speed=a.wait=a.slope=a.lean=a.roll=a.balance=a.wave=0;
   a.gag=a.focus=a.hand=a.push=null;
-  a.settle=.2+Math.min(.23,.37*a.p.distanceTo(s.places[a.berth]));
+  vacate(a);
+  if(!a.berth&&s.folk.length!==s.sites.length)s.sites=gathering(s);
+  const q=s.sites[a.berth];
+  q.guest=a;a.route=0;a.squash=0;
+  if(q.base!=null){
+    const b=s.sites[q.base].guest;
+    q.p.y+=Math.max(.071,(b.cap+.009)*(.96+.065*Math.sin(b.seed)))*(s.smallCrowd?.72:1);
+    // Take the final step from the clear side of the cap.
+    q.foot=q.bend.clone();
+    if(q.p.z-q.bend.z<.07)q.foot.x-=Math.sign(q.p.x-s.layout.x)*(s.smallCrowd?.048:.071);
+    q.ledge=q.foot.clone().setY(q.p.y);
+    q.ledge.z=Math.max(q.ledge.z,q.p.z-.071);
+  }
   arrive(s.world,a);s.emit('hello',a.p,a.type);
   if(s.arrived===s.folk.length){
     s.world.villages[s.world.map].celebrated=true;
@@ -98,23 +58,49 @@ export function safe(s,a){
   }
 }
 
-function look(a,yaw,dt){
-  const d=yaw-a.yaw;
-  a.yaw+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,dt*12);
+function watch(s,a,q,dt){
+  const p=a.p,t=s.world.time+q.beat,hand=s.atDoor;
+  a.speed=a.wave=a.chat=a.sit=a.doze=a.lean=a.reach=0;a.focus=hand;
+  let aim=hand,yaw=q.angle;
+  if(!hand)switch(q.job){
+    case 'peek':
+      aim=s.origin;a.lean=.24+.1*Math.sin(t*3);a.reach=s.phase==='wait'?ease(s.elapsed*4):0;break;
+    case 'wave':
+      if(Math.sin(2*t)>.41){aim=s.eye;a.wave=1}
+      break;
+    case 'sit':
+      a.sit=ease((s.world.time-a.settled)*4);yaw=Math.PI+.4*Math.sin(t);
+      if(Math.sin(t*1.7)>.72){aim=s.eye;a.wave=1}
+      break;
+    case 'nap':
+      a.doze=ease(.5+.6*Math.sin(t));a.lean=.15*a.doze;yaw=q.angle;break;
+    case 'rim':
+      yaw=Math.sign(p.x-s.layout.x)*1.57;a.lean=.3*ease(.5+.5*Math.sin(t*2));break;
+    case 'duet':
+      aim=q.friend.p;a.chat=.34*Math.sin(s.world.time*6);break;
+    case 'pace':
+      at.copy(q.p);at.z-=.041*(.5+.5*Math.sin(3*t));
+      walkTo(s,a,at,.09,dt);return;
+  }
+  if(aim)yaw=Math.atan2(aim.x-p.x,aim.z-p.z);
+  look(a,yaw,dt);
 }
 function gather(s,dt){
   let ready=true;
-  for(const a of s.folk)if(a.mode==='done'){
-    const p=s.places[a.berth],u=(s.world.time-a.enteredAt)/a.settle;
-    a.p.lerpVectors(a.from,p,ease(u));
-    if(u<1){
-      a.p.y+=.087*Math.sin(Math.PI*u);ready=false;
-      look(a,Math.atan2(p.x-a.from.x,p.z-a.from.z),dt);
-    }else{
-      const asking=!a.berth&&(s.phase==='wait'||s.phase==='open');
-      a.reach=asking?(s.phase==='open'?1-ease(s.elapsed*3):ease((s.elapsed+.03)*4)):0;
-      const to=s.phase==='crossing'||s.phase==='celebrate'?s.origin:s.eye;
-      look(a,Math.atan2(to.x-p.x,to.z-p.z),dt);
+  for(const q of s.sites){
+    const a=q.guest;if(!a)continue;
+    a.focus=s.atDoor;
+    if(a.route===2){watch(s,a,q,dt);continue}
+    ready=false;
+    if(!a.route){
+      // A shorter passenger steps up the side of a friend's cap. Go
+      // back to the clear lip first when a hand landed off centre.
+      if(q.base!=null&&s.sites[q.base].guest.route<2)continue;
+      if(walkTo(s,a,q.foot??q.bend,q.tempo,dt))a.route=q.foot?.5:1;
+    }else if(a.route===.5){
+      if(walkTo(s,a,q.ledge,q.tempo,dt))a.route=1;
+    }else if(walkTo(s,a,q.p,q.tempo,dt)){
+      a.route=2;a.settled=s.world.time;a.speed=0;
     }
   }
   return ready;
@@ -146,31 +132,77 @@ function listen(s){
   return s.elapsed>=6;
 }
 
-// One place at a time through the centre of the original hall. Even at
-// twenty the last traveller is behind its solid back before the iris closes.
+function notice(s){
+  s.atDoor=null;
+  for(const h of s.palms){
+    const p=contact(s,h);
+    if(!p){h.touching=false;continue}
+    s.atDoor=p;
+    if(!h.touching&&s.phase!=='wait'&&s.arrived&&s.world.time-s.rippleAt>.55){
+      s.rippleAt=s.world.time;s.ripplePoint.copy(p);s.emit('plink',p);
+    }
+    h.touching=true;
+  }
+}
+
+// Unwind the routes from the inside out. Two narrow lanes let friends
+// run abreast through the arch. Beyond it they keep walking out of sight.
+function rush(s){
+  let time=0;
+  for(let i=s.sites.length-1;i>=0;i--){
+    const q=s.sites[i],a=q.guest;
+    if(!a)continue;
+    q.leave=time;q.stage=0;q.down=0;
+    q.speed=i===0?.89:i%5===2?.51:q.tempo+.19;
+    time+=q.delay;
+    a.sit=a.chat=a.doze=a.wave=a.reach=a.lean=0;a.focus=null;
+    if(i===s.sites.length-1)time+=.14;
+    if(i===s.sites.length-2)time-=q.delay;
+  }
+}
 function home(s,dt){
   const l=s.layout;
   let finished=true;
-  for(const a of s.folk){
-    const i=a.berth,t=s.elapsed-i*.32;
-    if(t<0){
-      finished=false;
-      if(i%4===2&&t>-.72)a.wave=.6;
+  for(let i=s.sites.length-1;i>=0;i--){
+    const q=s.sites[i],a=q.guest;
+    if(!a||a.inside)continue;
+    finished=false;
+    if(s.elapsed<q.leave){
+      if(i===1&&s.elapsed>q.leave-.68){look(a,Math.atan2(s.eye.x-a.p.x,s.eye.z-a.p.z),dt);a.wave=1}
       continue;
     }
-    a.reach=0;a.wave=0;
-    const p=s.places[i],run=.46;
-    const u=clamp(t/run,0,1);
-    a.p.lerpVectors(p,at.set(l.x,l.y,l.depth+.008),ease(u));
-    a.p.y+=.076*Math.sin(u*Math.PI);
-    a.p.z+=.32*Math.max(0,t-run);
-    a.speed=.32;a.pace+=dt*.32/a.spec.stride;
-    look(a,u<.52?Math.atan2(l.x-p.x,l.depth-p.z):0,dt);
-    if(a.p.z<=l.depth+.39)finished=false;
-    else if(!a.inside){
-      a.inside=true;
-      const resident=s.world.villages[s.world.map].residents[i];
-      if(resident?.ready===Infinity)resident.ready=s.world.time;
+    a.wave=0;
+    const lane=q.wing<0?0:(q.wing?1:-1)*l.sign*(s.smallCrowd?.025:.035);
+    const aisle=q.bend.z;
+    if(q.stage===0){
+      let blocked=false;
+      for(let j=i+1;j<s.sites.length;j++){
+        const other=s.sites[j];
+        if(!other.guest||other.guest.inside)continue;
+        const p=other.guest.p;
+        // Someone climbing down beside the centre needs the full aisle
+        // until their feet are on the floor, including the opposite lane.
+        const x=(q.foot??q.bend).x;
+        if(other.foot&&Math.abs(other.foot.x-l.x)<.10&&other.stage<2){blocked=true;break}
+        if(q.foot&&Math.abs(x-l.x)<.10&&p.z<aisle+.075){blocked=true;break}
+        if(other.wing===q.wing&&(other.stage<1||p.y>l.y+.001||
+          p.z<aisle+.075&&Math.abs(p.x-l.x)>Math.abs(x-l.x)-.073)){blocked=true;break}
+      }
+      if(blocked)continue;
+      if(q.foot&&q.down===0){
+        if(walkTo(s,a,q.ledge,q.speed,dt))q.down++;
+      }else if(q.wing<0||walkTo(s,a,q.foot??q.bend,q.speed,dt))q.stage++;
+    }else if(q.stage===1){
+      const close=q.foot&&Math.abs(q.foot.x-l.x)<.045;
+      at.set(close?q.foot.x:l.x+lane,l.y,aisle+(close?.091:0));
+      if(q.wing<0||walkTo(s,a,at,q.speed,dt))q.stage++;
+    }else{
+      at.set(l.x+lane,l.y,l.depth+.395);
+      if(walkTo(s,a,at,q.speed,dt)){
+        a.inside=true;
+        const resident=s.world.villages[s.world.map].residents[i];
+        if(resident?.ready===Infinity)resident.ready=s.world.time;
+      }
     }
   }
   return finished;
@@ -179,7 +211,8 @@ function home(s,dt){
 // Return true only while crossing physics should run.
 export function journey(s,dt,startNext){
   s.elapsed+=dt;
-  if(s.ship.leaving<OUT)voyage(s,dt);
+  sail(s,dt);
+  if(!s.reveal)notice(s);
   if(s.phase==='ship')return false;
   if(s.phase==='crossing'){if(s.arrived)gather(s,dt);return true}
   s.cheer+=dt;
@@ -201,7 +234,7 @@ export function journey(s,dt,startNext){
       break;
     case 'open':
       gather(s,dt);s.reveal=ease(t/RIPPLE);s.door=ease(t/.85);
-      if(t>=RIPPLE)phase(s,'enter');
+      if(t>=RIPPLE){rush(s);phase(s,'enter')}
       break;
     case 'enter':
       if(home(s,dt))phase(s,'close');

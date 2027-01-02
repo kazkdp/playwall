@@ -1,7 +1,7 @@
 import { V,ease } from './layout.js';
 import { Clay,TAU,group,random,paint } from './craft.js';
 import { RIBS,unrolled } from './fern.js';
-import { blend,finish,GREEN,BRASS } from './joinery.js';
+import { blend,carved,GREEN,BRASS } from './joinery.js';
 import { moss } from './parts.js';
 
 // One mesh, bent along the live curl. The tag keeps the surface kind and the
@@ -15,7 +15,7 @@ function leaflet(g,t,L,side,rand){
   const long=(.052+.115*Math.sin(Math.PI*Math.min(1,t*.86+.13))**1.3)*(1-.55*t*t),wide=.0205-.008*t;
   const z=(t-.5)*L,x0=side*width(t)*.72,sweep=.34+.3*t+rand()*.05,tone=rand();
   g.tag=tag(LEAF,t);
-  g.grid(4,46,(u,v)=>{
+  g.grid(4,27,(u,v)=>{
     // Each leaflet is cut into small round lobes of its own, like a real fern.
     const cut=Math.abs(Math.sin(v*Math.PI*9)),lobes=.50+.50*cut**.6,w=wide*1.12*lobes*Math.sin(Math.PI*Math.min(1,v*.93+.07))**.55;
     const q=u*2-1,fold=Math.abs(q);
@@ -26,7 +26,7 @@ function leaflet(g,t,L,side,rand){
   },false);
 }
 function frondGeometry(L){
-  const g=new Clay(),rand=random(417),rows=150,n=18;
+  const g=new Clay(),rand=random(417),rows=Math.max(72,Math.ceil(L*96)),n=18;
   g.grid(n,rows,(u,v)=>{
     // A grooved stalk with a level, walkable top.
     const a=u*TAU,w=width(v),top=Math.cos(a);
@@ -35,7 +35,8 @@ function frondGeometry(L){
     g.vertex(-w*Math.sin(a)*rib,top>0?-.0035+.0035*top-.0022*Math.exp(-((w*Math.sin(a)/.006)**2)):-.0035+top*w*.86*rib,(v-.5)*L,
       top>.1?blend(0x8fae48,0xa4c45a,Math.abs(Math.sin(a*3))):blend(0x8a5f34,0x6a8c36,v*3.2),.74+.26*top);
   });
-  const count=46;
+  // Keep the spacing between shoots as the stalk gets shorter.
+  const count=Math.max(14,Math.round(L*31));
   for(let i=1;i<count;i++)for(const side of [-1,1])leaflet(g,(i+(side>0?.0:.42))/count,L,side,rand);
   // The very tip is a soft round bud.
   g.tag=tag(STEM,1);g.bean(0,-.006,L/2,.0125,.0115,.013,0x9cc046,14,9,.02);
@@ -91,12 +92,12 @@ const surface=`
 export function acorn(){
   const g=new Clay();
   g.tag=1;
-  g.grid(28,16,(u,v)=>{
+  g.grid(20,12,(u,v)=>{
     const a=u*TAU,t=v*Math.PI,k=Math.sin(t),tip=Math.exp(-((v-0)**2)*500);
     g.vertex(.0255*k*Math.sin(a),-.004-.034*Math.cos(t)-.006*tip,.0255*k*Math.cos(a),0xb9742f,.8+.2*Math.sin(a*2));
   });
   g.tag=2;
-  g.grid(40,12,(u,v)=>{
+  g.grid(32,10,(u,v)=>{
     const a=u*TAU,t=Math.PI/2*(1-v),s=Math.abs(Math.sin(a*8+t*8)*Math.sin(a*8-t*8))**.55;
     const k=.0305*(.95+.1*s);
     g.vertex(k*Math.sin(t)*Math.sin(a),.008+k*.72*Math.cos(t),k*Math.sin(t)*Math.cos(a),0x8a5629,.45+.7*s);
@@ -126,17 +127,17 @@ export function frond(parent,s,u){
   leaf.frustumCulled=false;
   const focus={value:0},nut=acorn().mesh(root,varnish(u,focus));
   // A brass dish on the far lip shows where the acorn belongs.
-  const g=new Clay(),p=f.hold,dish=finish(u),rand=random(88);
+  const g=new Clay(),p=f.hold,dish=carved(u),rand=random(88);
   g.tag=BRASS;
-  g.lathe(p.x,p.y-.024,p.z,[[0,0],[0,.024],[.002,.031],[.007,.036],[.013,.0395],[.0150,.0400],[.0150,.0375],[.011,.034],[.006,.024],[.005,0]],0xe0a545,40);
+  g.lathe(p.x,p.y-.024,p.z,[[0,0],[0,.024],[.002,.031],[.007,.036],[.013,.0395],[.0150,.0400],[.0150,.0375],[.011,.034],[.006,.024],[.005,0]],0xe0a545,24);
   const bead=[];for(let i=0;i<=44;i++)bead.push(V(p.x+.0390*Math.sin(i/44*TAU),p.y-.0092,p.z+.0390*Math.cos(i/44*TAU)));g.cord(bead,.0022,0xf0b64e,8);
   moss(g,15,i=>V(p.x+.040*Math.sin(i*2.4),p.y-.022,p.z+.040*Math.cos(i*2.4)),rand,.7);
   g.mesh(root,dish.mat);
   // The leaf holds its acorn by a springy tendril.
   const coil=new Clay(),turns=[];
-  for(let i=0;i<=96;i++){const t=i/96,q=t*TAU*5,r=.0085*Math.sin(Math.PI*t)**.5;turns.push(V(r*Math.sin(q),-t,r*Math.cos(q)))}
-  coil.tag=GREEN;coil.cord(turns.map(v=>V(v.x,v.y*.05,v.z)),turns.map((_,i)=>.0030-.0014*i/96),0x8fbb3e,7);
-  const tendril=coil.mesh(root,finish(u).mat),down=V(0,-1,0),d=V(),stem=V(),top=V(0,.040,0);
+  for(let i=0;i<=65;i++){const t=i/65,q=t*TAU*5,r=.0085*Math.sin(Math.PI*t)**.5;turns.push(V(r*Math.sin(q),-t,r*Math.cos(q)))}
+  coil.tag=GREEN;coil.cord(turns.map(v=>V(v.x,v.y*.05,v.z)),turns.map((_,i)=>.0030-.0014*i/65),0x8fbb3e,5);
+  const tendril=coil.mesh(root,carved(u).mat),down=V(0,-1,0),d=V(),stem=V(),top=V(0,.040,0);
   return k=>{
     const grow=ease(k),c=f.acorn,tip=f.x[RIBS-1];
     own.grow.value=grow;root.visible=k>.001;

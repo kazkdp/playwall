@@ -17,10 +17,10 @@ const at=(p,j)=>p.x[p.flip?last-j:j];
 // more still reaches and hangs like a hammock.
 export function chain(layout,start,end,kinds,units=kinds.length){
   const {floor,stageX,y,depth,sign}=layout;
-  const pitch=Math.min(.31,depth*.26);
+  const pitch=Math.min(.24,depth*.19);
   const pieces=kinds.map((entry,i)=>{
-    const [kind,size]=[].concat(entry,1),piece=layout.span*size/units;
-    const base=V(stageX,Math.max(floor+.15,y-.225),depth/2+(i-(kinds.length-1)/2)*pitch);
+    const [kind,size]=[].concat(entry,1),piece=(end.z-start.z)*size/units;
+    const base=V(stageX,Math.max(floor+.15,y-.225),depth/2+.097+(i-(kinds.length-1)/2)*pitch);
     // Draped across its own stump, both ends hanging.
     const rest=Array.from({length:NODES},(_,j)=>{
       const s=(j/last-.5)*piece,over=Math.max(0,Math.abs(s)-.07);
@@ -32,9 +32,8 @@ export function chain(layout,start,end,kinds,units=kinds.length){
   });
   const c={pieces,units,tight:slack,near:{peg:true,p:start.clone(),link:null},far:{peg:true,p:end.clone(),link:null},
     clicks:0,joined:false,closed:false,closedAt:0,hum:0,lean:null,time:0};
-  // A cord on the bank nearer the player. Only a good pull on it, with the
-  // whole span hooked up, draws the bridge tight.
-  const near=Math.abs(layout.eye.z-start.z)<Math.abs(layout.eye.z-end.z),bank=near?start:end,out=near?1:-1;
+  // The cord hangs from the wall end of the working span, facing in.
+  const bank=end,out=-1;
   const eyelet=V(bank.x-sign*.10,bank.y-.012,bank.z+out*.022),rest=eyelet.clone().add(V(0,-HANGS,out*.012));
   c.cord={eyelet,rest,out,pos:rest.clone(),vel:V(),held:0,recover:false,pull:0,focus:0,wave:9,tick:0};
   for(let i=0;i<4;i++)for(const p of pieces)frame(p,1);
@@ -283,7 +282,7 @@ function misfit(s,c,g){
   const h=hands[0],i=g.indexOf(h.held),p=h.held;
   const f=(i*last+(p.flip?last-h.node:h.node))/(g.length*last);
   if(Math.abs(f-.5)<.2)return false;
-  let role=0,near=.5;
+  let role=0,near=.22;
   const consider=(point,r)=>{const d=point.distanceTo(h.contact);if(d<near){near=d;role=r}};
   // Role 1 needs a low end, role 2 needs a high end.
   const first=c.near.link&&component(c.near.link.p).at(-1),final=c.far.link&&component(c.far.link.p)[0];
@@ -394,6 +393,10 @@ export function link(s,dt){
   // piece is still in the hand.
   let best=null,near=reach;
   for(const q of ends){
+    // Shorter spans can swing a free tail past a socket during pickup.
+    // While carrying one loose piece by its tip, offer that tip first.
+    if(!q.from.link[0]&&!q.from.link[1]&&q.to.peg&&
+      s.palms.some(h=>h.held===q.from&&Math.abs(h.node-q.end*last)>last*.72))continue;
     const d=tip(q.from,q.end).distanceTo(socketPoint(q.to));
     if(d<near){near=d;best=q}
   }

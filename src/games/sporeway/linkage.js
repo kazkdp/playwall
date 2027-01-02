@@ -19,7 +19,7 @@ export function outward(g,draw){
 }
 export function ropeLay(g,L,x,y,r,z0,z1,turn,kind=ROPE,sag=()=>0){
   const rows=Math.ceil((z1-z0)/.0048);
-  g.grid(15,rows,(u,v)=>{
+  g.grid(12,rows,(u,v)=>{
     const z=z0+(z1-z0)*v,q=u*TAU,lobe=Math.abs(Math.cos(1.5*q-z*turn));
     const k=r*(.7+.34*Math.sqrt(lobe));
     g.tag=tag(kind,z/L+.5);
@@ -90,7 +90,7 @@ function shell(g,L,i){
 // Split logs, sawn flat on top, with posts and a slack rope to hold. Every
 // log is stiff. The ropes between them do the bending.
 function logs(g,L,rand){
-  const w=shellSpan(L)/shells,half=.054,deep=.040,n=52;
+  const w=shellSpan(L)/shells,half=.054,deep=.040,n=32;
   for(let i=0;i<shells;i++){
     const c=(i+.5-shells/2)*w,h=w/2-.0018,own=c/L+.5,skin=barkSkin(0x4f3020,0x9a6a42,i*3.7+L*9,.16);
     const edge=(a,j)=>{const k=skin(a,j*3);return [-half*Math.cos(a)*k[0],-.004-deep*Math.sin(a)*k[0],k]};
@@ -131,7 +131,7 @@ function blossoms(g,L,rand){
       g.tag=tag(PETAL,own);
       for(let k=0;k<n;k++){
         const a=(k+layer*.5)/n*TAU+.06*(rand()-.5),s=Math.sin(a),o=Math.cos(a),far=len*(.96+.07*rand()),wide=.0165*(1.1-.12*layer);
-        g.grid(6,9,(u,t)=>{
+        g.grid(4,7,(u,t)=>{
           const v=1-(1-t)**1.5,q=u*2-1,x=q*wide*Math.sqrt(Math.max(0,1-Math.max(0,(v-.72)/.28)**2))*(.45+.55*ease(v*1.7)),d=.008+v;
           const X=d*far*rx*s+x*o,Z=d*far*rz*o-x*s;
           g.vertex(X,high+.0035*Math.sin(v*2.4)-.010*v**4*(layer?.5:1)+.0026*q*q*Math.sin(Math.PI*v),c+Z,blend(blend(0xd8f4ff,layer?0x6fc8f2:0x3f9fe0,v*2.4),layer?0xb7ecff:0x7fd0f5,(v-.7)/.3),(.62+.4*ease(v*2))*(1-.16*(1-Math.abs(q))**6));
@@ -140,7 +140,7 @@ function blossoms(g,L,rand){
     }
     g.tag=tag(CORD+2,own);
     g.bean(0,-.0042,c,.0165,.0052,.0165,0xd98a1e,20,8,0);
-    for(let k=0;k<44;k++){const r=.0158*Math.sqrt((k+.5)/44),q=k*2.39996;g.bean(r*Math.sin(q),.0006-.0022*(r/.0158)**2,c+r*Math.cos(q),.0017,.0012,.0017,k<14?0xc76a1a:k%3?0xffc53a:0xffe08a,6,4,0)}
+    for(let k=0;k<44;k++){const r=.0158*Math.sqrt((k+.5)/44),q=k*2.39996;g.bean(r*Math.sin(q),.0006-.0022*(r/.0158)**2,c+r*Math.cos(q),.0017,.0012,.0017,k<14?0xc76a1a:k%3?0xffc53a:0xffe08a,4,3,0)}
     for(let k=0;k<9;k++){const a=k/9*TAU;g.leaf(.008*Math.sin(a),-.019,c+.008*Math.cos(a),a,.046,.011,.004,k%2?0x6c9a30:0x86b440)}
     g.bean(0,-.021,c,.017,.008,.017,0x7fae37,14,7,0);
     // A twig underneath carries each one from rope to rope.

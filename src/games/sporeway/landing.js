@@ -1,3 +1,4 @@
+import { constrain } from './berths.js';
 import { Euler } from 'three';
 import { V,clamp,ease } from './layout.js';
 import { sample,supported } from './track.js';
@@ -9,7 +10,7 @@ import { capTop,spread } from './stones.js';
 // paths, boats and cups with a free place, and things nobody can walk along
 // yet. On those last ones they stand and wait for the next lift.
 const tmp=V(),next=V(),spot=V(),turn=new Euler();
-const middle=-.116,half=.225;
+
 // A path, as the feet see it, also while a hand still holds the piece.
 export function place(e,u,out){
   if(e.kind==='entry')return e.at(u,out);
@@ -23,7 +24,7 @@ export function place(e,u,out){
 }
 const onBoard=(p,{scale,tilt,rotation,pos})=>p.multiplyScalar(scale).applyEuler(turn.set(tilt,rotation,0,'YXZ')).add(pos);
 export function free(s,a,p){
-  for(const b of s.folk)if(b!==a && (b.mode==='walk'||b.mode==='perch') && b.p.distanceToSquared(p)<.005)return false;
+  for(const b of s.folk)if(b!==a && (b.mode==='walk'||b.mode==='perch'||b.mode==='done') && b.p.distanceToSquared(p)<.005)return false;
   return true;
 }
 const claimed=(s,a,p)=>!free(s,a,p)||s.folk.some(b=>b!==a && b.mode==='transfer' && b.mark.distanceToSquared(p)<.005);
@@ -98,13 +99,14 @@ function consider(s,a,e,u,p,best,reach=.069){
 }
 function platform(s,a,best){
   const {entry,exit}=s.track,l=s.layout,home=a.p.z>l.depth*.5,e=home?exit:entry;
-  const side=(a.p.x-l.x)*l.sign,z=home?l.depth-a.p.z:a.p.z;
-  const rear=home?.012:l.sill-l.roomLength+.024;
-  const lo=home?s.leftRim:middle-half,hi=home?s.rightRim:middle+half;
-  if(side<lo-.075||side>hi+.075||z<rear-(home?.35:.065)||z>l.sill+.045)return best;
+  const dock=home?s.wallLeaf:s.roomLeaf;
+  const side=(a.p.x-l.x)*l.sign,z=home?l.depth-a.p.z:l.sill-a.p.z;
+  if(side<dock.lo-.042||side>dock.hi+.042||z<-.045||z>dock.depth+.045)return best;
   const put=(x,d)=>{
-    const t=clamp(x,lo+.012,hi-.012),depth=clamp(d,rear,l.sill-.008);
-    return spot.set(l.x+l.sign*t,l.y,home?l.depth-depth:depth);
+    constrain(dock,x,d,spot);
+    // On the door side the jamb occupies the back of the leaf.
+    if(home&&Math.abs(spot.x)<.15)spot.z=Math.max(spot.z,Math.min(.082,l.sill-.009));
+    return spot.set(l.x+l.sign*spot.x,l.y,(home?l.depth:l.sill)-spot.z);
   };
   put(side,z);
   // The closest free patch beside a crowd.
@@ -113,13 +115,13 @@ function platform(s,a,best){
     if(i===89)put(side,z);
   }
   // Being moved over on the ledge is no reason to miss it.
-  const u=home?(spot.z-e.start.z)/e.length:1-Math.min(e.straight,e.end.z-spot.z)/e.length,before=best;
-  if(!home)spot.z=Math.max(spot.z,e.end.z-e.straight);
+  const u=home?(spot.z-e.start.z)/e.length:1-(e.end.z-spot.z)/e.length,before=best;
+
   best=consider(s,a,e,u,spot,best,.11);
   return best===before?best:Math.min(best,.06);
 }
 export function findLanding(s,a){
-  const {edges,chain,pieces,wheels,rope}=s.track;
+  const {paths:edges,chain,pieces,wheels,rope}=s.track;
   let best=Infinity;
   a.drop=null;
   best=platform(s,a,best);
@@ -137,6 +139,7 @@ export function findLanding(s,a){
     }
   };
   for(const e of edges){
+    if(e.kind==='path'&&a.drop&&(a.drop===s.track.entry&&a.p.z<=s.layout.sill||a.drop===s.track.exit&&a.p.z>=s.layout.depth-s.layout.sill))continue;
     if(supported(e))walk(e,e.width,e.length,u=>place(e,u,tmp),true);
     else if(e.live&&!wheels&&!rope&&!s.track.stones&&!s.track.fan&&!s.track.winder)walk({kind:'live',on:e},e.width,e.length,(u,t)=>perchPoint(t,tmp));
   }
