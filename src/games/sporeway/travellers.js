@@ -1,6 +1,6 @@
 import { Vector4,BufferGeometry,EqualStencilFunc,InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage } from 'three';
-import { mushroom } from './mushrooms.js';
-import { paint,Clay,TAU } from './craft.js';
+import { mushroom,sculpt } from './mushrooms.js';
+import { paint,Clay,TAU,DistanceClay,detailRange } from './craft.js';
 import { V,ease,clamp } from './layout.js';
 import { outing } from './homeward.js';
 import { orientFeet } from './hands.js';
@@ -54,7 +54,7 @@ const pose=`
       vec2 pivot=vec2(side*12.,faceY-12.);
       p.yz=turn(wave<0.&&side<0.?wave:cos(stride)*moving*.63*side-.49*sit)*(p.yz-vec2(pivot.y,0.))+vec2(pivot.y,0.);
       p.xy=turn(side*lift)*(p.xy-pivot)+pivot;
-      p.z+=tuck*7.+hold*11.;
+      p.z+=tuck*7.-hold*40.;
       // Reach back over one shoulder to rest a hand on the latch.
       if(part==3.&&action.z< -1.)p.yz+=vec2(16.,-29.)*smoothstep(0.,13.,pivot.y+2.-p.y)*(-action.z-1.);
     }
@@ -157,6 +157,16 @@ function seed(){
   }
   return g.geometry();
 }
+// The whole crew now rides in view. Keep the hat silhouette and eyes
+// when the entire batch is across the room, simplify the body and gear.
+class Crew extends DistanceClay {
+  steps(kind,n,m,closed){
+    if(kind===7)return [1,1];
+    if(kind===5&&closed&&n<=14)return [1,m>4?2:1];
+    return [n>=5||!closed?2:1,m>=3?2:1];
+  }
+}
+
 export function travellers(root,uniforms){
   const mat=paint(uniforms,head,pose,finish),batches={},meshes=[];
   // Depth-test the full silhouette against the tunnel. Pick up its light
@@ -178,9 +188,9 @@ export function travellers(root,uniforms){
   for(const name in species){
     // Both distant layers use identical static vertex and index buffers.
     // Separate pose attributes keep their stencil submissions independent.
-    const far=mushroom(name,false),back=new BufferGeometry();
+    const far=sculpt(name,false,0,new Crew()).geometry(),back=new BufferGeometry();
     for(const key in far.attributes)back.setAttribute(key,far.attributes[key]);
-    back.setIndex(far.index);
+    back.setIndex(far.index);back.setDrawRange(0,far.userData.full);
     batches[name]=[actors(far,mat,28),actors(mushroom(name,true),mat,28),actors(back,behind,28)];
   }
   // One traveller at a time, sharing the existing shaders on both sides
@@ -193,11 +203,13 @@ export function travellers(root,uniforms){
   function put(s,type,p,yaw,scale,a,idx,pack=a?.pack??idx%5){
     // A single batch can span the bridge. Skip only individuals well
     // behind both eyes, leaving room for the tallest hat and its luggage.
-    if(s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
+    if(a.mode!=='aboard'&&s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
     const held=a?.mode==='pinch';
-    const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
+    const distance=p.distanceToSquared(s.eye);
+    const near=held || a?.hand || a?.push || distance<s.detail*(idx?.45:.78);
     const back=p.z>s.layout.depth;
     const b=a.rare?costume(a.rare):batches[type][back?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
+    b.nearest=i?Math.min(distance,b.nearest):distance;
     if(a.rare){
       b.material=back?behind:mat;
       scale*=a.cap/.061;
@@ -206,10 +218,10 @@ export function travellers(root,uniforms){
     const t=s.clock,f=s.world.time+idx*1.724,mode=a?.mode;
     const waiting=a?.wait>.15,carried=mode==='palm',dangle=held||mode==='fall'||mode==='return'||mode==='taken'||mode==='float'||mode==='hang',cling=mode==='hang';
     const kind=a?.edge.kind;
-    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='done'&&a.wave>0;
+    const hero=idx===0&&waiting&&kind==='entry',lookUp=carried||mode==='aboard'&&a.wave>0||mode==='done'&&a.wave>0;
     if(a?.gag)expression(a,t,acting);else acting.set(0,0,0,1);
     const caught=carried&&a.caught&&a.age<.76;
-    const pointing=s.track.guide===a&&s.track.point;
+    const pointing=a?.pointing?s.track.entry.end:mode==='done'&&a.reach>.5&&s.reveal===1?a.focus:s.track.guide===a&&s.track.point;
     const focus=pointing||a?.focus;
     if(pointing)yaw=Math.atan2(focus.x-p.x,focus.z-p.z);
     const puff=type==='puff',tall=type==='chanterelle';
@@ -229,6 +241,12 @@ export function travellers(root,uniforms){
     const slip=crossing&&kind==='ice'?Math.sin(a.u*Math.PI)**2:0;
     const skid=slip?slip*Math.sin(11*a.u):0;
     const dance=crossing&&kind==='chimes'?Math.sin(a.u*s.track.chimes.keys.length*Math.PI):0;
+    // Peek over the crest, shade eyes at the jewel or skip over the dew.
+    const crest=crossing&&kind==='arch'?Math.sin(a.u*Math.PI)**4:0;
+    const dazzled=crossing&&kind==='prism'?Math.sin(a.u*Math.PI)**2:0;
+    const skip=crossing&&kind==='dew'?Math.sin(3*a.u*Math.PI)**4:0;
+    if(dazzled)acting.w*=1-.68*dazzled;
+    if(skip)acting.z=1.45*skip;
     if(slip)acting.z=1.62*slip;
     if(dance)acting.z=1.4*Math.abs(dance);
     if(crossing&&kind==='lantern')acting.w*=.86+.14*Math.cos(a.u*s.track.lantern.n*TAU);
@@ -238,17 +256,19 @@ export function travellers(root,uniforms){
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
     if(slip)dummy.position.x+=.016*skid;
+    if(skip)dummy.position.y+=.018*skip;
     if(dance)dummy.position.y+=.012*dance*dance;
     orientFeet(dummy,a,yaw);
-    if(cling){
+    if(mode==='aboard'){
+      dummy.rotation.set(0,s.ship.yaw,s.ship.bank,'YXZ');
+      dummy.rotateY(yaw-s.ship.yaw);
+    }else if(cling){
       // Turn about the hands on the rim, legs out on the wind.
-      dummy.rotation.set(a.stream,a.yaw,0,'YXZ');
-      const c=Math.cos(a.stream),n=Math.sin(a.stream);
-      dummy.position.set(a.grip.x+a.side*(.031*n+.012*c),a.grip.y-.031*c+.012*n,a.grip.z);
+      dummy.rotation.set(-a.stream,a.yaw,0,'YXZ');
     }else if(a?.roll)dummy.rotateOnWorldAxis(axis,a.roll);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
-    const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
+    const lean=.28*crest+(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
     const eye=(a.thanksUntil>s.clock&&a.thanks)||focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
     const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
@@ -259,11 +279,11 @@ export function travellers(root,uniforms){
       lookUp?-gaze:Math.sin(f*3)*.046-.29*notice;
     const blink=.075+.925*ease(Math.abs((f%3.49)-1.5)*12);
     const waving=a.wave>0||carried && (a.caught?a.age>.44&&a.age<1.22:a.age<.85);
-    const lift=carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
+    const lift=a.brace?1.4*a.brace:carried?.58+Math.abs(tilt)*.8+.51*ease(1-a.age):cling?1.5:dangle?1.86+.25*Math.sin(f*14):0;
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(crossing&&kind==='lantern'?.39:0)+(a.chat||0)+.48*(a.doze||0));
+    attr.gesture.setXYZW(i,pointing?nod-1.57:dazzled?2.24*dazzled:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(crossing&&kind==='lantern'?.39:0)+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);
@@ -301,8 +321,8 @@ export function travellers(root,uniforms){
     if(map===5)recess.value.set(1.2,.62,.18,l.depth+.262);
     if(s.deep)recess.value.w+=.48;
     for(const a of s.folk){
-      if(a.below||a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
-      const size=(s.smallCrowd?.72:1)*(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
+      if(a.inside||a.mode==='plank'&&!s.ship.scale||a.p.z>l.depth&&(!s.reveal||s.eye.z>l.depth))continue;
+      const size=(.96+.065*Math.sin(a.seed))*(a.mode==='aboard'?s.ship.scale:1);
       if(size>.001)put(s,a.type,a.p,a.yaw,size,a,a.id);
     }
     const residents=world.villages[map].residents;
@@ -321,6 +341,7 @@ export function travellers(root,uniforms){
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;
+      detailRange(m.geometry,s.ship.scale?m.nearest:0);
       // The animated arms, cap and gear can extend outside the rest
       // pose. Bound the batch for both eyes, even on the moving ship.
       m.computeBoundingSphere();m.boundingSphere.radius+=.075;

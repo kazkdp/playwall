@@ -30,15 +30,17 @@ export function construction(root,u){
     let reed;
     const rack=group(stage);
     // Everything loose waits on a stump. Those of one height share a model.
-    const bark=carved(steady(u)).mat,cut=new Map(),stand=(p,r,rest)=>{
-      const h=p.y-l.floor-rest;if(h<.05)return;
+    const bark=carved(steady(u)).mat,cut=new Map(),stand=support=>{
+      const {on:p,r}=support,h=p.y-l.floor;
       const seed=cut.size%3,key=`${h.toFixed(3)},${r},${seed}`;
       if(!cut.has(key))cut.set(key,stump(h,r,seed,track.row.length>1).geometry());
       const m=new Mesh(cut.get(key),bark);m.position.set(p.x,l.floor,p.z);rack.add(m);
+      draw.push(()=>{
+        m.visible=support.up>0;
+        m.scale.y=ease(support.up);
+      });
     };
-    const loose=track.chain?.pieces??(track.draw?[{base:track.draw.peg}]:track.scales?.nuts??[]);
-    for(const p of loose){stand(p.base,.082,.034);yield}
-    for(const p of track.pieces)stand(p.base,.104,.093);
+    for(const support of track.stands){stand(support);yield}
     for(const e of track.edges){
       if(e.kind==='hand'){
         const m=new Clay();blade(m,V(0,-.002,-e.length/2-.012),0,e.length+.024,.075,0x7dc243,{rise:.14,fall:.14});

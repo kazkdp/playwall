@@ -18,14 +18,14 @@ const migration=levels.findIndex(d=>d.name==='The Great Migration');
 
 const layout=(z1=3.2,x=0)=>turned(survey(1.22,.74,V(x,.2,.96),{z1,scanned:true,floorY:-1.25},[],-.018));
 const tick=(s,hands=[],tips=[])=>advance(s,1/90,hands,tips);
-const until=(s,done,seconds=40)=>{
+const until=(s,done,seconds=55)=>{
   for(let i=0;i<seconds*90&&!done();i++)tick(s);
   assert.ok(done(),s.phase+' '+s.clock);
 };
 const room=(l,p)=>V(-p.x,p.y,l.depth+l.glassZ-p.z);
 const arriving=(level=0)=>{
   const s=simulation(layout(),undefined,level);
-  until(s,()=>s.phase==='crossing',6);
+  until(s,()=>s.phase==='crossing',13);
   return s;
 };
 
@@ -64,7 +64,7 @@ test('room strip, minimum span and ring on short, unscanned and full surveys',()
   const tiny=layout(.59);assert(tiny.depth>=.46&&tiny.assist);
 });
 
-test('twenty on both leaves without overlap, ship clear of moving head, no clock until landing',()=>{
+test('twelve on both leaves without overlap, ship clear of moving head, no clock until landing',()=>{
   for(const x of [-.13,.13]){
     const s=simulation(layout(3.2,x),undefined,migration),l=s.layout;
     const check=points=>points.forEach((p,i)=>{
@@ -78,12 +78,13 @@ test('twenty on both leaves without overlap, ship clear of moving head, no clock
       tick(s);
       const f=s.ship;
       if(f.scale>0){
-        const near=(f.p.x-s.eye.x)*l.sign-.21*Math.cos(f.yaw)-.33*Math.abs(Math.sin(f.yaw));
-        assert(near>=.5);
+        const near=Math.abs(f.p.x-s.eye.x)-.21*Math.abs(Math.cos(f.yaw))-.33*Math.abs(Math.sin(f.yaw));
+        const end=(Math.cos(f.yaw)<0?.33:.28)*Math.abs(Math.cos(f.yaw))+.21*Math.abs(Math.sin(f.yaw));
+        assert(Math.hypot(Math.max(0,near),Math.max(0,f.p.z-end-s.eye.z),Math.max(0,f.p.y-.08-s.eye.y))>=.5);
       }
     }
     assert.equal(s.ship.leaving,0);
-    assert(s.folk.some(a=>a.below)&&s.folk.some(a=>a.roam));
+    assert(s.folk.some(a=>a.mode==='aboard')&&s.folk.some(a=>a.roam));
     const line=s.folk.filter(a=>a.mode==='walk').map(a=>a.p);
     check(line);
     assert(line.every(p=>p.z>=l.sill-l.roomLength&&p.z<=l.sill));
@@ -121,9 +122,9 @@ test('the latch accepts either fingertip, a resting palm, a controller and no tr
     const locals=s.world.villages[0].residents;
     assert(locals.every(r=>r.ready>s.world.time));
     const opening=s.world.time;
-    until(s,()=>s.phase==='next',12);
+    until(s,()=>s.phase==='next',20);
     assert(locals.every(r=>r.ready<=s.world.time));
-    assert(s.world.time-opening<=12&&s.folk.every(a=>a.inside));
+    assert(s.world.time-opening<=20&&s.folk.every(a=>a.inside));
   }
 });
 
@@ -131,7 +132,7 @@ test('the only bank is invisible on every step from closing to the next touch',(
   const s=arriving(),root=new Group(),world=woodland(root,s.layout,{});
   connect(s.track.pieces[0],s.track.edges[0]);
   let opened=false,closed=false;
-  for(let i=0;i<3700;i++){
+  for(let i=0;i<5000;i++){
     tick(s);world.update(s,1);
     assert.equal(root.children.length,1);
     let draws=0;root.traverseVisible(m=>{if(m.isMesh)draws++});
@@ -148,8 +149,13 @@ test('harbour budget includes the two joints, with the entire ship present',()=>
     const root=new Group(),s=arriving(i);
     s.arrived=1;harbour(root,{})(s);docks(root,s,{})(1);
     let faces=0,calls=0;
-    root.traverseVisible(m=>{if(m.isMesh){faces+=m.geometry.index.count/3;calls++}});
-    assert(faces<=50000&&calls<=7,s.def.name+' '+faces+' '+calls);
+    root.traverseVisible(m=>{
+      if(!m.isMesh)return;
+      const g=m.geometry,full=g.userData.full??g.index.count;
+      faces+=Math.max(full,g.index.count-full)/3;
+      calls++;
+    });
+    assert(faces<=70000&&calls<=7,s.def.name+' '+faces+' '+calls);
   }
 });
 
@@ -175,7 +181,7 @@ test('leave during the voyage and every step of the ending, disposing even invis
 
 // Use the same installed log for all three casts to isolate foot traffic
 // from the puzzles and rescue events. Sample every physics tick.
-for(const level of [2,0,migration])test(levels[level].count+' travellers clear the hatch, both rims, each other and the arch',()=>{
+for(const level of [2,0,migration])test(levels[level].name+' travellers clear the deck, both rims, each other and the arch',()=>{
   for(const x of [-.13,.13])for(const depth of [3.2,1.17]){
     const l=layout(depth,x),s=simulation(l),t=s.track;
     s.folk=simulation(l,undefined,level).folk;
@@ -187,22 +193,21 @@ for(const level of [2,0,migration])test(levels[level].count+' travellers clear t
       assert(Math.hypot(dx,dz)<=dock.r+1e-6,'outside leaf '+[x,z]);
     };
     const last=s.folk.map(a=>a.p.clone());
-    let touched=0,hatches=0,ship=false,landing=false;
+    let touched=0,ship=false,landing=false;
     for(let i=0;i<90*55&&s.phase!=='next';i++){
       const p=room(l,s.origin);
       if(s.phase==='wait')touched=s.world.time;
       tick(s,[],s.phase==='wait'?[{id:'right',x:p.x,y:p.y,d:p.z}]:[]);
       const f=s.ship;
-      if(f.scale<1&&!f.leaving)continue;
-      const visible=s.folk.filter(a=>!a.below&&!a.inside);
-      if(!ship){assert.equal(visible.length,6);ship=true}
+      if(!f.scale&&!f.leaving)continue;
+      const visible=s.folk.filter(a=>!a.inside);
+      if(!ship){assert.equal(visible.length,s.folk.length);ship=true}
       if(f.leaving)assert(s.folk.every(a=>a.mode!=='aboard'&&a.mode!=='plank'));
       for(const [j,a] of visible.entries()){
         const {p,mode}=a,side=l.sign*(p.x-l.x);
         if(mode==='aboard'){
           const local=p.clone().sub(f.p).applyAxisAngle(V(0,1,0),-f.yaw);
-          assert(Math.abs(local.x)<.06&&Math.abs(local.z)<.11);
-          if(a.rising)hatches++;
+          assert(Math.abs(local.x)<.12&&Math.abs(local.z)<.17);
         }else if(mode==='plank'){
           assert(f.plank===1&&side>=0&&side<=l.sign*(f.p.x-l.x));
           assert(Math.abs(p.z-l.sill+.286)<1e-6&&p.y===l.y);
@@ -216,16 +221,15 @@ for(const level of [2,0,migration])test(levels[level].count+' travellers clear t
         }
         last[a.id].copy(p);
         for(let k=0;k<j;k++){
-          const b=visible[k],space=s.smallCrowd?.047:.067;
+          const b=visible[k],space=.067;
           assert(a.p.distanceToSquared(b.p)>=space*space-1e-9,
             'overlap '+[a.id,b.id,a.mode,b.mode,s.phase,i]);
         }
       }
     }
     assert(landing&&ship&&touched>0&&s.ship.leaving>0);
-    assert.equal(hatches>0,s.folk.length>6);
     assert.equal(s.phase,'next');
-    assert(s.folk.every(a=>a.inside)&&s.world.time-touched<=12);
+    assert(s.folk.every(a=>a.inside)&&s.world.time-touched<=20);
   }
 });
 

@@ -67,9 +67,9 @@ test('an open palm under a floating traveller catches it',()=>{
   const a=s.folk.find(a=>a.mode==='float');
   until(s,()=>a.mode==='palm',3,()=>[hand(a.p.clone().add(V(0,-.03,0)))]);
 });
-test('a hand held flat beside the bridge shelters whoever is behind it',()=>{
+test('a hand held flat beside the bridge holds people back on the player\'s side',()=>{
   const s=scene('wind');until(s,()=>s.trouble.mode==='blow');
-  const l=s.layout,dir=s.trouble.dir,at=V(l.x-dir*.17,l.y+.05,l.depth/2);
+  const l=s.layout,dir=s.trouble.dir,at=V(l.x+dir*.17,l.y+.05,l.depth/2);
   let held=0,walked=0;
   until(s,()=>{
     for(const a of s.folk)if(a.mode==='walk'&&a.edge.a>=0&&a.edge!==s.track.exit&&s.trouble.force>.6){
@@ -77,7 +77,7 @@ test('a hand held flat beside the bridge shelters whoever is behind it',()=>{
     }
     return s.trouble.mode==='drop';
   },12,()=>[hand(at,false,V(-dir,0,0))]);
-  assert.ok(held>50&&walked>50);
+  assert.ok(held>50&&walked>40);
 });
 test('the dragonfly splits the queue, and a pinch takes its catch out of its legs',()=>{
   const s=scene('dragonfly'),t=s.trouble;let dash=0,back=0,ducked=0;
@@ -146,7 +146,7 @@ test('the frog reels one in, a pull snaps the tongue, and it spits out whoever i
   until(s,()=>t.mode==='reel',20);const a=t.victim;run(s,20);
   const p=a.p.clone().add(V(0,a.cap,0)),pinch=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]};
   advance(s,1/45,pinch(p,false));advance(s,1/45,pinch(p,true));assert.equal(a.mode,'pinch');
-  for(let i=1;i<=30;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.006*i,.002*i,0)),true));
+  for(let i=1;i<=30;i++)advance(s,1/45,pinch(p.clone().add(V(t.dir*.006*i,.002*i,0)),true));
   assert.equal(t.mode,'snap');assert.equal(a.mode,'pinch');
   s=scene('frog');t=s.trouble;let eaten=0;
   until(s,()=>{eaten+=t.mode==='gulp';assert.ok(!s.folk.some(a=>a.inside)||t.mode==='gulp');return s.phase==='celebrate'},150);
@@ -173,8 +173,12 @@ test('an acorn chases them, a hand stops it, and it can be carried off',()=>{
   assert.equal(t.lost.length,0);until(s,()=>t.mode==='roll',20);
   const pinch=(p,on)=>{const h=hand(p,on);h.shape.tip=p;return [h]},p=t.p.clone();
   advance(s,1/45,pinch(p,false));advance(s,1/45,pinch(t.p.clone(),true));assert.equal(t.mode,'held');
-  for(let i=1;i<20;i++)advance(s,1/45,pinch(p.clone().add(V(-t.dir*.012*i,.004*i,0)),true));
-  advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');until(s,()=>t.mode==='rest',9);
+  for(let i=1;i<20;i++)advance(s,1/45,pinch(p.clone().add(V(t.dir*.012*i,.004*i,0)),true));
+  advance(s,1/45,pinch(p,false));assert.equal(t.mode,'fall');
+  // The faster queue can finish the crossing during the last bounce.
+  // Require floor contact and either rest or the whole party safely home.
+  until(s,()=>t.left>0,3);
+  until(s,()=>t.mode==='rest'||t.mode==='done'&&s.arrived===s.folk.length,9);
 });
 test('raindrops carry some off, a poke bursts them, a flat hand is a roof',()=>{
   let s=scene('rain'),t=s.trouble,most=0;

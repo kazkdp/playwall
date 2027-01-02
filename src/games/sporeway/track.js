@@ -61,7 +61,22 @@ export function graph(layout,level) {
     if(t.boat)t.boat.edge=t.row.at(-1).track.edges[0];
     if(t.zip)t.zip.edge=t.row.at(-1).track.edges[0];
   }
+  // The renderer and landing predictions use the same supports. A loose
+  // chain tied to itself still rests on the rack until it reaches a bank.
+  t.stands=[];
+  function stand(base,seated,log=false){
+    const on=base.clone();on.y-=log?.093:.034;
+    if(on.y>=layout.floor+.05)t.stands.push({kind:'stump',on,r:log?.104:.082,seated,up:1});
+  }
+  for(const p of pieces)stand(p.base,()=>!!p.slot,true);
+  for(const p of t.chain?.pieces??[])stand(p.base,()=>anchored(p,0)||anchored(p,1));
+  for(const n of t.scales?.nuts??[])stand(n.base,()=>n.slot>=0);
+  if(t.draw)stand(t.draw.peg,()=>t.draw.closed);
   return t;
+}
+function anchored(p,end){
+  const link=p.link[end];
+  return !!link&&(link.peg||anchored(link.p,1-link.end));
 }
 
 // The vertex shader flexes along local Z.

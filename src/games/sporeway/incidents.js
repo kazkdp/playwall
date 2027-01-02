@@ -37,12 +37,14 @@ export function trip(s,dt,fall){
   // Every other visit is sleepy. The walkers and hands keep real time.
   if(t.turn%2)dt*=.78;
   const waiting=t.mode==='wait';
+  // Positive travel is always towards the player, including sleepy visits.
+  // Fix it for the event so leaning in cannot reverse a flight mid-air.
+  if(waiting)t.dir=Math.sign(s.eye.x-s.layout.x)||-s.layout.sign;
   t.time+=dt;t.fall=fall;
   kinds[t.kind].step(s,t,dt);
   // The weather approaches from the side before the first impact.
   if(waiting&&t.mode!=='wait'&&['wind','hail','rain'].includes(t.kind)){
-    const l=s.layout;
-    t.warning=l.eye.clone().set(l.x+t.dir*.24,l.y+.24,l.depth/2);
+    t.warning=t.p;
   }
   if(t.warning){
     if(t.time<.48&&t.mode!=='done')t.watch=t.warning;

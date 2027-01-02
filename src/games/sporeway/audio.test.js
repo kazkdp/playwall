@@ -145,7 +145,7 @@ test('each warning starts at its source, once per incident, even after a change 
     assert.equal(started.length,before+1,kind);
     const file=files[started.at(-1).buffer.id-1];
     assert.ok(file.startsWith(key),file);
-    const x=kind==='wind'?s.layout.x-.74:p.x;
+    const x=p.x;
     assert.ok(Math.abs(panners[0].positionX.value-x-.12)<1e-6,kind);
   }
   bus.dispose();

@@ -41,7 +41,7 @@ export function slice(g,l,wall,{top,rim,belly,depth,edge=()=>0}){
     if(abs(t)===1)p.x+=t*sin(v*PI)*edge(d,t);
     g.vertex(p.x,p.y,p.z,rim[j],.89+.11*sin(67*d+t));
   });
-  return {at,length};
+  return {at,length,path};
 }
 
 // Elliptic decks. The two notches always straddle the gangway, even
@@ -54,15 +54,13 @@ export function bowl(g,rx,rz,rows,n=48){
   });
 }
 
-export function* fittings(g){
+export function* fittings(g,plank){
   // A bank of mist at the bow. Its entire vertical excursion fits above
   // the keel, even where all the wisps bunch together.
   g.tag=10;
   for(let i=0;i<7;i++)g.bean(sin(i*8)*.08,.052+.024*sin(i*13),-.17+i*.063,.112,.080,.102,0xe2f8fa,7,4,0);
   yield;
-  g.tag=11;
-  g.lathe(.049,.003,-.084,[[0,.039],[.002,.039],[.002,0]],0x351b33,14);
-  g.cord(Array.from({length:17},(_,i)=>V(.049+.04*cos(i*PI/8),.005,-.084+.04*sin(i*PI/8))),.004,0xf8ac38,5);
+  if(plank){plank(g);return}
   g.tag=12;
   g.grid(6,10,(u,v)=>{
     const w=2*u-1;
@@ -115,8 +113,7 @@ export function finish(u,{surface='',light='',motion=''}){
   `,`
     float kind=floor(part+.5);
     if(kind>=100.)kind-=100.;
-    if(part==11.)p.x*=gang.x;
-    if(part==12.){p.y+=gang.z*p.x+.002;p.x=-gang.x*(.048+p.x*gang.y);}
+    if(part==12.){p.y+=gang.z*p.x+.002;p.x=-gang.x*(.12+p.x*gang.y);}
     if(kind==10.){
       if(fog<.01)p=vec3(0.);
       else p.y+=.022*sin(clock*2.+position.z*13.);
