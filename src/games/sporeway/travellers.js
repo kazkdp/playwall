@@ -1,6 +1,6 @@
 import { Vector4,BufferGeometry,EqualStencilFunc,InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage } from 'three';
-import { mushroom } from './mushrooms.js';
-import { paint,Clay,TAU } from './craft.js';
+import { mushroom,sculpt } from './mushrooms.js';
+import { paint,Clay,TAU,DistanceClay,detailRange } from './craft.js';
 import { V,ease,clamp } from './layout.js';
 import { outing } from './homeward.js';
 import { orientFeet } from './hands.js';
@@ -157,6 +157,16 @@ function seed(){
   }
   return g.geometry();
 }
+// The whole crew now rides in view. Keep the hat silhouette and eyes
+// when the entire batch is across the room, simplify the body and gear.
+class Crew extends DistanceClay {
+  steps(kind,n,m,closed){
+    if(kind===7)return [1,1];
+    if(kind===5&&closed&&n<=14)return [1,m>4?2:1];
+    return [n>=5||!closed?2:1,m>=3?2:1];
+  }
+}
+
 export function travellers(root,uniforms){
   const mat=paint(uniforms,head,pose,finish),batches={},meshes=[];
   // Depth-test the full silhouette against the tunnel. Pick up its light
@@ -178,9 +188,9 @@ export function travellers(root,uniforms){
   for(const name in species){
     // Both distant layers use identical static vertex and index buffers.
     // Separate pose attributes keep their stencil submissions independent.
-    const far=mushroom(name,false),back=new BufferGeometry();
+    const far=sculpt(name,false,0,new Crew()).geometry(),back=new BufferGeometry();
     for(const key in far.attributes)back.setAttribute(key,far.attributes[key]);
-    back.setIndex(far.index);
+    back.setIndex(far.index);back.setDrawRange(0,far.userData.full);
     batches[name]=[actors(far,mat,28),actors(mushroom(name,true),mat,28),actors(back,behind,28)];
   }
   // One traveller at a time, sharing the existing shaders on both sides
@@ -195,9 +205,11 @@ export function travellers(root,uniforms){
     // behind both eyes, leaving room for the tallest hat and its luggage.
     if(a.mode!=='aboard'&&s.gaze&&sight.subVectors(p,s.eye).dot(s.gaze)<-.22)return;
     const held=a?.mode==='pinch';
-    const near=held || a?.hand || a?.push || p.distanceToSquared(s.eye)<s.detail*(idx?.45:.78);
+    const distance=p.distanceToSquared(s.eye);
+    const near=held || a?.hand || a?.push || distance<s.detail*(idx?.45:.78);
     const back=p.z>s.layout.depth;
     const b=a.rare?costume(a.rare):batches[type][back?2:near?1:0],i=b.count++,attr=b.geometry.attributes;
+    b.nearest=i?Math.min(distance,b.nearest):distance;
     if(a.rare){
       b.material=back?behind:mat;
       scale*=a.cap/.061;
@@ -324,6 +336,7 @@ export function travellers(root,uniforms){
     }
     for(const m of meshes){
       m.visible=!!m.count;if(!m.count) continue;
+      detailRange(m.geometry,s.ship.scale?m.nearest:0);
       // The animated arms, cap and gear can extend outside the rest
       // pose. Bound the batch for both eyes, even on the moving ship.
       m.computeBoundingSphere();m.boundingSphere.radius+=.075;

@@ -1,5 +1,5 @@
 import { Mesh } from 'three';
-import { group,Clay } from './craft.js';
+import { group,Clay,detailRange } from './craft.js';
 import { shape } from './berths.js';
 import { film } from './film.js';
 import { ease } from './layout.js';
@@ -92,13 +92,7 @@ export function harbour(root,u){
     door.visible=s.phase!=='enter'&&s.phase!=='close'&&s.phase!=='next'&&(s.phase!=='open'||s.elapsed<.46);
     call.value=s.arrived/s.folk.length*(.94+.06*Math.sin(s.world.time*3));
     wave.value=s.phase==='open'?Math.min(.999,ease(s.elapsed/.46)):9;
-    for(const m of current.root.children){
-      const g=m.geometry,full=g.userData.full;
-      if(!full)continue;
-      // Leave a little hysteresis so a rocking head cannot toggle detail.
-      const far=m.position.distanceToSquared(s.eye)>(g.drawRange.start?.85:.95)**2;
-      g.setDrawRange(far?full:0,far?g.index.count-full:full);
-    }
+    for(const m of current.root.children)detailRange(m.geometry,m.position.distanceToSquared(s.eye));
     glow(s);
   }
   update.dispose=()=>{

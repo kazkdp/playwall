@@ -1,4 +1,4 @@
-import { Clay,TAU,spline } from './craft.js';
+import { DistanceClay,TAU,spline } from './craft.js';
 import { V,ease } from './layout.js';
 import { blend,BRASS,PETAL,CUT } from './joinery.js';
 import { slice } from './shipyard.js';
@@ -8,29 +8,11 @@ const line=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
 const gold=0xffc45a,wood=0x813643,cream=0xffdf99;
 const VEIN=23,DEW=24,SAIL=3,SILK=5,METAL=7;
 
-// Two index ranges share the same positions, smooth normals and shader.
-// From across the bridge skip alternate rings and facets. Keep every
-// change in the hull profile, socket, walking surface and rolled edge.
-class Lotus extends Clay {
-  distant=[];
-  grid(n,m,fn,closed=true){
-    const base=this.parts.length,w=closed?n:n+1;
-    super.grid(n,m,fn,closed);
-    const kind=Math.round(this.parts[base]);
-    const pad=kind>=20&&kind<=22;
-    const dx=pad||!closed||n<6?1:2,dy=pad||m<4?1:2;
-    for(let j=0;j<m;j+=dy)for(let i=0;i<n;i+=dx){
-      const row=base+j*w,next=min(i+dx,n),stride=min(dy,m-j)*w;
-      const a=row+i,b=row+next%w;
-      this.distant.push(a,b,a+stride,b,b+stride,a+stride);
-    }
-  }
-  *pour(){
-    const geo=yield* super.pour();
-    geo.userData.full=this.index.length;
-    geo.setIndex(this.index.concat(this.distant));
-    geo.setDrawRange(0,this.index.length);
-    return geo;
+// Keep every bend in the hull profile, sockets, walking surface and rim.
+class Lotus extends DistanceClay {
+  steps(kind,n,m,closed){
+    if(kind>=20&&kind<=22)return [1,1];
+    return [!closed||n<6?1:2,m<4?1:2];
   }
 }
 
