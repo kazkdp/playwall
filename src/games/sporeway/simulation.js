@@ -16,7 +16,7 @@ import { glide } from './zip.js';
 import { draw } from './drawbridge.js';
 import { palms,read,construct,catches,palmPoint } from './hands.js';
 import { landscape,mapFor,nextLevel,weather } from './landscape.js';
-import { clear,mingle,vacate,center,shape,height } from './berths.js';
+import { squeeze,passes,mingle,vacate,center,shape,height } from './berths.js';
 import { journey,embark,docksFor,safe } from './journey.js';
 import { obstruction,react } from './reactions.js';
 import { trouble,trip,claim,saved } from './incidents.js';
@@ -59,7 +59,7 @@ export function start(s,index){
   const folk=Array.from({length:def.count},(_,i)=>actor(i,def.cast[i%def.cast.length],track.entry));
   track.sway={x:0,z0:s.layout.sill,span:s.layout.span};
   for(const e of track.paths)e.sway=track.sway;
-  Object.assign(s,{def,level:index,track,folk,trouble:trouble(def),clock:0,arrived:0,
+  Object.assign(s,{def,level:index,track,folk,shuffled:false,trouble:trouble(def),clock:0,arrived:0,
     cheer:0,nextHint:7,door:0});
   embark(s);
   advanceLight(s,0);
@@ -151,6 +151,7 @@ function touchDown(s,a){
   // The hand that let go is still right below. It may not catch again yet.
   mode(a,'transfer');a.released=true;a.lock=.22;
   if(isPath(to)){
+    if(to===s.track.entry)s.shuffled=true;
     a.edge=to;a.u=a.dropU;
     if(to===s.track.entry||to===s.track.exit)a.inset=a.mark.x-(to===s.track.entry?center(s.layout,s.layout.sill-a.mark.z):s.layout.x);
     a.hover=!free(s,a,a.mark);
@@ -341,7 +342,7 @@ function walk(s,a,dt){
     // Whoever is nearer the lane goes first, or two side by side would wait
     // for each other for ever.
     if(s.folk.some(b=>b!==a && b.mode==='walk' && b.p.distanceToSquared(target)<.005 &&
-      ((b.roam?Math.abs(b.p.x-center(s.layout,s.layout.sill-b.p.z)):Math.abs(b.inset))-Math.abs(a.inset)||b.id-a.id)<0)){a.speed=0;return}
+      ((b.roam?Math.abs(b.p.x-center(s.layout,s.layout.sill-b.p.z)):Math.abs(b.inset))-Math.abs(a.inset)||b.id-a.id)<0)&&!squeeze(s,a,dt)){a.speed=0;return}
     a.inset+=step;a.p.copy(target);a.speed=a.spec.speed;
     a.pace+=Math.abs(step)/a.spec.stride;
     return;
@@ -423,7 +424,7 @@ function walk(s,a,dt){
   // must not count as a landing a few microns outside the wall leaf.
   const progress=a.u+step/e.length;
   const u=progress>=.99999?1:progress;
-  if((next===s.track.exit&&left<.09||e===s.track.entry)&&!clear(s,a,place(e,u,target))){
+  if((next===s.track.exit&&left<.09||e===s.track.entry)&&!passes(s,a,place(e,u,target),dt)){
     a.speed=0;return;
   }
   a.u=u;

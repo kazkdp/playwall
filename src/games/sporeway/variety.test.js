@@ -8,6 +8,7 @@ import { connect,graph } from './track.js';
 import { docksFor } from './journey.js';
 import { center,height,widthAt } from './berths.js';
 import { woodland } from './woodland.js';
+import { random } from './craft.js';
 
 const room={x0:-2,x1:1.94,z0:.15,z1:3.1,ceilY:1.13,floorY:-1.3,scanned:true};
 const layout=(eye=0,scan=room,boxes=[])=>turned(survey(1.22,.74,V(eye,.2,.95),scan,boxes,-.018));
@@ -100,4 +101,58 @@ test('all twelve views take the party through the aperture and close within twel
     assert(!window.visible);
   }
   banks.dispose();
+});
+
+test('a player standing at the only berth of a small room still gets a boat, 50 cm away',()=>{
+  // Every one of these places is within half a metre of all free berths.
+  const scan={x0:-1,x1:1,z0:.05,z1:1.7,ceilY:.75,floorY:-1.2,scanned:true},y=0;
+  for(const [level,place,z] of [[0,.2,.55],[1,-.2,.3],[2,.2,.3],[3,.2,.55],[4,0,.55]]){
+    for(const sign of [-1,1]){
+      const x=sign*place,s=simulation(turned(survey(1.22,.74,V(sign*.1,y,1),scan,[],-.018)));
+      if(level)start(s,level);
+      s.eye.set(x,y,z);
+      for(let i=0;i<90*14&&s.phase==='ship';i++){
+        advance(s,1/90);
+        const f=s.ship,c=Math.cos(f.yaw),sn=Math.abs(Math.sin(f.yaw));
+        if(f.scale<.01)continue;
+        const dx=Math.max(0,Math.abs(x-f.p.x)-.21*c-.33*sn),dy=Math.max(0,y-f.p.y-.43,f.p.y-.08-y);
+        const dz=Math.max(0,z-f.p.z-.33*c-.21*sn,f.p.z-.28*c-.21*sn-z);
+        assert(Math.hypot(dx,dy,dz)>=.499,[level,sign,i].join());
+      }
+      assert.equal(s.phase,'crossing',[level,sign].join());
+    }
+  }
+});
+
+test('a party shuffled about by hand on the room dock still gets across',()=>{
+  const rand=random(5);
+  const hand=(s,p,on)=>{
+    const tip=p.clone();tip.z+=s.layout.glassZ;
+    const palm=tip.clone().add(V(.09,.05,0));
+    return {id:'left',x:palm.x,y:palm.y,z:palm.z,active:on,hand:true,
+      shape:{palm,wrist:palm.clone().add(V(0,0,-.07)),normal:V(0,-1,0),tip,curl:0,pinch:+on}};
+  };
+  for(let level=0;level<12;level++){
+    const s=simulation(survey(1.22,.74,V(level%2?.13:-.13,.2,.95),room,[],-.018));
+    if(level)start(s,level);
+    const l=s.layout,t=s.track=graph(l,levels[0]);
+    docksFor(l,t);s.trouble=null;
+    for(const a of s.folk)a.edge=t.entry;
+    const run=(n,p,on)=>{for(let i=0;i<n;i++)advance(s,1/90,p?[hand(s,p,on)]:[])};
+    run(360);
+    for(let i=0;i<10;i++){
+      const crowd=s.folk.filter(a=>a.mode==='walk'&&a.edge===t.entry),a=crowd[Math.floor(rand()*crowd.length)];
+      if(a){
+        const d=rand()*.4,from=a.p.clone().add(V(0,a.cap,0));
+        const to=V(center(l,d)+(rand()-.5)*.32,height(l,d)+a.cap+.03,l.sill-d);
+        run(5,from,true);
+        for(let k=1;k<=24;k++)run(1,from.clone().lerp(to,k/24).add(V(0,.1*Math.sin(k*Math.PI/24),0)),true);
+        run(3,to,false);
+      }
+      run(40+Math.floor(rand()*50));
+    }
+    connect(t.pieces[0],t.edges[0]);
+    for(let i=0;i<90*80&&s.phase!=='wait';i++)advance(s,1/90);
+    assert.equal(s.phase,'wait',[level,s.folk.length].join());
+  }
 });

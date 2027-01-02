@@ -1,5 +1,5 @@
 import { V,ease,clamp } from './layout.js';
-import { BOARD,clear,look,center,height,roomPoint } from './berths.js';
+import { BOARD,passes,look,center,height,roomPoint } from './berths.js';
 import { react } from './reactions.js';
 
 const IN=2.9,OUT=2.2,point=V();
@@ -7,7 +7,7 @@ const IN=2.9,OUT=2.2,point=V();
 // rises through the hatch only once the one before has cleared it.
 const rail=[[-.043,-.090],[-.045,.002],[-.038,.092],[.043,.094],[.049,.006],[.049,-.084]];
 export function ship(s,rand){
-  const f=s.ship={p:V(),route:s.layout.trip%5,time:0,yaw:0,scale:0,leaving:0,plank:0,side:s.layout.sign};
+  const f=s.ship={p:V(),route:s.layout.trip%5,time:0,hidden:0,yaw:0,scale:0,leaving:0,plank:0,side:s.layout.sign};
   for(const a of s.folk){
     a.run=.47+.19*rand();a.ticket=a.id;a.below=a.id>=6;
     a.berthOnShip=Math.min(a.id,5);
@@ -57,7 +57,7 @@ function walkDeck(s,a,dt){
   a.speed=0;
   if(d<.0001)return true;
   point.lerp(a.p,Math.max(0,1-dt*a.run/d));
-  if(!clear(s,a,point,.071))return false;
+  if(!passes(s,a,point,dt,.071))return false;
   look(a,Math.atan2(point.x-a.p.x,point.z-a.p.z),dt);
   a.p.copy(point);a.speed=a.run;a.pace+=Math.min(d,dt*a.run)/a.spec.stride;
   return d<=dt*a.run;
@@ -99,7 +99,15 @@ export function sail(s,dt){
   const t=f.leaving?ease((f.leaving-.35)/(OUT-.35)):ease(1-f.time/(IN-.35));
   const x=center(l,BOARD),y=height(l,BOARD),z=l.sill-BOARD+.09;
   const route=f.leaving?4:f.route;
-  const bounds=l.bounds,back=l.turned?bounds.back:-2,front=l.turned?bounds.front:l.depth;
+  let bounds=l.bounds;
+  // Nobody may wait for ever because the player stands at the only berth of
+  // a small room. After three seconds the boat comes down on the far side of
+  // the head, even if its hull then reaches through the real wall.
+  if(f.hidden>3){
+    bounds={...bounds,left:bounds.left-1.2,right:bounds.right+1.2};
+    f.route=2;
+  }
+  const back=l.turned?bounds.back:-2,front=l.turned?bounds.front:l.depth;
   const cross=route<2,turn=route===4,arc=Math.sin(Math.PI*t),eye=s.eye;
   const direction=route===0?1:route===1?-1:side;
   const end=direction>0?bounds.right:bounds.left;
@@ -150,7 +158,7 @@ export function sail(s,dt){
     else if(t>.15&&eye.y-.94>=l.floor+.08)Y=eye.y-.94;
     else clearView=false;
   }
-  if(!clearView&&!f.leaving){f.scale=0;f.time-=dt;return}
+  if(!clearView&&!f.leaving){f.scale=0;f.time-=dt;f.hidden+=dt;return}
   if(docked&&offset>f.offset){
     for(const a of s.folk){
       if(a.mode==='aboard'||a.mode==='plank'&&side*(f.p.x-a.p.x)<.135)

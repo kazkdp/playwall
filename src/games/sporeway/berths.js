@@ -63,6 +63,17 @@ export function clear(s,a,p,space=.067){
   }
   return true;
 }
+// People set down by hand can stand in each other's way for good. At the door,
+// and on the room dock once the player has moved somebody there, whoever has
+// been stuck for a moment squeezes past.
+export function squeeze(s,a,dt){
+  return (a.mode==='done'||s.shuffled)&&(a.stall=(a.stall??0)+dt)>=.5;
+}
+export function passes(s,a,p,dt,space){
+  if(!clear(s,a,p,space))return squeeze(s,a,dt);
+  a.stall=0;
+  return true;
+}
 const step=V();
 export function walkTo(s,a,p,speed,dt){
   const d=a.p.distanceTo(p);
@@ -70,10 +81,7 @@ export function walkTo(s,a,p,speed,dt){
   if(d<1e-6)return true;
   step.copy(a.p).lerp(p,Math.min(1,speed*dt/d));
   look(a,Math.atan2(p.x-a.p.x,p.z-a.p.z),dt);
-  // Friends set down by hand can stand in each other's way for good. At the
-  // door, whoever has been stuck for a moment squeezes past.
-  if(clear(s,a,step))a.stall=0;
-  else if(a.mode!=='done'||(a.stall=(a.stall??0)+dt)<.5)return false;
+  if(!passes(s,a,step,dt))return false;
   a.p.copy(step);a.speed=Math.min(d/dt,speed);
   a.pace+=dt*a.speed/a.spec.stride;
   return d<=speed*dt;
