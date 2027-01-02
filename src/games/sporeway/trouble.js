@@ -1,4 +1,3 @@
-import { skirt } from './clearance.js';
 import { V,clamp } from './layout.js';
 import { supported } from './track.js';
 import { place } from './landing.js';
@@ -34,6 +33,24 @@ export function hang(s,a,side){leave(s,a,'hang');a.side=side;a.grip=V()}
 // Off the bridge and away on the air.
 export function float(s,a,x,y,z){leave(s,a,'float');a.vel=V(x,y,z)}
 
+// Use the space below the head, not the opposite side of the bridge.
+// The nearest shoulder is beside the midpoint. Bias the flight forward
+// where there is more space for an outstretched hand.
+export function reachable(s,p,r=.565,min=.105){
+  const l=s.layout,mid=l.depth/2,dir=s.trouble.dir;
+  const reach=Math.min(.37,mid-.075);
+  p.x=clamp(l.x+dir*clamp(dir*(p.x-l.x),min,.33),l.bounds.left+.065,l.bounds.right-.065);
+  p.z=clamp(p.z,mid-reach,mid+reach);
+  const eye=s.eye;
+  // Slide around the front of the bubble before having to sink below the waist.
+  const front=r*r-(p.x-eye.x)**2-(eye.y-l.y+.09)**2;
+  if(front>0&&Math.abs(p.z-eye.z)<Math.sqrt(front))
+    p.z=clamp(eye.z+Math.sqrt(front),mid-reach,mid+reach);
+  const dy=r*r-(p.x-eye.x)**2-(p.z-eye.z)**2;
+  if(dy>0)p.y=Math.min(p.y,eye.y-Math.sqrt(dy));
+  p.y=clamp(p.y,l.floor+.07,l.y+.21);
+}
+
 // How far below its hands somebody hangs, and the face above the rim.
 const CHIN=.031;
 export function adrift(s,a,dt){
@@ -46,8 +63,13 @@ export function adrift(s,a,dt){
     // Streaming out like a flag in the gust, kicking in the quiet.
     const out=.16+1.15*t.force+.1*Math.sin(s.clock*(9+6*t.force)+a.seed);
     a.stream=a.stream+(out-a.stream)*Math.min(1,dt*9);
-    a.yaw=Math.atan2(-a.side,0);
-    a.p.set(a.grip.x+a.side*(.012+.02*Math.sin(a.stream)),a.grip.y-CHIN*Math.cos(a.stream),a.grip.z);
+    a.yaw=Math.atan2(a.side,0);a.focus=s.eye;
+    // Turn outwards and reach back to the rim. Keep the cap pinch
+    // and the drawn body on the same pivot as the gust changes.
+    a.p.set(a.grip.x+a.side*(.044+.013*Math.sin(a.stream)),a.grip.y-CHIN*Math.cos(a.stream),a.grip.z);
+    if(e.kind==='rope'||Math.abs(a.p.z-l.depth/2)>.39||a.p.distanceToSquared(s.eye)<.46**2){
+      float(s,a,.18*a.side,0,0);reachable(s,a.p);return;
+    }
     if(a.alone>13+a.id%3&&!s.folk.some(b=>b!==a&&b.mode==='walk'&&b.p.distanceToSquared(a.grip)<.011)){
       // Up again by themselves.
       a.from.copy(a.p);a.mark.copy(a.p);a.duration=.7;a.released=true;a.hover=false;a.alone=0;
@@ -55,31 +77,33 @@ export function adrift(s,a,dt){
     }
     return;
   }
-  spot.set(l.x+t.dir*.13+.07*Math.sin(s.clock*.5+a.seed),
-    Math.min(l.y+.25,s.eye.y-.2)+.035*Math.sin(s.clock*1.1+a.seed*2),
-    clamp(a.from.z+.1*Math.sin(s.clock*.37+a.seed),l.sill+.1,l.depth-l.sill-.1));
+  spot.set(l.x+t.dir*.195+.07*Math.sin(s.clock*.5+a.seed),
+    l.y+.10+.035*Math.sin(s.clock*1.1+a.seed*2),
+    l.depth/2+.29+.08*Math.sin(s.clock*.37+a.seed));
   to.subVectors(spot,a.p).multiplyScalar(calm?1.9:1.1).addScaledVector(a.vel,-1.7);
   to.x+=t.dir*t.force*.55;to.y+=t.force*.2*Math.sin(s.clock*5+a.seed);
-  // Never into the player's face, never through each other.
-  for(const p of [s.eye,...s.folk.filter(b=>b!==a&&b.mode==='float').map(b=>b.p)]){
-    const r=p===s.eye?.46:.13,d=a.p.distanceTo(p);
+  // Leave enough space to pinch each cap separately.
+  for(const b of s.folk){
+    if(b===a||b.mode!=='float')continue;
+    const p=b.p,r=.13,d=a.p.distanceTo(p);
     if(d<r&&d>1e-4)to.addScaledVector(spot.subVectors(a.p,p),(r-d)*18/d);
   }
   a.vel.addScaledVector(to,dt).clampLength(0,.75);
   a.p.addScaledVector(a.vel,dt);
-  skirt(s,a.p,.065);
-  a.p.y=Math.max(l.floor+.2,a.p.y);
+  // Keep downdrafts and neighbouring seeds from pushing a rescue below the waist.
+  a.p.y=Math.max(a.p.y,l.y-.09);
+  reachable(s,a.p,.565,Math.min(.105,a.age*.32));
   a.yaw+=dt*(.6+2.5*t.force)*(a.id%2?1:-1);
   if(a.alone>15+a.id%4){
     if(!supported(e)){a.edge=s.track.entry;a.u=.04}
     a.from.copy(a.p);a.mode='return';a.age=0;a.alone=0;
   }
 }
-// A hand, flat towards the wind, and everybody in its lee.
+// A flat hand on the near side catches them before they leave the path.
 export function sheltered(s,p,dir){
   for(const h of s.palms){
     if(!h.seen||h.grip)continue;
-    const off=(p.x-h.p.x)*dir;
+    const off=(h.p.x-p.x)*dir;
     if(off>.02&&off<.36&&Math.abs(h.p.z-p.z)<.125&&Math.abs(h.p.y-p.y-.03)<.15&&Math.abs(h.n.x)>.42)return h;
   }
   return null;

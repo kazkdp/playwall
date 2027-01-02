@@ -118,6 +118,37 @@ export class Clay {
   }
 }
 
+// Two index ranges share the same positions, smooth normals and shader.
+export class DistanceClay extends Clay {
+  distant=[];
+  grid(n,m,fn,closed=true){
+    const base=this.parts.length,w=closed?n:n+1;
+    super.grid(n,m,fn,closed);
+    const kind=Math.round(this.parts[base]);
+    const [dx,dy]=this.steps(kind,n,m,closed);
+    for(let j=0;j<m;j+=dy)for(let i=0;i<n;i+=dx){
+      const row=base+j*w,next=Math.min(i+dx,n),stride=Math.min(dy,m-j)*w;
+      const a=row+i,b=row+next%w;
+      this.distant.push(a,b,a+stride,b,b+stride,a+stride);
+    }
+  }
+  *pour(){
+    const geo=yield* super.pour();
+    geo.userData.full=this.index.length;
+    geo.setIndex(this.index.concat(this.distant));
+    geo.setDrawRange(0,this.index.length);
+    return geo;
+  }
+}
+
+export function detailRange(g,distanceSq){
+  const full=g.userData.full;
+  if(!full)return;
+  // Leave a little hysteresis so a rocking head cannot toggle detail.
+  const far=distanceSq>(g.drawRange.start?.85:.95)**2;
+  g.setDrawRange(far?full:0,far?g.index.count-full:full);
+}
+
 // The order to draw a world's triangles in: near ones first, so that they hide
 // the rest before it is painted. `way` -1 puts the far ones first, for
 // reflections. Everything from `end` on stays last.

@@ -1,6 +1,6 @@
 import { skirt } from './clearance.js';
 import { V,clamp,ease } from './layout.js';
-import { busy,onBridge,ground,turnTo,leave,hang,float } from './trouble.js';
+import { reachable,busy,onBridge,ground,turnTo,leave,hang,float } from './trouble.js';
 import { react } from './reactions.js';
 import { roofed } from './dragonfly.js';
 
@@ -28,9 +28,8 @@ function guest(cue,count,play){
     if(t.mode==='wait'){
       if(!busy(s,2))return;
       const mid=l.depth/2;
-      t.dir=(Math.sign(l.x-s.eye.x)||l.sign)*(t.turn%2?-1:1);
       t.friends=onBridge(s,0).sort((a,b)=>Math.abs(a.p.z-mid)-Math.abs(b.p.z-mid));
-      t.p=V(l.x+t.dir*.27,l.y+.17,mid);t.watch=t.p;
+      t.p=V(l.x-t.dir*.27,l.y+.17,mid);t.watch=t.p;
       t.items=Array.from({length:count},(_,i)=>({i,p:V(),scale:0,yaw:0,pitch:0,open:0}));
       for(const a of t.friends)react(a,a.id%2?'freeze':'hide',s.clock,1.6,.055*(a.id%4));
       s.emit(cue,t.p);turnTo(t,'sign');
@@ -53,9 +52,11 @@ export const fish=guest('splosh',5,(s,t)=>{
     if(v<0||v>1){q.scale=0;continue}
     const k=2*v-1;
     q.scale=ease(v*12)*ease((1-v)*12)*(.82+.08*(i%3));
-    q.p.set(l.x-t.dir*.51*k,l.floor+(high+.035*Math.sin(i*5))*(1-k*k),mid+(i-2)*Math.min(.084,l.span*.15));
-    q.yaw=-t.dir*pi/2;q.pitch=Math.atan2(2*high*k,.51);
-    skirt(s,q.p,.075);
+    q.p.set(l.x+t.dir*.51*k,l.floor+(high+.035*Math.sin(i*5))*(1-k*k),mid+(i-2)*Math.min(.084,l.span*.15));
+    q.yaw=t.dir*pi/2;q.pitch=Math.atan2(2*high*k,.51);
+    // Arc under the head as one continuous flight, including the approach.
+    q.p.z+=Math.min(.32,l.span*.32)*ease((k+.35)*1.8);
+    reachable(s,q.p,.58,-.51);
     const h=!q.bounce&&hand(s,q.p,.105);
     if(h){
       q.bounce=v;q.back=Math.abs(h.n.y)<.45;s.emit('boing',q.p);thanks(s,t,h);
@@ -63,7 +64,7 @@ export const fish=guest('splosh',5,(s,t)=>{
     if(q.bounce){
       const b=(v-q.bounce)/(1-q.bounce);
       q.p.y+=.3*Math.sin(b*pi);q.pitch-=.85*Math.cos(b*pi);
-      if(q.back){q.p.x+=t.dir*1.4*(v-q.bounce);q.yaw+=pi*ease(b*5)}
+      if(q.back){q.p.x-=t.dir*1.4*(v-q.bounce);q.yaw+=pi*ease(b*5)}
     }else if(!q.passed&&v>.47){
       q.passed=true;
       const a=onBridge(s,0).find(a=>Math.abs(a.p.z-q.p.z)<.094);
@@ -72,7 +73,7 @@ export const fish=guest('splosh',5,(s,t)=>{
         else react(a,'duck',s.clock,.68);
       }
     }
-    skirt(s,q.p,.075);
+    if(q.bounce)skirt(s,q.p,.075);
     if(!lead||Math.abs(k)<lead.dist){q.dist=Math.abs(k);lead=q}
   }
   if(lead)t.watch=lead.p;
@@ -90,14 +91,14 @@ export const ladybirds=guest('wing',6,(s,t,dt)=>{
     const z=l.depth/2+(q.i-2.5)*Math.min(.077,l.span*.14);
     if(!q.from){
       if(!ground(s,z,q.p))q.p.set(l.x,l.y,z);
-      q.p.x+=q.i%2?.032:-.032;
+      q.p.x+=t.dir*(q.i%2?.036:.012);
       const k=ease(age/1.5);
-      q.p.x+=t.dir*(1-k)*(.23+.05*Math.sin(q.i));
+      q.p.x-=t.dir*(1-k)*(.23+.05*Math.sin(q.i));
       q.p.y+=.34*(1-k)+.025*Math.sin(k*pi);
-      q.scale=ease(age*3);q.open=1-ease((age-1.24)*4);q.yaw=-t.dir*(1.3+.49*Math.sin(q.i));
+      q.scale=ease(age*3);q.open=1-ease((age-1.24)*4);q.yaw=t.dir*(1.3+.49*Math.sin(q.i));
       if(k<1)skirt(s,q.p,.04);
       if(!q.landed&&k===1){q.landed=true;s.emit('tread',q.p)}
-      const h=hand(s,q.p,.088)||roofed(s,q.p);
+      const h=hand(s,q.p,.108)||roofed(s,q.p);
       if(h||t.time>11+.08*q.i){
         q.from=q.p.clone();q.at=age;if(h)thanks(s,t,h);
       }else{load+=k;t.watch=q.p;alive=true}
@@ -105,7 +106,7 @@ export const ladybirds=guest('wing',6,(s,t,dt)=>{
     if(q.from){
       const b=(age-q.at)/1.85;
       q.open=ease(b*9);q.scale=1-ease((b-.65)*3);
-      q.p.copy(q.from);q.p.y+=b*.45;q.p.x+=t.dir*b*(.25+.12*Math.cos(q.i*4));
+      q.p.copy(q.from);q.p.y+=b*.45;q.p.x-=t.dir*b*(.25+.12*Math.cos(q.i*4));
       q.p.z+=.075*Math.sin(b*7+q.i)*q.open;q.yaw+=dt*3;
       skirt(s,q.p,.04);
       if(b<1)alive=true;
@@ -129,7 +130,7 @@ export const frost=guest('ice',9,(s,t,dt)=>{
     done(s,t);return;
   }
   a.hold=true;t.watch=a.p;
-  const h=hand(s,a.p,.119)||roofed(s,a.p);
+  const h=hand(s,a.p,.13)||roofed(s,a.p);
   t.warm=(t.warm??0)+dt*(h?1:0);
   const thaw=ease(t.warm/1.45+(t.time-9>0?(t.time-9)/2:0));
   if(thaw>=1){
@@ -156,9 +157,10 @@ export const jellyfish=guest('tinkle',1,(s,t)=>{
     t.center=t.riders[0].p.clone();
     if(t.riders.length>1)t.center.lerp(t.riders[1].p,.5);
   }
-  q.p.copy(t.center);q.p.x+=t.dir*(.38*(1-near)+.085*up);
+  q.p.copy(t.center);q.p.x+=t.dir*(-.38*(1-near)+.16*up);
   q.p.y+=.19+.15*up+.08*(1-near)+.014*Math.sin(4*age);
-  skirt(s,q.p,.092);
+  q.p.z+=.36*up;
+  reachable(s,q.p,.595,-.38);
   q.scale=ease(age*2);q.yaw=age*.36;t.watch=q.p;
   const h=s.palms.find(h=>h.seen&&!h.grip&&h.p.y<=q.p.y+.04&&h.p.distanceTo(q.p)<.17);
   if(!t.away&&(h||age>11||t.riders.some(a=>a.mode!==(t.lifted?'taken':'walk')))){
@@ -178,7 +180,9 @@ export const jellyfish=guest('tinkle',1,(s,t)=>{
   }else if(age>=2){
     for(const a of t.riders){
       if(!t.lifted)leave(s,a,'taken');
-      a.p.copy(a.from);a.p.y+=(q.p.y-t.center.y-.18)*up;a.p.x+=(q.p.x-t.center.x)*up;
+      a.p.copy(a.from);a.p.y+=(q.p.y-t.center.y-.10)*up;a.p.x+=(q.p.x-t.center.x)*up;
+      a.p.z+=(q.p.z-t.center.z)*up;
+      if(up>.8)reachable(s,a.p,.54);
       a.yaw+=.015;
     }
     t.lifted=true;
@@ -204,12 +208,12 @@ export const honey=guest('drip',2,(s,t,dt)=>{
     a.hold=true;
     const k=ease((t.time-q.i*.24)/2);
     q.puddle=ease((k-.84)/.16);q.yaw=t.dir<0?0:pi;
-    q.p.copy(a.p);q.p.y+=.49*(1-k);
+    q.p.copy(a.p);q.p.x-=t.dir*.24*(1-k);q.p.y+=.49*(1-k);
     if(k<.84)skirt(s,q.p,.055);
     q.scale=ease(t.time*3)*(.48+.52*k);
     t.watch=q.p;
     if(!q.landed&&k===1){q.landed=true;s.emit('gloop',q.p)}
-    const h=hand(s,q.p,.11);
+    const h=hand(s,q.p,.13);
     if(h){
       q.start??=h.p.clone();
       q.open=Math.max(q.open,Math.min(1,q.start.distanceTo(h.p)/.084));
@@ -229,7 +233,7 @@ export const floating=guest('chime',12,(s,t)=>{
   const l=s.layout;
   if(!t.air){
     t.air=onBridge(s,0);
-    for(const a of t.air)float(s,a,.08*Math.sin(a.seed),.46,.08*Math.cos(a.seed));
+    for(const a of t.air)float(s,a,.19*t.dir,.24,.08*Math.cos(a.seed));
   }
   const h=hand(s,t.p,.14);
   if(!t.land&&(h||t.time>6||!t.air.some(a=>a.mode==='float'))){
@@ -238,7 +242,8 @@ export const floating=guest('chime',12,(s,t)=>{
     for(const a of t.air)if(a.mode==='float'){a.from.copy(a.p);a.mode='return';a.age=0}
   }
   const fade=t.land?1-ease(t.time-t.land):1;
-  t.p.set(l.x+t.dir*.08,l.y+.19,l.depth/2);
+  t.p.set(l.x+t.dir*.16,l.y+.11,l.depth/2+.3);
+  reachable(s,t.p,.54);
   for(const q of t.items){
     const a=q.i*2.4+t.time*2;
     q.p.copy(t.p);q.p.x+=.105*Math.sin(a);q.p.z+=.19*Math.cos(a);

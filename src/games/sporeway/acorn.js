@@ -16,7 +16,7 @@ const loose=['drop','roll','stop','fall'];
 function another(s,t){
   const l=s.layout;
   t.size=SIZE[t.count%3];t.r=R*t.size;t.seen=0;t.rest=0;t.caught=0;t.trips=0;t.turn=0;t.tilt=0;t.speed=.05;t.left=0;
-  t.z=l.sill+l.span*.24;t.p=V(l.x,l.y+.95,t.z);t.vel=V();t.spin=V(1,0,0);t.nut={held:0,recover:false};
+  t.z=l.sill+l.span*.24;t.p=V(l.x-t.dir*.24,l.y+.95,t.z);t.vel=V();t.spin=V(1,0,0);t.nut={held:0,recover:false};
   turnTo(t,'warn');s.emit('rustle',t.p);
 }
 export const acorn={
@@ -29,7 +29,7 @@ export const acorn={
     const l=s.layout,m=t.mode;
     if(m==='wait'){
       if(!busy(s))return;
-      t.dir=Math.sign(l.x-s.eye.x)||l.sign;t.count=0;another(s,t);return;
+      t.count=0;another(s,t);return;
     }
     t.watch=m==='warn'||m==='drop'||m==='roll'?t.p:null;
     // Nobody walks up behind it. The ones in front stop and look up.
@@ -39,7 +39,7 @@ export const acorn={
       if(ahead<0&&(m==='roll'||ahead>-t.r-.07))a.hold=true;
       else if(ahead>.1&&ahead<.6&&m!=='roll'&&t.time>.5&&a.gag!=='freeze')react(a,'freeze',s.clock,m==='warn'?1.7:.5,.05*(a.id%4));
     }
-    if(m==='warn'){if(t.time>1.5)turnTo(t,'drop');return}
+    if(m==='warn'){t.p.x=l.x-t.dir*.24*(1-ease(t.time/1.5));if(t.time>1.5)turnTo(t,'drop');return}
     if(m==='rest'){
       // The next one waits until there is somebody to chase.
       if(t.time<.6)return;
@@ -57,7 +57,7 @@ export const acorn={
         return;
       }
       if(h?.held===t.nut)h.held=null;
-      t.nut.held=0;t.vel.clampLength(0,2.2);turnTo(t,'fall');
+      t.nut.held=0;t.vel.clampLength(0,.45);turnTo(t,'fall');
       for(const a of onBridge(s,0))a.cheerAt=s.clock+.15+.08*(a.id%6);
       return;
     }
@@ -68,7 +68,7 @@ export const acorn={
         t.p.y=at.y+t.r;s.emit('land',t.p,'brown');
         for(const a of onBridge(s,-.05))if(Math.abs(a.p.z-t.p.z)<.5)a.squash=Math.max(a.squash,.5);
         if(m==='drop'&&Math.abs(t.vel.y)<.9){t.z=t.p.z;turnTo(t,'roll');s.emit('bop',t.p,'brown');return}
-        t.vel.y*=-.36;if(m==='fall')t.vel.x=t.dir*.3;
+        t.vel.y*=-.36;if(m==='fall')t.vel.x=-t.dir*.3;
       }
       if(t.p.y<l.floor+t.r){
         t.p.y=l.floor+t.r;t.left++;
@@ -78,7 +78,7 @@ export const acorn={
       // Rolls the way it goes, and keeps away from the player's feet.
       t.turn+=dt*(t.vel.z>=0?1:-1)*Math.hypot(t.vel.x,t.vel.z)/t.r;t.tilt+=(t.dir*-.5-t.tilt)*dt*2;
       if(t.left)t.rest+=dt;
-      if(t.rest>1.7||t.time>8){s.emit('pop',t.p);turnTo(t,'rest')}
+      if(t.rest>.85||t.time>8){s.emit('pop',t.p);turnTo(t,'rest')}
       return;
     }
     // On the bridge, rolling after them or held up by a hand.
@@ -89,7 +89,7 @@ export const acorn={
       t.turn+=.05*Math.sin(t.time*40)*Math.max(0,.3-t.time);
       if(t.time>.55){
         // Over the side, away from whoever is holding it up.
-        t.vel.set(t.dir*.34,.55,0);turnTo(t,'fall');s.emit('boing',t.p);
+        t.vel.set(-t.dir*.34,.55,0);turnTo(t,'fall');s.emit('boing',t.p);
         for(const a of onBridge(s,0))a.cheerAt=s.clock+.15+.08*(a.id%6);
       }
       return;
@@ -106,13 +106,13 @@ export const acorn={
       if(t.caught<CAUGHT){
         t.caught++;t.speed*=.45;s.emit('bop',a.p,a.type);
         // One is left dangling, the next goes up in the air.
-        if((t.caught+t.count)%2)hang(s,a,t.dir);else float(s,a,t.dir*.3,.75,.15);
+        if((t.caught+t.count)%2)hang(s,a,t.dir);else float(s,a,t.dir*.3,.28,.15);
       }else t.speed=Math.min(t.speed,.1);
     }
     t.z+=t.speed*dt;t.turn+=t.speed*dt/t.r;t.tilt=.10*Math.sin(t.turn*.5);
     if(ground(s,t.z,at))t.p.set(at.x,at.y+t.r+.003*Math.abs(Math.sin(t.turn)),t.z);
     if(Math.floor(t.turn/1.57)!==Math.floor((t.turn-t.speed*dt/t.r)/1.57))s.emit('tread',t.p);
-    if(t.z>l.depth-l.sill-.07){t.vel.set(t.dir*.36,.7,-.08);turnTo(t,'fall');s.emit('boing',t.p)}
+    if(t.z>l.depth-l.sill-.07){t.vel.set(-t.dir*.36,.7,-.08);turnTo(t,'fall');s.emit('boing',t.p)}
   },
 };
 

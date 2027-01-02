@@ -55,10 +55,9 @@ export function look(a,yaw,dt){
   a.yaw+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,dt*12);
 }
 export function clear(s,a,p,space=.067){
-  if(s.smallCrowd&&p.z>=s.track.exit.start.z-.08)space=.047;
   for(const b of s.folk){
     if(b.mode==='hang'||b.mode==='float'||b.mode==='taken')continue;
-    if(b===a||b.inside||b.below||b.mode==='pinch'||b.mode==='fall')continue;
+    if(b===a||b.inside||b.mode==='pinch'||b.mode==='fall')continue;
     if(b.p.distanceToSquared(p)<space*space)return false;
   }
   return true;
@@ -67,7 +66,7 @@ export function clear(s,a,p,space=.067){
 // and on the room dock once the player has moved somebody there, whoever has
 // been stuck for a moment squeezes past.
 export function squeeze(s,a,dt){
-  return (a.mode==='done'||s.shuffled)&&(a.stall=(a.stall??0)+dt)>=.5;
+  return s.phase!=='enter'&&(a.mode==='done'||s.shuffled)&&(a.stall=(a.stall??0)+dt)>=.5;
 }
 export function passes(s,a,p,dt,space){
   if(!clear(s,a,p,space))return squeeze(s,a,dt);
@@ -93,14 +92,34 @@ export function picnic(s,rand){
   const l=s.layout,seats=[];
   const first=s.seed%2?1:-1;
   for(const d of [.034,.121,.201,.368])for(const side of [first,-first]){
-    const x=.094+.043*rand(),z=d-.008*(rand()-.5);
+    const x=.098+.03*rand(),z=d-.004*(rand()-.5);
     const p=roomPoint(l,z,V());
-    p.x+=side*Math.min(x,widthAt(l.dock,z)-.017);
+    p.x+=side*Math.min(x,widthAt(l.dock,z)-.011);
     seats.push({p,side,d,phase:rand()*6,pace:rand()>.43});
   }
   return seats;
 }
 const to=V();
+// A hand can set somebody down where a friend already stands, or send more
+// people back than there are places for. The later one finds a free patch of
+// floor, off the footpath if there is one, so nobody is left inside a friend.
+function makeRoom(s,a){
+  const l=s.layout;
+  if(!s.folk.some(b=>b!==a&&b.mode==='walk'&&b.edge===a.edge&&b.speed<.02&&
+    (!b.roam||b.satDown&&b.id<a.id||!b.lounge&&b.id<a.id||!a.lounge&&b.lounge)&&b.p.distanceToSquared(a.p)<.071**2))return;
+  let best=Infinity,spot;
+  for(let d=.03;d<l.roomLength-.02;d+=.02)for(let i=-7;i<=7;i++){
+    const x=i*.022;
+    if(Math.abs(x)>widthAt(l.dock,d)-.011)continue;
+    roomPoint(l,d,to);to.x+=x;
+    const cost=to.distanceTo(a.p)+(Math.abs(x)<.075?1:0);
+    if(cost>=best||!clear(s,a,to,.072)||s.picnic.some(q=>q.guest&&q.guest!==a&&q.p.distanceToSquared(to)<.072**2))continue;
+    best=cost;spot={p:to.clone(),side:x<0?-1:1,d,phase:a.seed,pace:true,guest:a};
+  }
+  if(!spot)return;
+  if(a.lounge)a.lounge.guest=null;
+  a.lounge=spot;a.satDown=false;
+}
 export function mingle(s,a,dt){
   const e=s.track.entry,l=s.layout;
   // The one nearest the head of the queue has first refusal. Only spill
@@ -109,14 +128,15 @@ export function mingle(s,a,dt){
   for(const b of s.folk)if(b!==a&&b.edge===e&&b.mode==='walk'&&
     (!b.roam||b.joining||b.ticket<a.ticket))ahead++;
   if(!a.lounge){
-    if(ahead<2&&!s.folk.some(b=>b.joining)){a.joining=true}
+    if(ahead<2&&!s.folk.some(b=>b.joining||b!==a&&b.mode==='walk'&&b.edge===e&&!b.roam&&b.p.z<a.p.z+.089)){a.joining=true}
     else{
       for(const q of s.picnic){
-        if(q.d<.28&&s.picnic.some(o=>o.side===q.side&&o.guest&&o.d>q.d&&o.d<.28))continue;
+        if(!s.shuffled&&q.d<.28&&s.picnic.some(o=>o.side===q.side&&o.guest&&o.d>q.d&&o.d<.28))continue;
         if(!q.guest){q.guest=a;a.lounge=q;break}
       }
     }
   }
+  if(s.shuffled&&!a.joining&&(!a.lounge||a.satDown))makeRoom(s,a);
   const seat=a.lounge;
   if(!seat&&!a.joining)return;
   if(seat&&!a.joining){
@@ -124,7 +144,7 @@ export function mingle(s,a,dt){
     to.copy(seat.p);
     if(a.satDown&&seat.pace)to.x+=.007*Math.sin(t*2);
     // Come in from the foot of the plank, behind the waiting pair.
-    if(!a.satDown){
+    if(!a.satDown&&!s.shuffled){
       const d=l.sill-a.p.z,x=center(l,d);
       if(Math.abs(a.p.x-x)<.077&&Math.abs(a.p.z-seat.p.z)>.018)to.set(x+seat.side*.086,a.p.y,a.p.z);
       else{
@@ -163,66 +183,47 @@ export function vacate(a){
 
 // Fill outwards from the two wings, leaving an aisle at the lip. People
 // return by the same paths in reverse, so no-one cuts through the jamb.
-// On a short sill the two edges are staggered like teeth on a zip.
 export function gathering(s){
   const l=s.layout,dock=s.wallLeaf,n=s.folk.length;
   const rand=random(s.seed),list=[],wings=[[],[]];
-  const rim=l.sill-.012,deep=l.sill>.154;
   const add=(x,d,wing)=>{
     const p=constrain(dock,x,d,V());
     p.set(l.x+l.sign*p.x,l.y,l.depth-p.z);
     wings[wing].push({p,wing,angle:rand()*6.28,beat:rand()*6.28,tempo:.43+rand()*.24});
   };
+  // A full chanterelle lip spans 69 mm. Reserve 78 mm per column,
+  // including a little room to turn. Keep the door jamb and aisle clear.
+  const rim=l.sill-.013,pitch=.078;
   for(const [wing,side,width] of [[0,-1,-dock.lo],[1,1,dock.hi]]){
-    // Leave wider, uneven gaps for small parties. At capacity the
-    // cap riders still need a clear way back down to the lip.
-    const cols=Math.floor((width-.018)/(n<=12&&deep?.093:.08));
-    for(let i=cols;i>0;i--){
-      const pitch=(width-.032)/cols,x=i*pitch;
-      const wiggle=()=>Math.min(.034,pitch-.070)*(rand()-.5);
-      const back=x>.15?.016+rand()*.055:Math.min(.06,rim);
-      if(x>.15&&rim-back>.074)add(side*(x+wiggle()),back,wing);
-      const inset=Math.min(.063,Math.max(0,rim-back-.075));
-      add(side*(x+wiggle()),rim-rand()*inset,wing);
+    for(let i=Math.floor((width-.015)/pitch);i>0;i--){
+      const x=side*i*pitch,back=.026;
+      if(i>1&&rim-back>=pitch)add(x,back,wing);
+      add(x,rim,wing);
     }
   }
-  // A very shallow scanned room has room for fewer feet. Use the outer
-  // rim first, then the caps above it. Keep the latch clear until last.
-  const need=Math.ceil((n-1)/2);
-  s.smallCrowd=wings[0].length+wings[1].length<need;
-  if(s.smallCrowd){
-    for(const [wing,side,width] of [[0,-1,-dock.lo],[1,1,dock.hi]]){
-      const count=Math.round(width/.054);
-      wings[wing]=[];
-      for(let i=count;i>0;i--)add(side*i*(width-.014)/count,rim-rand()*.005,wing);
-    }
-  }
+  // Reserve the centre for the last arrival. In a shallow room the
+  // available floor, not the written party size, determines who embarks.
   const floor=wings[0].length+wings[1].length+1;
-  let extra=Math.max(0,n-floor);
-  // Spread smaller groups over both edges without filling every place.
-  const cut=Math.min(floor-1,n-1);
-  while(list.length<n-1&&wings.some(w=>w.length)){
-    const wing=wings[1].length&&(!wings[0].length||rand()<wings[1].length/(wings[0].length+wings[1].length))?1:0;
+  const pair=n>floor&&rim-.083>=pitch;
+  const cut=Math.min(floor,n)-1;
+  while(list.length<cut){
+    const left=wings[0].length,total=left+wings[1].length;
+    const wing=rand()*total<left?0:1;
     const w=wings[wing],q=w.shift();
-    if(cut<floor-1&&w.length&&rand()<(floor-1-cut)/(floor-1)&&
-      wings[0].length+wings[1].length>=n-list.length-1)continue;
+    if(w.length&&total>cut-list.length&&rand()<(floor-1-cut)/(floor-1))continue;
     list.push(q);
-    if(extra>0&&(!deep||rand()<.72||extra>=wings[0].length+wings[1].length)){
-      list.push({...q,p:q.p.clone(),base:list.length-1,angle:rand()*6.28,beat:rand()*6.28});
-      extra--;
-    }
   }
   const p=V(l.x,l.y,l.depth-Math.min(.083,rim));
   list.push({p,wing:-1,beat:0,angle:0,tempo:.55});
+  if(pair)list.push({p:V(l.x,l.y,l.depth-rim),wing:-1,beat:1,angle:1,tempo:.55});
   for(const q of list){
     const x=q.p.x-l.x;
     q.bend=constrain(dock,x*l.sign,rim,V());
     q.bend.set(l.x+l.sign*q.bend.x,l.y,l.depth-q.bend.z);
-    q.job=q.wing<0?'peek':q.base!=null?'wave':q.p.z<l.depth-rim+.028?'sit':
+    q.job=q.wing<0?'peek':q.p.z<l.depth-rim+.028?'sit':
       Math.abs(x)<.15?'nap':'rim';
-    q.delay=.09+rand()*.15;
   }
-  const idle=list.filter((q,i)=>q.job==='rim'&&q.p.z>q.bend.z+.118&&!list.some(o=>o.base===i));
+  const idle=list.filter(q=>q.job==='rim'&&q.p.z>q.bend.z+.12);
   if(idle.length){
     const pacer=idle.shift();
     pacer.job='pace';
