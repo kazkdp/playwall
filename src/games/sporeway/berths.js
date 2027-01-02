@@ -58,7 +58,7 @@ export function clear(s,a,p,space=.067){
   if(s.smallCrowd&&p.z>=s.track.exit.start.z-.08)space=.047;
   for(const b of s.folk){
     if(b.mode==='hang'||b.mode==='float'||b.mode==='taken')continue;
-    if(b===a||b.inside||b.below||b.mode==='pinch'||b.mode==='fall')continue;
+    if(b===a||b.inside||b.mode==='pinch'||b.mode==='fall')continue;
     if(b.p.distanceToSquared(p)<space*space)return false;
   }
   return true;

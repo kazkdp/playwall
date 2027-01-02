@@ -40,13 +40,13 @@ test('every approach clears a moving head, stays in the scan and avoids the brid
       if(level)start(s,level);
       const l=s.layout,f=s.ship;
       let visible=0;
-      for(let i=0;i<500;i++){
+      for(let i=0;i<1150;i++){
         s.eye.set(.32*Math.sin(i*.033),l.y+.32+.17*Math.cos(i*.03),l.depth*.5+.35*Math.sin(i*.029));
         advance(s,1/90);
         if(f.scale<=.001)continue;
         visible++;
-        const {x,y,z}=f.p,c=Math.cos(f.yaw),sn=Math.abs(Math.sin(f.yaw));
-        const w=.21*c+.33*sn,back=.28*c+.21*sn,front=.33*c+.21*sn;
+        const {x,y,z}=f.p,c=Math.abs(Math.cos(f.yaw)),sn=Math.abs(Math.sin(f.yaw));
+        const w=.21*c+.33*sn,back=(Math.cos(f.yaw)<0?.33:.28)*c+.21*sn,front=(Math.cos(f.yaw)<0?.28:.33)*c+.21*sn;
         assert(x-w>=-scan.x1-1e-6&&x+w<=-scan.x0+1e-6);
         assert(y-.08>=l.floor-1e-6&&y+.43<=scan.ceilY+1e-6);
         assert(z-back>=l.depth+l.glassZ-scan.z1-1e-6&&z+front<=l.depth+l.glassZ-scan.z0+1e-6);
@@ -56,7 +56,7 @@ test('every approach clears a moving head, stays in the scan and avoids the brid
         assert(z+front<=l.sill||Math.abs(x-l.x)>=w+.04||y>l.y+.38||y<l.y-.5,
           'crosses bridge '+[eye,level,i,x,y,z]);
       }
-      assert(visible>390&&s.phase==='crossing',[level,eye,visible,s.phase].join());
+      assert(visible>850&&s.phase==='crossing',[level,eye,visible,s.phase].join());
     }
   }
 });
@@ -113,7 +113,7 @@ test('a player standing at the only berth of a small room still gets a boat, 50 
       s.eye.set(x,y,z);
       for(let i=0;i<90*14&&s.phase==='ship';i++){
         advance(s,1/90);
-        const f=s.ship,c=Math.cos(f.yaw),sn=Math.abs(Math.sin(f.yaw));
+        const f=s.ship,c=Math.abs(Math.cos(f.yaw)),sn=Math.abs(Math.sin(f.yaw));
         if(f.scale<.01)continue;
         const dx=Math.max(0,Math.abs(x-f.p.x)-.21*c-.33*sn),dy=Math.max(0,y-f.p.y-.43,f.p.y-.08-y);
         const dz=Math.max(0,z-f.p.z-.33*c-.21*sn,f.p.z-.28*c-.21*sn-z);
@@ -139,7 +139,9 @@ test('a party shuffled about by hand on the room dock still gets across',()=>{
     docksFor(l,t);s.trouble=null;
     for(const a of s.folk)a.edge=t.entry;
     const run=(n,p,on)=>{for(let i=0;i<n;i++)advance(s,1/90,p?[hand(s,p,on)]:[])};
-    run(360);
+    for(let i=0;i<90*14&&s.phase==='ship';i++)run(1);
+    assert.equal(s.phase,'crossing');
+    run(60);
     for(let i=0;i<10;i++){
       const crowd=s.folk.filter(a=>a.mode==='walk'&&a.edge===t.entry),a=crowd[Math.floor(rand()*crowd.length)];
       if(a){

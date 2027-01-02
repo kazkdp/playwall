@@ -218,8 +218,8 @@ function pack(g,type,w,col,close){
   g.bean(pendant.x,14,pendant.z,3.5,4.8,3.5,type==='glow'?0x59e6ef:0xc6732a,8,5);
   g.bean(pendant.x,17,pendant.z,4,2.5,4,oak,7,4);
 }
-export function sculpt(type,close,rare=0){
-  const g=new Clay(),big=type==='brown',slim=type==='parasol',cold=type==='glow';
+export function sculpt(type,close,rare=0,g=new Clay()){
+  const big=type==='brown',slim=type==='parasol',cold=type==='glow';
   const puff=type==='puff',tall=type==='chanterelle';
   const w=puff?17:big?16:slim||tall?10.7:13.5,h=slim?59:type==='ink'?46:puff?44:49,n=close?30:14;
   const flesh=tall?0xffcf78:puff?0xffe8c8:cold?0xc8f6ff:type==='ink'?0xffcb7b:big?0xd7a276:ivory;
