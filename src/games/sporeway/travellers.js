@@ -229,6 +229,12 @@ export function travellers(root,uniforms){
     const slip=crossing&&kind==='ice'?Math.sin(a.u*Math.PI)**2:0;
     const skid=slip?slip*Math.sin(11*a.u):0;
     const dance=crossing&&kind==='chimes'?Math.sin(a.u*s.track.chimes.keys.length*Math.PI):0;
+    // Peek over the crest, shade eyes at the jewel or skip over the dew.
+    const crest=crossing&&kind==='arch'?Math.sin(a.u*Math.PI)**4:0;
+    const dazzled=crossing&&kind==='prism'?Math.sin(a.u*Math.PI)**2:0;
+    const skip=crossing&&kind==='dew'?Math.sin(3*a.u*Math.PI)**4:0;
+    if(dazzled)acting.w*=1-.68*dazzled;
+    if(skip)acting.z=1.45*skip;
     if(slip)acting.z=1.62*slip;
     if(dance)acting.z=1.4*Math.abs(dance);
     if(crossing&&kind==='lantern')acting.w*=.86+.14*Math.cos(a.u*s.track.lantern.n*TAU);
@@ -238,6 +244,7 @@ export function travellers(root,uniforms){
     if(turn) yaw+=Math.atan2(Math.sin(eyeAngle),Math.cos(eyeAngle))*ease(hero?(a.wait-.54)*3:a.wait*2)*(1-ease(test/.28));
     dummy.position.copy(p);
     if(slip)dummy.position.x+=.016*skid;
+    if(skip)dummy.position.y+=.018*skip;
     if(dance)dummy.position.y+=.012*dance*dance;
     orientFeet(dummy,a,yaw);
     if(cling){
@@ -248,7 +255,7 @@ export function travellers(root,uniforms){
     }else if(a?.roll)dummy.rotateOnWorldAxis(axis,a.roll);
     dummy.scale.setScalar(.001*scale);dummy.updateMatrix();b.setMatrixAt(i,dummy.matrix);
     const tilt=held?a.balance+.23*Math.sin(f*12):carried?clamp(a.balance+(a.hand.n.x*Math.cos(yaw)-a.hand.n.z*Math.sin(yaw))*1.7,-1,1):cling?.3*Math.sin(f*5):dangle?.62*Math.sin(f*7):.14*Math.sin(pace)*run+teeter*(.62*Math.sin(f*2.9)+.34*Math.sin(f*5.3+1));
-    const lean=(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
+    const lean=.28*crest+(a?.lean||0)+.21*peek+.13*probe+(a?.slope||0)*.68;
     const gaze=clamp(Math.atan2(s.eye.y-p.y-.039,Math.hypot(s.eye.x-p.x,s.eye.z-p.z)),.14,.96);
     const eye=(a.thanksUntil>s.clock&&a.thanks)||focus||!dangle&&mode!=='done'&&p.z<s.layout.depth&&s.trouble?.watch;
     const aim=eye?Math.atan2(eye.x-p.x,eye.z-p.z)-yaw:0;
@@ -263,7 +270,7 @@ export function travellers(root,uniforms){
     const recoil=puff&&mode==='walk'&&a.age<.5?.126*Math.sin(Math.PI*ease(a.age/.5)):0;
     const flinch=focus?.14*ease(1-focus.distanceTo(p)/.14):0;
     attr.stepPose.setXYZW(i,dangle?f*20:pace,run,recoil-.14*(a?.squash||0),lean-flinch);
-    attr.gesture.setXYZW(i,pointing?nod-1.57:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(crossing&&kind==='lantern'?.39:0)+(a.chat||0)+.48*(a.doze||0));
+    attr.gesture.setXYZW(i,pointing?nod-1.57:dazzled?2.24*dazzled:waving?2.06+.46*Math.sin(f*11):hero&&t>7&&!test?1.28:0,Math.max(lift,acting.z),blink*acting.w*(1-(a.doze||0)),nod+(crossing&&kind==='lantern'?.39:0)+(a.chat||0)+.48*(a.doze||0));
     // Keep the planted half-cycle at full distance even at a slow palm walk.
     const walking=a && run && !dangle && !a.wait && !a.push;
     const mm=1000/Math.max(.7,scale);

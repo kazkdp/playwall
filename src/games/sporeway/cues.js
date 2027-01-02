@@ -14,6 +14,8 @@ export const cues={
   huff:['sigh',.42,.83],tread:['stone',.34],boing:['whistle',.41,.78],
   shoo:['swish',.44,.73],saved:['giggle',.47],gust:['gust',.41],
   pleat:['leaf',.42,.84],frost:['ice',.36,1.1],mallet:['marimba',.46],
+  mason:['stone',.42,1.17],keystone:['knock',.51,.7],prism:['glass',.39,1.16],
+  spill:['water',.36,1.22],douse:['bubble',.5,.81],
   tinkle:['glass',.35,1.3],ice:['ice',.41,.8],
   call:['oh',.5,.87],cheer:['cheer12',.5],
 };
@@ -40,16 +42,16 @@ export function surface(s,z){
   const row=s.track.row;
   const kind=row.length>1&&z>row[0].end.z?row[1].kind:row[0]?.kind;
   switch(kind){
-    case 'stones':return 'stone';
+    case 'arch':case 'stones':return 'stone';
     case 'rope':return 'rope';
     case 'links':{
       const links=s.def.links??s.def.parts?.[0].links;
       if(links?.some(link=>link==='rope'||link[0]==='rope'))return 'rope';
       break;
     }
-    case 'fern':case 'zip':case 'vine':case 'lantern':return 'leaf';
+    case 'prism':case 'fern':case 'zip':case 'vine':case 'lantern':return 'leaf';
     case 'ice':return 'ice';
-    case 'boat':return 'water';
+    case 'dew':case 'boat':return 'water';
     case 'scales':case 'winder':return 'brass';
   }
   return s.world.map===5?'ice':'wood';

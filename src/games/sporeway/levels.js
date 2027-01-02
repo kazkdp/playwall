@@ -44,19 +44,22 @@ const solos=[
     [['swing',0,1],['ledge',1,2],['swing',2,3]],{vine:{look:'bell'},count:6}],
   ['The Moth Garden','glow puff parasol',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['moth','moth','moth'],geared:true}}],
+  ['The Keystone Arch','brown ink puff',[[0,0],[1,0]],[['arch',0,1]],{arch:true,count:7}],
   ['Moon Garden','glow ink',[[0,0],[1/3,0],[2/3,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3]],{links:['log','bloom','log']}],
   ['The Blue Poppies','puff red chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['poppy','poppy','poppy'],geared:true}}],
   ['Riding the Breeze','parasol puff parasol',[[0,0],[1,0]],[['swing',0,1]],{vine:{look:'puff'},count:9}],
+  ['Crystal and Bud','glow chanterelle red',[[0,0],[1,0]],[['prism',0,1]],{prism:true,count:7}],
   // Keep The Honeycomb Walk on the lighter Frostlight Lake harbour.
-  ['The Singing Planks','brown red glow',[[0,0],[1,0]],[['chimes',0,1]],{chimes:true,count:7}],
   ['The Honeycomb Walk','brown chanterelle red',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['comb','comb','comb']}}],
+  ['The Singing Planks','brown red glow',[[0,0],[1,0]],[['chimes',0,1]],{chimes:true,count:7}],
   // Seven units to choose from for a gap of six.
   ['The Patchwork Path','ink red chanterelle brown',[[0,0],[.25,0],[.5,0],[.75,0],[1,0]],
     [['link',0,1],['link',1,2],['link',2,3],['link',3,4]],
     {links:[['bloom',2],['log',2],['cane',1],['shell',2]],units:6}],
+  ['The Dew Run','parasol puff ink',[[0,0],[1,0]],[['dew',0,1]],{dew:true,count:7}],
   ['The Rolling Logs','glow brown chanterelle',[[0,0],[1,0]],[['petals',0,1]],
     {wheels:{looks:['log','log','log'],roll:true}}],
   ['The Crystal Slices','ink glow red',[[0,0],[1,0]],[['petals',0,1]],
@@ -90,6 +93,9 @@ const interludes=[
   ['Moon Garden','Moonlit Toadstools','lantern stones'],
   ['Riding the Breeze','The First Thaw','ice fern'],
   ['A Thousand Wishes','The Dancing Garden','chimes wheels','daisy'],
+  ['The Honeycomb Walk','The Coral Stair','arch stones'],
+  ['The Patchwork Path','First Light','prism fern'],
+  ['The Rolling Logs','The Thirsty Garden','dew wheels','lily'],
 ];
 const petals=['daisy','lily','comb','moth','poppy','starfish','cone','geode','toadstool'];
 const pods=['walnut','puff','pod','bell'];
@@ -97,6 +103,9 @@ const paths=['cane','rope','shell','bloom','log'];
 // Keep the first combinations deliberate. The second piece can always
 // be worked first and no second grip is needed to keep the first open.
 const partners={
+  arch:{look:'carnelian',with:['stones','wheels','fan']},
+  prism:{look:'peach',with:['fern','stones','wheels']},
+  dew:{look:'violet',with:['wheels','fern','stones']},
   lantern:{look:'moon',with:['stones','boat','wheels']},
   ice:{look:'iris',with:['fern','stones','fan']},
   chimes:{look:'plum',with:['wheels','fern','fan']},
@@ -138,8 +147,17 @@ const unseen=pairs.filter(p=>!recent.some(r=>r.join()===p.join()));
 const order=[];
 function nextPair(){
   const i=order.length;
-  const [a,b]=unseen.length&&i%3===0
-    ?unseen.splice(Math.floor(random(19237+i*701)()*unseen.length),1)[0]:recent.shift();
+  // A discovery sits between the most recent walk and the oldest.
+  // Keep its reverse out of both seats, including across a resume.
+  const pool=unseen.length&&i%3===0?unseen:recent;
+  let j=pool===recent?0:Math.floor(random(19237+i*701)()*pool.length);
+  for(let n=0;n<pool.length;n++){
+    const [a,b]=pool[j];
+    const reverse=r=>r[0]===b&&r[1]===a;
+    if(!reverse(recent.at(-1))&&(pool===recent||!reverse(recent[0])))break;
+    j=(j+1)%pool.length;
+  }
+  const [a,b]=pool.splice(j,1)[0];
   recent.push([a,b]);order.push([a,b]);
 }
 // Once the reserve is exhausted the oldest-first queue is periodic.

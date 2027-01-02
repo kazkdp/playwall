@@ -1,3 +1,4 @@
+import { agate,spectrum,waterglass } from './jewels.js';
 import { enamel } from './guest-art.js';
 import { paper } from './bellows.js';
 import { glaze } from './rime.js';
@@ -28,7 +29,7 @@ import { feather } from './plume.js';
 // crossing can throw its own copies away and never wait for them again.
 // A new bridge or world with a shader of its own belongs in this list.
 export const later=(u,bridge=u)=>[
-  ...[paper,glaze,rosewood].flatMap(make=>[make(bridge).mat,rimMaterial(make(bridge).mat)]),
+  ...[paper,glaze,rosewood,agate,spectrum,waterglass].flatMap(make=>[make(bridge).mat,rimMaterial(make(bridge).mat)]),
   ...styles.map(style=>harbourFinish(u,style)),
   skyMaterial(u),waterMaterial(u),livingMaterial(u),mirrorMaterial(u),rimMaterial(livingMaterial(u)),
   villageLight(u),rimMaterial(villageLight(u)),
